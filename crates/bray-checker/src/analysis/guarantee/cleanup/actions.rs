@@ -10,10 +10,10 @@ use bray_symbols::TypeAssociatedLifecycleSlot;
 use super::plan::{Lifecycle, Step};
 use super::selection::{ReplacementPath, cleanup_path};
 use super::transition::{
-    CleanupMutation, CleanupObservation, CleanupTransition, LifecycleInvocation, Mutation, Observer,
+    CleanupMutation, CleanupObservation, CleanupReplay, CleanupTransition, LifecycleInvocation, Mutation, Observer,
 };
 use crate::analysis::guarantee::{ExecutionFlowDomain, ExecutionState};
-use crate::analysis::model::{AnalysisOperation, AnalysisOperationKind};
+use crate::analysis::model::AnalysisOperationKind;
 use crate::analysis::outcomes::CleanupProgress;
 use crate::{CheckerRequestContext, ExecutionCallEvidence, ExecutionPlace, ValueName};
 
@@ -30,6 +30,18 @@ fn part_absent(
     }
 
     entry.is_some_and(|entry| entry.part_absent(access, part, phase))
+}
+
+/// One cleanup part of the owner at the head of `remaining`, and where its disposal resumes.
+#[derive(Clone, Copy)]
+struct CleanupPart<'part> {
+    /// The owner being cleaned, followed by the owners scheduled after it.
+    remaining: &'part [StorageAccessId],
+    index: usize,
+    step: &'part Step,
+    /// The lifecycle slot that a resumed disposal already ran.
+    after: Option<TypeAssociatedLifecycleSlot>,
+    replacement: Option<ReplacementPath<'part>>,
 }
 
 impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
@@ -233,20 +245,16 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         state.retire_captured_storage(flow.capture_retirements(mutation, StorageValueBoundary::Retirement));
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "cancellation uses the checked part and its reached replacement place"
-    )]
     pub(super) fn cancel_cleanup(
         &self,
         state: &mut ExecutionState,
         access: StorageAccessId,
-        entry: Option<&StorageCleanupEntry>,
-        observe: &mut Option<&mut Observer<'_>>,
-        point: &AnalysisOperation,
         replacement: Option<ReplacementPath<'_>>,
-        mutate: &mut Option<&mut Mutation<'_>>,
+        replay: &mut CleanupReplay<'_, '_, '_>,
     ) {
+        let point = replay.point;
+        let entry = replay.entry;
+
         let steps = self
             .disposal
             .steps
@@ -266,14 +274,14 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 kind: StorageCleanupActionKind::Broadcast,
             });
 
-            if mutate.is_none() && self.published_cleanup().outcome_mutation(mutation).is_none() {
+            if replay.mutate.is_none() && self.published_cleanup().outcome_mutation(mutation).is_none() {
                 continue;
             }
 
             let condition = self.cleanup_part_condition(
                 state,
                 step.selection(),
-                |owner| part_absent(access, part, AsyncCleanupPhases::Cancellation, owner, entry, mutate),
+                |owner| part_absent(access, part, AsyncCleanupPhases::Cancellation, owner, entry, &mut replay.mutate),
                 replacement,
             );
 
@@ -283,7 +291,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
             let path = step.selection().target();
 
-            let completes = super::selection::select_cleanup(state, condition, mutate, |state, mutate| {
+            let observe = &mut replay.observe;
+
+            let completes = super::selection::select_cleanup(state, condition, &mut replay.mutate, |state, mutate| {
                 if let Some(observe) = observe {
                     observe(CleanupObservation::Cancellation);
                 }
@@ -307,21 +317,16 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         }
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "cleanup resumes the checked action at its reached replacement place"
-    )]
     pub(super) fn dispose(
         &self,
         state: &mut ExecutionState,
         remaining: &[StorageAccessId],
-        entry: Option<&StorageCleanupEntry>,
-        observe: &mut Option<&mut Observer<'_>>,
-        point: &AnalysisOperation,
         after: Option<StorageCleanupAction>,
         replacement: Option<ReplacementPath<'_>>,
-        mutate: &mut Option<&mut Mutation<'_>>,
+        replay: &mut CleanupReplay<'_, '_, '_>,
     ) -> bool {
+        let point = replay.point;
+        let entry = replay.entry;
         let access = remaining[0];
 
         let steps = self
@@ -381,19 +386,29 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     self.cleanup_part_condition(
                         state,
                         step.selection(),
-                        |owner| part_absent(access, part, AsyncCleanupPhases::Lifecycle, owner, entry, mutate),
+                        |owner| part_absent(access, part, AsyncCleanupPhases::Lifecycle, owner, entry, &mut replay.mutate),
                         replacement,
                     )
                 };
 
-                if !super::selection::select_cleanup(state, condition, mutate, |state, mutate| {
-                    self.dispose_part(state, remaining, part, step, observe, point, (after, replacement), mutate)
+                let cleanup_part = CleanupPart { remaining, index: part, step, after, replacement };
+                let observe = &mut replay.observe;
+
+                if !super::selection::select_cleanup(state, condition, &mut replay.mutate, |state, mutate| {
+                    let mut replay = CleanupReplay {
+                        point,
+                        entry,
+                        observe: observe.as_deref_mut(),
+                        mutate: mutate.as_deref_mut(),
+                    };
+
+                    self.dispose_part(state, cleanup_part, &mut replay)
                 }) {
                     return false;
                 }
             }
 
-            if mutate.is_none() && observe.is_none() {
+            if replay.mutate.is_none() && replay.observe.is_none() {
                 continue;
             }
 
@@ -408,14 +423,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             if let Some(first) = step.selection().repeat_from
                 && steps[first..=part].iter().any(|step| step.phases().includes_lifecycle())
             {
-                self.defer_cleanup(
-                    state,
-                    point,
-                    remaining,
-                    action(first, StorageCleanupActionKind::RepeatArray),
-                    observe,
-                    mutate,
-                );
+                self.defer_cleanup(state, remaining, action(first, StorageCleanupActionKind::RepeatArray), replay);
 
                 continue;
             }
@@ -435,7 +443,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 && !self.disposal.repeats_action(action)
                 && (part + 1 < steps.len() || remaining.len() > 1)
             {
-                self.defer_cleanup(state, point, remaining, action, observe, mutate);
+                self.defer_cleanup(state, remaining, action, replay);
 
                 return false;
             }
@@ -448,13 +456,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     fn defer_cleanup(
         &self,
         state: &ExecutionState,
-        point: &AnalysisOperation,
         remaining: &[StorageAccessId],
         action: StorageCleanupAction,
-        observe: &mut Option<&mut Observer<'_>>,
-        mutate: &mut Option<&mut Mutation<'_>>,
+        replay: &mut CleanupReplay<'_, '_, '_>,
     ) {
-        let scope = match point.kind() {
+        let scope = match replay.point.kind() {
             AnalysisOperationKind::ScopeExit { scope, exit, .. } => {
                 Some(bray_bound_tree::StorageExitPoint::new(scope, exit))
             }
@@ -463,9 +469,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         let remaining = bray_bound_tree::StorageCleanupRemainder::at(scope, remaining, action);
 
-        if let Some(mutate) = mutate {
+        if let Some(mutate) = &mut replay.mutate {
             assert!(mutate(CleanupTransition::Defer(state, remaining)));
-        } else if let Some(observe) = observe {
+        } else if let Some(observe) = &mut replay.observe {
             let mut continued = state.clone();
 
             continued.cleanup = Some(CleanupProgress::defer(state.cleanup.as_ref(), remaining));
@@ -474,32 +480,25 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         }
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "one selected cleanup part retains its source, proof and mutation observer"
-    )]
     fn dispose_part(
         &self,
         state: &mut ExecutionState,
-        remaining: &[StorageAccessId],
-        part: usize,
-        step: &Step,
-        observe: &mut Option<&mut Observer<'_>>,
-        point: &AnalysisOperation,
-        (after, replacement): (Option<TypeAssociatedLifecycleSlot>, Option<ReplacementPath<'_>>),
-        mutate: &mut Option<&mut Mutation<'_>>,
+        cleanup_part: CleanupPart<'_>,
+        replay: &mut CleanupReplay<'_, '_, '_>,
     ) -> bool {
+        let CleanupPart { remaining, index: part, step, after, replacement } = cleanup_part;
+        let point = replay.point;
         let operation = point.kind();
         let occurrence = operation.occurrence();
         let scope_exit = matches!(operation, AnalysisOperationKind::ScopeExit { .. });
         let access = remaining[0];
-        let solving = mutate.is_some();
+        let solving = replay.mutate.is_some();
         let path = step.selection().target();
         let route = step.selection().route.as_ref();
         let reached = path.and_then(|path| cleanup_path(path, replacement));
 
         if matches!(step, Step::Opaque { .. }) {
-            return self.dispose_opaque_part(state, remaining, part, step, observe, point, replacement, mutate);
+            return self.dispose_opaque_part(state, cleanup_part, replay);
         }
 
         let Step::Lifecycle { ty, place, whole, represented, .. } = step else {
@@ -535,7 +534,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         if scope_exit
             && !*represented
-            && let Some(observe) = observe
+            && let Some(observe) = &mut replay.observe
             && slots.peek().is_some()
         {
             observe(CleanupObservation::Part {
@@ -579,7 +578,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
             let evidence = Arc::new(evidence);
 
-            if let Some(observe) = observe {
+            if let Some(observe) = &mut replay.observe {
                 observe(CleanupObservation::Invocation {
                     access,
                     part,
@@ -592,7 +591,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 });
             }
 
-            let completion = if let Some(mutate) = mutate {
+            let completion = if let Some(mutate) = &mut replay.mutate {
                 let mut completion = None;
 
                 let outcomes = template
@@ -629,7 +628,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 completion
             } else {
                 let Some(completion) =
-                    self.replay_cleanup_action(state, action, remaining, Some((&evidence, template)), observe)
+                    self.replay_cleanup_action(state, action, remaining, Some((&evidence, template)), &mut replay.observe)
                 else {
                     return false;
                 };
@@ -645,21 +644,15 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         true
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "one opaque cleanup part retains its selected receiver and mutation observer"
-    )]
     fn dispose_opaque_part(
         &self,
         state: &mut ExecutionState,
-        remaining: &[StorageAccessId],
-        part: usize,
-        step: &Step,
-        observe: &mut Option<&mut Observer<'_>>,
-        point: &AnalysisOperation,
-        replacement: Option<ReplacementPath<'_>>,
-        mutate: &mut Option<&mut Mutation<'_>>,
+        cleanup_part: CleanupPart<'_>,
+        replay: &mut CleanupReplay<'_, '_, '_>,
     ) -> bool {
+        let CleanupPart { remaining, index: part, step, replacement, .. } = cleanup_part;
+        let point = replay.point;
+
         let Step::Opaque { ty, releases_storage, failures, .. } = step else {
             unreachable!("opaque part retains its selected cleanup step");
         };
@@ -678,12 +671,12 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             kind: StorageCleanupActionKind::Opaque,
         };
 
-        if mutate.is_none() && !self.cleanup_action_reached(action) {
+        if replay.mutate.is_none() && !self.cleanup_action_reached(action) {
             return true;
         }
 
         if matches!(operation, AnalysisOperationKind::ScopeExit { .. })
-            && let Some(observe) = observe
+            && let Some(observe) = &mut replay.observe
         {
             observe(CleanupObservation::Part {
                 access,
@@ -700,7 +693,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         .then(|| reached.as_deref().map(|path| self.storage_path_value(state, path)))
         .flatten();
 
-        if let Some(mutate) = mutate {
+        if let Some(mutate) = &mut replay.mutate {
             let mut completion = None;
 
             // Inactive cleanup can retain reports even when its captures
@@ -723,7 +716,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             )) {
                 return false;
             }
-        } else if self.replay_cleanup_action(state, action, remaining, None, observe).is_none() {
+        } else if self.replay_cleanup_action(state, action, remaining, None, &mut replay.observe).is_none() {
             return false;
         }
 
