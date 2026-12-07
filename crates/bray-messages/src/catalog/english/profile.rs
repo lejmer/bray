@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use bray_profile::{
     CompilationProfileComparison, CompilationProfileMetricDescriptor, CompilationProfileReport,
-    CompilationProfileSummary, CompilationProfileUnit,
+    CompilationProfileSummary, CompilationProfileUnit, ProfileMetricKind, ProfileOperation, ProfileQueryKind,
 };
 
 use super::metric::{bytes, duration, grouped};
@@ -11,7 +11,7 @@ use crate::units::percentage_ratio;
 
 const RANKED_ENTRY_LIMIT: usize = 10;
 const LABEL_WIDTH: usize = 28;
-const NAME_WIDTH: usize = 34;
+const NAME_WIDTH: usize = 37;
 
 pub(crate) fn summary(report: &CompilationProfileReport) -> String {
     let summary = CompilationProfileSummary::new(report);
@@ -261,11 +261,11 @@ fn write_scheduling_wave_table(output: &mut String, report: &CompilationProfileR
 
     for class in &report.scheduler.wave_classes {
         let context = if let Some(descriptor) = class.query_id.and_then(|id| report.query_descriptor(id)) {
-            display_name(&descriptor.name)
+            query_phrase(descriptor.query())
         } else if let Some(descriptor) = class.operation_id.and_then(|id| report.operation_descriptor(id)) {
-            display_name(&descriptor.name)
+            operation_phrase(descriptor.operation())
         } else {
-            "unscoped".to_owned()
+            "unscoped"
         };
 
         let _ = writeln!(
@@ -300,7 +300,7 @@ fn write_operation_table(output: &mut String, summary: CompilationProfileSummary
         let _ = writeln!(
             output,
             "  {:<NAME_WIDTH$} {:>10} {:>12} {:>12} {:>12} {:>8}",
-            display_name(&descriptor.name),
+            operation_phrase(descriptor.operation()),
             grouped(statistics.executions),
             duration(Duration::from_nanos(statistics.total_nanoseconds)),
             duration(Duration::from_nanos(statistics.self_nanoseconds)),
@@ -329,7 +329,7 @@ fn write_query_table(output: &mut String, summary: CompilationProfileSummary<'_>
         let _ = writeln!(
             output,
             "  {:<NAME_WIDTH$} {:>10} {:>12} {:>12} {:>12} {:>12}",
-            display_name(&descriptor.name),
+            query_phrase(descriptor.query()),
             grouped(statistics.evaluations),
             duration(Duration::from_nanos(statistics.evaluation_nanoseconds)),
             duration(Duration::from_nanos(statistics.evaluation_self_nanoseconds)),
@@ -365,7 +365,7 @@ fn write_ready_query_table(output: &mut String, summary: CompilationProfileSumma
         let _ = writeln!(
             output,
             "  {:<NAME_WIDTH$} {:>12} {:>9} {:>12} {:>12}",
-            display_name(&descriptor.name),
+            query_phrase(descriptor.query()),
             grouped(statistics.cache_hits),
             percentage_ratio(statistics.cache_hits, statistics.requests),
             duration(Duration::from_nanos(statistics.ready_value_nanoseconds)),
@@ -395,7 +395,7 @@ fn write_query_propagation_table(output: &mut String, summary: CompilationProfil
             let _ = writeln!(
                 output,
                 "  {:<NAME_WIDTH$} {:>10} {:>14} {:>12} {:>14}",
-                display_name(&descriptor.name),
+                query_phrase(descriptor.query()),
                 grouped(statistics.published_values),
                 bytes(statistics.published_inline_bytes),
                 grouped(statistics.cloned_values),
@@ -420,7 +420,7 @@ fn write_query_propagation_table(output: &mut String, summary: CompilationProfil
         let _ = writeln!(
             output,
             "  {:<NAME_WIDTH$} {:>10} {:>10} {:>10} {:>10} {:>10} {:>10}",
-            display_name(&descriptor.name),
+            query_phrase(descriptor.query()),
             grouped(statistics.diagnostic_collections),
             grouped(statistics.result_diagnostics),
             grouped(statistics.diagnostic_copies),
@@ -444,7 +444,7 @@ fn write_metric_table(output: &mut String, summary: CompilationProfileSummary<'_
         let _ = writeln!(
             output,
             "  {:<NAME_WIDTH$} {:>12}",
-            display_name(&descriptor.name),
+            metric_phrase(descriptor.metric()),
             metric_value(descriptor, metric.value)
         );
     }
@@ -468,7 +468,7 @@ fn write_operation_changes(output: &mut String, comparison: CompilationProfileCo
     for change in changes {
         write_named_duration_change(
             output,
-            &display_name(&change.descriptor.name),
+            operation_phrase(change.descriptor.operation()),
             change.before_self_nanoseconds,
             change.after_self_nanoseconds,
         );
@@ -493,7 +493,7 @@ fn write_query_changes(output: &mut String, comparison: CompilationProfileCompar
     for change in changes {
         write_named_duration_change(
             output,
-            &display_name(&change.descriptor.name),
+            query_phrase(change.descriptor.query()),
             change.before_evaluation_self_nanoseconds,
             change.after_evaluation_self_nanoseconds,
         );
@@ -516,7 +516,7 @@ fn write_metric_changes(output: &mut String, comparison: CompilationProfileCompa
         let _ = writeln!(
             output,
             "  {:<NAME_WIDTH$} {:>12} -> {:>12}",
-            display_name(&change.descriptor.name),
+            metric_phrase(change.descriptor.metric()),
             before,
             after
         );
@@ -575,26 +575,172 @@ fn metric_value(descriptor: &CompilationProfileMetricDescriptor, value: u64) -> 
     }
 }
 
-fn display_name(canonical: &str) -> String {
-    let name = canonical
-        .strip_prefix("compiler.")
-        .unwrap_or(canonical)
-        .replace(['.', '_'], " ");
-
-    if name.chars().count() <= NAME_WIDTH {
-        return name;
+const fn operation_phrase(operation: ProfileOperation) -> &'static str {
+    match operation {
+        ProfileOperation::CompilationLoad => "compilation load",
+        ProfileOperation::QueryEvaluation => "query evaluation",
+        ProfileOperation::SchedulerQueue => "scheduler queue",
+        ProfileOperation::DependencyWait => "query dependency wait",
+        ProfileOperation::Lowering => "lowering",
+        ProfileOperation::CodeGeneration => "code generation",
+        ProfileOperation::Linking => "linking",
+        ProfileOperation::Emission => "emission",
+        ProfileOperation::InterfaceExport => "interface export",
+        ProfileOperation::EmissionCodeGeneration => "emission code generation",
+        ProfileOperation::LinkInputStaging => "link input staging",
+        ProfileOperation::EmissionLinking => "emission linking",
+        ProfileOperation::ArtifactPublication => "artifact publication",
+        ProfileOperation::NativeRootSelection => "native root selection",
+        ProfileOperation::NativeReachability => "native reachability",
+        ProfileOperation::NativeHostPreparation => "native host preparation",
+        ProfileOperation::NativePartitioning => "native partitioning",
+        ProfileOperation::NativeMapping => "native mapping",
+        ProfileOperation::NativePlanFinalization => "native plan finalization",
+        ProfileOperation::InterfaceFragmentDiscovery => "interface fragment discovery",
+        ProfileOperation::InterfaceCommit => "interface commit",
+        ProfileOperation::NativePackageAssembly => "native package assembly",
     }
+}
 
-    let mut shortened = name.chars().take(NAME_WIDTH - 1).collect::<String>();
+const fn query_phrase(query: ProfileQueryKind) -> &'static str {
+    match query {
+        ProfileQueryKind::TargetValidity => "target validity",
+        ProfileQueryKind::ModuleContributionGate => "module contribution gate",
+        ProfileQueryKind::CallableTypeDirectives => "callable type directives",
+        ProfileQueryKind::BoundUnit => "bound unit",
+        ProfileQueryKind::CheckDiagnostics => "check diagnostics",
+        ProfileQueryKind::ConstantInstance => "constant instance",
+        ProfileQueryKind::ConstantCall => "constant call",
+        ProfileQueryKind::ConstantCallCycle => "constant call cycle",
+        ProfileQueryKind::CheckedControlFlow => "checked control flow",
+        ProfileQueryKind::CheckedPatterns => "checked patterns",
+        ProfileQueryKind::StoragePlan => "storage plan",
+        ProfileQueryKind::MemoryOperations => "memory operations",
+        ProfileQueryKind::CheckedBodyBehavior => "checked body behavior",
+        ProfileQueryKind::LoweredUnit => "lowered unit",
+        ProfileQueryKind::CodegenArtifact => "codegen artifact",
+        ProfileQueryKind::NativeProduct => "native product",
+        ProfileQueryKind::DeclaredValueTypeTemplates => "declared value type templates",
+        ProfileQueryKind::ExpressionSemantics => "expression semantics",
+        ProfileQueryKind::ProvisionalExpressionSemantics => "provisional expression semantics",
+        ProfileQueryKind::SymbolicConstantTerm => "symbolic constant term",
+        ProfileQueryKind::DeclarationChunk => "declaration chunk",
+        ProfileQueryKind::DeclarationTable => "declaration table",
+        ProfileQueryKind::ProductSourceGraph => "product source graph",
+        ProfileQueryKind::ProductSemantics => "product semantics",
+        ProfileQueryKind::TestDiscovery => "test discovery",
+        ProfileQueryKind::DiscoverySymbolGraph => "discovery symbol graph",
+        ProfileQueryKind::DependencyInterface => "dependency interface",
+        ProfileQueryKind::DependencyImplementation => "dependency implementation",
+        ProfileQueryKind::ImportedDiagnostics => "imported diagnostics",
+        ProfileQueryKind::ImplementationHeaderIndex => "implementation header index",
+        ProfileQueryKind::ImplementationCandidateSet => "implementation candidate set",
+        ProfileQueryKind::TraitImplementationConformance => "trait implementation conformance",
+        ProfileQueryKind::GenericConstraintSatisfaction => "generic constraint satisfaction",
+        ProfileQueryKind::ImplementationSelection => "implementation selection",
+        ProfileQueryKind::IterationSource => "iteration source",
+        ProfileQueryKind::ImportedSemanticGraph => "imported semantic graph",
+        ProfileQueryKind::ImportedSemanticRecord => "imported semantic record",
+        ProfileQueryKind::ImportedConstantCallableBody => "imported constant callable body",
+        ProfileQueryKind::ImportedExecutableTemplate => "imported executable template",
+        ProfileQueryKind::ImplementationParticipation => "implementation participation",
+        ProfileQueryKind::ImplementationCoherence => "implementation coherence",
+        ProfileQueryKind::CallableOverloadValidation => "callable overload validation",
+        ProfileQueryKind::ForeignCallableContract => "foreign callable contract",
+        ProfileQueryKind::ForeignCallableValidation => "foreign callable validation",
+        ProfileQueryKind::TypeAssociatedSurface => "type associated surface",
+        ProfileQueryKind::DeclaredTypeRepresentation => "declared type representation",
+        ProfileQueryKind::TypeAssociatedImplementationIndex => "type-associated implementation index",
+        ProfileQueryKind::ImportedSymbolSkeleton => "imported symbol outline",
+        ProfileQueryKind::PackageInterfaceExportBundle => "package interface export bundle",
+        ProfileQueryKind::SemanticDiagnostics => "semantic diagnostics",
+        ProfileQueryKind::SourceUnitSyntax => "source unit syntax",
+        ProfileQueryKind::SourceReferenceIndex => "source reference index",
+        ProfileQueryKind::SymbolGraph => "symbol graph",
+        ProfileQueryKind::Symbol => "symbol",
+        ProfileQueryKind::SyntaxTree => "syntax tree",
+        ProfileQueryKind::ForeignStaticContract => "foreign static contract",
+        ProfileQueryKind::BodySemantics => "body semantics",
+        ProfileQueryKind::ExecutionCandidates => "execution candidates",
+        ProfileQueryKind::CertifiedExecution => "certified execution",
+        ProfileQueryKind::DeclaredUnits => "declared units",
+        ProfileQueryKind::OptimizedMir => "optimized mir",
+        ProfileQueryKind::SourceOutputUnit => "source output unit",
+        ProfileQueryKind::ExecutionGuaranteeDiagnostics => "execution guarantee diagnostics",
+        ProfileQueryKind::ImportedStandardLibraryRecognition => "imported standard library recognition",
+        ProfileQueryKind::UnwindCandidate => "unwind candidate",
+        ProfileQueryKind::UnwindBehavior => "unwind behavior",
+        ProfileQueryKind::SelectedBodyBehavior => "selected body behavior",
+        ProfileQueryKind::PreparedBodyAnalysis => "prepared body analysis",
+        ProfileQueryKind::ResultDependencyComponent => "result dependency component",
+        ProfileQueryKind::GeneratedLifecycle => "generated lifecycle",
+        ProfileQueryKind::CleanupCompletion => "cleanup completion",
+        ProfileQueryKind::DestructionBody => "destruction body",
+        ProfileQueryKind::ConstantBodyTemplate => "constant body template",
+    }
+}
 
-    shortened.push('…');
-
-    shortened
+const fn metric_phrase(metric: ProfileMetricKind) -> &'static str {
+    match metric {
+        ProfileMetricKind::SourceUnits => "source units",
+        ProfileMetricKind::SourceBytes => "source bytes",
+        ProfileMetricKind::SyntaxTokens => "syntax tokens",
+        ProfileMetricKind::Declarations => "declarations",
+        ProfileMetricKind::BoundUnits => "bound units",
+        ProfileMetricKind::CheckedBodies => "checked bodies",
+        ProfileMetricKind::MirUnits => "MIR units",
+        ProfileMetricKind::MirBlocks => "MIR blocks",
+        ProfileMetricKind::MirOperations => "MIR operations",
+        ProfileMetricKind::ConcreteInstances => "concrete instances",
+        ProfileMetricKind::CodegenUnits => "code generation units",
+        ProfileMetricKind::InterfaceSections => "interface sections",
+        ProfileMetricKind::InterfaceBytes => "interface bytes",
+        ProfileMetricKind::LinkInputs => "link inputs",
+        ProfileMetricKind::RuntimeNativeUnits => "runtime native units",
+        ProfileMetricKind::RuntimeNativeBytes => "runtime native bytes",
+        ProfileMetricKind::OptimizationModules => "optimization modules",
+        ProfileMetricKind::OptimizationProcessedModules => "optimization processed modules",
+        ProfileMetricKind::OptimizationInputBytes => "optimization input bytes",
+        ProfileMetricKind::OptimizationWorkers => "optimization workers",
+        ProfileMetricKind::OptimizationPreservationRoots => "optimization preservation roots",
+        ProfileMetricKind::OptimizationImportedFunctions => "optimization imported functions",
+        ProfileMetricKind::OptimizationImportedData => "optimization imported data",
+        ProfileMetricKind::OptimizationEliminatedFunctions => "optimization eliminated functions",
+        ProfileMetricKind::OptimizationEliminatedData => "optimization eliminated data",
+        ProfileMetricKind::OptimizationEliminatedBytes => "optimization eliminated bytes",
+        ProfileMetricKind::OptimizationCacheHits => "optimization cache hits",
+        ProfileMetricKind::OptimizationCacheMisses => "optimization cache misses",
+        ProfileMetricKind::OptimizationCacheWrites => "optimization cache writes",
+        ProfileMetricKind::OptimizationReusedPartitions => "optimization reused partitions",
+        ProfileMetricKind::OptimizationPeakResidentBytes => "optimization peak resident bytes",
+        ProfileMetricKind::OptimizationActiveWorkers => "optimization active workers",
+        ProfileMetricKind::EmittedArtifacts => "emitted artifacts",
+        ProfileMetricKind::EmittedBytes => "emitted bytes",
+        ProfileMetricKind::SchedulerHelpers => "scheduler helpers",
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::duration_change;
+    use bray_profile::{ProfileMetricKind, ProfileOperation, ProfileQueryKind};
+
+    use super::{NAME_WIDTH, duration_change, metric_phrase, operation_phrase, query_phrase};
+    use crate::catalog::english::guard::forbidden_profile_term;
+
+    #[test]
+    fn every_descriptor_phrase_fits_its_table_column_and_catalog_vocabulary() {
+        let phrases = ProfileOperation::all()
+            .map(operation_phrase)
+            .into_iter()
+            .chain(ProfileQueryKind::all().map(query_phrase))
+            .chain(ProfileMetricKind::all().map(metric_phrase));
+
+        for phrase in phrases {
+            assert!(phrase.chars().count() <= NAME_WIDTH, "{phrase:?} exceeds the name column");
+            assert!(!phrase.contains([';', '—']), "{phrase:?} uses prohibited prose punctuation");
+            assert_eq!(forbidden_profile_term(phrase), None, "{phrase:?}");
+        }
+    }
 
     #[test]
     fn duration_changes_preserve_signed_percentages_and_zero_baselines() {

@@ -70,7 +70,7 @@ mod tests {
                 queries: Vec::new(),
                 metrics: vec![bray_profile::CompilationProfileMetricDescriptor {
                     id: 1,
-                    name: "total_wait".to_owned(),
+                    name: "compiler.scheduler.helpers".to_owned(),
                     unit: bray_profile::CompilationProfileUnit::Nanoseconds,
                     category: bray_profile::CompilationProfileCategory::Wait,
                     aggregation: bray_profile::CompilationProfileAggregation::Sum,
@@ -107,7 +107,7 @@ mod tests {
         assert!(
             output
                 .lines()
-                .find(|line| line.contains("total wait"))
+                .find(|line| line.contains("scheduler helpers"))
                 .expect("duration metric must render")
                 .ends_with("1.5 min")
         );
