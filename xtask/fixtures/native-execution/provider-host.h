@@ -115,7 +115,13 @@ typedef struct
     const provider_operations* provider;
 } product_host_descriptor;
 
-extern const product_host_descriptor bray_linked_product_host;
+// An image that defines the descriptor sets this to its export attribute. Windows needs the export on the first
+// declaration.
+#ifndef PROVIDER_DESCRIPTOR_EXPORT
+#define PROVIDER_DESCRIPTOR_EXPORT
+#endif
+
+extern PROVIDER_DESCRIPTOR_EXPORT const product_host_descriptor bray_linked_product_host;
 
 typedef struct provider_host_owner
 {
