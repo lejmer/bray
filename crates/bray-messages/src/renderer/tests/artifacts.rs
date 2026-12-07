@@ -381,3 +381,83 @@ fn runtime_role_abi_failure_preserves_the_rejected_entry_and_signature_context()
         assert!(rendered.message().contains("actual panic report context: true"));
     }
 }
+
+#[test]
+fn executable_template_failures_name_their_field_and_values() {
+    use bray_diagnostics::{
+        DiagnosticExecutableTemplateField as Field, DiagnosticInterfaceMalformedCause as Cause,
+        DiagnosticInterfaceValidationContext as Context, DiagnosticInterfaceValidationFailure as Failure,
+        DiagnosticInterfaceValidationField,
+    };
+
+    let malformed = |cause| Failure::Malformed { context: Context::ExecutableTemplate, cause };
+    let field = DiagnosticInterfaceValidationField::ExecutableTemplate;
+
+    let cases = [
+        (
+            malformed(Cause::InvalidDiscriminant { field: field(Field::BinaryOperator), actual: 21 }),
+            "executable template has unknown binary operator value 21",
+        ),
+        (
+            malformed(Cause::ValueMismatch {
+                field: field(Field::FormatVersion),
+                expected: 1,
+                actual: 2,
+            }),
+            "executable template has format version value 2, but 1 is required",
+        ),
+        (
+            malformed(Cause::InvalidReference {
+                field: field(Field::Type),
+                index: 40,
+                available: 12,
+            }),
+            "executable template has type reference 40, but only 12 entries are available",
+        ),
+        (
+            malformed(Cause::UndeclaredReference { field: field(Field::Type), index: 40 }),
+            "executable template has undeclared type reference 40",
+        ),
+        (
+            malformed(Cause::Unsupported { field: field(Field::TextValue) }),
+            "executable template has unsupported text value",
+        ),
+        (
+            malformed(Cause::OrderingViolation {
+                field: field(Field::PanicSourceRange),
+                previous: 10,
+                actual: 7,
+            }),
+            "executable template has out-of-order panic source range values 10 then 7",
+        ),
+        (
+            malformed(Cause::InvalidValue { field: field(Field::UnitStructure) }),
+            "executable template has invalid unit structure",
+        ),
+        (
+            Failure::Truncated {
+                context: Context::ExecutableTemplate,
+                field: field(Field::RuntimeVersion),
+                offset: 2,
+                expected_length: 2,
+                actual_length: 1,
+            },
+            "executable template ends while reading runtime version at byte 2: 2 bytes are required, but 1 remain",
+        ),
+        (
+            Failure::ExecutableTemplateTargetMismatch { expected: [0x11; 32], actual: [0x22; 32] },
+            "executable template was lowered for target contract 0x2222222222222222222222222222222222222222222222222222222222222222, but target contract 0x1111111111111111111111111111111111111111111111111111111111111111 is required",
+        ),
+    ];
+
+    for (failure, expected) in cases {
+        let diagnostic = Diagnostic::new(
+            DiagnosticId::new(0),
+            DiagnosticKind::InterfaceValidationFailed,
+            SeverityKind::Error,
+        )
+        .with_arg(DiagnosticArg::interface_validation_failure(failure));
+
+        assert_eq!(DiagnosticRenderer::english().render(&diagnostic).message(), expected);
+    }
+}
