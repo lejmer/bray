@@ -13,5 +13,5 @@ mod publication;
 mod stored;
 mod transfer;
 
-pub(super) use escape::{ReachedReferenceRegions, ResolvedEscapes};
+pub(super) use escape::ReachedReferenceRegions;
 pub(super) use outputs::InvocationOutputs;
