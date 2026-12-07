@@ -128,7 +128,10 @@ fn clear_staging_output(plan: &LinkPlan) -> Result<(), LinkFailure> {
     match std::fs::remove_file(output.destination().path()) {
         Ok(()) => Ok(()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(_) => Err(LinkFailure::Invocation),
+        Err(error) => Err(LinkFailure::StaleOutputRemoval {
+            output: output.destination().id(),
+            kind: error.kind(),
+        }),
     }
 }
 

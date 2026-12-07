@@ -1292,6 +1292,39 @@ impl DiagnosticKind {
                 ],
                 link_plan_components!(&[InputIndex, LinkRequirement,]),
             ),
+            Self::LinkerInputReadFailed => Self::quality_artifact(
+                &[
+                    InputIndex,
+                    LinkRequirement,
+                    IoErrorKind,
+                    TargetTriple,
+                    ActualProductIdentity,
+                    LinkerDriverIdentity,
+                ],
+                link_plan_components!(&[InputIndex, LinkRequirement, IoErrorKind,]),
+            ),
+            Self::LinkerOutputReadFailed => Self::quality_artifact(
+                &[
+                    ArtifactOrdinal,
+                    LinkRequirement,
+                    FilePath,
+                    IoErrorKind,
+                    TargetTriple,
+                    ActualProductIdentity,
+                    LinkerDriverIdentity,
+                ],
+                link_plan_components!(&[ArtifactOrdinal, LinkRequirement, FilePath, IoErrorKind,]),
+            ),
+            Self::LinkerStaleOutputRemovalFailed => Self::quality_artifact(
+                &[
+                    FilePath,
+                    IoErrorKind,
+                    TargetTriple,
+                    ActualProductIdentity,
+                    LinkerDriverIdentity,
+                ],
+                link_plan_components!(&[FilePath, IoErrorKind,]),
+            ),
             Self::LinkerOutputMissing | Self::LinkerOutputInvalid => Self::quality_artifact(
                 &[
                     ArtifactOrdinal,

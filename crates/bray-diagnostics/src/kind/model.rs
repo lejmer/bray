@@ -705,6 +705,8 @@ define_diagnostic_kinds! {
     LinkerDriverIncompatible,
     /// A planned native link input is unavailable.
     LinkerInputMissing,
+    /// The host failed to inspect a planned native link input.
+    LinkerInputReadFailed,
     /// The native linker response file could not be prepared.
     LinkerResponseFileFailed,
     /// The native linker process could not complete successfully.
@@ -719,6 +721,10 @@ define_diagnostic_kinds! {
     LinkerOutputMissing,
     /// A produced native linker output violates its staging contract.
     LinkerOutputInvalid,
+    /// The host failed to inspect a produced native linker output.
+    LinkerOutputReadFailed,
+    /// The host failed to remove a stale archive output before archiving.
+    LinkerStaleOutputRemovalFailed,
     /// The native linker could not acquire its required process resources.
     LinkerResourceExhausted,
     /// The pinned linker optimization report violated its typed contract.
@@ -1074,6 +1080,9 @@ impl DiagnosticKind {
             Self::LinkerDriverUnavailable => 9115,
             Self::LinkerDriverIncompatible => 9116,
             Self::LinkerInputMissing => 9117,
+            Self::LinkerInputReadFailed => 9128,
+            Self::LinkerOutputReadFailed => 9129,
+            Self::LinkerStaleOutputRemovalFailed => 9130,
             Self::LinkerResponseFileFailed => 9118,
             Self::LinkerInvocationFailed => 9119,
             Self::LinkerOutputMissing => 9120,
@@ -1446,6 +1455,9 @@ impl DiagnosticKind {
             Self::LinkerDriverUnavailable => "linker_driver_unavailable",
             Self::LinkerDriverIncompatible => "linker_driver_incompatible",
             Self::LinkerInputMissing => "linker_input_missing",
+            Self::LinkerInputReadFailed => "linker_input_read_failed",
+            Self::LinkerOutputReadFailed => "linker_output_read_failed",
+            Self::LinkerStaleOutputRemovalFailed => "linker_stale_output_removal_failed",
             Self::LinkerResponseFileFailed => "linker_response_file_failed",
             Self::LinkerInvocationFailed => "linker_invocation_failed",
             Self::LinkerOutputMissing => "linker_output_missing",
