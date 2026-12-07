@@ -102,11 +102,29 @@ static void fail(const char* reason)
     _Exit(97);
 }
 
-static void start(void)
+// The Windows C runtime deprecates getenv in favor of _dupenv_s, which other C libraries lack.
+static uint64_t seed_from_environment(void)
 {
+#if defined(_WIN32)
+    char* text = NULL;
+    size_t length = 0;
+    uint64_t value = 0;
+
+    if (_dupenv_s(&text, &length, "BRAY_THREAD_SEED") == 0 && text != NULL)
+        value = strtoull(text, NULL, 10);
+
+    free(text);
+    return value;
+#else
     const char* text = getenv("BRAY_THREAD_SEED");
 
-    seed = text == NULL ? 0 : strtoull(text, NULL, 10);
+    return text == NULL ? 0 : strtoull(text, NULL, 10);
+#endif
+}
+
+static void start(void)
+{
+    seed = seed_from_environment();
     random_state = (seed + 1) * 0x9E3779B97F4A7C15u;
     create_gate(&threads[0].gate);
     thread_count = 1;

@@ -89,15 +89,24 @@ fn build_temporal(manifest: &Path) {
         .define("HAS_REMOTE_API", "0")
         .define("USE_OS_TZDB", "0")
         .define("ONLY_C_LOCALE", "1")
-        .define("NOMINMAX", None)
+        .define("NOMINMAX", None);
+
+    configure_discardable_sections(&mut native);
+
+    // The date library is vendored third-party source, so its warnings stay off. Its objects join the
+    // provider's archive.
+    let date_objects = native
+        .clone()
         .file(date.join("src/tz.cpp"))
-        .warnings(false);
+        .warnings(false)
+        .compile_intermediates();
+
+    native.objects(date_objects);
 
     for partition in &provenance.provider.capability_partitions {
         native.file(provider.join(&partition.translation_unit));
     }
 
-    configure_discardable_sections(&mut native);
     native.compile("bray_temporal_provider");
 
     if env::var("CARGO_CFG_TARGET_OS").is_ok_and(|target| target == "windows") {

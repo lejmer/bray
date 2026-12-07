@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <unordered_map>
@@ -172,6 +173,30 @@ extern "C" std::uint32_t bray_temporal_zone_load(
     }
 }
 
+namespace
+{
+    // Returns the TZ override, or an empty name when TZ is unset. The Windows C runtime deprecates
+    // getenv in favor of _dupenv_s, which other C libraries lack.
+    std::string zone_override()
+    {
+#ifdef _WIN32
+        char* value = nullptr;
+        std::size_t length = 0;
+
+        if (_dupenv_s(&value, &length, "TZ") != 0 || value == nullptr)
+            return {};
+
+        const std::unique_ptr<char, decltype(&std::free)> owned(value, &std::free);
+
+        return std::string(owned.get());
+#else
+        const char* value = std::getenv("TZ");
+
+        return value == nullptr ? std::string() : std::string(value);
+#endif
+    }
+}
+
 extern "C" std::uint32_t bray_temporal_zone_local(std::uint64_t* handle)
 {
     if (handle == nullptr)
@@ -181,7 +206,7 @@ extern "C" std::uint32_t bray_temporal_zone_local(std::uint64_t* handle)
     {
         initialize_database();
 
-        if (const auto* name = std::getenv("TZ"); name != nullptr && *name != '\0')
+        if (const auto name = zone_override(); !name.empty())
             return publish_zone(date::locate_zone(name), handle);
 
         return publish_zone(date::current_zone(), handle);

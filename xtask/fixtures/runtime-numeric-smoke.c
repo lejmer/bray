@@ -28,14 +28,12 @@ extern void bray_runtime_complex_power(uint32_t width, const NumericComplexBits*
 
 static int check_numeric_runtime(void)
 {
-    const char* path = getenv("BRAY_NUMERIC_VECTORS");
-
-    if (path == NULL)
+    if (!environment_defines("BRAY_NUMERIC_VECTORS"))
     {
         return 80;
     }
 
-    FILE* input = fopen(path, "rb");
+    FILE* input = open_environment_file("BRAY_NUMERIC_VECTORS");
 
     if (input == NULL)
     {

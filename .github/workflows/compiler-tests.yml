@@ -32,3 +32,32 @@ jobs:
     with:
       os: ${{ matrix.os }}
       full: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+
+  # Contributors run `cargo xtask style` before they commit, so this job is only a backstop. It
+  # builds nothing but the task runner and nothing waits for it, so a style miss fails within
+  # minutes and cancels nothing. It runs on both images because Windows checks out sources with
+  # CRLF line endings and reports paths with backslashes.
+  style:
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+      # A cache of its own, because the other jobs' caches hold the whole workspace and take
+      # longer to restore than the task runner takes to build. Only the default branch saves it.
+      - name: Restore compiled Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/develop' }}
+      # Warnings such as module-too-large fail here too, although they do not fail the local check.
+      - name: Check source style
+        run: cargo xtask style check --deny-warnings

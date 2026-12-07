@@ -6,13 +6,17 @@ use crate::{command, workspace};
 
 pub(crate) fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
     let result = (|| {
-        let check_only = match arguments.next().as_deref() {
-            None => false,
-            Some("check") => {
-                command::reject_trailing_argument(arguments)?;
+        let (check_only, deny_warnings) = match arguments.next().as_deref() {
+            None => (false, false),
+            Some("check") => match arguments.next().as_deref() {
+                None => (true, false),
+                Some("--deny-warnings") => {
+                    command::reject_trailing_argument(arguments)?;
 
-                true
-            }
+                    (true, true)
+                }
+                Some(argument) => return Err(format!("unexpected style check argument: {argument}")),
+            },
             Some(action) => return Err(format!("unexpected style command: {action}")),
         };
 
@@ -24,7 +28,7 @@ pub(crate) fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
 
         if check_only {
             crate::progress::run("Checking Rust formatting", || rustfmt(&root, true))?;
-            crate::progress::run("Checking Rust structural style", || rust_style::check_workspace(&root))?;
+            crate::progress::run("Checking Rust structural style", || check_rust_style(&root, deny_warnings))?;
 
             crate::source_format::check_workspace(&root)
         } else {
@@ -44,6 +48,19 @@ pub(crate) fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// Checks the Rust structural style. Warnings fail the check only when `deny_warnings` is set, which CI uses.
+fn check_rust_style(root: &Path, deny_warnings: bool) -> Result<(), String> {
+    let warning_count = rust_style::check_workspace(root)?;
+
+    if deny_warnings && warning_count > 0 {
+        return Err(format!(
+            "style check found {warning_count} warning(s) and --deny-warnings rejects them"
+        ));
+    }
+
+    Ok(())
 }
 
 /// Workspaces whose members rustfmt formats. `fuzz` is a separate Cargo workspace that the root does not reach.
@@ -163,7 +180,7 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
-    use super::check_fixture_source_names;
+    use super::{check_fixture_source_names, check_rust_style};
 
     fn write_file(root: &Path, relative: &str) {
         let path = root.join(relative);
@@ -267,5 +284,23 @@ mod tests {
 
         assert!(error.contains(&root.path().join("xtask/fixtures").display().to_string()));
         assert!(error.contains("read directory"));
+    }
+
+    #[test]
+    fn deny_warnings_turns_rust_style_warnings_into_a_failure() {
+        let root = crate::workspace::temporary_directory();
+
+        let module = (0..801)
+            .map(|index| format!("const VALUE_{index}: u8 = 0;\n"))
+            .collect::<String>();
+
+        fs::create_dir_all(root.path().join("src")).expect("source directory");
+        fs::write(root.path().join("src/values.rs"), module).expect("large module");
+
+        assert_eq!(check_rust_style(root.path(), false), Ok(()));
+
+        let failure = check_rust_style(root.path(), true).expect_err("--deny-warnings must reject the warning");
+
+        assert!(failure.contains("1 warning(s)"), "{failure}");
     }
 }
