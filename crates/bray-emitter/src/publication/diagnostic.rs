@@ -231,15 +231,13 @@ mod tests {
     use crate::test_support::product_identity;
     use crate::{ArtifactId, ArtifactKind, ManagedArtifactPath, OutputSink, OutputSinkId};
 
-    fn render(kind: PublicationErrorKind, expected: DiagnosticKind) -> bray_diagnostics::Diagnostic {
+    fn publication_diagnostics(kind: PublicationErrorKind) -> DiagnosticBag {
         let artifact = ArtifactId::new(product_identity(), ArtifactKind::Executable, 0);
 
         let (_, diagnostic) =
             PublicationError::new(artifact, kind).into_diagnostic(DiagnosticId::new(0), SeverityKind::Error);
 
-        assert_goal_state_diagnostic_kind(&DiagnosticBag::single(diagnostic.clone()), expected);
-
-        diagnostic
+        DiagnosticBag::single(diagnostic)
     }
 
     #[test]
@@ -264,9 +262,16 @@ mod tests {
         ];
 
         for (kind, expected) in cases {
-            let diagnostic = render(kind, expected);
+            let diagnostics = publication_diagnostics(kind);
 
-            assert!(diagnostic.args().iter().all(|arg| arg.name() != DiagnosticArgName::OutputSink));
+            assert_goal_state_diagnostic_kind(&diagnostics, expected);
+
+            assert!(
+                diagnostics
+                    .iter()
+                    .flat_map(|diagnostic| diagnostic.args())
+                    .all(|arg| arg.name() != DiagnosticArgName::OutputSink)
+            );
         }
     }
 
@@ -328,17 +333,28 @@ mod tests {
             ),
         ];
 
-        let cases = sinks
-            .iter()
-            .flat_map(|sink| io_failures.iter().map(move |failure| (sink, failure)))
-            .chain(managed_failures.iter().map(|failure| (&managed, failure)));
+        let names_sink = |diagnostics: &DiagnosticBag, sink: &OutputSink| {
+            diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.args().contains(&DiagnosticArg::output_sink(sink.diagnostic_sink())))
+        };
 
-        for (sink, &(failure, expected)) in cases {
-            let kind = PublicationErrorKind::Output { sink: Box::new(sink.clone()), failure };
+        for sink in &sinks {
+            for (failure, expected) in io_failures {
+                let diagnostics =
+                    publication_diagnostics(PublicationErrorKind::Output { sink: Box::new(sink.clone()), failure });
 
-            let diagnostic = render(kind, expected);
+                assert_goal_state_diagnostic_kind(&diagnostics, expected);
+                assert!(names_sink(&diagnostics, sink));
+            }
+        }
 
-            assert!(diagnostic.args().contains(&DiagnosticArg::output_sink(sink.diagnostic_sink())));
+        for (failure, expected) in managed_failures {
+            let diagnostics =
+                publication_diagnostics(PublicationErrorKind::Output { sink: Box::new(managed.clone()), failure });
+
+            assert_goal_state_diagnostic_kind(&diagnostics, expected);
+            assert!(names_sink(&diagnostics, &managed));
         }
     }
 }
