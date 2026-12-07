@@ -371,172 +371,6 @@ fn validate_operation_result(unit: &MirUnit, operation: &MirOperation) -> Option
 
     Some(())
 }
-#[cfg(test)]
-#[expect(
-    clippy::items_after_test_module,
-    reason = "operation tests stay adjacent to the validation entry points they exercise"
-)]
-mod tests {
-    use bray_bound_tree::{
-        CheckedMemoryOperationKind, InlineAssemblyContract, MemoryAddressKind, MemoryCopyKind, MemoryLayoutQueryKind,
-        MemoryOffsetUnit, MemoryReadKind,
-    };
-
-    use crate::test_support::{test_constant_value, test_other_type, test_type};
-
-    #[test]
-    fn memory_operation_shapes_cover_every_explicit_family() {
-        let ty = test_type();
-        let other = test_other_type();
-        let constant = test_constant_value();
-
-        let assembly = InlineAssemblyContract::try_new(
-            constant,
-            constant,
-            constant,
-            constant,
-            constant,
-            [None; bray_bound_tree::MAX_INLINE_ASSEMBLY_OPERANDS],
-            0,
-            "",
-            "",
-        )
-        .unwrap_or_else(|| panic!("test assembly contract must validate"));
-
-        let cases = [
-            (CheckedMemoryOperationKind::UninitNew { element: ty }, 0, true),
-            (
-                CheckedMemoryOperationKind::UninitPointer { kind: MemoryAddressKind::Shared, element: ty },
-                1,
-                true,
-            ),
-            (CheckedMemoryOperationKind::UninitWrite { element: ty }, 2, true),
-            (CheckedMemoryOperationKind::UninitAssumeInitialized { element: ty }, 1, true),
-            (CheckedMemoryOperationKind::UninitMove { element: ty }, 1, true),
-            (
-                CheckedMemoryOperationKind::BorrowFrom { kind: MemoryAddressKind::Mutable, pointee: ty },
-                2,
-                true,
-            ),
-            (
-                CheckedMemoryOperationKind::Address { kind: MemoryAddressKind::Shared, pointee: ty },
-                1,
-                true,
-            ),
-            (CheckedMemoryOperationKind::Null { pointee: ty }, 0, true),
-            (CheckedMemoryOperationKind::IsNull { pointee: ty }, 1, true),
-            (
-                CheckedMemoryOperationKind::Offset { unit: MemoryOffsetUnit::Element, pointee: ty },
-                2,
-                true,
-            ),
-            (CheckedMemoryOperationKind::Reinterpret { source: ty, target: other }, 1, true),
-            (
-                CheckedMemoryOperationKind::Read { pointee: ty, kind: MemoryReadKind::Move },
-                1,
-                true,
-            ),
-            (CheckedMemoryOperationKind::Write { pointee: ty }, 2, false),
-            (
-                CheckedMemoryOperationKind::Copy { pointee: ty, kind: MemoryCopyKind::NonOverlapping },
-                3,
-                false,
-            ),
-            (
-                CheckedMemoryOperationKind::LayoutQuery { ty, kind: MemoryLayoutQueryKind::Size },
-                0,
-                true,
-            ),
-            (
-                CheckedMemoryOperationKind::LayoutQuery { ty, kind: MemoryLayoutQueryKind::Layout },
-                1,
-                true,
-            ),
-            (CheckedMemoryOperationKind::RawAllocate, 2, true),
-            (CheckedMemoryOperationKind::RawDeallocate, 3, false),
-            (CheckedMemoryOperationKind::Allocate, 1, true),
-            (CheckedMemoryOperationKind::Deallocate, 1, false),
-            (CheckedMemoryOperationKind::RawBufferCapacity, 1, true),
-            (CheckedMemoryOperationKind::RawBufferInitializedCount, 1, true),
-            (CheckedMemoryOperationKind::RawBufferPointer, 1, true),
-            (CheckedMemoryOperationKind::RawBufferInitializedSlice, 1, true),
-            (CheckedMemoryOperationKind::RawBufferInitializedSliceMut, 1, true),
-            (CheckedMemoryOperationKind::RawBufferSparePointer { element: ty }, 1, true),
-            (CheckedMemoryOperationKind::RawBufferRelocate { element: ty }, 2, false),
-            (CheckedMemoryOperationKind::RawBufferSetInitializedCount, 2, false),
-            (CheckedMemoryOperationKind::RawBufferRelease { element: ty }, 1, false),
-            (CheckedMemoryOperationKind::RawBufferReplace { element: ty }, 2, false),
-            (CheckedMemoryOperationKind::ByteBufferFill, 3, false),
-            (CheckedMemoryOperationKind::ByteBufferRead, 2, true),
-            (CheckedMemoryOperationKind::SequenceLength, 1, true),
-            (
-                CheckedMemoryOperationKind::VolatileRead {
-                    pointee: ty,
-                    address_space: bray_bound_tree::VolatileAddressSpace::Host,
-                    kind: MemoryReadKind::Copy,
-                },
-                1,
-                true,
-            ),
-            (
-                CheckedMemoryOperationKind::VolatileWrite {
-                    pointee: ty,
-                    address_space: bray_bound_tree::VolatileAddressSpace::Host,
-                },
-                2,
-                false,
-            ),
-            (CheckedMemoryOperationKind::ExposeAddress { pointee: ty }, 1, true),
-            (CheckedMemoryOperationKind::FromExposedAddress { pointee: ty }, 1, true),
-            (
-                CheckedMemoryOperationKind::CompareAddress {
-                    pointee: ty,
-                    comparison: bray_bound_tree::PointerAddressComparison::Equal,
-                },
-                2,
-                true,
-            ),
-            (
-                CheckedMemoryOperationKind::Fence {
-                    compiler_only: true,
-                    order: bray_bound_tree::MemoryOrder::SequentiallyConsistent,
-                },
-                0,
-                false,
-            ),
-            (CheckedMemoryOperationKind::CatastrophicAbort, 0, false),
-            (CheckedMemoryOperationKind::DebuggerTrap, 0, false),
-            (CheckedMemoryOperationKind::UnreachableTermination, 0, false),
-            (CheckedMemoryOperationKind::SpinLoopHint, 0, false),
-            (CheckedMemoryOperationKind::TargetFeatureEnabled { feature: constant }, 0, true),
-            (
-                CheckedMemoryOperationKind::InlineAssembly {
-                    inputs: ty,
-                    output: Some(ty),
-                    labels: None,
-                    contract: assembly.into(),
-                },
-                1,
-                true,
-            ),
-            (
-                CheckedMemoryOperationKind::InlineAssembly {
-                    inputs: ty,
-                    output: None,
-                    labels: None,
-                    contract: assembly.into(),
-                },
-                1,
-                false,
-            ),
-        ];
-
-        for (kind, operands, produces_value) in cases {
-            assert_eq!(kind.operand_count(), operands);
-            assert_eq!(kind.produces_value(), produces_value);
-        }
-    }
-}
 
 fn validate_call(
     unit: &MirUnit,
@@ -928,4 +762,167 @@ fn validate_value_at(
     }
 
     Some(())
+}
+
+#[cfg(test)]
+mod tests {
+    use bray_bound_tree::{
+        CheckedMemoryOperationKind, InlineAssemblyContract, MemoryAddressKind, MemoryCopyKind, MemoryLayoutQueryKind,
+        MemoryOffsetUnit, MemoryReadKind,
+    };
+
+    use crate::test_support::{test_constant_value, test_other_type, test_type};
+
+    #[test]
+    fn memory_operation_shapes_cover_every_explicit_family() {
+        let ty = test_type();
+        let other = test_other_type();
+        let constant = test_constant_value();
+
+        let assembly = InlineAssemblyContract::try_new(
+            constant,
+            constant,
+            constant,
+            constant,
+            constant,
+            [None; bray_bound_tree::MAX_INLINE_ASSEMBLY_OPERANDS],
+            0,
+            "",
+            "",
+        )
+        .unwrap_or_else(|| panic!("test assembly contract must validate"));
+
+        let cases = [
+            (CheckedMemoryOperationKind::UninitNew { element: ty }, 0, true),
+            (
+                CheckedMemoryOperationKind::UninitPointer { kind: MemoryAddressKind::Shared, element: ty },
+                1,
+                true,
+            ),
+            (CheckedMemoryOperationKind::UninitWrite { element: ty }, 2, true),
+            (CheckedMemoryOperationKind::UninitAssumeInitialized { element: ty }, 1, true),
+            (CheckedMemoryOperationKind::UninitMove { element: ty }, 1, true),
+            (
+                CheckedMemoryOperationKind::BorrowFrom { kind: MemoryAddressKind::Mutable, pointee: ty },
+                2,
+                true,
+            ),
+            (
+                CheckedMemoryOperationKind::Address { kind: MemoryAddressKind::Shared, pointee: ty },
+                1,
+                true,
+            ),
+            (CheckedMemoryOperationKind::Null { pointee: ty }, 0, true),
+            (CheckedMemoryOperationKind::IsNull { pointee: ty }, 1, true),
+            (
+                CheckedMemoryOperationKind::Offset { unit: MemoryOffsetUnit::Element, pointee: ty },
+                2,
+                true,
+            ),
+            (CheckedMemoryOperationKind::Reinterpret { source: ty, target: other }, 1, true),
+            (
+                CheckedMemoryOperationKind::Read { pointee: ty, kind: MemoryReadKind::Move },
+                1,
+                true,
+            ),
+            (CheckedMemoryOperationKind::Write { pointee: ty }, 2, false),
+            (
+                CheckedMemoryOperationKind::Copy { pointee: ty, kind: MemoryCopyKind::NonOverlapping },
+                3,
+                false,
+            ),
+            (
+                CheckedMemoryOperationKind::LayoutQuery { ty, kind: MemoryLayoutQueryKind::Size },
+                0,
+                true,
+            ),
+            (
+                CheckedMemoryOperationKind::LayoutQuery { ty, kind: MemoryLayoutQueryKind::Layout },
+                1,
+                true,
+            ),
+            (CheckedMemoryOperationKind::RawAllocate, 2, true),
+            (CheckedMemoryOperationKind::RawDeallocate, 3, false),
+            (CheckedMemoryOperationKind::Allocate, 1, true),
+            (CheckedMemoryOperationKind::Deallocate, 1, false),
+            (CheckedMemoryOperationKind::RawBufferCapacity, 1, true),
+            (CheckedMemoryOperationKind::RawBufferInitializedCount, 1, true),
+            (CheckedMemoryOperationKind::RawBufferPointer, 1, true),
+            (CheckedMemoryOperationKind::RawBufferInitializedSlice, 1, true),
+            (CheckedMemoryOperationKind::RawBufferInitializedSliceMut, 1, true),
+            (CheckedMemoryOperationKind::RawBufferSparePointer { element: ty }, 1, true),
+            (CheckedMemoryOperationKind::RawBufferRelocate { element: ty }, 2, false),
+            (CheckedMemoryOperationKind::RawBufferSetInitializedCount, 2, false),
+            (CheckedMemoryOperationKind::RawBufferRelease { element: ty }, 1, false),
+            (CheckedMemoryOperationKind::RawBufferReplace { element: ty }, 2, false),
+            (CheckedMemoryOperationKind::ByteBufferFill, 3, false),
+            (CheckedMemoryOperationKind::ByteBufferRead, 2, true),
+            (CheckedMemoryOperationKind::SequenceLength, 1, true),
+            (
+                CheckedMemoryOperationKind::VolatileRead {
+                    pointee: ty,
+                    address_space: bray_bound_tree::VolatileAddressSpace::Host,
+                    kind: MemoryReadKind::Copy,
+                },
+                1,
+                true,
+            ),
+            (
+                CheckedMemoryOperationKind::VolatileWrite {
+                    pointee: ty,
+                    address_space: bray_bound_tree::VolatileAddressSpace::Host,
+                },
+                2,
+                false,
+            ),
+            (CheckedMemoryOperationKind::ExposeAddress { pointee: ty }, 1, true),
+            (CheckedMemoryOperationKind::FromExposedAddress { pointee: ty }, 1, true),
+            (
+                CheckedMemoryOperationKind::CompareAddress {
+                    pointee: ty,
+                    comparison: bray_bound_tree::PointerAddressComparison::Equal,
+                },
+                2,
+                true,
+            ),
+            (
+                CheckedMemoryOperationKind::Fence {
+                    compiler_only: true,
+                    order: bray_bound_tree::MemoryOrder::SequentiallyConsistent,
+                },
+                0,
+                false,
+            ),
+            (CheckedMemoryOperationKind::CatastrophicAbort, 0, false),
+            (CheckedMemoryOperationKind::DebuggerTrap, 0, false),
+            (CheckedMemoryOperationKind::UnreachableTermination, 0, false),
+            (CheckedMemoryOperationKind::SpinLoopHint, 0, false),
+            (CheckedMemoryOperationKind::TargetFeatureEnabled { feature: constant }, 0, true),
+            (
+                CheckedMemoryOperationKind::InlineAssembly {
+                    inputs: ty,
+                    output: Some(ty),
+                    labels: None,
+                    contract: assembly.into(),
+                },
+                1,
+                true,
+            ),
+            (
+                CheckedMemoryOperationKind::InlineAssembly {
+                    inputs: ty,
+                    output: None,
+                    labels: None,
+                    contract: assembly.into(),
+                },
+                1,
+                false,
+            ),
+        ];
+
+        for (kind, operands, produces_value) in cases {
+            assert_eq!(kind.operand_count(), operands);
+            assert_eq!(kind.produces_value(), produces_value);
+        }
+    }
 }
