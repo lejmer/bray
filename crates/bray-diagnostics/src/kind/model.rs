@@ -31,6 +31,8 @@ define_diagnostic_kinds! {
     RequestStandardLibraryPackageIdentityRequired,
     /// A selected package artifact could not be read.
     PackageArtifactReadFailed,
+    /// A compiled package artifact could not be written.
+    PackageArtifactWriteFailed,
     /// A configured standard library manifest is invalid.
     StandardLibraryManifestInvalid,
     /// A configured standard library artifact has an unexpected byte length.
@@ -754,6 +756,7 @@ impl DiagnosticKind {
             Self::RequestReservedPackageIdentity => 1107,
             Self::RequestStandardLibraryPackageIdentityRequired => 1108,
             Self::PackageArtifactReadFailed => 1109,
+            Self::PackageArtifactWriteFailed => 1120,
             Self::StandardLibraryManifestInvalid => 1110,
             Self::StandardLibraryArtifactLengthMismatch => 1111,
             Self::StandardLibraryArtifactDigestMismatch => 1112,
@@ -1111,6 +1114,7 @@ impl DiagnosticKind {
             Self::RequestReservedPackageIdentity => "request_reserved_package_identity",
             Self::RequestStandardLibraryPackageIdentityRequired => "request_standard_library_package_identity_required",
             Self::PackageArtifactReadFailed => "package_artifact_read_failed",
+            Self::PackageArtifactWriteFailed => "package_artifact_write_failed",
             Self::StandardLibraryManifestInvalid => "standard_library_manifest_invalid",
             Self::StandardLibraryArtifactLengthMismatch => "standard_library_artifact_length_mismatch",
             Self::StandardLibraryArtifactDigestMismatch => "standard_library_artifact_digest_mismatch",

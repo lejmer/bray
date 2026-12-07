@@ -237,6 +237,9 @@ fn renderer_localizes_typed_runtime_metadata_failures_and_recovery() {
 #[test]
 fn renderer_localizes_dependency_interface_context() {
     let diagnostic = Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::InterfaceInvalidMagic, SeverityKind::Error)
+        .with_arg(DiagnosticArg::interface_validation_failure(
+            bray_diagnostics::DiagnosticInterfaceValidationFailure::InvalidMagic { actual: [0; 8] },
+        ))
         .with_note(
             DiagnosticNote::new(DiagnosticNoteKind::InterfaceDependencyContext)
                 .with_arg(DiagnosticArg::expected_package_identity(crate::test_support::name(
@@ -379,5 +382,223 @@ fn runtime_role_abi_failure_preserves_the_rejected_entry_and_signature_context()
         assert!(rendered.message().contains("expected panic report context: false"));
 
         assert!(rendered.message().contains("actual panic report context: true"));
+    }
+}
+
+#[test]
+fn executable_template_failures_name_their_field_and_values() {
+    use bray_diagnostics::{
+        DiagnosticExecutableTemplateField as Field, DiagnosticInterfaceMalformedCause as Cause,
+        DiagnosticInterfaceValidationContext as Context, DiagnosticInterfaceValidationFailure as Failure,
+        DiagnosticInterfaceValidationField,
+    };
+
+    let malformed = |cause| Failure::Malformed { context: Context::ExecutableTemplate, cause };
+    let field = DiagnosticInterfaceValidationField::ExecutableTemplate;
+
+    let cases = [
+        (
+            malformed(Cause::InvalidDiscriminant { field: field(Field::BinaryOperator), actual: 21 }),
+            "executable template has unknown binary operator value 21",
+        ),
+        (
+            malformed(Cause::ValueMismatch {
+                field: field(Field::FormatVersion),
+                expected: 1,
+                actual: 2,
+            }),
+            "executable template has format version value 2, but 1 is required",
+        ),
+        (
+            malformed(Cause::InvalidReference {
+                field: field(Field::Type),
+                index: 40,
+                available: 12,
+            }),
+            "executable template has type reference 40, but only 12 entries are available",
+        ),
+        (
+            malformed(Cause::InvalidReference { field: field(Field::Type), index: 4, available: 1 }),
+            "executable template has type reference 4, but only 1 entry is available",
+        ),
+        (
+            malformed(Cause::InvalidReference { field: field(Field::Type), index: 0, available: 0 }),
+            "executable template has type reference 0, but no entries are available",
+        ),
+        (
+            malformed(Cause::UndeclaredReference { field: field(Field::Type), index: 40 }),
+            "executable template has undeclared type reference 40",
+        ),
+        (
+            malformed(Cause::Unsupported { field: field(Field::TextValue) }),
+            "executable template has unsupported text value",
+        ),
+        (
+            malformed(Cause::Unsupported { field: field(Field::CleanupEntryBlock) }),
+            "executable template has unsupported cleanup block as its entry block",
+        ),
+        (
+            malformed(Cause::OrderingViolation {
+                field: field(Field::PanicSourceRange),
+                previous: 10,
+                actual: 7,
+            }),
+            "executable template has out-of-order panic source range values 10 then 7",
+        ),
+        (
+            malformed(Cause::MissingAt { field: field(Field::OperationOwner), index: 3 }),
+            "executable template is missing required operation owner at index 3",
+        ),
+        (
+            malformed(Cause::InvalidValueAt { field: field(Field::BlockParameter), index: 3 }),
+            "executable template has invalid block parameter at index 3",
+        ),
+        (
+            malformed(Cause::ValueMismatch {
+                field: field(Field::FrameDescriptorRuntimeMajorVersion),
+                expected: 1,
+                actual: 2,
+            }),
+            "executable template has protected frame layout runtime ABI major version value 2, but 1 is required",
+        ),
+        (
+            malformed(Cause::NumericOverflow {
+                field: field(Field::InlineAssemblyOperandCount),
+                value: 300,
+                target: bray_diagnostics::DiagnosticInterfaceIntegerTarget::U16,
+            }),
+            "executable template has inline assembly operand count value 300, which does not fit a 16-bit unsigned integer",
+        ),
+        (
+            malformed(Cause::InvalidValue { field: field(Field::UnitStructure) }),
+            "executable template has invalid body",
+        ),
+        (
+            malformed(Cause::InvalidDiscriminant { field: field(Field::Operation), actual: 99 }),
+            "executable template has unknown operation kind value 99",
+        ),
+        (
+            malformed(Cause::InvalidValue { field: field(Field::AtomicOrdering) }),
+            "executable template has invalid atomic memory order",
+        ),
+        (
+            Failure::Truncated {
+                context: Context::ExecutableTemplate,
+                field: field(Field::BlockKind),
+                offset: 8,
+                expected_length: 1,
+                actual_length: 0,
+            },
+            "executable template ends while reading block kind at byte 8: 1 byte is required, but none remain",
+        ),
+        (
+            Failure::TrailingBytes {
+                context: Context::ExecutableTemplate,
+                offset: 8,
+                count: 1,
+            },
+            "executable template has 1 trailing byte starting at byte 8",
+        ),
+        (
+            Failure::Truncated {
+                context: Context::ExecutableTemplate,
+                field: field(Field::RuntimeVersion),
+                offset: 2,
+                expected_length: 2,
+                actual_length: 1,
+            },
+            "executable template ends while reading runtime ABI version at byte 2: 2 bytes are required, but 1 remains",
+        ),
+        (
+            Failure::ExecutableTemplateTargetMismatch { expected: [0x11; 32], actual: [0x22; 32] },
+            "executable template was lowered for target contract 0x2222222222222222222222222222222222222222222222222222222222222222, but target contract 0x1111111111111111111111111111111111111111111111111111111111111111 is required",
+        ),
+    ];
+
+    for (failure, expected) in cases {
+        let diagnostic = Diagnostic::new(
+            DiagnosticId::new(0),
+            DiagnosticKind::InterfaceValidationFailed,
+            SeverityKind::Error,
+        )
+        .with_arg(DiagnosticArg::interface_validation_failure(failure));
+
+        assert_eq!(DiagnosticRenderer::english().render(&diagnostic).message(), expected);
+    }
+}
+
+#[test]
+fn every_interface_validation_field_renders_as_an_english_phrase() {
+    use bray_diagnostics::{
+        DiagnosticExecutableTemplateField, DiagnosticInterfaceMalformedCause, DiagnosticInterfaceValidationContext,
+        DiagnosticInterfaceValidationFailure, DiagnosticInterfaceValidationField,
+    };
+
+    let fields = DiagnosticInterfaceValidationField::INTERFACE_FIELDS.iter().copied().chain(
+        DiagnosticExecutableTemplateField::ALL
+            .iter()
+            .map(|&field| DiagnosticInterfaceValidationField::ExecutableTemplate(field)),
+    );
+
+    for field in fields {
+        let failure = DiagnosticInterfaceValidationFailure::Malformed {
+            context: DiagnosticInterfaceValidationContext::ExecutableTemplate,
+            cause: DiagnosticInterfaceMalformedCause::Missing { field },
+        };
+
+        let diagnostic = Diagnostic::new(
+            DiagnosticId::new(0),
+            DiagnosticKind::InterfaceValidationFailed,
+            SeverityKind::Error,
+        )
+        .with_arg(DiagnosticArg::interface_validation_failure(failure));
+
+        let message = DiagnosticRenderer::english().render(&diagnostic).message().to_owned();
+
+        let phrase = message
+            .strip_prefix("executable template is missing required ")
+            .unwrap_or_else(|| panic!("field {field:?} must render in the missing-field sentence: {message}"));
+
+        assert!(!phrase.trim().is_empty(), "field {field:?} renders no phrase");
+        assert!(!phrase.contains('_'), "field {field:?} renders its machine key: {phrase}");
+    }
+}
+
+#[test]
+fn output_failures_read_as_sentences_with_each_sink_kind() {
+    let output = |kind, sink| {
+        Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error)
+            .with_arg(DiagnosticArg::artifact_kind(DiagnosticArtifactKind::Executable))
+            .with_arg(DiagnosticArg::artifact_ordinal(0))
+            .with_arg(DiagnosticArg::output_sink(sink))
+            .with_arg(DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::Other))
+    };
+
+    let published = || DiagnosticOutputSink::Filesystem("out/application".into());
+
+    let cases = [
+        (
+            output(
+                DiagnosticKind::EmissionArtifactFlushFailed,
+                DiagnosticOutputSink::Stream(crate::test_support::snippet("host.stream")),
+            ),
+            "could not flush executable artifact 0 output stream 'host.stream': other I/O error",
+        ),
+        (
+            output(DiagnosticKind::EmissionManagedPublicationUnsupported, published()),
+            "executable artifact 0 targets filesystem output out/application, which does not support atomic managed product publication",
+        ),
+        (
+            output(DiagnosticKind::EmissionGenerationCollision, published()),
+            "executable artifact 0 conflicts with different content at out/application",
+        ),
+        (
+            output(DiagnosticKind::EmissionGenerationManifestInvalid, published()),
+            "managed generation manifest for executable artifact 0 is invalid at out/application",
+        ),
+    ];
+
+    for (diagnostic, expected) in cases {
+        assert_eq!(DiagnosticRenderer::english().render(&diagnostic).message(), expected);
     }
 }

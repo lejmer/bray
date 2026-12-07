@@ -282,10 +282,10 @@ pub enum ProjectLoadError {
         path: PathBuf,
         /// Stable parser failure category.
         kind: DiagnosticDocumentParseKind,
-        /// One-based line reported by the parser, when applicable.
-        line: Option<u64>,
-        /// One-based column reported by the parser, when applicable.
-        column: Option<u64>,
+        /// One-based line reported by the parser.
+        line: u64,
+        /// One-based column reported by the parser.
+        column: u64,
     },
     /// A manifest value violates a Bray project invariant.
     InvalidManifest {
@@ -557,8 +557,8 @@ impl ProjectLoadError {
                 Diagnostic::new(id, DiagnosticKind::ProjectManifestParseFailed, SeverityKind::Error)
                     .with_arg(DiagnosticArg::file_path(path))
                     .with_arg(DiagnosticArg::document_parse_kind(kind))
-                    .with_optional_arg(line.map(DiagnosticArg::document_line))
-                    .with_optional_arg(column.map(DiagnosticArg::document_column))
+                    .with_arg(DiagnosticArg::document_line(line))
+                    .with_arg(DiagnosticArg::document_column(column))
             }
             Self::InvalidManifest { path, problem } => invalid_manifest_diagnostic(id, path, problem),
         }

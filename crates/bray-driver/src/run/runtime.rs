@@ -4,8 +4,9 @@ use std::path::PathBuf;
 use bray_compilation::SelectedTarget;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticDocumentParseKind, DiagnosticId, DiagnosticIoErrorKind,
-    DiagnosticKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticProjectCommandFailure, DiagnosticProjectOperation,
-    DiagnosticRuntimeAbiVersion, DiagnosticRuntimeArtifactProblem, DiagnosticRuntimeArtifactPurpose, SeverityKind,
+    DiagnosticKind, DiagnosticName, DiagnosticNote, DiagnosticNoteKind, DiagnosticProjectCommandFailure,
+    DiagnosticProjectOperation, DiagnosticRuntimeAbiVersion, DiagnosticRuntimeArtifactProblem,
+    DiagnosticRuntimeArtifactPurpose, DiagnosticSnippet, DiagnosticUnsupportedEmissionReason, SeverityKind,
 };
 use bray_runtime_interface::{
     RuntimeArtifact, RuntimeArtifactBuildError, RuntimeArtifactMetadataBuildError, RuntimeArtifactMetadataDecodeError,
@@ -49,7 +50,7 @@ fn resolve_runtime(
         DriverRuntimeSelection::Artifact(path) => path.clone(),
         DriverRuntimeSelection::Profile(profile) => {
             let Some(path) = runtime_profile_metadata(target, profile)? else {
-                return Err(DiagnosticBag::single(unsupported_product_diagnostic()));
+                return Err(DiagnosticBag::single(unavailable_runtime_profile(target, profile)));
             };
 
             path
@@ -270,12 +271,16 @@ fn runtime_abi(version: bray_runtime_interface::RuntimeAbiVersion) -> Diagnostic
     DiagnosticRuntimeAbiVersion::new(version.major(), version.minor())
 }
 
-fn unsupported_product_diagnostic() -> Diagnostic {
+fn unavailable_runtime_profile(target: &SelectedTarget, profile: &DriverRuntimeProfile) -> Diagnostic {
     Diagnostic::new(
         DiagnosticId::new(0),
         DiagnosticKind::RequestUnsupportedProductEmission,
         SeverityKind::Error,
     )
+    .with_arg(DiagnosticArg::target_triple(DiagnosticName::of(target.profile().identity())))
+    .with_arg(DiagnosticArg::unsupported_emission_reason(
+        DiagnosticUnsupportedEmissionReason::RuntimeProfileUnavailable(DiagnosticSnippet::of(profile)),
+    ))
 }
 
 #[cfg(test)]

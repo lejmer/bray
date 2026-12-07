@@ -19,9 +19,11 @@ use crate::storage::{
 use super::projection::{commit_public_projections, prepare_public_projections, rollback_public_projections};
 
 use crate::artifact::content::validate_staged_content;
+use crate::publication::diagnostic::OutputFailure;
 use crate::publication::diagnostic::{PublicationError, PublicationErrorKind};
 use crate::publication::operation::{
-    ArtifactPublicationFailure, PreparedArtifact, artifact_failure, content_failure, copy_content, planned_error,
+    ArtifactPublicationFailure, PreparedArtifact, artifact_failure, content_failure, copy_content, output_failure,
+    planned_error,
 };
 use crate::publication::staging::{create_new_artifact_file, replacement_mode};
 use crate::{
@@ -268,7 +270,7 @@ fn create_private_generation(
     Builder::new()
         .prefix(PRIVATE_GENERATION_PREFIX)
         .tempdir_in(&layout.metadata)
-        .map_err(|error| artifact_failure(planned, PublicationErrorKind::Open(error.kind())))
+        .map_err(|error| output_failure(planned, OutputFailure::Open(error.kind())))
 }
 
 fn stage_generation(
@@ -299,7 +301,7 @@ fn stage_generation(
         };
 
         std::fs::create_dir_all(parent)
-            .map_err(|error| artifact_failure(artifact.planned, PublicationErrorKind::Open(error.kind())))?;
+            .map_err(|error| output_failure(artifact.planned, OutputFailure::Open(error.kind())))?;
 
         let (digest, permissions) = write_artifact(&destination, artifact, cancellation)?;
 
@@ -370,12 +372,12 @@ fn write_artifact(
     cancellation: &dyn Cancellation,
 ) -> Result<(ArtifactDigest, ManifestPermissions), ArtifactPublicationFailure> {
     let mut file = create_new_artifact_file(destination, artifact.planned.id().kind())
-        .map_err(|error| artifact_failure(artifact.planned, PublicationErrorKind::Open(error.kind())))?;
+        .map_err(|error| output_failure(artifact.planned, OutputFailure::Open(error.kind())))?;
 
     copy_content(cancellation, artifact.planned, &artifact.content, &mut file)?;
 
     file.flush()
-        .map_err(|error| artifact_failure(artifact.planned, PublicationErrorKind::Flush(error.kind())))?;
+        .map_err(|error| output_failure(artifact.planned, OutputFailure::Flush(error.kind())))?;
 
     let digest = validate_staged_content(
         destination,
@@ -408,10 +410,10 @@ fn write_manifest(
     let mut file = create_new_file(&path, planned)?;
 
     file.write_all(bytes)
-        .map_err(|error| artifact_failure(planned, PublicationErrorKind::Write(error.kind())))?;
+        .map_err(|error| output_failure(planned, OutputFailure::Write(error.kind())))?;
 
     file.flush()
-        .map_err(|error| artifact_failure(planned, PublicationErrorKind::Flush(error.kind())))
+        .map_err(|error| output_failure(planned, OutputFailure::Flush(error.kind())))
 }
 
 fn create_new_file(path: &Path, planned: &crate::PlannedArtifact) -> Result<File, ArtifactPublicationFailure> {
@@ -419,7 +421,7 @@ fn create_new_file(path: &Path, planned: &crate::PlannedArtifact) -> Result<File
         .write(true)
         .create_new(true)
         .open(path)
-        .map_err(|error| artifact_failure(planned, PublicationErrorKind::Open(error.kind())))
+        .map_err(|error| output_failure(planned, OutputFailure::Open(error.kind())))
 }
 
 fn commit_generation(
@@ -451,17 +453,17 @@ fn commit_generation(
 
                 Ok(locator)
             }
-            Err(error) => Err(artifact_failure(
+            Err(error) => Err(output_failure(
                 planned,
                 match error.kind() {
-                    std::io::ErrorKind::Unsupported => PublicationErrorKind::ManagedPublicationUnsupported,
-                    kind => PublicationErrorKind::Commit(kind),
+                    std::io::ErrorKind::Unsupported => OutputFailure::ManagedPublicationUnsupported,
+                    kind => OutputFailure::Commit(kind),
                 },
             )),
         };
     }
 
-    Err(artifact_failure(planned, PublicationErrorKind::GenerationCollision))
+    Err(output_failure(planned, OutputFailure::GenerationCollision))
 }
 
 fn validate_existing_generation(
@@ -489,15 +491,15 @@ fn commit_reference(
     cancellation: &dyn Cancellation,
 ) -> Result<(), ArtifactPublicationFailure> {
     let mut staging = StagedFile::create(&layout.reference, replacement_mode(replacement), None)
-        .map_err(|error| artifact_failure(planned, PublicationErrorKind::Open(error.kind())))?;
+        .map_err(|error| output_failure(planned, OutputFailure::Open(error.kind())))?;
 
     staging
         .write_all(bytes)
-        .map_err(|error| artifact_failure(planned, PublicationErrorKind::Write(error.kind())))?;
+        .map_err(|error| output_failure(planned, OutputFailure::Write(error.kind())))?;
 
     let staging = staging
         .finish()
-        .map_err(|error| artifact_failure(planned, PublicationErrorKind::Flush(error.kind())))?;
+        .map_err(|error| output_failure(planned, OutputFailure::Flush(error.kind())))?;
 
     if cancellation.is_cancelled() {
         return Err(ArtifactPublicationFailure::Cancelled);
@@ -505,5 +507,5 @@ fn commit_reference(
 
     staging
         .promote(&layout.reference)
-        .map_err(|error| artifact_failure(planned, PublicationErrorKind::Commit(error.kind())))
+        .map_err(|error| output_failure(planned, OutputFailure::Commit(error.kind())))
 }

@@ -46,6 +46,8 @@ pub enum InterfaceValidationContext {
         /// Zero-based semantic record index.
         index: u64,
     },
+    /// Payload of one imported executable template.
+    ExecutableTemplate,
     /// One component of a length-delimited external symbol key.
     ExternalSymbolKey {
         /// Zero-based component index.
@@ -168,6 +170,8 @@ pub enum InterfaceValidationField {
     Ordering,
     /// Generic structural value.
     Value,
+    /// Field of an executable template payload.
+    ExecutableTemplate(crate::ExecutableTemplateField),
 }
 
 /// Integer representation that rejected an untrusted value.
@@ -202,9 +206,19 @@ pub enum InterfaceMalformedCause {
     Missing {
         field: InterfaceValidationField,
     },
+    /// A required value was absent for one indexed entry.
+    MissingAt {
+        field: InterfaceValidationField,
+        index: u64,
+    },
     /// A value failed its domain constructor or shape contract.
     InvalidValue {
         field: InterfaceValidationField,
+    },
+    /// The value of one indexed entry failed its shape contract.
+    InvalidValueAt {
+        field: InterfaceValidationField,
+        index: u64,
     },
     /// A closed wire discriminant was unknown.
     InvalidDiscriminant {
@@ -228,6 +242,15 @@ pub enum InterfaceMalformedCause {
         field: InterfaceValidationField,
         index: u64,
         available: u64,
+    },
+    /// A reference addressed a slot that its owner did not declare.
+    UndeclaredReference {
+        field: InterfaceValidationField,
+        index: u64,
+    },
+    /// A value appeared where its container never carries that kind of value.
+    Unsupported {
+        field: InterfaceValidationField,
     },
     /// Values violated their required strict ordering.
     OrderingViolation {
@@ -515,6 +538,13 @@ pub enum InterfaceValidationError {
         /// Selected target, runtime, and panic configuration identity.
         expected: [u8; 32],
         /// Configuration identity retained by the implementation artifact.
+        actual: [u8; 32],
+    },
+    /// An executable template was lowered for a different target contract.
+    ExecutableTemplateTargetMismatch {
+        /// Target compatibility digest required by the consumer.
+        expected: [u8; 32],
+        /// Target compatibility digest retained by the executable template.
         actual: [u8; 32],
     },
     /// A package implementation artifact belongs to a different package-interface surface.

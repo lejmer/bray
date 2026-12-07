@@ -214,6 +214,10 @@ impl DiagnosticKind {
             Self::PackageArtifactReadFailed => {
                 Self::quality_artifact(&[FilePath, IoErrorKind], interface_components!(&[FilePath, IoErrorKind]))
             }
+            Self::PackageArtifactWriteFailed => Self::quality_artifact(
+                &[ArtifactKind, FilePath, IoErrorKind],
+                primary_components!(&[ArtifactKind, FilePath, IoErrorKind]),
+            ),
             Self::StandardLibraryManifestInvalid => Self::quality_artifact(
                 &[FilePath, StandardLibraryManifestProblem],
                 interface_components!(&[FilePath, StandardLibraryManifestProblem]),

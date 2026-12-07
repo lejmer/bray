@@ -5,27 +5,26 @@ use bray_ir::{
 use bray_source::{SourceId, SourceSpan, SourceVersion, TextRange, TextSize};
 use bray_symbols::AnySymbolId;
 
-use crate::implementation::map_wire_error;
 use crate::semantic::SemanticDecodeContext;
 use crate::wire::WireReader;
 use crate::{
-    ImportedSemantics, InterfaceExecutableTemplate, InterfaceSymbolResolver, InterfaceValidationError,
-    InterfaceValidationLimits,
+    ExecutableTemplateField, ImportedSemantics, InterfaceExecutableTemplate, InterfaceMalformedCause,
+    InterfaceSemanticInternError, InterfaceSymbolResolver, InterfaceValidationContext, InterfaceValidationError,
+    InterfaceValidationField, InterfaceValidationLimits,
 };
 
 use super::super::support::{
-    ExecutableTemplateReferences, ExecutableTemplateSlots, FORMAT_VERSION, read_count, read_optional, read_u32,
+    ExecutableTemplateReferences, ExecutableTemplateSlots, FORMAT_VERSION, invalid_value, malformed, read_count,
+    read_optional, read_u32, slot_index, unknown_tag, wire_error,
 };
 
 /// Failure while reconstructing one imported executable template.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ExecutableTemplateDecodeError {
-    /// The encoded template is malformed or references absent interface semantics.
-    Malformed,
-    /// The encoded template was lowered for a different target contract.
-    TargetMismatch,
-    /// The encoded template violated package-interface validation policy.
+    /// The encoded template violated its structural or package-interface validation contract.
     Validation(InterfaceValidationError),
+    /// The encoded template referenced a symbol that the imported interface cannot supply as required.
+    Semantic(InterfaceSemanticInternError),
 }
 
 /// Reads the interface slots that one executable template references.
@@ -35,9 +34,7 @@ pub fn executable_template_references(
 ) -> Result<ExecutableTemplateReferences, ExecutableTemplateDecodeError> {
     let mut reader = WireReader::new(template.payload());
 
-    if read_u32(&mut reader)? != FORMAT_VERSION {
-        return Err(ExecutableTemplateDecodeError::Malformed);
-    }
+    require_format_version(&mut reader)?;
 
     Ok(ExecutableTemplateReferences::read(&mut reader, limits)?)
 }
@@ -57,7 +54,7 @@ pub fn decode_executable_template(
 ) -> Result<MirUnit, ExecutableTemplateDecodeError> {
     let mut decoder = Decoder {
         reader: WireReader::new(template.payload()),
-        semantic: SemanticDecodeContext::new(limits),
+        semantic: SemanticDecodeContext::in_context(limits, InterfaceValidationContext::ExecutableTemplate),
         semantics,
         slots,
         symbols,
@@ -68,16 +65,14 @@ pub fn decode_executable_template(
         target: target.profile().identity().clone(),
     };
 
-    if read_u32(&mut decoder.reader)? != FORMAT_VERSION {
-        return Err(ExecutableTemplateDecodeError::Malformed);
-    }
+    require_format_version(&mut decoder.reader)?;
 
     ExecutableTemplateReferences::read(&mut decoder.reader, limits)?;
 
     decoder.require_target(&target)?;
 
     let kind = decoder.unit_kind()?;
-    let entry_slot = read_u32(&mut decoder.reader)?;
+    let entry_slot = read_u32(&mut decoder.reader, ExecutableTemplateField::EntryBlock)?;
 
     let key =
         MirImportedExecutableKey::new(owner, template.identity()).with_platform_service(template.platform_service());
@@ -93,27 +88,41 @@ pub fn decode_executable_template(
         target,
     );
 
-    let block_count = decoder.count()?;
+    let block_count = decoder.count(ExecutableTemplateField::BlockCount)?;
     let mut block_records = decoder.items(block_count)?;
     let mut blocks = decoder.derived_items(block_count)?;
 
     decoder.charge_items::<bray_ir::MirBlock>(block_count)?;
 
-    for _ in 0..block_count {
-        let kind = decoder.block_kind()?;
-        let parameter_slots = decoder.slots()?;
-        let operation_slots = decoder.slots()?;
+    for slot in (0_u32..).take(block_count) {
+        let kind = block_kind(read_u32(&mut decoder.reader, ExecutableTemplateField::BlockKind)?)?;
+
+        // MIR enters every unit through an ordinary block.
+        if slot == entry_slot {
+            let entry = match kind {
+                MirBlockKind::Ordinary => None,
+                MirBlockKind::CleanupBroadcast => Some(ExecutableTemplateField::CleanupEntryBlock),
+                MirBlockKind::LifecycleResolution => Some(ExecutableTemplateField::LifecycleEntryBlock),
+            };
+
+            if let Some(field) = entry {
+                return Err(malformed(InterfaceMalformedCause::Unsupported { field: field.into() }));
+            }
+        }
+
+        let parameter_slots = decoder.slots(ExecutableTemplateField::BlockParameter)?;
+        let operation_slots = decoder.slots(ExecutableTemplateField::BlockOperation)?;
 
         let block = builder
             .push_block(source.clone(), kind)
-            .map_err(|_| ExecutableTemplateDecodeError::Malformed)?;
+            .expect("read_count bounds the block count to u32, so every block slot fits its MIR identity");
 
         blocks.push(block);
 
         block_records.push(BlockRecord { parameter_slots, operation_slots });
     }
 
-    let storage_count = decoder.count()?;
+    let storage_count = decoder.count(ExecutableTemplateField::StorageCount)?;
     let mut storages = decoder.items(storage_count)?;
 
     decoder.charge_items::<bray_ir::MirStorage>(storage_count)?;
@@ -124,12 +133,12 @@ pub fn decode_executable_template(
 
         let storage = builder
             .push_storage(source.clone(), kind, ty)
-            .map_err(|_| ExecutableTemplateDecodeError::Malformed)?;
+            .expect("read_count bounds the storage count to u32, so every storage slot fits its MIR identity");
 
         storages.push(storage);
     }
 
-    let value_count = decoder.count()?;
+    let value_count = decoder.count(ExecutableTemplateField::ValueCount)?;
     let mut values = decoder.items(value_count)?;
 
     decoder.charge_items::<bray_ir::MirValue>(value_count)?;
@@ -137,22 +146,27 @@ pub fn decode_executable_template(
     for _ in 0..value_count {
         let ty = decoder.ty()?;
 
-        let origin = match read_u32(&mut decoder.reader)? {
-            0 => ValueRecordOrigin::Block(read_u32(&mut decoder.reader)?),
-            1 => ValueRecordOrigin::Operation(read_u32(&mut decoder.reader)?),
-            _ => return Err(ExecutableTemplateDecodeError::Malformed),
+        let field = ExecutableTemplateField::ValueOrigin;
+
+        let origin = match read_u32(&mut decoder.reader, field)? {
+            0 => ValueRecordOrigin::Block(read_u32(&mut decoder.reader, ExecutableTemplateField::ValueOrigin)?),
+            1 => ValueRecordOrigin::Operation(read_u32(&mut decoder.reader, ExecutableTemplateField::ValueOrigin)?),
+            other => return Err(unknown_tag(field, other)),
         };
 
         values.push(ValueRecord { ty, origin });
     }
 
-    let operation_count = decoder.count()?;
+    let operation_count = decoder.count(ExecutableTemplateField::OperationCount)?;
     let mut operations = decoder.items(operation_count)?;
 
     decoder.charge_items::<bray_ir::MirOperation>(operation_count)?;
 
     for _ in 0..operation_count {
-        let result = read_optional(&mut decoder.reader, read_u32)?;
+        let result = read_optional(&mut decoder.reader, ExecutableTemplateField::OperationResult, |reader| {
+            read_u32(reader, ExecutableTemplateField::OperationResult)
+        })?;
+
         let kind = decoder.operation()?;
 
         let source = if matches!(kind, MirOperationKind::PanicReport(_)) {
@@ -181,11 +195,16 @@ pub fn decode_executable_template(
 
     operation_owner_slots.resize(operation_count, None);
 
-    decoder.reader.finish().map_err(|_| ExecutableTemplateDecodeError::Malformed)?;
+    decoder
+        .reader
+        .finish()
+        .map_err(|error| wire_error(InterfaceValidationField::Value, error))?;
 
     validate_block_parameters(&block_records, &values, seen_parameters)?;
 
     let operation_owners = operation_owners(&block_records, operation_owner_slots)?;
+
+    validate_operation_results(&operations, &values)?;
 
     push_values_and_operations(&mut builder, &source, &blocks, &operation_owners, &operations, &values)?;
 
@@ -196,11 +215,7 @@ pub fn decode_executable_template(
     }
 
     if let Some(frame) = frame {
-        if !matches!(&kind, MirUnitKind::ProtectedAsyncFrame(expected) if *expected == frame.frame())
-            || frame.abi_version() != target_abi
-        {
-            return Err(ExecutableTemplateDecodeError::Malformed);
-        }
+        validate_frame_descriptor(&kind, &frame, target_abi)?;
 
         builder.set_frame_descriptor(frame);
     }
@@ -209,12 +224,14 @@ pub fn decode_executable_template(
         builder.set_cleanup_continuation(continuation);
     }
 
-    let entry = item(&blocks, entry_slot)?;
+    let entry = item(&blocks, ExecutableTemplateField::EntryBlock, entry_slot)?;
 
     let unit = builder.finish(entry);
 
     if !unit.is_valid() {
-        return Err(ExecutableTemplateDecodeError::Malformed);
+        return Err(malformed(InterfaceMalformedCause::InvalidValue {
+            field: ExecutableTemplateField::UnitStructure.into(),
+        }));
     }
 
     Ok(unit)
@@ -244,24 +261,37 @@ struct OperationRecord {
 fn read_panic_source(
     reader: &mut WireReader<'_>,
 ) -> Result<Option<([u8; 32], SourceSpan, SourceVersion)>, ExecutableTemplateDecodeError> {
-    let raw = read_optional(reader, |reader| {
+    let raw = read_optional(reader, ExecutableTemplateField::PanicSource, |reader| {
         Ok((
-            reader.read_array::<32>().map_err(map_wire_error)?,
-            read_u32(reader)?,
-            read_u32(reader)?,
-            read_u32(reader)?,
-            reader.read_u64().map_err(map_wire_error)?,
+            reader
+                .read_array::<32>()
+                .map_err(|error| wire_error(ExecutableTemplateField::PanicSourceNamespace.into(), error))?,
+            read_u32(reader, ExecutableTemplateField::PanicSourceFile)?,
+            read_u32(reader, ExecutableTemplateField::PanicSourceRange)?,
+            read_u32(reader, ExecutableTemplateField::PanicSourceRange)?,
+            reader
+                .read_u64()
+                .map_err(|error| wire_error(ExecutableTemplateField::PanicSourceVersion.into(), error))?,
         ))
     })?;
 
     raw.map(|(namespace, source, start, end, version)| {
-        let source = SourceId::stored(source).ok_or(ExecutableTemplateDecodeError::Malformed)?;
-        let start = TextSize::new(start);
-        let end = TextSize::new(end);
+        let source = SourceId::stored(source).ok_or_else(|| {
+            malformed::<ExecutableTemplateDecodeError>(InterfaceMalformedCause::InvalidValue {
+                field: ExecutableTemplateField::PanicSourceFile.into(),
+            })
+        })?;
 
         if start > end {
-            return Err(ExecutableTemplateDecodeError::Malformed);
+            return Err(malformed(InterfaceMalformedCause::OrderingViolation {
+                field: ExecutableTemplateField::PanicSourceRange.into(),
+                previous: u64::from(start),
+                actual: u64::from(end),
+            }));
         }
+
+        let start = TextSize::new(start);
+        let end = TextSize::new(end);
 
         Ok((
             namespace,
@@ -286,28 +316,101 @@ pub(super) struct Decoder<'data, 'semantics, R> {
     target: bray_target::TargetIdentity,
 }
 
+fn require_format_version(reader: &mut WireReader<'_>) -> Result<(), InterfaceValidationError> {
+    let version = read_u32(reader, ExecutableTemplateField::FormatVersion)?;
+
+    if version != FORMAT_VERSION {
+        return Err(malformed(InterfaceMalformedCause::ValueMismatch {
+            field: ExecutableTemplateField::FormatVersion.into(),
+            expected: u64::from(FORMAT_VERSION),
+            actual: u64::from(version),
+        }));
+    }
+
+    Ok(())
+}
+
+/// Checks that a frame descriptor describes this unit's protected frame under the consumer's runtime ABI.
+fn validate_frame_descriptor(
+    kind: &MirUnitKind,
+    frame: &bray_ir::MirFrameDescriptor,
+    target_abi: bray_runtime_interface::RuntimeAbiVersion,
+) -> Result<(), ExecutableTemplateDecodeError> {
+    match kind {
+        MirUnitKind::ProtectedAsyncFrame(expected) if *expected == frame.frame() => {}
+        // Frame identities are digests, which the structural causes cannot carry.
+        MirUnitKind::ProtectedAsyncFrame(_) => {
+            return Err(invalid_value(ExecutableTemplateField::FrameDescriptorFrame));
+        }
+        MirUnitKind::Synchronous | MirUnitKind::ExecutableHost(_) => {
+            return Err(malformed(InterfaceMalformedCause::Unsupported {
+                field: ExecutableTemplateField::FrameDescriptor.into(),
+            }));
+        }
+    }
+
+    let actual = frame.abi_version();
+
+    for (field, expected, actual) in [
+        (
+            ExecutableTemplateField::FrameDescriptorRuntimeMajorVersion,
+            target_abi.major(),
+            actual.major(),
+        ),
+        (
+            ExecutableTemplateField::FrameDescriptorRuntimeMinorVersion,
+            target_abi.minor(),
+            actual.minor(),
+        ),
+    ] {
+        if expected != actual {
+            return Err(malformed(InterfaceMalformedCause::ValueMismatch {
+                field: field.into(),
+                expected: u64::from(expected),
+                actual: u64::from(actual),
+            }));
+        }
+    }
+
+    Ok(())
+}
+
 fn operation_owners(
     blocks: &[BlockRecord],
     mut owners: Vec<Option<u32>>,
 ) -> Result<Vec<u32>, ExecutableTemplateDecodeError> {
-    for (block, record) in blocks.iter().enumerate() {
-        let block = u32::try_from(block).map_err(|_| ExecutableTemplateDecodeError::Malformed)?;
+    let available = owners.len() as u64;
 
-        for operation in &record.operation_slots {
-            let owner = owners
-                .get_mut(index(*operation)?)
-                .ok_or(ExecutableTemplateDecodeError::Malformed)?;
+    for (block, record) in (0_u32..).zip(blocks) {
+        for &operation in &record.operation_slots {
+            let owner = owners.get_mut(slot_index(operation)).ok_or_else(|| {
+                malformed::<ExecutableTemplateDecodeError>(InterfaceMalformedCause::InvalidReference {
+                    field: ExecutableTemplateField::BlockOperation.into(),
+                    index: u64::from(operation),
+                    available,
+                })
+            })?;
 
             if owner.replace(block).is_some() {
-                return Err(ExecutableTemplateDecodeError::Malformed);
+                return Err(malformed(InterfaceMalformedCause::Duplicate {
+                    field: ExecutableTemplateField::BlockOperation.into(),
+                    index: u64::from(operation),
+                }));
             }
         }
     }
 
-    owners
-        .into_iter()
-        .collect::<Option<Vec<_>>>()
-        .ok_or(ExecutableTemplateDecodeError::Malformed)
+    (0_u64..)
+        .zip(owners)
+        .map(|(operation, owner)| {
+            owner.ok_or_else(|| {
+                malformed(InterfaceMalformedCause::MissingAt {
+                    field: ExecutableTemplateField::OperationOwner.into(),
+                    index: operation,
+                })
+            })
+        })
+        .collect()
 }
 
 fn validate_block_parameters(
@@ -315,30 +418,132 @@ fn validate_block_parameters(
     values: &[ValueRecord],
     mut seen: Vec<bool>,
 ) -> Result<(), ExecutableTemplateDecodeError> {
-    for (block, record) in blocks.iter().enumerate() {
-        let block = u32::try_from(block).map_err(|_| ExecutableTemplateDecodeError::Malformed)?;
+    for (block, record) in (0_u32..).zip(blocks) {
+        for &parameter in &record.parameter_slots {
+            let value = values.get(slot_index(parameter)).ok_or_else(|| {
+                malformed::<ExecutableTemplateDecodeError>(InterfaceMalformedCause::InvalidReference {
+                    field: ExecutableTemplateField::BlockParameter.into(),
+                    index: u64::from(parameter),
+                    available: values.len() as u64,
+                })
+            })?;
 
-        for parameter in &record.parameter_slots {
-            let parameter = index(*parameter)?;
-
-            let value = values.get(parameter).ok_or(ExecutableTemplateDecodeError::Malformed)?;
-
-            if seen.get(parameter).copied() != Some(false)
-                || !matches!(value.origin, ValueRecordOrigin::Block(owner) if owner == block)
-            {
-                return Err(ExecutableTemplateDecodeError::Malformed);
+            match value.origin {
+                ValueRecordOrigin::Block(owner) if owner != block => {
+                    return Err(malformed(InterfaceMalformedCause::ValueMismatch {
+                        field: ExecutableTemplateField::BlockParameterOwner.into(),
+                        expected: u64::from(block),
+                        actual: u64::from(owner),
+                    }));
+                }
+                ValueRecordOrigin::Block(_) => {}
+                ValueRecordOrigin::Operation(_) => {
+                    return Err(malformed(InterfaceMalformedCause::InvalidValueAt {
+                        field: ExecutableTemplateField::BlockParameter.into(),
+                        index: u64::from(parameter),
+                    }));
+                }
             }
 
-            seen[parameter] = true;
+            if std::mem::replace(&mut seen[slot_index(parameter)], true) {
+                return Err(malformed(InterfaceMalformedCause::Duplicate {
+                    field: ExecutableTemplateField::BlockParameter.into(),
+                    index: u64::from(parameter),
+                }));
+            }
         }
     }
 
-    if values
-        .iter()
-        .zip(seen)
-        .any(|(value, seen)| matches!(value.origin, ValueRecordOrigin::Block(_)) != seen)
-    {
-        return Err(ExecutableTemplateDecodeError::Malformed);
+    // Every listed parameter was checked to be block-defined, so only unlisted block values remain.
+    if let Some(value) = (0_u64..).zip(values.iter().zip(seen)).find_map(|(slot, (value, seen))| {
+        (matches!(value.origin, ValueRecordOrigin::Block(_)) && !seen).then_some(slot)
+    }) {
+        return Err(malformed(InterfaceMalformedCause::MissingAt {
+            field: ExecutableTemplateField::BlockParameter.into(),
+            index: value,
+        }));
+    }
+
+    Ok(())
+}
+
+/// Checks that operation results and operation-defined values name each other, in increasing operation order.
+fn validate_operation_results(
+    operations: &[OperationRecord],
+    values: &[ValueRecord],
+) -> Result<(), ExecutableTemplateDecodeError> {
+    let mut previous = None;
+
+    for (value_slot, value) in (0_u32..).zip(values) {
+        let ValueRecordOrigin::Operation(operation) = value.origin else {
+            continue;
+        };
+
+        let record = operations.get(slot_index(operation)).ok_or_else(|| {
+            malformed::<ExecutableTemplateDecodeError>(InterfaceMalformedCause::InvalidReference {
+                field: ExecutableTemplateField::ValueOrigin.into(),
+                index: u64::from(operation),
+                available: operations.len() as u64,
+            })
+        })?;
+
+        if let Some(previous) = previous.replace(operation)
+            && previous >= operation
+        {
+            return Err(malformed(InterfaceMalformedCause::OrderingViolation {
+                field: ExecutableTemplateField::ValueOrigin.into(),
+                previous: u64::from(previous),
+                actual: u64::from(operation),
+            }));
+        }
+
+        match record.result {
+            Some(result) if result == value_slot => {}
+            Some(result) => {
+                return Err(malformed(InterfaceMalformedCause::ValueMismatch {
+                    field: ExecutableTemplateField::OperationResult.into(),
+                    expected: u64::from(value_slot),
+                    actual: u64::from(result),
+                }));
+            }
+            None => {
+                return Err(malformed(InterfaceMalformedCause::MissingAt {
+                    field: ExecutableTemplateField::OperationResult.into(),
+                    index: u64::from(operation),
+                }));
+            }
+        }
+    }
+
+    for (operation, record) in (0_u32..).zip(operations) {
+        let Some(result) = record.result else {
+            continue;
+        };
+
+        let value = values.get(slot_index(result)).ok_or_else(|| {
+            malformed::<ExecutableTemplateDecodeError>(InterfaceMalformedCause::InvalidReference {
+                field: ExecutableTemplateField::OperationResult.into(),
+                index: u64::from(result),
+                available: values.len() as u64,
+            })
+        })?;
+
+        match value.origin {
+            ValueRecordOrigin::Operation(origin) if origin == operation => {}
+            ValueRecordOrigin::Operation(origin) => {
+                return Err(malformed(InterfaceMalformedCause::ValueMismatch {
+                    field: ExecutableTemplateField::ValueOrigin.into(),
+                    expected: u64::from(operation),
+                    actual: u64::from(origin),
+                }));
+            }
+            ValueRecordOrigin::Block(_) => {
+                return Err(malformed(InterfaceMalformedCause::InvalidValueAt {
+                    field: ExecutableTemplateField::OperationResult.into(),
+                    index: u64::from(result),
+                }));
+            }
+        }
     }
 
     Ok(())
@@ -355,71 +560,37 @@ fn push_values_and_operations(
 ) -> Result<(), ExecutableTemplateDecodeError> {
     let mut next_operation = 0;
 
-    for (value_slot, value) in values.iter().enumerate() {
-        match value.origin {
+    for (value_slot, value) in (0_u32..).zip(values) {
+        let id = match value.origin {
             ValueRecordOrigin::Block(block_slot) => {
-                let block = item(blocks, block_slot)?;
+                let block = item(blocks, ExecutableTemplateField::ValueOrigin, block_slot)?;
 
-                let id = builder
+                builder
                     .push_block_parameter(block, source.clone(), value.ty)
-                    .map_err(|_| ExecutableTemplateDecodeError::Malformed)?;
-
-                require_slot(id.slot(), value_slot)?;
+                    .expect("read_count bounds the value count to u32, so every value slot fits its MIR identity")
             }
             ValueRecordOrigin::Operation(operation_slot) => {
-                let operation_index = index(operation_slot)?;
+                let operation = slot_index(operation_slot);
 
-                while next_operation < operation_index {
-                    push_operation(
-                        builder,
-                        source.clone(),
-                        blocks,
-                        operation_owners,
-                        operations,
-                        next_operation,
-                        None,
-                    )?;
+                while next_operation < operation {
+                    push_operation(builder, source, blocks, operation_owners, operations, next_operation, None);
 
                     next_operation += 1;
                 }
 
-                if operation_index != next_operation
-                    || operations.get(operation_index).and_then(|operation| operation.result)
-                        != Some(u32::try_from(value_slot).map_err(|_| ExecutableTemplateDecodeError::Malformed)?)
-                {
-                    return Err(ExecutableTemplateDecodeError::Malformed);
-                }
-
-                let commit = push_operation(
-                    builder,
-                    source.clone(),
-                    blocks,
-                    operation_owners,
-                    operations,
-                    next_operation,
-                    Some(value.ty),
-                )?;
-
-                require_slot(
-                    commit.result().ok_or(ExecutableTemplateDecodeError::Malformed)?.slot(),
-                    value_slot,
-                )?;
-
                 next_operation += 1;
+
+                push_operation(builder, source, blocks, operation_owners, operations, operation, Some(value.ty))
+                    .result()
+                    .expect("an operation pushed with a result type commits a result value")
             }
-        }
+        };
+
+        assert_eq!(id.slot(), value_slot, "the builder numbers values in push order");
     }
 
     while next_operation < operations.len() {
-        push_operation(
-            builder,
-            source.clone(),
-            blocks,
-            operation_owners,
-            operations,
-            next_operation,
-            None,
-        )?;
+        push_operation(builder, source, blocks, operation_owners, operations, next_operation, None);
 
         next_operation += 1;
     }
@@ -427,22 +598,25 @@ fn push_values_and_operations(
     Ok(())
 }
 
+// validate_operation_results establishes that `result_type` is present exactly when the record has a result.
 fn push_operation(
     builder: &mut MirUnitBuilder,
-    source: MirSourceAnchor,
+    source: &MirSourceAnchor,
     blocks: &[MirBlockId],
     owners: &[u32],
     operations: &[OperationRecord],
     operation: usize,
     result_type: Option<bray_symbols::TypeId>,
-) -> Result<bray_ir::MirOperationCommit, ExecutableTemplateDecodeError> {
-    let record = operations.get(operation).ok_or(ExecutableTemplateDecodeError::Malformed)?;
+) -> bray_ir::MirOperationCommit {
+    let record = &operations[operation];
 
-    if record.result.is_some() != result_type.is_some() {
-        return Err(ExecutableTemplateDecodeError::Malformed);
-    }
+    assert_eq!(
+        record.result.is_some(),
+        result_type.is_some(),
+        "validated operation {operation} must be pushed with its result value"
+    );
 
-    let owner = item(blocks, *owners.get(operation).ok_or(ExecutableTemplateDecodeError::Malformed)?)?;
+    let owner = blocks[slot_index(owners[operation])];
 
     let source = match record.source {
         Some((namespace, span, version)) => {
@@ -450,44 +624,58 @@ fn push_operation(
                 panic!("imported operation must use its imported executable source");
             };
 
-            MirSourceAnchor::imported_source(key, namespace, span, version)
+            MirSourceAnchor::imported_source(*key, namespace, span, version)
         }
-        None => source,
+        None => source.clone(),
     };
 
     let commit = builder
         .push_operation(owner, source, record.kind.clone(), result_type)
-        .map_err(|_| ExecutableTemplateDecodeError::Malformed)?;
+        .expect("read_count bounds the operation count to u32, so every operation slot fits its MIR identity");
 
-    require_slot(commit.operation().slot(), operation)?;
+    assert_eq!(
+        slot_index(commit.operation().slot()),
+        operation,
+        "the builder numbers operations in push order"
+    );
 
-    Ok(commit)
+    commit
 }
 
 fn validate_block_record(record: &BlockRecord) -> Result<(), ExecutableTemplateDecodeError> {
-    if !record.parameter_slots.windows(2).all(|pair| pair[0] < pair[1])
-        || !record.operation_slots.windows(2).all(|pair| pair[0] < pair[1])
-    {
-        return Err(ExecutableTemplateDecodeError::Malformed);
+    for (slots, field) in [
+        (&record.parameter_slots, ExecutableTemplateField::BlockParameter),
+        (&record.operation_slots, ExecutableTemplateField::BlockOperation),
+    ] {
+        if let Some(pair) = slots.windows(2).find(|pair| pair[0] >= pair[1]) {
+            return Err(malformed(InterfaceMalformedCause::OrderingViolation {
+                field: field.into(),
+                previous: u64::from(pair[0]),
+                actual: u64::from(pair[1]),
+            }));
+        }
     }
 
     Ok(())
 }
 
-pub(super) fn index(slot: u32) -> Result<usize, ExecutableTemplateDecodeError> {
-    usize::try_from(slot).map_err(|_| ExecutableTemplateDecodeError::Malformed)
-}
-
-fn item<T: Copy>(items: &[T], slot: u32) -> Result<T, ExecutableTemplateDecodeError> {
-    items.get(index(slot)?).copied().ok_or(ExecutableTemplateDecodeError::Malformed)
-}
-
-fn require_slot(actual: u32, expected: usize) -> Result<(), ExecutableTemplateDecodeError> {
-    if usize::try_from(actual).ok() == Some(expected) {
-        Ok(())
-    } else {
-        Err(ExecutableTemplateDecodeError::Malformed)
+fn block_kind(raw: u32) -> Result<MirBlockKind, ExecutableTemplateDecodeError> {
+    match raw {
+        0 => Ok(MirBlockKind::Ordinary),
+        1 => Ok(MirBlockKind::CleanupBroadcast),
+        2 => Ok(MirBlockKind::LifecycleResolution),
+        other => Err(unknown_tag(ExecutableTemplateField::BlockKind, other)),
     }
+}
+
+fn item<T: Copy>(items: &[T], field: ExecutableTemplateField, slot: u32) -> Result<T, ExecutableTemplateDecodeError> {
+    items.get(slot_index(slot)).copied().ok_or_else(|| {
+        malformed(InterfaceMalformedCause::InvalidReference {
+            field: field.into(),
+            index: u64::from(slot),
+            available: items.len() as u64,
+        })
+    })
 }
 
 impl From<InterfaceValidationError> for ExecutableTemplateDecodeError {
@@ -496,9 +684,15 @@ impl From<InterfaceValidationError> for ExecutableTemplateDecodeError {
     }
 }
 
+impl From<InterfaceSemanticInternError> for ExecutableTemplateDecodeError {
+    fn from(error: InterfaceSemanticInternError) -> Self {
+        Self::Semantic(error)
+    }
+}
+
 impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
-    pub(super) fn count(&mut self) -> Result<usize, InterfaceValidationError> {
-        read_count(&mut self.reader, self.semantic.limits())
+    pub(super) fn count(&mut self, field: ExecutableTemplateField) -> Result<usize, InterfaceValidationError> {
+        read_count(&mut self.reader, self.semantic.limits(), field)
     }
 
     pub(super) fn items<T>(&mut self, count: usize) -> Result<Vec<T>, ExecutableTemplateDecodeError> {
@@ -514,36 +708,42 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     }
 
     fn require_target(&mut self, target: &MirTargetContract) -> Result<(), ExecutableTemplateDecodeError> {
-        let digest = self.reader.read_array::<32>().map_err(map_wire_error)?;
+        let actual = self
+            .reader
+            .read_array::<32>()
+            .map_err(|error| wire_error(ExecutableTemplateField::TargetContract.into(), error))?;
 
-        if digest != target.compatibility_digest() {
-            return Err(ExecutableTemplateDecodeError::TargetMismatch);
+        let expected = target.compatibility_digest();
+
+        if actual != expected {
+            return Err(InterfaceValidationError::ExecutableTemplateTargetMismatch { expected, actual }.into());
         }
 
         Ok(())
     }
 
     fn unit_kind(&mut self) -> Result<MirUnitKind, ExecutableTemplateDecodeError> {
-        match read_u32(&mut self.reader)? {
+        let field = ExecutableTemplateField::UnitKind;
+
+        match read_u32(&mut self.reader, field)? {
             0 => Ok(MirUnitKind::Synchronous),
             1 => Ok(MirUnitKind::ProtectedAsyncFrame(self.frame_id()?)),
-            _ => Err(ExecutableTemplateDecodeError::Malformed),
-        }
-    }
-
-    fn block_kind(&mut self) -> Result<MirBlockKind, ExecutableTemplateDecodeError> {
-        match read_u32(&mut self.reader)? {
-            0 => Ok(MirBlockKind::Ordinary),
-            1 => Ok(MirBlockKind::CleanupBroadcast),
-            2 => Ok(MirBlockKind::LifecycleResolution),
-            _ => Err(ExecutableTemplateDecodeError::Malformed),
+            other => Err(unknown_tag(field, other)),
         }
     }
 
     fn storage_kind(&mut self) -> Result<MirStorageKind, ExecutableTemplateDecodeError> {
-        match read_u32(&mut self.reader)? {
-            0 => Ok(MirStorageKind::Parameter(read_u32(&mut self.reader)?)),
-            10 => Ok(MirStorageKind::BorrowedParameter(read_u32(&mut self.reader)?)),
+        let field = ExecutableTemplateField::StorageKind;
+
+        match read_u32(&mut self.reader, field)? {
+            0 => Ok(MirStorageKind::Parameter(read_u32(
+                &mut self.reader,
+                ExecutableTemplateField::StorageParameter,
+            )?)),
+            10 => Ok(MirStorageKind::BorrowedParameter(read_u32(
+                &mut self.reader,
+                ExecutableTemplateField::StorageParameter,
+            )?)),
             1 => Ok(MirStorageKind::Local),
             2 => Ok(MirStorageKind::Temporary),
             11 => Ok(MirStorageKind::BroadcastLocal),
@@ -556,7 +756,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             tag @ (8 | 9) => {
                 let declaration = self.exact_symbol::<bray_symbols::StaticSymbolId>()?;
                 let substitution = self.substitution()?;
-                let witness_count = self.count()?;
+                let witness_count = self.count(ExecutableTemplateField::WitnessCount)?;
                 let mut witnesses = self.items(witness_count)?;
 
                 for _ in 0..witness_count {
@@ -576,16 +776,21 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                     MirStorageKind::NativeStatic(reference)
                 })
             }
-            _ => Err(ExecutableTemplateDecodeError::Malformed),
+            other => Err(unknown_tag(field, other)),
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use bray_symbols::SemanticValueStore;
+    use bray_symbols::{SemanticDecoder, SemanticValueStore, SymbolIds};
 
-    use super::ExecutableTemplateDecodeError;
+    use super::{BlockRecord, ExecutableTemplateDecodeError, ValueRecord, ValueRecordOrigin};
+    use crate::wire::{WireEncoder, WireReader};
+    use crate::{
+        ExecutableTemplateField, ExecutableTemplateSlots, InterfaceMalformedCause, InterfaceSemanticInternError,
+        InterfaceSymbolReference, InterfaceValidationContext, InterfaceValidationError,
+    };
 
     struct ProjectionSymbols(bray_symbols::AnySymbolId);
 
@@ -661,7 +866,7 @@ mod tests {
     ) -> Result<bray_ir::MirProjectionKind, ExecutableTemplateDecodeError> {
         let values = SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
 
-        decode_with(bytes, symbols, &values, |decoder| decoder.projection_kind())
+        decode_with(bytes, symbols, &values, None, |decoder| decoder.projection_kind())
     }
 
     /// Decodes one value beside an interface whose only record is an empty dependency contract.
@@ -669,6 +874,7 @@ mod tests {
         bytes: &[u8],
         symbols: &ProjectionSymbols,
         values: &SemanticValueStore,
+        slots: Option<&ExecutableTemplateSlots>,
         decode: impl FnOnce(&mut super::Decoder<'_, '_, ProjectionSymbols>) -> Result<T, ExecutableTemplateDecodeError>,
     ) -> Result<T, ExecutableTemplateDecodeError> {
         let semantics = crate::InterfaceSemantics::new()
@@ -678,9 +884,12 @@ mod tests {
 
         decode(&mut super::Decoder {
             reader: crate::wire::WireReader::new(bytes),
-            semantic: crate::semantic::SemanticDecodeContext::new(crate::InterfaceValidationLimits::default()),
+            semantic: crate::semantic::SemanticDecodeContext::in_context(
+                crate::InterfaceValidationLimits::default(),
+                InterfaceValidationContext::ExecutableTemplate,
+            ),
             semantics: &semantics,
-            slots: None,
+            slots,
             symbols,
             unit: bray_ir::MirUnitId::new(1),
             owner: symbols.0,
@@ -724,7 +933,7 @@ mod tests {
             .expect("fixture phases must encode");
 
         assert_eq!(
-            decode_with(&bytes, &symbols, &values, |decoder| decoder.phase_behaviors()),
+            decode_with(&bytes, &symbols, &values, None, |decoder| decoder.phase_behaviors()),
             Ok(Some(phases))
         );
     }
@@ -759,8 +968,644 @@ mod tests {
 
             assert_eq!(
                 decode_projection(&bytes, &wrong_kind),
-                Err(ExecutableTemplateDecodeError::Malformed)
+                Err(ExecutableTemplateDecodeError::Semantic(
+                    InterfaceSemanticInternError::InvalidSymbolKind(InterfaceSymbolReference::Local(
+                        bray_symbols::InterfaceSymbolId::new(0)
+                    ))
+                ))
             );
+        }
+    }
+
+    fn words(values: &[u32]) -> Vec<u8> {
+        let mut encoder = WireEncoder::new();
+
+        for value in values {
+            encoder.write_u32(*value);
+        }
+
+        encoder.into_bytes()
+    }
+
+    fn template_error(cause: InterfaceMalformedCause) -> ExecutableTemplateDecodeError {
+        ExecutableTemplateDecodeError::Validation(InterfaceValidationError::Malformed {
+            context: InterfaceValidationContext::ExecutableTemplate,
+            cause,
+        })
+    }
+
+    /// Decodes with a symbol table that resolves nothing the tests reference.
+    fn decode_words<T>(
+        words: &[u32],
+        slots: Option<&ExecutableTemplateSlots>,
+        decode: impl FnOnce(&mut super::Decoder<'_, '_, ProjectionSymbols>) -> Result<T, ExecutableTemplateDecodeError>,
+    ) -> Result<T, ExecutableTemplateDecodeError> {
+        let values = SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
+
+        let symbols =
+            ProjectionSymbols(bray_symbols::FunctionSymbolId::from_symbol_id(bray_symbols::SymbolId::new(7)).into());
+
+        decode_with(&self::words(words), &symbols, &values, slots, decode)
+    }
+
+    #[test]
+    fn unknown_tags_report_their_field_and_raw_value() {
+        assert_eq!(
+            super::block_kind(9),
+            Err(template_error(InterfaceMalformedCause::InvalidDiscriminant {
+                field: ExecutableTemplateField::BlockKind.into(),
+                actual: 9,
+            }))
+        );
+
+        // Runtime roles index a closed table rather than matching a tag.
+        assert_eq!(
+            decode_words(&[u32::MAX], None, |decoder| decoder.runtime_reference()),
+            Err(template_error(InterfaceMalformedCause::InvalidDiscriminant {
+                field: ExecutableTemplateField::RuntimeRole.into(),
+                actual: u64::from(u32::MAX),
+            }))
+        );
+    }
+
+    #[test]
+    fn format_version_mismatch_reports_both_versions() {
+        let bytes = words(&[2]);
+
+        assert_eq!(
+            super::require_format_version(&mut WireReader::new(&bytes)),
+            Err(InterfaceValidationError::Malformed {
+                context: InterfaceValidationContext::ExecutableTemplate,
+                cause: InterfaceMalformedCause::ValueMismatch {
+                    field: ExecutableTemplateField::FormatVersion.into(),
+                    expected: 1,
+                    actual: 2,
+                },
+            })
+        );
+    }
+
+    #[test]
+    fn interface_slots_report_missing_and_undeclared_references() {
+        // The fixture graph holds no types.
+        assert_eq!(
+            decode_words(&[5], None, |decoder| decoder.ty()),
+            Err(template_error(InterfaceMalformedCause::InvalidReference {
+                field: ExecutableTemplateField::Type.into(),
+                index: 5,
+                available: 0,
+            }))
+        );
+
+        // A selected graph maps only the slots that the template declares.
+        assert_eq!(
+            decode_words(&[5], Some(&ExecutableTemplateSlots::default()), |decoder| decoder.ty()),
+            Err(template_error(InterfaceMalformedCause::UndeclaredReference {
+                field: ExecutableTemplateField::Type.into(),
+                index: 5,
+            }))
+        );
+    }
+
+    #[test]
+    fn truncated_reads_report_the_template_field_and_offset() {
+        let mut bytes = words(&[0]);
+
+        bytes.pop();
+
+        assert_eq!(
+            decode_with(
+                &bytes,
+                &ProjectionSymbols(
+                    bray_symbols::FunctionSymbolId::from_symbol_id(bray_symbols::SymbolId::new(7)).into()
+                ),
+                &SemanticValueStore::try_new().expect("fixture semantic value store must be valid"),
+                None,
+                |decoder| decoder.runtime_version(),
+            ),
+            Err(ExecutableTemplateDecodeError::Validation(InterfaceValidationError::Truncated {
+                context: InterfaceValidationContext::ExecutableTemplate,
+                field: ExecutableTemplateField::RuntimeVersion.into(),
+                offset: 2,
+                expected_length: 2,
+                actual_length: 1,
+            }))
+        );
+
+        // Every 32-bit read names the field it reads.
+        assert_eq!(
+            decode_words(&[], None, |decoder| decoder.block_id()),
+            Err(ExecutableTemplateDecodeError::Validation(InterfaceValidationError::Truncated {
+                context: InterfaceValidationContext::ExecutableTemplate,
+                field: ExecutableTemplateField::BlockSlot.into(),
+                offset: 0,
+                expected_length: 4,
+                actual_length: 0,
+            }))
+        );
+    }
+
+    #[test]
+    fn symbol_reference_failures_name_the_executable_template() {
+        // The shared symbol-reference codec reads shape 9 from the template payload.
+        assert_eq!(
+            decode_words(&[9], None, |decoder| decoder.exact_symbol::<bray_symbols::FunctionSymbolId>()),
+            Err(template_error(InterfaceMalformedCause::InvalidDiscriminant {
+                field: crate::InterfaceValidationField::Discriminant,
+                actual: 9,
+            }))
+        );
+    }
+
+    #[test]
+    fn symbol_reference_strings_name_the_executable_template() {
+        // A compiler-known reference whose one declaration key is the single byte 0xff.
+        let result = decode_words(&[3, 1, 1, 1, 0xff], None, |decoder| {
+            decoder.exact_symbol::<bray_symbols::FunctionSymbolId>()
+        });
+
+        assert!(
+            matches!(
+                result,
+                Err(ExecutableTemplateDecodeError::Validation(
+                    InterfaceValidationError::InvalidUtf8 {
+                        context: InterfaceValidationContext::ExecutableTemplate,
+                        ..
+                    }
+                ))
+            ),
+            "{result:?}"
+        );
+    }
+
+    #[test]
+    fn semantic_values_that_templates_never_carry_are_unsupported() {
+        assert_eq!(
+            decode_words(&[], None, |decoder| SemanticDecoder::<SymbolIds>::text(decoder)),
+            Err(template_error(InterfaceMalformedCause::Unsupported {
+                field: ExecutableTemplateField::TextValue.into(),
+            }))
+        );
+    }
+
+    #[test]
+    fn target_mismatch_reports_both_compatibility_digests() {
+        let target = bray_ir::MirTargetContract::new(
+            bray_target::NativeTarget::X86_64LinuxGnu.profile(),
+            bray_runtime_interface::RuntimeAbiVersion::new(1, 0),
+        );
+
+        let actual = [0; 32];
+
+        assert_eq!(
+            decode_with(
+                &actual,
+                &ProjectionSymbols(
+                    bray_symbols::FunctionSymbolId::from_symbol_id(bray_symbols::SymbolId::new(7)).into()
+                ),
+                &SemanticValueStore::try_new().expect("fixture semantic value store must be valid"),
+                None,
+                |decoder| decoder.require_target(&target),
+            ),
+            Err(ExecutableTemplateDecodeError::Validation(
+                InterfaceValidationError::ExecutableTemplateTargetMismatch {
+                    expected: target.compatibility_digest(),
+                    actual,
+                }
+            ))
+        );
+    }
+
+    #[test]
+    fn block_records_report_the_exact_slot_conflict() {
+        let block = |operation_slots: Vec<u32>| BlockRecord { parameter_slots: Vec::new(), operation_slots };
+
+        assert_eq!(
+            super::validate_block_record(&block(vec![3, 1])),
+            Err(template_error(InterfaceMalformedCause::OrderingViolation {
+                field: ExecutableTemplateField::BlockOperation.into(),
+                previous: 3,
+                actual: 1,
+            }))
+        );
+
+        assert_eq!(
+            super::operation_owners(&[block(vec![0]), block(vec![0])], vec![None]),
+            Err(template_error(InterfaceMalformedCause::Duplicate {
+                field: ExecutableTemplateField::BlockOperation.into(),
+                index: 0,
+            }))
+        );
+
+        assert_eq!(
+            super::operation_owners(&[block(vec![4])], vec![None]),
+            Err(template_error(InterfaceMalformedCause::InvalidReference {
+                field: ExecutableTemplateField::BlockOperation.into(),
+                index: 4,
+                available: 1,
+            }))
+        );
+
+        assert_eq!(
+            super::operation_owners(&[block(vec![1])], vec![None, None]),
+            Err(template_error(InterfaceMalformedCause::MissingAt {
+                field: ExecutableTemplateField::OperationOwner.into(),
+                index: 0,
+            }))
+        );
+    }
+
+    #[test]
+    fn block_defined_values_must_be_listed_by_their_block() {
+        let values = SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
+
+        let ty = values
+            .intern_type(bray_symbols::TypeData::Error)
+            .expect("fixture type must intern");
+
+        let value = |origin| ValueRecord { ty, origin };
+
+        // Value 1 claims block 0, but block 0 lists only value 0.
+        assert_eq!(
+            super::validate_block_parameters(
+                &[BlockRecord {
+                    parameter_slots: vec![0],
+                    operation_slots: Vec::new()
+                }],
+                &[
+                    value(ValueRecordOrigin::Block(0)),
+                    value(ValueRecordOrigin::Block(0))
+                ],
+                vec![false, false],
+            ),
+            Err(template_error(InterfaceMalformedCause::MissingAt {
+                field: ExecutableTemplateField::BlockParameter.into(),
+                index: 1,
+            }))
+        );
+    }
+
+    /// Raw template fields for one unit whose operations each negate a unit immediate of type 0.
+    #[derive(Clone)]
+    struct Payload {
+        entry: u32,
+        /// Block kind tag, parameter value slots and operation slots.
+        blocks: Vec<(u32, Vec<u32>, Vec<u32>)>,
+        /// Value origin tag and slot.
+        values: Vec<(u32, u32)>,
+        /// Result value slot of each operation.
+        operations: Vec<Option<u32>>,
+        frame: Option<FramePayload>,
+    }
+
+    /// A frame descriptor whose states each enter and broadcast to the block of the same slot.
+    #[derive(Clone)]
+    struct FramePayload {
+        completion: Option<u32>,
+        capture: Option<(u32, u32)>,
+        /// State identity and entry block slot.
+        states: Vec<(u32, u32)>,
+    }
+
+    impl Payload {
+        /// One ordinary block that owns one operation defining value 0.
+        fn valid() -> Self {
+            Self {
+                entry: 0,
+                blocks: vec![(0, Vec::new(), vec![0])],
+                values: vec![(1, 0)],
+                operations: vec![Some(0)],
+                frame: None,
+            }
+        }
+
+        fn encode(&self, target: &bray_ir::MirTargetContract) -> Vec<u8> {
+            let frame_id = [7; 32];
+            let mut wire = WireEncoder::new();
+
+            wire.write_u32(super::FORMAT_VERSION);
+
+            // Each reference table is empty because the template is decoded without a selected graph.
+            for _ in 0..7 {
+                wire.write_u32(0);
+            }
+
+            wire.write_bytes(&target.compatibility_digest());
+
+            match self.frame {
+                Some(_) => {
+                    wire.write_u32(1);
+                    wire.write_bytes(&frame_id);
+                }
+                None => wire.write_u32(0),
+            }
+
+            wire.write_u32(self.entry);
+            wire.write_u32(slot_count(self.blocks.len()));
+
+            for (kind, parameters, operations) in &self.blocks {
+                wire.write_u32(*kind);
+
+                for slots in [parameters, operations] {
+                    wire.write_u32(slot_count(slots.len()));
+
+                    for slot in slots {
+                        wire.write_u32(*slot);
+                    }
+                }
+            }
+
+            wire.write_u32(0);
+            wire.write_u32(slot_count(self.values.len()));
+
+            for (origin, slot) in &self.values {
+                wire.write_u32(0);
+                wire.write_u32(*origin);
+                wire.write_u32(*slot);
+            }
+
+            wire.write_u32(slot_count(self.operations.len()));
+
+            for result in &self.operations {
+                match result {
+                    Some(slot) => {
+                        wire.write_u32(1);
+                        wire.write_u32(*slot);
+                    }
+                    None => wire.write_u32(0),
+                }
+
+                // Unary negation of an immediate unit operand of type 0.
+                for word in [3, 0, 2, 2, 0] {
+                    wire.write_u32(word);
+                }
+            }
+
+            // Every block ends in `Unreachable`.
+            for _ in &self.blocks {
+                wire.write_u32(6);
+            }
+
+            match &self.frame {
+                Some(frame) => {
+                    wire.write_u32(1);
+                    wire.write_bytes(&frame_id);
+
+                    // The runtime ABI version and the five frame operation versions are all 1.0.
+                    for _ in 0..6 {
+                        wire.write_u16(1);
+                        wire.write_u16(0);
+                    }
+
+                    wire.write_u32(0);
+
+                    for state in frame.completion.iter().map(|state| [*state]) {
+                        wire.write_u32(1);
+                        wire.write_u32(state[0]);
+                    }
+
+                    if frame.completion.is_none() {
+                        wire.write_u32(0);
+                    }
+
+                    match frame.capture {
+                        Some((quiescence, destruction)) => {
+                            wire.write_u32(1);
+                            wire.write_u32(quiescence);
+                            wire.write_u32(destruction);
+                        }
+                        None => wire.write_u32(0),
+                    }
+
+                    wire.write_u32(slot_count(frame.states.len()));
+
+                    for (state, entry) in &frame.states {
+                        wire.write_u32(*state);
+                        wire.write_u32(*entry);
+
+                        // Retention: broadcast block, affinity 0, no completion cleanup, no lanes, no storages.
+                        for word in [*entry, 0, 0, 0, 0, 0, 0] {
+                            wire.write_u32(word);
+                        }
+                    }
+                }
+                None => wire.write_u32(0),
+            }
+
+            // No cleanup continuation.
+            wire.write_u32(0);
+
+            wire.into_bytes()
+        }
+
+        fn decode(&self) -> Result<bray_ir::MirUnit, ExecutableTemplateDecodeError> {
+            let target = bray_ir::MirTargetContract::new(
+                bray_target::NativeTarget::X86_64LinuxGnu.profile(),
+                bray_runtime_interface::RuntimeAbiVersion::new(1, 0),
+            );
+
+            let values = SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
+
+            let symbols = ProjectionSymbols(
+                bray_symbols::FunctionSymbolId::from_symbol_id(bray_symbols::SymbolId::new(7)).into(),
+            );
+
+            let semantics = crate::InterfaceSemantics::new()
+                .with_values([], [bray_symbols::TypeData::Error], [], [])
+                .intern(&values, &symbols)
+                .expect("fixture semantics must intern");
+
+            let template = crate::InterfaceExecutableTemplate::new(
+                bray_symbols::InterfaceSymbolId::new(0),
+                bray_ir::MirExecutableTemplateId::ROOT,
+                1,
+                self.encode(&target),
+            )
+            .expect("fixture template must be valid");
+
+            super::decode_executable_template(
+                &template,
+                symbols.0,
+                bray_ir::MirUnitId::new(1),
+                target,
+                &semantics,
+                None,
+                &symbols,
+                crate::InterfaceValidationLimits::default(),
+            )
+        }
+
+        fn with(mut self, change: impl FnOnce(&mut Self)) -> Self {
+            change(&mut self);
+
+            self
+        }
+    }
+
+    fn slot_count(count: usize) -> u32 {
+        u32::try_from(count).expect("fixture counts fit u32")
+    }
+
+    #[test]
+    fn fixture_payload_decodes_to_a_valid_unit() {
+        // Each rejection below changes one part of this payload.
+        let unit = Payload::valid().decode().expect("fixture payload must decode");
+
+        assert!(unit.is_valid());
+    }
+
+    #[test]
+    fn entry_block_must_be_ordinary() {
+        let cases = [
+            (1, ExecutableTemplateField::CleanupEntryBlock),
+            (2, ExecutableTemplateField::LifecycleEntryBlock),
+        ];
+
+        for (kind, field) in cases {
+            let payload = Payload::valid().with(|payload| payload.blocks[0].0 = kind);
+
+            assert_eq!(
+                payload.decode().map(|_| ()),
+                Err(template_error(InterfaceMalformedCause::Unsupported { field: field.into() }))
+            );
+        }
+    }
+
+    #[test]
+    fn operation_results_and_operation_values_must_name_each_other() {
+        let one_block = |operations: Vec<u32>| vec![(0, Vec::new(), operations)];
+
+        let cases = [
+            (
+                Payload::valid().with(|payload| payload.values = vec![(1, 5)]),
+                InterfaceMalformedCause::InvalidReference {
+                    field: ExecutableTemplateField::ValueOrigin.into(),
+                    index: 5,
+                    available: 1,
+                },
+            ),
+            (
+                Payload::valid().with(|payload| {
+                    payload.blocks = one_block(vec![0, 1]);
+                    payload.values = vec![(1, 1), (1, 0)];
+                    payload.operations = vec![Some(1), Some(0)];
+                }),
+                InterfaceMalformedCause::OrderingViolation {
+                    field: ExecutableTemplateField::ValueOrigin.into(),
+                    previous: 1,
+                    actual: 0,
+                },
+            ),
+            (
+                Payload::valid().with(|payload| payload.operations = vec![Some(3)]),
+                InterfaceMalformedCause::ValueMismatch {
+                    field: ExecutableTemplateField::OperationResult.into(),
+                    expected: 0,
+                    actual: 3,
+                },
+            ),
+            (
+                Payload::valid().with(|payload| payload.operations = vec![None]),
+                InterfaceMalformedCause::MissingAt {
+                    field: ExecutableTemplateField::OperationResult.into(),
+                    index: 0,
+                },
+            ),
+            (
+                Payload::valid().with(|payload| {
+                    payload.values = Vec::new();
+                    payload.operations = vec![Some(4)];
+                }),
+                InterfaceMalformedCause::InvalidReference {
+                    field: ExecutableTemplateField::OperationResult.into(),
+                    index: 4,
+                    available: 0,
+                },
+            ),
+            (
+                Payload::valid().with(|payload| {
+                    payload.blocks = one_block(vec![0, 1]);
+                    payload.operations = vec![Some(0), Some(0)];
+                }),
+                InterfaceMalformedCause::ValueMismatch {
+                    field: ExecutableTemplateField::ValueOrigin.into(),
+                    expected: 1,
+                    actual: 0,
+                },
+            ),
+            (
+                Payload::valid().with(|payload| {
+                    payload.blocks = vec![(0, vec![0], vec![0])];
+                    payload.values = vec![(0, 0)];
+                }),
+                InterfaceMalformedCause::InvalidValueAt {
+                    field: ExecutableTemplateField::OperationResult.into(),
+                    index: 0,
+                },
+            ),
+        ];
+
+        for (payload, cause) in cases {
+            assert_eq!(payload.decode().map(|_| ()), Err(template_error(cause)));
+        }
+    }
+
+    #[test]
+    fn frame_states_must_be_numbered_distinct_and_cover_their_references() {
+        let frame = |completion, capture, states| {
+            Payload::valid().with(|payload| {
+                payload.blocks = vec![(0, Vec::new(), vec![0]), (0, Vec::new(), Vec::new())];
+                payload.frame = Some(FramePayload { completion, capture, states });
+            })
+        };
+
+        let cases = [
+            (
+                frame(None, None, Vec::new()),
+                InterfaceMalformedCause::Missing { field: ExecutableTemplateField::FrameState.into() },
+            ),
+            (
+                frame(None, None, vec![(1, 0)]),
+                InterfaceMalformedCause::ValueMismatch {
+                    field: ExecutableTemplateField::FrameState.into(),
+                    expected: 0,
+                    actual: 1,
+                },
+            ),
+            (
+                frame(None, None, vec![(0, 1), (1, 1)]),
+                InterfaceMalformedCause::Duplicate {
+                    field: ExecutableTemplateField::FrameStateEntry.into(),
+                    index: 1,
+                },
+            ),
+            (
+                frame(Some(2), None, vec![(0, 0)]),
+                InterfaceMalformedCause::InvalidReference {
+                    field: ExecutableTemplateField::FrameCompletionState.into(),
+                    index: 2,
+                    available: 1,
+                },
+            ),
+            (
+                frame(None, Some((0, 3)), vec![(0, 0), (1, 1)]),
+                InterfaceMalformedCause::InvalidReference {
+                    field: ExecutableTemplateField::FrameCaptureCleanup.into(),
+                    index: 3,
+                    available: 2,
+                },
+            ),
+            (
+                frame(None, Some((1, 1)), vec![(0, 0), (1, 1)]),
+                InterfaceMalformedCause::Duplicate {
+                    field: ExecutableTemplateField::FrameCaptureCleanup.into(),
+                    index: 1,
+                },
+            ),
+        ];
+
+        for (payload, cause) in cases {
+            assert_eq!(payload.decode().map(|_| ()), Err(template_error(cause)));
         }
     }
 }

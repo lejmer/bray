@@ -1,4 +1,6 @@
 use super::super::native::format_english_document_parse_kind;
+use super::field::format_english_interface_field;
+use super::inventory::format_english_semantic_record_kind;
 use super::problem::format_english_interface_symbol_graph_problem;
 use super::{format_english_interface_limit, format_english_interface_section};
 use crate::catalog::english::argument::source::{format_english_artifact_digest, format_english_io_error_kind};
@@ -31,22 +33,42 @@ pub(crate) fn format_english_interface_validation_failure(
             offset,
             expected_length,
             actual_length,
-        } => format!(
-            "{} ends while reading {} at byte {offset}: {expected_length} bytes are required, but {actual_length} remain",
-            format_context(context),
-            format_field(*field),
-        ),
+        } => {
+            let required = if *expected_length == 1 {
+                "is"
+            } else {
+                "are"
+            };
+
+            let remaining = match actual_length {
+                0 => "none remain".to_owned(),
+                1 => "1 remains".to_owned(),
+                count => format!("{count} remain"),
+            };
+
+            format!(
+                "{} ends while reading {} at byte {offset}: {} {required} required, but {remaining}",
+                format_context(context),
+                format_english_interface_field(*field),
+                byte_count(*expected_length),
+            )
+        }
         Failure::TrailingBytes { context, offset, count } => {
             format!(
-                "{} has {count} trailing bytes starting at byte {offset}",
-                format_context(context)
+                "{} has {} starting at byte {offset}",
+                format_context(context),
+                if *count == 1 {
+                    "1 trailing byte".to_owned()
+                } else {
+                    format!("{count} trailing bytes")
+                }
             )
         }
         Failure::Malformed { context, cause } => format_malformed(context, *cause),
         Failure::InvalidUtf8 { context, field, offset, length, cause } => format!(
             "{} has invalid UTF-8 in {} at byte {offset} within a {length}-byte value: {}",
             format_context(context),
-            format_field(*field),
+            format_english_interface_field(*field),
             format_utf8_failure(*cause),
         ),
         Failure::Compression { context, cause } => {
@@ -58,13 +80,13 @@ pub(crate) fn format_english_interface_validation_failure(
         }
         Failure::DigestUnavailable { context, field } => format!(
             "cannot compute {} for {} because its retained bytes are structurally invalid",
-            format_field(*field),
+            format_english_interface_field(*field),
             format_context(context),
         ),
         Failure::AllocationUnavailable { context, field, requested } => {
             format!(
                 "cannot reserve {requested} bytes for {} in {}",
-                format_field(*field),
+                format_english_interface_field(*field),
                 format_context(context),
             )
         }
@@ -95,6 +117,11 @@ pub(crate) fn format_english_interface_validation_failure(
         ),
         Failure::ImplementationConfigurationMismatch { expected, actual } => format!(
             "implementation artifact declares configuration 0x{}, but configuration 0x{} is required",
+            hex_bytes(actual),
+            hex_bytes(expected),
+        ),
+        Failure::ExecutableTemplateTargetMismatch { expected, actual } => format!(
+            "executable template was lowered for target contract 0x{}, but target contract 0x{} is required",
             hex_bytes(actual),
             hex_bytes(expected),
         ),
@@ -219,39 +246,69 @@ fn format_malformed(
 
     match cause {
         Cause::Missing { field } => {
-            format!("{context} is missing required {}", format_field(field))
+            format!("{context} is missing required {}", format_english_interface_field(field))
+        }
+        Cause::InvalidValueAt { field, index } => {
+            format!(
+                "{context} has invalid {} at index {index}",
+                format_english_interface_field(field)
+            )
+        }
+        Cause::MissingAt { field, index } => {
+            format!(
+                "{context} is missing required {} at index {index}",
+                format_english_interface_field(field)
+            )
         }
         Cause::InvalidValue { field } => {
-            format!("{context} has invalid {}", format_field(field))
+            format!("{context} has invalid {}", format_english_interface_field(field))
         }
         Cause::InvalidDiscriminant { field, actual } => {
-            format!("{context} has unknown {} value {actual}", format_field(field))
+            format!("{context} has unknown {} value {actual}", format_english_interface_field(field))
         }
         Cause::CountMismatch { field, expected, actual } => {
             format!(
                 "{context} declares {} of {expected}, but contains {actual}",
-                format_field(field)
+                format_english_interface_field(field)
             )
         }
-        Cause::InvalidReference { field, index, available } => format!(
-            "{context} has {} reference {index}, but only {available} entries are available",
-            format_field(field)
-        ),
+        Cause::InvalidReference { field, index, available } => {
+            let available = match available {
+                0 => "no entries are available".to_owned(),
+                1 => "only 1 entry is available".to_owned(),
+                count => format!("only {count} entries are available"),
+            };
+
+            format!(
+                "{context} has {} reference {index}, but {available}",
+                format_english_interface_field(field)
+            )
+        }
+        Cause::UndeclaredReference { field, index } => {
+            format!(
+                "{context} has undeclared {} reference {index}",
+                format_english_interface_field(field)
+            )
+        }
+        Cause::Unsupported { field } => format!("{context} has unsupported {}", format_english_interface_field(field)),
         Cause::OrderingViolation { field, previous, actual } => {
             format!(
                 "{context} has out-of-order {} values {previous} then {actual}",
-                format_field(field)
+                format_english_interface_field(field)
             )
         }
         Cause::Duplicate { field, index } => {
-            format!("{context} repeats {} value {index}", format_field(field))
+            format!("{context} repeats {} value {index}", format_english_interface_field(field))
         }
-        Cause::Cycle { field, index } => format!("{context} has a cycle in {} at record {index}", format_field(field)),
+        Cause::Cycle { field, index } => format!(
+            "{context} has a cycle in {} at record {index}",
+            format_english_interface_field(field)
+        ),
         Cause::NumericOverflow { field, value, target } => {
             format!(
                 "{context} has {} value {value}, which does not fit {}",
-                format_field(field),
-                target.as_str()
+                format_english_interface_field(field),
+                format_english_integer_target(target)
             )
         }
         Cause::RangeOverflow { offset, length } => {
@@ -268,19 +325,19 @@ fn format_malformed(
         Cause::ValueMismatch { field, expected, actual } => {
             format!(
                 "{context} has {} value {actual}, but {expected} is required",
-                format_field(field)
+                format_english_interface_field(field)
             )
         }
         Cause::InvalidAlignment { field, value, alignment } => {
             format!(
                 "{context} has {} value {value}, which is not aligned to {alignment} bytes",
-                format_field(field)
+                format_english_interface_field(field)
             )
         }
         Cause::LengthMismatch { field, expected, actual } => {
             format!(
                 "{context} declares {} length {expected}, but contains {actual} bytes",
-                format_field(field)
+                format_english_interface_field(field)
             )
         }
     }
@@ -354,20 +411,16 @@ fn format_context(context: &bray_diagnostics::DiagnosticInterfaceValidationConte
             )
         }
         Context::SemanticRecord { kind, index } => {
-            format!("package-interface {} semantic record {index}", format_key(kind.as_str()))
+            format!(
+                "package-interface {} semantic record {index}",
+                format_english_semantic_record_kind(*kind)
+            )
         }
+        Context::ExecutableTemplate => "executable template".to_owned(),
         Context::ExternalSymbolKey { component } => {
             format!("package-interface external symbol key component {component}")
         }
     }
-}
-
-fn format_field(field: bray_diagnostics::DiagnosticInterfaceValidationField) -> String {
-    format_key(field.as_str())
-}
-
-fn format_key(key: &str) -> String {
-    key.replace('_', " ")
 }
 
 fn format_digest_mismatch(
@@ -385,7 +438,7 @@ fn format_digest_mismatch(
 fn format_package_interface_identity(identity: &bray_diagnostics::DiagnosticPackageInterfaceIdentity) -> String {
     format!(
         "{} product '{}/{}' at version '{}' with public surface '{}'",
-        identity.product_kind().as_str(),
+        format_english_interface_product_kind(identity.product_kind()),
         identity.package(),
         identity.product(),
         identity.version(),
@@ -406,6 +459,15 @@ fn format_interface_dependency(dependency: Option<&bray_diagnostics::DiagnosticI
     )
 }
 
+/// Counts bytes in a singular or plural phrase.
+fn byte_count(count: u64) -> String {
+    if count == 1 {
+        "1 byte".to_owned()
+    } else {
+        format!("{count} bytes")
+    }
+}
+
 fn hex_bytes(bytes: &[u8]) -> String {
     let mut text = String::with_capacity(bytes.len() * 2);
 
@@ -416,4 +478,21 @@ fn hex_bytes(bytes: &[u8]) -> String {
     }
 
     text
+}
+
+const fn format_english_interface_product_kind(kind: bray_diagnostics::DiagnosticInterfaceProductKind) -> &'static str {
+    match kind {
+        bray_diagnostics::DiagnosticInterfaceProductKind::Library => "library",
+        bray_diagnostics::DiagnosticInterfaceProductKind::Executable => "executable",
+        bray_diagnostics::DiagnosticInterfaceProductKind::Test => "test",
+    }
+}
+
+const fn format_english_integer_target(target: bray_diagnostics::DiagnosticInterfaceIntegerTarget) -> &'static str {
+    match target {
+        bray_diagnostics::DiagnosticInterfaceIntegerTarget::U16 => "a 16-bit unsigned integer",
+        bray_diagnostics::DiagnosticInterfaceIntegerTarget::U32 => "a 32-bit unsigned integer",
+        bray_diagnostics::DiagnosticInterfaceIntegerTarget::U64 => "a 64-bit unsigned integer",
+        bray_diagnostics::DiagnosticInterfaceIntegerTarget::Usize => "a host-sized unsigned integer",
+    }
 }

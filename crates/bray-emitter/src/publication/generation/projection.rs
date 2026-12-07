@@ -5,8 +5,9 @@ use bray_base::{Cancellation, CompletedStagedFile, FileReplacementMode};
 use super::locator::GenerationLocator;
 use super::transaction::ManagedLayout;
 use super::transaction::storage_failure;
+use crate::publication::diagnostic::OutputFailure;
 use crate::publication::diagnostic::PublicationErrorKind;
-use crate::publication::operation::{ArtifactPublicationFailure, PreparedArtifact, artifact_failure};
+use crate::publication::operation::{ArtifactPublicationFailure, PreparedArtifact, artifact_failure, output_failure};
 use crate::publication::staging::replacement_mode;
 use crate::storage::stage_owned_copy;
 use crate::{OutputSink, PlannedArtifactDestination, ReplacementPolicy};
@@ -47,9 +48,9 @@ pub(super) fn prepare_public_projections<'plan>(
         };
 
         if replacement == ReplacementPolicy::RequireAbsent && published.exists() {
-            return Err(artifact_failure(
+            return Err(output_failure(
                 artifact.planned,
-                PublicationErrorKind::Commit(std::io::ErrorKind::AlreadyExists),
+                OutputFailure::Commit(std::io::ErrorKind::AlreadyExists),
             ));
         }
 
@@ -111,7 +112,7 @@ pub(super) fn commit_public_projections(
         if let Err(error) = promotion {
             rollback_public_projections(committed, projection.planned)?;
 
-            return Err(artifact_failure(projection.planned, PublicationErrorKind::Commit(error.kind())));
+            return Err(output_failure(projection.planned, OutputFailure::Commit(error.kind())));
         }
 
         committed.push(CommittedPublicProjection {
@@ -131,12 +132,12 @@ pub(super) fn rollback_public_projections(
         match projection.backup {
             Some(backup) => backup
                 .promote(&projection.destination)
-                .map_err(|error| artifact_failure(planned, PublicationErrorKind::Commit(error.kind())))?,
+                .map_err(|error| output_failure(planned, OutputFailure::Commit(error.kind())))?,
             None => match std::fs::remove_file(&projection.destination) {
                 Ok(()) => {}
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
                 Err(error) => {
-                    return Err(artifact_failure(planned, PublicationErrorKind::Commit(error.kind())));
+                    return Err(output_failure(planned, OutputFailure::Commit(error.kind())));
                 }
             },
         }

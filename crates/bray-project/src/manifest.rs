@@ -344,14 +344,25 @@ where
     format!("{source}\n")
 }
 
+/// Reports a manifest that `serde_json::from_str` rejected.
+///
+/// # Panics
+///
+/// Panics when the error has no source position. Text deserialization positions every
+/// syntax, end-of-input and data error it reports.
 fn parse_manifest_error(path: &Path, error: &serde_json::Error) -> ProjectLoadError {
-    let kind = bray_diagnostics::DiagnosticDocumentParseKind::from(error.classify());
+    assert!(
+        error.line() > 0,
+        "serde_json must position a manifest error it read from text: {error}"
+    );
+
+    let position = |value: usize| u64::try_from(value).expect("a text position fits in 64 bits");
 
     ProjectLoadError::ParseManifest {
         path: path.to_path_buf(),
-        kind,
-        line: u64::try_from(error.line()).ok(),
-        column: u64::try_from(error.column()).ok(),
+        kind: bray_diagnostics::DiagnosticDocumentParseKind::from(error.classify()),
+        line: position(error.line()),
+        column: position(error.column()),
     }
 }
 

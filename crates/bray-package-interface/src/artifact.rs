@@ -91,7 +91,13 @@ impl InterfaceArtifact {
             });
         }
 
-        let decoded = InterfaceHeader::decode(&self.bytes).map_err(|_| InterfaceArtifactIntegrityError::Malformed)?;
+        let decoded = InterfaceHeader::decode(&self.bytes).map_err(|error| {
+            InterfaceArtifactIntegrityError::InvalidHeader(crate::framing::map_wire_error(
+                crate::InterfaceValidationContext::Header,
+                crate::framing::header_field(error.offset()),
+                error,
+            ))
+        })?;
 
         if decoded.header.content_hash() != self.content_hash {
             return Err(InterfaceArtifactIntegrityError::ContentHashMismatch {
@@ -107,7 +113,8 @@ impl InterfaceArtifact {
             });
         }
 
-        let actual_hash = compute_artifact_hash(&self.bytes).ok_or(InterfaceArtifactIntegrityError::Malformed)?;
+        let actual_hash = compute_artifact_hash(&self.bytes)
+            .expect("a decoded interface header contains the artifact-hash field that hashing skips");
 
         if actual_hash != self.artifact_hash {
             return Err(InterfaceArtifactIntegrityError::ArtifactHashMismatch {
@@ -138,8 +145,8 @@ pub enum InterfaceArtifactIntegrityError {
         /// Length observed while validating the retained bytes.
         actual: u64,
     },
-    /// The retained bytes cannot be hashed as a package-interface artifact.
-    Malformed,
+    /// The retained bytes no longer hold a valid package-interface header.
+    InvalidHeader(InterfaceValidationError),
     /// The semantic content identity no longer matches the retained bytes.
     ContentHashMismatch {
         /// Hash recorded when the artifact was completed.
@@ -526,7 +533,10 @@ mod tests {
     use crate::encode_package_interface;
     use crate::header::InterfaceHeader;
     use crate::test_support::package_interface_export_bundle;
-    use crate::{InterfaceSectionEncoding, InterfaceSectionTag, InterfaceValidationPolicy, ValidatedPackageInterface};
+    use crate::{
+        InterfaceSectionEncoding, InterfaceSectionTag, InterfaceValidationContext, InterfaceValidationError,
+        InterfaceValidationField, InterfaceValidationPolicy, ValidatedPackageInterface,
+    };
 
     #[test]
     fn completed_artifacts_retain_identity_length_and_exact_hash_integrity() {
@@ -551,6 +561,25 @@ mod tests {
             wrong_length.validate_integrity(),
             Err(InterfaceArtifactIntegrityError::LengthMismatch { .. })
         ));
+
+        let mut truncated = artifact.clone();
+
+        truncated.bytes = Arc::from(&artifact.bytes()[..10]);
+        truncated.byte_len = 10;
+
+        // Ten bytes hold the magic and the format revision, so the language revision is cut off.
+        assert_eq!(
+            truncated.validate_integrity(),
+            Err(InterfaceArtifactIntegrityError::InvalidHeader(
+                InterfaceValidationError::Truncated {
+                    context: InterfaceValidationContext::Header,
+                    field: InterfaceValidationField::LanguageRevision,
+                    offset: 10,
+                    expected_length: 2,
+                    actual_length: 0,
+                }
+            ))
+        );
 
         let mut wrong_hash = artifact;
         let mut bytes = wrong_hash.bytes().to_vec();

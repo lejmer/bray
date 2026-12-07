@@ -1009,14 +1009,21 @@ mod tests {
 
         assert_eq!(result.exit_code(), ExitCode::FAILURE);
 
-        assert_eq!(
-            result
-                .diagnostics()
-                .by_kind(DiagnosticKind::RequestUnsupportedProductEmission)
-                .count(),
-            1,
-            "{:#?}",
-            result.diagnostics()
+        bray_testing::assert_goal_state_diagnostic_kind(
+            result.diagnostics(),
+            DiagnosticKind::RequestUnsupportedProductEmission,
+        );
+
+        let diagnostic = bray_testing::single_diagnostic(result.diagnostics());
+
+        let rendered = bray_messages::DiagnosticRenderer::english().render(diagnostic);
+
+        assert!(
+            rendered
+                .message()
+                .ends_with("because no runtime is installed for runtime profile 'unavailable'"),
+            "{}",
+            rendered.message()
         );
     }
 

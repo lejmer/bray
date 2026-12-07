@@ -570,6 +570,28 @@ mod tests {
     }
 
     #[test]
+    fn product_emission_link_failures_keep_the_plan_aware_diagnostics() {
+        let plan = executable_plan("missing.stage");
+
+        let outcome = LinkOutcome::failed(
+            &plan,
+            LinkFailure::MissingOutput(StagingDestinationId::new(0)),
+            DiagnosticBag::new(),
+        );
+
+        let failure = crate::ProductEmissionErrorKind::Link(outcome.into_diagnostics());
+
+        let diagnostics = failure.diagnostics(&product(), link_target().identity());
+
+        bray_testing::assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::LinkerOutputMissing);
+
+        let rendered =
+            bray_messages::DiagnosticRenderer::english().render(bray_testing::single_diagnostic(&diagnostics));
+
+        assert!(rendered.message().contains("missing.stage"), "{}", rendered.message());
+    }
+
+    #[test]
     fn repeated_links_have_deterministic_outcomes() {
         let driver = Arc::new(RecordingDriver::completing());
         let linker = linker(Arc::clone(&driver) as Arc<dyn LinkerDriver>);

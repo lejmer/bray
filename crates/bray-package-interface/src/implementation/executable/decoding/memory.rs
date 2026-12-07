@@ -1,26 +1,28 @@
 use bray_bound_tree::{CheckedMemoryOperationKind, InlineAssemblyContract, MemoryOrder};
 use bray_ir::MirMemoryOperation;
 
-use crate::{ImportedSemantics, InterfaceSymbolResolver};
+use crate::{ExecutableTemplateField, ImportedSemantics, InterfaceMalformedCause, InterfaceSymbolResolver};
 
-use super::super::support::{read_bool, read_u32};
+use super::super::support::{invalid_value, malformed, read_bool, read_u32, unknown_tag};
 use super::unit::{Decoder, ExecutableTemplateDecodeError};
 
 impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     pub(super) fn memory_operation(&mut self) -> Result<MirMemoryOperation, ExecutableTemplateDecodeError> {
         let kind = self.memory_kind()?;
         let operands = self.operands()?;
-        let type_count = self.count()?;
+        let type_count = self.count(ExecutableTemplateField::OperandTypeCount)?;
         let mut operand_types = self.items(type_count)?;
 
         for _ in 0..type_count {
             operand_types.push(self.ty()?);
         }
 
-        let result_type = match read_u32(&mut self.reader)? {
+        let field = ExecutableTemplateField::MemoryResultType;
+
+        let result_type = match read_u32(&mut self.reader, field)? {
             0 => None,
             1 => Some(self.ty()?),
-            _ => return Err(ExecutableTemplateDecodeError::Malformed),
+            other => return Err(unknown_tag(field, other)),
         };
 
         validate_decoded_protected_memory_types(&kind, &operand_types, result_type, self.semantics)?;
@@ -36,7 +38,9 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     fn memory_kind(&mut self) -> Result<CheckedMemoryOperationKind, ExecutableTemplateDecodeError> {
         use bray_bound_tree::CheckedMemoryOperationKind as Kind;
 
-        match read_u32(&mut self.reader)? {
+        let field = ExecutableTemplateField::MemoryOperation;
+
+        match read_u32(&mut self.reader, field)? {
             59 => Ok(Kind::UninitFrom { element: self.ty()? }),
             48 => Ok(Kind::UninitNew { element: self.ty()? }),
             49 => Ok(Kind::UninitPointer {
@@ -58,10 +62,10 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             2 => Ok(Kind::IsNull { pointee: self.ty()? }),
             60 => Ok(Kind::ByteAddress { pointee: self.ty()? }),
             3 => Ok(Kind::Offset {
-                unit: match read_u32(&mut self.reader)? {
+                unit: match read_u32(&mut self.reader, ExecutableTemplateField::MemoryOffsetUnit)? {
                     0 => bray_bound_tree::MemoryOffsetUnit::Element,
                     1 => bray_bound_tree::MemoryOffsetUnit::Byte,
-                    _ => return Err(ExecutableTemplateDecodeError::Malformed),
+                    other => return Err(unknown_tag(ExecutableTemplateField::MemoryOffsetUnit, other)),
                 },
                 pointee: self.ty()?,
             }),
@@ -70,31 +74,31 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             55 => Ok(Kind::PointerFromCallable { callable: self.ty()? }),
             5 => Ok(Kind::Read {
                 pointee: self.ty()?,
-                kind: match read_u32(&mut self.reader)? {
+                kind: match read_u32(&mut self.reader, ExecutableTemplateField::MemoryReadKind)? {
                     0 => bray_bound_tree::MemoryReadKind::Copy,
                     1 => bray_bound_tree::MemoryReadKind::Move,
-                    _ => return Err(ExecutableTemplateDecodeError::Malformed),
+                    other => return Err(unknown_tag(ExecutableTemplateField::MemoryReadKind, other)),
                 },
             }),
             6 => Ok(Kind::Write { pointee: self.ty()? }),
             7 => Ok(Kind::Copy {
                 pointee: self.ty()?,
-                kind: match read_u32(&mut self.reader)? {
+                kind: match read_u32(&mut self.reader, ExecutableTemplateField::MemoryCopyKind)? {
                     0 => bray_bound_tree::MemoryCopyKind::NonOverlapping,
                     1 => bray_bound_tree::MemoryCopyKind::Overlapping,
-                    _ => return Err(ExecutableTemplateDecodeError::Malformed),
+                    other => return Err(unknown_tag(ExecutableTemplateField::MemoryCopyKind, other)),
                 },
             }),
             8 => Ok(Kind::LayoutQuery {
                 ty: self.ty()?,
-                kind: match read_u32(&mut self.reader)? {
+                kind: match read_u32(&mut self.reader, ExecutableTemplateField::MemoryLayoutQuery)? {
                     0 => bray_bound_tree::MemoryLayoutQueryKind::Size,
                     1 => bray_bound_tree::MemoryLayoutQueryKind::Alignment,
                     2 => bray_bound_tree::MemoryLayoutQueryKind::Stride,
                     3 => bray_bound_tree::MemoryLayoutQueryKind::Layout,
                     4 => bray_bound_tree::MemoryLayoutQueryKind::Trailing,
                     5 => bray_bound_tree::MemoryLayoutQueryKind::LayoutStatus,
-                    _ => return Err(ExecutableTemplateDecodeError::Malformed),
+                    other => return Err(unknown_tag(ExecutableTemplateField::MemoryLayoutQuery, other)),
                 },
             }),
             9 => Ok(Kind::RawAllocate),
@@ -120,44 +124,42 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             26 => Ok(Kind::CallbackState { state: self.ty()? }),
             28 => Ok(Kind::VolatileRead {
                 pointee: self.ty()?,
-                address_space: match read_u32(&mut self.reader)? {
+                address_space: match read_u32(&mut self.reader, ExecutableTemplateField::VolatileAddressSpace)? {
                     0 => bray_bound_tree::VolatileAddressSpace::Host,
                     1 => bray_bound_tree::VolatileAddressSpace::Device,
-                    _ => return Err(ExecutableTemplateDecodeError::Malformed),
+                    other => return Err(unknown_tag(ExecutableTemplateField::VolatileAddressSpace, other)),
                 },
-                kind: match read_u32(&mut self.reader)? {
+                kind: match read_u32(&mut self.reader, ExecutableTemplateField::MemoryReadKind)? {
                     0 => bray_bound_tree::MemoryReadKind::Copy,
                     1 => bray_bound_tree::MemoryReadKind::Move,
-                    _ => return Err(ExecutableTemplateDecodeError::Malformed),
+                    other => return Err(unknown_tag(ExecutableTemplateField::MemoryReadKind, other)),
                 },
             }),
             29 => Ok(Kind::VolatileWrite {
                 pointee: self.ty()?,
-                address_space: match read_u32(&mut self.reader)? {
+                address_space: match read_u32(&mut self.reader, ExecutableTemplateField::VolatileAddressSpace)? {
                     0 => bray_bound_tree::VolatileAddressSpace::Host,
                     1 => bray_bound_tree::VolatileAddressSpace::Device,
-                    _ => return Err(ExecutableTemplateDecodeError::Malformed),
+                    other => return Err(unknown_tag(ExecutableTemplateField::VolatileAddressSpace, other)),
                 },
             }),
             30 => Ok(Kind::ExposeAddress { pointee: self.ty()? }),
             31 => Ok(Kind::FromExposedAddress { pointee: self.ty()? }),
             32 => Ok(Kind::CompareAddress {
                 pointee: self.ty()?,
-                comparison: match read_u32(&mut self.reader)? {
+                comparison: match read_u32(&mut self.reader, ExecutableTemplateField::PointerAddressComparison)? {
                     0 => bray_bound_tree::PointerAddressComparison::Equal,
                     1 => bray_bound_tree::PointerAddressComparison::Less,
-                    _ => return Err(ExecutableTemplateDecodeError::Malformed),
+                    other => return Err(unknown_tag(ExecutableTemplateField::PointerAddressComparison, other)),
                 },
             }),
             33 => {
-                let compiler_only = read_bool(&mut self.reader)?;
+                let compiler_only = read_bool(&mut self.reader, ExecutableTemplateField::FenceCompilerOnly)?;
 
-                let Some(order) = MemoryOrder::from_u64(u64::from(read_u32(&mut self.reader)?)) else {
-                    return Err(ExecutableTemplateDecodeError::Malformed);
-                };
+                let order = self.atomic_order()?;
 
                 if !order.valid_for_fence() {
-                    return Err(ExecutableTemplateDecodeError::Malformed);
+                    return Err(invalid_value(ExecutableTemplateField::FenceOrder));
                 }
 
                 Ok(Kind::Fence { compiler_only, order })
@@ -170,16 +172,20 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             39 => {
                 let inputs = self.ty()?;
 
-                let output = match read_u32(&mut self.reader)? {
+                let field = ExecutableTemplateField::InlineAssemblyOutput;
+
+                let output = match read_u32(&mut self.reader, field)? {
                     0 => None,
                     1 => Some(self.ty()?),
-                    _ => return Err(ExecutableTemplateDecodeError::Malformed),
+                    other => return Err(unknown_tag(field, other)),
                 };
 
-                let labels = match read_u32(&mut self.reader)? {
+                let field = ExecutableTemplateField::InlineAssemblyLabels;
+
+                let labels = match read_u32(&mut self.reader, field)? {
                     0 => None,
                     1 => Some(self.ty()?),
-                    _ => return Err(ExecutableTemplateDecodeError::Malformed),
+                    other => return Err(unknown_tag(field, other)),
                 };
 
                 let contract = self.inline_assembly_contract(output.is_some())?;
@@ -195,40 +201,44 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             43 => decoded_atomic_kind(Kind::AtomicExchange { value: self.ty()?, order: self.atomic_order()? }),
             44 => decoded_atomic_kind(Kind::AtomicCompareExchange {
                 value: self.ty()?,
-                weak: read_bool(&mut self.reader)?,
+                weak: read_bool(&mut self.reader, ExecutableTemplateField::AtomicCompareExchangeWeak)?,
                 success: self.atomic_order()?,
                 failure: self.atomic_order()?,
             }),
             45 => decoded_atomic_kind(Kind::AtomicFetch {
                 value: self.ty()?,
-                kind: match read_u32(&mut self.reader)? {
+                kind: match read_u32(&mut self.reader, ExecutableTemplateField::AtomicFetchKind)? {
                     0 => bray_bound_tree::AtomicFetchKind::Add,
                     1 => bray_bound_tree::AtomicFetchKind::Subtract,
                     2 => bray_bound_tree::AtomicFetchKind::And,
                     3 => bray_bound_tree::AtomicFetchKind::Or,
                     4 => bray_bound_tree::AtomicFetchKind::Xor,
-                    _ => return Err(ExecutableTemplateDecodeError::Malformed),
+                    other => return Err(unknown_tag(ExecutableTemplateField::AtomicFetchKind, other)),
                 },
                 order: self.atomic_order()?,
             }),
             46 => decoded_atomic_kind(Kind::AtomicWait { value: self.ty()?, order: self.atomic_order()? }),
             47 => Ok(Kind::AtomicNotify {
                 value: self.ty()?,
-                all: read_bool(&mut self.reader)?,
+                all: read_bool(&mut self.reader, ExecutableTemplateField::AtomicNotifyAll)?,
             }),
-            _ => Err(ExecutableTemplateDecodeError::Malformed),
+            other => Err(unknown_tag(field, other)),
         }
     }
 
     fn atomic_order(&mut self) -> Result<MemoryOrder, ExecutableTemplateDecodeError> {
-        MemoryOrder::from_u64(u64::from(read_u32(&mut self.reader)?)).ok_or(ExecutableTemplateDecodeError::Malformed)
+        let raw = read_u32(&mut self.reader, ExecutableTemplateField::MemoryOrder)?;
+
+        MemoryOrder::from_u64(u64::from(raw)).ok_or_else(|| unknown_tag(ExecutableTemplateField::MemoryOrder, raw))
     }
 
     fn memory_address_kind(&mut self) -> Result<bray_bound_tree::MemoryAddressKind, ExecutableTemplateDecodeError> {
-        match read_u32(&mut self.reader)? {
+        let field = ExecutableTemplateField::MemoryAddressKind;
+
+        match read_u32(&mut self.reader, field)? {
             0 => Ok(bray_bound_tree::MemoryAddressKind::Shared),
             1 => Ok(bray_bound_tree::MemoryAddressKind::Mutable),
-            _ => Err(ExecutableTemplateDecodeError::Malformed),
+            other => Err(unknown_tag(field, other)),
         }
     }
 }
@@ -236,9 +246,11 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
 fn decoded_atomic_kind(
     kind: CheckedMemoryOperationKind,
 ) -> Result<CheckedMemoryOperationKind, ExecutableTemplateDecodeError> {
-    kind.has_valid_atomic_ordering()
-        .then_some(kind)
-        .ok_or(ExecutableTemplateDecodeError::Malformed)
+    if kind.has_valid_atomic_ordering() {
+        Ok(kind)
+    } else {
+        Err(invalid_value(ExecutableTemplateField::AtomicOrdering))
+    }
 }
 
 fn validate_decoded_protected_memory_types(
@@ -247,11 +259,8 @@ fn validate_decoded_protected_memory_types(
     result: Option<bray_symbols::TypeId>,
     semantics: &ImportedSemantics,
 ) -> Result<(), ExecutableTemplateDecodeError> {
-    let uninit = bray_compiler_known::CompilerKnownDeclarationKey::try_new("Uninit")
-        .ok_or(ExecutableTemplateDecodeError::Malformed)?;
-
-    let data_pointer = bray_compiler_known::CompilerKnownDeclarationKey::try_new("DataPointer")
-        .ok_or(ExecutableTemplateDecodeError::Malformed)?;
+    let uninit = compiler_known_key("Uninit");
+    let data_pointer = compiler_known_key("DataPointer");
 
     protected_memory_types_valid(
         kind,
@@ -268,7 +277,7 @@ fn validate_decoded_protected_memory_types(
         |ty, kind| semantics.borrow_target(ty, kind),
     )
     .then_some(())
-    .ok_or(ExecutableTemplateDecodeError::Malformed)
+    .ok_or_else(|| invalid_value(ExecutableTemplateField::ProtectedMemoryTypes))
 }
 
 #[derive(Clone, Copy)]
@@ -371,20 +380,23 @@ fn validate_decoded_atomic_result(
         return Ok(());
     };
 
-    let result = result.ok_or(ExecutableTemplateDecodeError::Malformed)?;
+    let result = result.ok_or_else(|| {
+        malformed::<ExecutableTemplateDecodeError>(InterfaceMalformedCause::Missing {
+            field: ExecutableTemplateField::AtomicCompareExchangeResult.into(),
+        })
+    })?;
 
-    let elements = semantics
-        .tuple_element_types(result)
-        .ok_or(ExecutableTemplateDecodeError::Malformed)?;
+    let elements = semantics.tuple_element_types(result).ok_or_else(|| {
+        invalid_value::<ExecutableTemplateDecodeError>(ExecutableTemplateField::AtomicCompareExchangeResult)
+    })?;
 
-    let boolean = bray_compiler_known::CompilerKnownDeclarationKey::try_new("Bool")
-        .ok_or(ExecutableTemplateDecodeError::Malformed)?;
+    let boolean = compiler_known_key("Bool");
 
     atomic_compare_exchange_result_elements_valid(*value, &elements, |ty| {
         semantics.is_compiler_known_type(ty, &boolean)
     })
     .then_some(())
-    .ok_or(ExecutableTemplateDecodeError::Malformed)
+    .ok_or_else(|| invalid_value(ExecutableTemplateField::AtomicCompareExchangeResult))
 }
 
 pub(super) fn validate_decoded_nullable_query_types(
@@ -393,8 +405,7 @@ pub(super) fn validate_decoded_nullable_query_types(
     result_type: bray_symbols::TypeId,
     semantics: &ImportedSemantics,
 ) -> Result<(), ExecutableTemplateDecodeError> {
-    let boolean = bray_compiler_known::CompilerKnownDeclarationKey::try_new("Bool")
-        .ok_or(ExecutableTemplateDecodeError::Malformed)?;
+    let boolean = compiler_known_key("Bool");
 
     nullable_query_types_valid(
         operand_type,
@@ -405,7 +416,7 @@ pub(super) fn validate_decoded_nullable_query_types(
         |ty, kind| semantics.borrow_target(ty, kind),
     )
     .then_some(())
-    .ok_or(ExecutableTemplateDecodeError::Malformed)
+    .ok_or_else(|| invalid_value(ExecutableTemplateField::NullableQueryTypes))
 }
 
 fn nullable_query_types_valid(
@@ -434,14 +445,22 @@ fn atomic_compare_exchange_result_elements_valid(
     *actual == value && is_boolean(*boolean)
 }
 
+fn compiler_known_key(name: &str) -> bray_compiler_known::CompilerKnownDeclarationKey {
+    bray_compiler_known::CompilerKnownDeclarationKey::try_new(name)
+        .unwrap_or_else(|| panic!("compiler-known declaration key `{name}` is a valid literal"))
+}
+
 #[cfg(test)]
 mod tests {
     use bray_bound_tree::{CheckedMemoryOperationKind, MemoryAddressKind, MemoryOrder};
     use bray_symbols::{BorrowKind, SemanticValueStore, TypeData, TypeId};
 
+    use super::super::super::support::invalid_value;
+    use crate::ExecutableTemplateField;
+
     use super::{
-        ExecutableTemplateDecodeError, ProtectedMemoryWrapper, atomic_compare_exchange_result_elements_valid,
-        decoded_atomic_kind, nullable_query_types_valid, protected_memory_types_valid,
+        ProtectedMemoryWrapper, atomic_compare_exchange_result_elements_valid, decoded_atomic_kind,
+        nullable_query_types_valid, protected_memory_types_valid,
     };
 
     #[derive(Clone, Copy)]
@@ -622,7 +641,10 @@ mod tests {
             },
             CheckedMemoryOperationKind::AtomicWait { value, order: MemoryOrder::AcquireRelease },
         ] {
-            assert_eq!(decoded_atomic_kind(kind), Err(ExecutableTemplateDecodeError::Malformed));
+            assert_eq!(
+                decoded_atomic_kind(kind),
+                Err(invalid_value(ExecutableTemplateField::AtomicOrdering))
+            );
         }
 
         assert_eq!(

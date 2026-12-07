@@ -3,6 +3,7 @@ mod identity;
 mod inventory;
 mod native_artifact;
 mod problem;
+mod template;
 mod validation;
 
 pub use context::{DiagnosticInterfaceSemanticRecordKind, DiagnosticInterfaceValidationContext};
@@ -15,6 +16,7 @@ pub use problem::{
     DiagnosticInterfaceSymbolIdentity, DiagnosticInterfaceSymbolKind, DiagnosticInterfaceSymbolReference,
     DiagnosticInterfaceSynthesizedIdentity, DiagnosticSemanticContentProblem, DiagnosticSemanticValueKind,
 };
+pub use template::DiagnosticExecutableTemplateField;
 pub use validation::{
     DiagnosticInterfaceCompressionFailure, DiagnosticInterfaceIntegerTarget, DiagnosticInterfaceMalformedCause,
     DiagnosticInterfaceUtf8Failure, DiagnosticInterfaceValidationFailure, DiagnosticInterfaceValidationField,

@@ -305,11 +305,7 @@ fn package_opaque_archive(
     match outcome.status() {
         bray_linker::LinkStatus::Complete(_) => {}
         bray_linker::LinkStatus::Cancelled => return Err(ProductEmissionErrorKind::Cancelled),
-        bray_linker::LinkStatus::Failed(failure) => {
-            return Err(ProductEmissionErrorKind::LinkPlan(
-                bray_emitter::LinkPlanConstructionError::Linker(failure.clone()),
-            ));
-        }
+        bray_linker::LinkStatus::Failed(_) => return Err(ProductEmissionErrorKind::Link(outcome.into_diagnostics())),
     }
 
     let path = archive.outputs()[0].destination().path();

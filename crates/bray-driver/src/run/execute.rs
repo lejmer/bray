@@ -5,7 +5,9 @@ use std::process::ExitCode;
 
 use bray_base::write_file_atomically;
 use bray_compilation::{Compilation, CompilationLoadError, CompilationProfileReport, CompilationRequest};
-use bray_diagnostics::{Diagnostic, DiagnosticBag, DiagnosticId, DiagnosticProjectCommandFailure};
+use bray_diagnostics::{
+    Diagnostic, DiagnosticArtifactKind, DiagnosticBag, DiagnosticId, DiagnosticProjectCommandFailure,
+};
 use bray_tooling::{
     InspectionError, InspectionOutput, OutputFormat, compilation_request_from_file_arguments,
     exit_code_from_diagnostics, load_compilation, render_bound_inspection, render_declaration_inspection,
@@ -516,8 +518,13 @@ fn publish_package_interface(
     )
     .map_err(|error| failure(ProductEmissionErrorKind::from(error)))?;
 
-    publish_artifact(destination, artifact.bytes(), diagnostic_id)
-        .map_err(|diagnostic| DiagnosticBag::single(*diagnostic))?;
+    publish_artifact(
+        DiagnosticArtifactKind::PackageInterface,
+        destination,
+        artifact.bytes(),
+        diagnostic_id,
+    )
+    .map_err(|diagnostic| DiagnosticBag::single(*diagnostic))?;
 
     implementation
         .verify_all()
@@ -526,6 +533,7 @@ fn publish_package_interface(
     let implementation_destination = destination.with_extension("brayimpl");
 
     publish_artifact(
+        DiagnosticArtifactKind::PackageImplementation,
         &implementation_destination,
         &implementation
             .shared_bytes()
@@ -534,9 +542,14 @@ fn publish_package_interface(
     )
     .map_err(|diagnostic| DiagnosticBag::single(*diagnostic))
 }
-fn publish_artifact(destination: &Path, bytes: &[u8], diagnostic_id: DiagnosticId) -> Result<(), Box<Diagnostic>> {
+fn publish_artifact(
+    artifact: DiagnosticArtifactKind,
+    destination: &Path,
+    bytes: &[u8],
+    diagnostic_id: DiagnosticId,
+) -> Result<(), Box<Diagnostic>> {
     write_file_atomically(destination, bytes)
-        .map_err(|error| Box::new(artifact_write_failure(diagnostic_id, destination, error.kind())))
+        .map_err(|error| Box::new(artifact_write_failure(diagnostic_id, artifact, destination, error.kind())))
 }
 
 fn invalid_invocation(error: crate::command::DriverCliError) -> DriverRunResult {
@@ -721,6 +734,40 @@ mod tests {
             std::fs::read(destination.path()).expect("fixture contents must be readable"),
             b"unchanged"
         );
+    }
+
+    #[test]
+    fn unwritable_package_artifacts_name_their_kind_and_path() {
+        let directory = bray_testing::temporary_directory();
+        let destination = directory.path().join("missing").join("output.brayimpl");
+
+        let diagnostic = super::publish_artifact(
+            bray_diagnostics::DiagnosticArtifactKind::PackageImplementation,
+            &destination,
+            b"payload",
+            bray_diagnostics::DiagnosticId::new(0),
+        )
+        .expect_err("a destination without a parent directory must fail");
+
+        let diagnostics = bray_diagnostics::DiagnosticBag::single(*diagnostic);
+
+        bray_testing::assert_goal_state_diagnostic_kind(
+            &diagnostics,
+            bray_diagnostics::DiagnosticKind::PackageArtifactWriteFailed,
+        );
+
+        let rendered =
+            bray_messages::DiagnosticRenderer::english().render(bray_testing::single_diagnostic(&diagnostics));
+
+        assert!(
+            rendered
+                .message()
+                .starts_with("could not write package implementation artifact "),
+            "{}",
+            rendered.message()
+        );
+
+        assert!(rendered.message().contains("output.brayimpl"), "{}", rendered.message());
     }
 
     #[test]

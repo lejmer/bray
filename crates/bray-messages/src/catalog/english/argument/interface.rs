@@ -1,3 +1,4 @@
+mod field;
 mod inventory;
 mod problem;
 mod source;

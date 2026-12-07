@@ -39,6 +39,8 @@ pub enum DiagnosticInterfaceValidationContext {
         /// Zero-based semantic record index.
         index: u64,
     },
+    /// Payload of one imported executable template.
+    ExecutableTemplate,
     /// One component of a length-delimited external symbol key.
     ExternalSymbolKey {
         /// Zero-based component index.
@@ -58,6 +60,7 @@ impl DiagnosticInterfaceValidationContext {
             Self::Section(_) => "section",
             Self::Record { .. } => "record",
             Self::SemanticRecord { .. } => "semantic_record",
+            Self::ExecutableTemplate => "executable_template",
             Self::ExternalSymbolKey { .. } => "external_symbol_key",
         }
     }

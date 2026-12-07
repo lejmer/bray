@@ -115,6 +115,7 @@ pub(super) const fn interface_validation_reason(
         Error::PayloadContentHashMismatch { .. } => "interface_payload_content_hash_mismatch",
         Error::SpecializationKeyMismatch { .. } => "interface_specialization_key_mismatch",
         Error::ImplementationConfigurationMismatch { .. } => "interface_implementation_configuration_mismatch",
+        Error::ExecutableTemplateTargetMismatch { .. } => "interface_executable_template_target_mismatch",
         Error::ImplementationInterfaceIdentityMismatch { .. } => "interface_implementation_identity_mismatch",
         Error::ImplementationDependencyMismatch { .. } => "interface_implementation_dependency_mismatch",
         Error::ResourceLimitExceeded { .. } => "interface_resource_limit_exceeded",

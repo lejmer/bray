@@ -3,13 +3,14 @@ use std::path::{Path, PathBuf};
 
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind, DiagnosticNote,
-    DiagnosticNoteKind, DiagnosticSuggestion, DiagnosticSuggestionKind, SeverityKind,
+    DiagnosticNoteKind, DiagnosticSourceInput, DiagnosticSourceInputOrigin, DiagnosticSuggestion,
+    DiagnosticSuggestionKind, SeverityKind,
 };
 use bray_formatter::{
     FormatBytesError, FormatFileFailure, FormatFileOutcome, FormatMode, FormatterConfiguration, SourceSyntaxErrors,
     format_bytes, format_files as format_source_files,
 };
-use bray_source::{SourceOrigin, SourceStore};
+use bray_source::{SourceInputKind, SourceOrigin, SourceStore};
 
 use crate::configuration::ConfigurationError;
 
@@ -24,7 +25,11 @@ pub(crate) fn format_files(
 ) -> Vec<DiagnosticGroup> {
     let mut groups = Vec::new();
 
-    for (path, result) in paths.iter().zip(format_source_files(paths, mode, configuration, worker_count)) {
+    for ((index, path), result) in
+        (0_u64..)
+            .zip(paths)
+            .zip(format_source_files(paths, mode, configuration, worker_count))
+    {
         let id = DiagnosticId::from_index(groups.len());
 
         match result {
@@ -36,7 +41,7 @@ pub(crate) fn format_files(
             Err(error) => {
                 let (path, failure) = error.into_parts();
 
-                groups.push(file_error_diagnostics(id, &path, failure));
+                groups.push(file_error_diagnostics(id, index, &path, failure));
             }
         }
     }
@@ -102,10 +107,16 @@ pub(crate) fn configuration_error_diagnostic(error: ConfigurationError) -> Diagn
     }
 }
 
-fn file_error_diagnostics(id: DiagnosticId, path: &Path, failure: FormatFileFailure) -> DiagnosticGroup {
+/// `index` is the file's position among the files this run formats.
+fn file_error_diagnostics(id: DiagnosticId, index: u64, path: &Path, failure: FormatFileFailure) -> DiagnosticGroup {
     let diagnostic = match failure {
         FormatFileFailure::Read(io_error_kind) => {
             Diagnostic::new(id, DiagnosticKind::SourceFileReadFailed, SeverityKind::Error)
+                .with_arg(DiagnosticArg::source_input(DiagnosticSourceInput::new(
+                    index,
+                    SourceInputKind::File,
+                    DiagnosticSourceInputOrigin::File(path.to_path_buf()),
+                )))
                 .with_arg(DiagnosticArg::file_path(path))
                 .with_arg(DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::from(io_error_kind)))
                 .with_note(DiagnosticNote::new(DiagnosticNoteKind::SourceFileMustBeReadable))
@@ -216,11 +227,22 @@ mod tests {
 
         let (write_failed, _) = file_error_diagnostics(
             DiagnosticId::new(0),
+            0,
             std::path::Path::new("readonly.bray"),
             FormatFileFailure::Write(ErrorKind::PermissionDenied),
         );
 
         bray_testing::assert_goal_state_diagnostic_kind(&write_failed, DiagnosticKind::FormatterSourceWriteFailed);
+
+        // A file that cannot be read renders with the source input it names.
+        let (read_failed, _) = file_error_diagnostics(
+            DiagnosticId::new(0),
+            0,
+            std::path::Path::new("missing.bray"),
+            FormatFileFailure::Read(ErrorKind::NotFound),
+        );
+
+        bray_testing::assert_goal_state_diagnostic_kind(&read_failed, DiagnosticKind::SourceFileReadFailed);
     }
 
     #[test]

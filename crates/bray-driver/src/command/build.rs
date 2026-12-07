@@ -44,6 +44,12 @@ impl DriverRuntimeProfile {
     }
 }
 
+impl bray_diagnostics::DiagnosticSnippetSource for DriverRuntimeProfile {
+    fn diagnostic_snippet(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Borrowed(self.as_str())
+    }
+}
+
 /// Optional backend inspection artifact requested beside a product.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DriverInspectionArtifact {

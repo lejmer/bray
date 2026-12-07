@@ -90,25 +90,6 @@ impl RenderedDiagnostic {
     pub fn suggestions(&self) -> &[RenderedDiagnosticSuggestion] {
         &self.suggestions
     }
-
-    /// Returns whether every user-facing component was rendered completely.
-    pub fn is_complete(&self) -> bool {
-        message_is_complete(&self.message)
-            && self.labels.iter().all(|label| message_is_complete(label.message()))
-            && self.notes.iter().all(|note| message_is_complete(note.message()))
-            && self
-                .related_locations
-                .iter()
-                .all(|location| message_is_complete(location.message()))
-            && self
-                .suggestions
-                .iter()
-                .all(|suggestion| message_is_complete(suggestion.message()))
-    }
-}
-
-fn message_is_complete(message: &str) -> bool {
-    !message.is_empty() && !message.contains("[missing ")
 }
 
 /// User-facing rendering of one supporting source location.

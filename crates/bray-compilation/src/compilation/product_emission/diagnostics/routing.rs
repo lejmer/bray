@@ -97,6 +97,7 @@ pub(super) fn product_emission_failure_diagnostics(
         ),
         ProductEmissionErrorKind::Staging(error) => staging_failure_diagnostics(error, product, target),
         ProductEmissionErrorKind::LinkPlan(error) => link_plan_failure_diagnostics(error, product, target),
+        ProductEmissionErrorKind::Link(diagnostics) => diagnostics.clone(),
         ProductEmissionErrorKind::Query(error) => query_failure_diagnostics(error, product, target),
     }
 }

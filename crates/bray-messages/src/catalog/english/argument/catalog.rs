@@ -9,6 +9,7 @@ pub(crate) const USER_FACING_SOURCES: &[(&str, &str)] = &[
     ("argument/emission/kind.rs", include_str!("emission/kind.rs")),
     ("argument/inspection.rs", include_str!("inspection.rs")),
     ("argument/interface.rs", include_str!("interface.rs")),
+    ("argument/interface/field.rs", include_str!("interface/field.rs")),
     ("argument/interface/inventory.rs", include_str!("interface/inventory.rs")),
     ("argument/interface/problem.rs", include_str!("interface/problem.rs")),
     ("argument/interface/source.rs", include_str!("interface/source.rs")),

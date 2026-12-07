@@ -3,187 +3,92 @@ use super::identity::{DiagnosticInterfaceDependency, DiagnosticPackageInterfaceI
 use super::inventory::{DiagnosticInterfaceLimit, DiagnosticInterfaceSection};
 use super::native_artifact::DiagnosticNativeArtifactCause;
 use super::problem::DiagnosticInterfaceSymbolGraphProblem;
+use super::template::DiagnosticExecutableTemplateField;
 use crate::DiagnosticArtifactDigest;
 
-/// Package-interface field associated with a structural validation failure.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum DiagnosticInterfaceValidationField {
-    /// File magic.
-    Magic,
-    /// Wire-format revision.
-    FormatRevision,
-    /// Language semantic revision.
-    LanguageRevision,
-    /// Byte-order marker.
-    ByteOrderMarker,
-    /// Required compatibility flags.
-    RequiredFlags,
-    /// Declared complete file length.
-    DeclaredFileLength,
-    /// Section-directory offset.
-    DirectoryOffset,
-    /// Section-directory length.
-    DirectoryLength,
-    /// Semantic content hash.
-    ContentHash,
-    /// Exact artifact hash.
-    ArtifactHash,
-    /// Section tag.
-    SectionTag,
-    /// Section revision.
-    SectionRevision,
-    /// Section compatibility policy.
-    SectionCompatibility,
-    /// Section payload encoding.
-    SectionEncoding,
-    /// Section payload offset.
-    SectionOffset,
-    /// Encoded byte length.
-    EncodedLength,
-    /// Decoded byte length.
-    DecodedLength,
-    /// Declared record count.
-    RecordCount,
-    /// Record byte offset.
-    RecordOffset,
-    /// Record byte length.
-    RecordLength,
-    /// Record payload.
-    RecordPayload,
-    /// Closed wire discriminant.
-    Discriminant,
-    /// UTF-8 string value.
-    String,
-    /// String-table index.
-    StringIndex,
-    /// Package name.
-    PackageName,
-    /// Package version.
-    PackageVersion,
-    /// Product name.
-    ProductName,
-    /// Symbol name.
-    SymbolName,
-    /// Symbol category.
-    SymbolKind,
-    /// Declaration or lookup-path accessibility.
-    Visibility,
-    /// Containing declaration or container.
-    Container,
-    /// Owning record or declaration.
-    Owner,
-    /// Subject record or declaration.
-    Subject,
-    /// Semantic role.
-    Role,
-    /// Owner-relative ordinal.
-    Ordinal,
-    /// Dependency identity or slot.
-    Dependency,
-    /// Cross-record reference.
-    Reference,
-    /// Generic table index.
-    Index,
-    /// Declaration identity.
-    Declaration,
-    /// Callable parameter.
-    Parameter,
-    /// Generic or callable argument.
-    Argument,
-    /// Semantic type.
-    Type,
-    /// Constant value or term.
-    Constant,
-    /// Checked template.
-    Template,
-    /// Nested schema or payload revision.
-    SchemaRevision,
-    /// Stable semantic identity.
-    Identity,
-    /// Stored digest.
-    Hash,
-    /// Runtime-requirements contract.
-    RuntimeRequirements,
-    /// Implementation configuration.
-    Configuration,
-    /// Target property.
-    TargetProperty,
-    /// Implementation entry offset.
-    EntryOffset,
-    /// Implementation entry length.
-    EntryLength,
-    /// Implementation entry encoding.
-    EntryEncoding,
-    /// Implementation entry category.
-    EntryKind,
-    /// Stable ordering contract.
-    Ordering,
-    /// Generic structural value.
-    Value,
+macro_rules! define_interface_validation_fields {
+    ($($variant:ident => $key:literal, $documentation:literal;)+) => {
+        /// Package-interface field associated with a structural validation failure.
+        #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+        pub enum DiagnosticInterfaceValidationField {
+            $(#[doc = $documentation] $variant,)+
+            /// Field of an imported executable template.
+            ExecutableTemplate(DiagnosticExecutableTemplateField),
+        }
+
+        impl DiagnosticInterfaceValidationField {
+            /// Every field of the package-interface format itself. Executable template fields are listed by
+            /// `DiagnosticExecutableTemplateField::ALL`.
+            pub const INTERFACE_FIELDS: &'static [Self] = &[$(Self::$variant,)+];
+
+            /// Returns the stable machine key for this field category.
+            pub const fn as_str(self) -> &'static str {
+                match self {
+                    $(Self::$variant => $key,)+
+                    Self::ExecutableTemplate(field) => field.as_str(),
+                }
+            }
+        }
+    };
 }
 
-impl DiagnosticInterfaceValidationField {
-    /// Returns the stable machine key for this field category.
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Magic => "magic",
-            Self::FormatRevision => "format_revision",
-            Self::LanguageRevision => "language_revision",
-            Self::ByteOrderMarker => "byte_order_marker",
-            Self::RequiredFlags => "required_flags",
-            Self::DeclaredFileLength => "declared_file_length",
-            Self::DirectoryOffset => "directory_offset",
-            Self::DirectoryLength => "directory_length",
-            Self::ContentHash => "content_hash",
-            Self::ArtifactHash => "artifact_hash",
-            Self::SectionTag => "section_tag",
-            Self::SectionRevision => "section_revision",
-            Self::SectionCompatibility => "section_compatibility",
-            Self::SectionEncoding => "section_encoding",
-            Self::SectionOffset => "section_offset",
-            Self::EncodedLength => "encoded_length",
-            Self::DecodedLength => "decoded_length",
-            Self::RecordCount => "record_count",
-            Self::RecordOffset => "record_offset",
-            Self::RecordLength => "record_length",
-            Self::RecordPayload => "record_payload",
-            Self::Discriminant => "discriminant",
-            Self::String => "string",
-            Self::StringIndex => "string_index",
-            Self::PackageName => "package_name",
-            Self::PackageVersion => "package_version",
-            Self::ProductName => "product_name",
-            Self::SymbolName => "symbol_name",
-            Self::SymbolKind => "symbol_kind",
-            Self::Visibility => "visibility",
-            Self::Container => "container",
-            Self::Owner => "owner",
-            Self::Subject => "subject",
-            Self::Role => "role",
-            Self::Ordinal => "ordinal",
-            Self::Dependency => "dependency",
-            Self::Reference => "reference",
-            Self::Index => "index",
-            Self::Declaration => "declaration",
-            Self::Parameter => "parameter",
-            Self::Argument => "argument",
-            Self::Type => "type",
-            Self::Constant => "constant",
-            Self::Template => "template",
-            Self::SchemaRevision => "schema_revision",
-            Self::Identity => "identity",
-            Self::Hash => "hash",
-            Self::RuntimeRequirements => "runtime_requirements",
-            Self::Configuration => "configuration",
-            Self::TargetProperty => "target_property",
-            Self::EntryOffset => "entry_offset",
-            Self::EntryLength => "entry_length",
-            Self::EntryEncoding => "entry_encoding",
-            Self::EntryKind => "entry_kind",
-            Self::Ordering => "ordering",
-            Self::Value => "value",
-        }
-    }
+define_interface_validation_fields! {
+    Magic => "magic", "File magic.";
+    FormatRevision => "format_revision", "Wire-format revision.";
+    LanguageRevision => "language_revision", "Language semantic revision.";
+    ByteOrderMarker => "byte_order_marker", "Byte-order marker.";
+    RequiredFlags => "required_flags", "Required compatibility flags.";
+    DeclaredFileLength => "declared_file_length", "Declared complete file length.";
+    DirectoryOffset => "directory_offset", "Section-directory offset.";
+    DirectoryLength => "directory_length", "Section-directory length.";
+    ContentHash => "content_hash", "Semantic content hash.";
+    ArtifactHash => "artifact_hash", "Exact artifact hash.";
+    SectionTag => "section_tag", "Section tag.";
+    SectionRevision => "section_revision", "Section revision.";
+    SectionCompatibility => "section_compatibility", "Section compatibility policy.";
+    SectionEncoding => "section_encoding", "Section payload encoding.";
+    SectionOffset => "section_offset", "Section payload offset.";
+    EncodedLength => "encoded_length", "Encoded byte length.";
+    DecodedLength => "decoded_length", "Decoded byte length.";
+    RecordCount => "record_count", "Declared record count.";
+    RecordOffset => "record_offset", "Record byte offset.";
+    RecordLength => "record_length", "Record byte length.";
+    RecordPayload => "record_payload", "Record payload.";
+    Discriminant => "discriminant", "Closed wire discriminant.";
+    String => "string", "UTF-8 string value.";
+    StringIndex => "string_index", "String-table index.";
+    PackageName => "package_name", "Package name.";
+    PackageVersion => "package_version", "Package version.";
+    ProductName => "product_name", "Product name.";
+    SymbolName => "symbol_name", "Symbol name.";
+    SymbolKind => "symbol_kind", "Symbol category.";
+    Visibility => "visibility", "Declaration or lookup-path accessibility.";
+    Container => "container", "Containing declaration or container.";
+    Owner => "owner", "Owning record or declaration.";
+    Subject => "subject", "Subject record or declaration.";
+    Role => "role", "Semantic role.";
+    Ordinal => "ordinal", "Owner-relative ordinal.";
+    Dependency => "dependency", "Dependency identity or slot.";
+    Reference => "reference", "Cross-record reference.";
+    Index => "index", "Generic table index.";
+    Declaration => "declaration", "Declaration identity.";
+    Parameter => "parameter", "Callable parameter.";
+    Argument => "argument", "Generic or callable argument.";
+    Type => "type", "Semantic type.";
+    Constant => "constant", "Constant value or term.";
+    Template => "template", "Checked template.";
+    SchemaRevision => "schema_revision", "Nested schema or payload revision.";
+    Identity => "identity", "Stable semantic identity.";
+    Hash => "hash", "Stored digest.";
+    RuntimeRequirements => "runtime_requirements", "Runtime-requirements contract.";
+    Configuration => "configuration", "Implementation configuration.";
+    TargetProperty => "target_property", "Target property.";
+    EntryOffset => "entry_offset", "Implementation entry offset.";
+    EntryLength => "entry_length", "Implementation entry length.";
+    EntryEncoding => "entry_encoding", "Implementation entry encoding.";
+    EntryKind => "entry_kind", "Implementation entry category.";
+    Ordering => "ordering", "Stable ordering contract.";
+    Value => "value", "Generic structural value.";
 }
 
 /// Integer representation that rejected an interface value.
@@ -241,10 +146,24 @@ pub enum DiagnosticInterfaceMalformedCause {
         /// Missing field.
         field: DiagnosticInterfaceValidationField,
     },
+    /// A required value was absent for one indexed entry.
+    MissingAt {
+        /// Missing field.
+        field: DiagnosticInterfaceValidationField,
+        /// Entry that lacks the value.
+        index: u64,
+    },
     /// A value failed its domain or shape contract.
     InvalidValue {
         /// Invalid field.
         field: DiagnosticInterfaceValidationField,
+    },
+    /// The value of one indexed entry failed its shape contract.
+    InvalidValueAt {
+        /// Invalid field.
+        field: DiagnosticInterfaceValidationField,
+        /// Entry that holds the invalid value.
+        index: u64,
     },
     /// A closed wire discriminant was unknown.
     InvalidDiscriminant {
@@ -270,6 +189,18 @@ pub enum DiagnosticInterfaceMalformedCause {
         index: u64,
         /// Number of available entries.
         available: u64,
+    },
+    /// A reference addressed a slot that its owner did not declare.
+    UndeclaredReference {
+        /// Reference field.
+        field: DiagnosticInterfaceValidationField,
+        /// Undeclared index.
+        index: u64,
+    },
+    /// A value appeared where its container never carries that kind of value.
+    Unsupported {
+        /// Unsupported field.
+        field: DiagnosticInterfaceValidationField,
     },
     /// Values violated strict ordering.
     OrderingViolation {
@@ -355,10 +286,14 @@ impl DiagnosticInterfaceMalformedCause {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Missing { .. } => "missing",
+            Self::MissingAt { .. } => "missing_at",
             Self::InvalidValue { .. } => "invalid_value",
+            Self::InvalidValueAt { .. } => "invalid_value_at",
             Self::InvalidDiscriminant { .. } => "invalid_discriminant",
             Self::CountMismatch { .. } => "count_mismatch",
             Self::InvalidReference { .. } => "invalid_reference",
+            Self::UndeclaredReference { .. } => "undeclared_reference",
+            Self::Unsupported { .. } => "unsupported",
             Self::OrderingViolation { .. } => "ordering_violation",
             Self::Duplicate { .. } => "duplicate",
             Self::Cycle { .. } => "cycle",
@@ -606,6 +541,13 @@ pub enum DiagnosticInterfaceValidationFailure {
         /// Configuration digest declared by the implementation artifact.
         actual: [u8; 32],
     },
+    /// An executable template was lowered for a different target contract.
+    ExecutableTemplateTargetMismatch {
+        /// Target compatibility digest required by the consumer.
+        expected: [u8; 32],
+        /// Target compatibility digest declared by the executable template.
+        actual: [u8; 32],
+    },
     /// An implementation artifact belongs to a different package interface.
     ImplementationInterfaceIdentityMismatch {
         /// Package-interface identity required by the consumer.
@@ -695,6 +637,7 @@ impl DiagnosticInterfaceValidationFailure {
             Self::PayloadContentHashMismatch { .. } => "payload_content_hash_mismatch",
             Self::SpecializationKeyMismatch { .. } => "specialization_key_mismatch",
             Self::ImplementationConfigurationMismatch { .. } => "implementation_configuration_mismatch",
+            Self::ExecutableTemplateTargetMismatch { .. } => "executable_template_target_mismatch",
             Self::ImplementationInterfaceIdentityMismatch { .. } => "implementation_interface_identity_mismatch",
             Self::ImplementationDependencyMismatch { .. } => "implementation_dependency_mismatch",
             Self::SectionChecksumMismatch { .. } => "section_checksum_mismatch",

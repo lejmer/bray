@@ -17,8 +17,21 @@ pub(crate) fn failed_outcome(plan: &LinkPlan, failure: LinkFailure) -> LinkOutco
     LinkOutcome::failed(plan, failure, DiagnosticBag::new())
 }
 
-/// Creates stable structured diagnostics for one typed native link failure.
-pub fn link_failure_diagnostics(failure: &LinkFailure) -> DiagnosticBag {
+/// Creates stable structured diagnostics for a failure to select a driver for a link plan.
+///
+/// # Panics
+///
+/// Panics when `failure` is not a selection failure. Failures of a selected plan carry plan
+/// context through [`LinkOutcome::failed`].
+pub fn link_selection_failure_diagnostics(failure: &LinkFailure) -> DiagnosticBag {
+    assert!(
+        matches!(
+            failure,
+            LinkFailure::DriverIncompatible | LinkFailure::DriverUnavailable | LinkFailure::UnsupportedRequirement(_)
+        ),
+        "link failure {failure:?} belongs to a selected plan and needs its plan context"
+    );
+
     DiagnosticBag::single(link_failure_diagnostic(failure))
 }
 
@@ -27,33 +40,33 @@ fn link_failure_diagnostics_for_plan(plan: &LinkPlan, failure: &LinkFailure) -> 
 
     match failure {
         LinkFailure::MissingInput(id) | LinkFailure::InputInaccessible { input: id, .. } => {
-            if let Some(input) = plan.input(*id) {
-                diagnostic =
-                    diagnostic.with_arg(DiagnosticArg::link_requirement(diagnostic_input_requirement(input.kind())));
+            let input = planned_input(plan, *id);
 
-                if let crate::LinkInputSource::File(path) = input.source() {
-                    diagnostic = diagnostic.with_arg(DiagnosticArg::file_path(path));
-                }
+            diagnostic =
+                diagnostic.with_arg(DiagnosticArg::link_requirement(diagnostic_input_requirement(input.kind())));
+
+            if let crate::LinkInputSource::File(path) = input.source() {
+                diagnostic = diagnostic.with_arg(DiagnosticArg::file_path(path));
             }
         }
         LinkFailure::MissingOutput(id)
         | LinkFailure::InvalidOutput(id)
         | LinkFailure::OutputInaccessible { output: id, .. } => {
-            if let Some(output) = plan.output(*id) {
-                diagnostic = diagnostic
-                    .with_arg(DiagnosticArg::link_requirement(diagnostic_output_requirement(output.kind())))
-                    .with_arg(DiagnosticArg::file_path(output.destination().path()));
-            }
+            let output = planned_output(plan, *id);
+
+            diagnostic = diagnostic
+                .with_arg(DiagnosticArg::link_requirement(diagnostic_output_requirement(output.kind())))
+                .with_arg(DiagnosticArg::file_path(output.destination().path()));
         }
         LinkFailure::StaleOutputRemoval { output: id, .. } => {
-            if let Some(output) = plan.output(*id) {
-                diagnostic = diagnostic.with_arg(DiagnosticArg::file_path(output.destination().path()));
-            }
+            diagnostic = diagnostic.with_arg(DiagnosticArg::file_path(planned_output(plan, *id).destination().path()));
+        }
+        LinkFailure::ResponseFile => {
+            panic!("a response file failure carries its external tool diagnostic and never takes the plan path")
         }
         LinkFailure::DriverUnavailable
         | LinkFailure::DriverIncompatible
         | LinkFailure::UnsupportedRequirement(_)
-        | LinkFailure::ResponseFile
         | LinkFailure::Invocation
         | LinkFailure::ToolExit(_)
         | LinkFailure::ResourceExhausted
@@ -61,6 +74,26 @@ fn link_failure_diagnostics_for_plan(plan: &LinkPlan, failure: &LinkFailure) -> 
     }
 
     DiagnosticBag::single(diagnostic)
+}
+
+/// Returns the planned input that a driver failure names.
+///
+/// # Panics
+///
+/// Panics when the plan has no such input. A driver reports only inputs of the plan it links.
+fn planned_input(plan: &LinkPlan, id: LinkInputId) -> &crate::LinkInput {
+    plan.input(id)
+        .unwrap_or_else(|| panic!("link failure names input {id:?}, which its plan does not contain"))
+}
+
+/// Returns the planned output that a driver failure names.
+///
+/// # Panics
+///
+/// Panics when the plan has no such output. A driver reports only outputs of the plan it links.
+fn planned_output(plan: &LinkPlan, id: StagingDestinationId) -> &crate::PlannedLinkedArtifact {
+    plan.output(id)
+        .unwrap_or_else(|| panic!("link failure names output {id:?}, which its plan does not contain"))
 }
 
 fn with_plan_context(diagnostic: Diagnostic, plan: &LinkPlan) -> Diagnostic {
@@ -567,7 +600,7 @@ mod tests {
         Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind, SeverityKind,
     };
 
-    use super::{LinkFailure, LinkOutcome, LinkStatus, failed_outcome, link_failure_diagnostics};
+    use super::{LinkFailure, LinkOutcome, LinkStatus, failed_outcome, link_selection_failure_diagnostics};
     use crate::test_support::link_plan;
     use crate::{
         DeadStripPolicy, DebugLinkPolicy, LinkInputKind, LinkInputMode, LinkModel, LinkRuntimeMode, LinkSearchPathKind,
@@ -707,7 +740,7 @@ mod tests {
         ];
 
         for (requirement, expected) in cases {
-            let diagnostics = link_failure_diagnostics(&LinkFailure::UnsupportedRequirement(requirement));
+            let diagnostics = link_selection_failure_diagnostics(&LinkFailure::UnsupportedRequirement(requirement));
 
             assert_eq!(diagnostics.by_kind(expected).count(), 1);
             assert_goal_state_diagnostics(&diagnostics);

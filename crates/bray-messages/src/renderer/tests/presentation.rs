@@ -47,13 +47,18 @@ fn renderer_keeps_diagnostic_bag_order() {
         DiagnosticId::new(0),
         DiagnosticKind::RequestMissingSourceInput,
         SeverityKind::Error,
-    );
+    )
+    .with_arg(DiagnosticArg::source_count(0));
 
     let second = Diagnostic::new(
         DiagnosticId::new(1),
         DiagnosticKind::RequestInvalidWorkerBudget,
         SeverityKind::Error,
-    );
+    )
+    .with_arg(DiagnosticArg::new(
+        DiagnosticArgName::WorkerCount,
+        DiagnosticArgValue::WorkerCount(0),
+    ));
 
     let bag = DiagnosticBag::from(vec![first, second]);
     let rendered = DiagnosticRenderer::english().render_bag(&bag);

@@ -8,15 +8,15 @@ mod model;
 mod payload;
 mod specialization;
 
-pub(crate) use codec::{invalid_value, map_wire_error};
+pub(crate) use codec::invalid_value;
 pub(crate) use family::invalid_executable_template_family;
 
 pub use artifact::{ImplementationAccessStatistics, PackageImplementationArtifact, PackageNativeArtifactError};
 pub(crate) use executable::TemplateTable;
 pub use executable::{
     ExecutableTemplateDecodeError, ExecutableTemplateEncodeContext, ExecutableTemplateEncodeError,
-    ExecutableTemplateReferences, ExecutableTemplateSlots, decode_executable_template, encode_codegen_mir,
-    encode_executable_template, encode_pre_specialized_mir, executable_template_references,
+    ExecutableTemplateField, ExecutableTemplateReferences, ExecutableTemplateSlots, decode_executable_template,
+    encode_codegen_mir, encode_executable_template, encode_pre_specialized_mir, executable_template_references,
 };
 pub use identity::{
     CURRENT_TEMPLATE_SCHEMA_REVISION, ImplementationTemplateSchemaRevision, PackageImplementationConfiguration,

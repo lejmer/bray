@@ -142,7 +142,7 @@ pub(crate) fn format_value(name: DiagnosticArgName, value: &DiagnosticArgValue) 
         DiagnosticArgValue::DependencySubjectKind(kind) => format_english_dependency_subject(*kind).to_owned(),
         DiagnosticArgValue::DependencyRequirementKind(kind) => format_english_dependency_requirement(*kind).to_owned(),
         DiagnosticArgValue::OutputSink(sink) => format_english_output_sink(sink),
-        DiagnosticArgValue::Visibility(visibility) => visibility.as_str().to_owned(),
+        DiagnosticArgValue::Visibility(visibility) => format_english_visibility(*visibility).to_owned(),
         DiagnosticArgValue::ModuleTrust(trust) => format_english_module_trust(*trust).to_owned(),
         DiagnosticArgValue::SourceCount(source_count) => source_count.to_string(),
         DiagnosticArgValue::SourceInputKind(kind) => format_english_source_input_kind(*kind).to_owned(),
@@ -256,5 +256,12 @@ fn format_unix_permissions(mode: Option<u32>) -> String {
     match mode {
         Some(mode) => format!("{mode:#05o}"),
         None => "unavailable on this filesystem".to_owned(),
+    }
+}
+
+const fn format_english_visibility(visibility: bray_diagnostics::DiagnosticVisibility) -> &'static str {
+    match visibility {
+        bray_diagnostics::DiagnosticVisibility::Public => "public",
+        bray_diagnostics::DiagnosticVisibility::Internal => "internal",
     }
 }

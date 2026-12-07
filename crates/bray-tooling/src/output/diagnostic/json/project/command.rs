@@ -154,6 +154,9 @@ pub(in crate::output::diagnostic::json) enum DiagnosticUnsupportedEmissionReason
         variable: &'static str,
         value: String,
     },
+    RuntimeProfileUnavailable {
+        profile: String,
+    },
 }
 
 impl DiagnosticUnsupportedEmissionReasonJson {
@@ -181,6 +184,9 @@ impl DiagnosticUnsupportedEmissionReasonJson {
                 value: path_to_output_string(value),
             },
             Reason::MissingHostEnvironment(variable) => Self::MissingHostEnvironment { variable: variable.as_str() },
+            Reason::RuntimeProfileUnavailable(profile) => Self::RuntimeProfileUnavailable {
+                profile: profile.structured_output_source().to_owned(),
+            },
         }
     }
 }

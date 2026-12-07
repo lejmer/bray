@@ -1,6 +1,8 @@
-use crate::implementation::map_wire_error;
-use crate::wire::{WireEncoder, WireReader};
-use crate::{InterfaceLimit, InterfaceValidationError, InterfaceValidationLimits};
+use crate::wire::{WireDecodeError, WireEncoder, WireReader};
+use crate::{
+    ExecutableTemplateField, InterfaceLimit, InterfaceMalformedCause, InterfaceValidationContext,
+    InterfaceValidationError, InterfaceValidationField, InterfaceValidationLimits,
+};
 
 pub(super) const FORMAT_VERSION: u32 = 1;
 
@@ -8,13 +10,14 @@ pub(super) fn write_bool(encoder: &mut WireEncoder, value: bool) {
     encoder.write_u32(u32::from(value));
 }
 
-pub(super) fn read_bool(reader: &mut WireReader<'_>) -> Result<bool, InterfaceValidationError> {
-    let raw = read_u32(reader)?;
-
-    match raw {
+pub(super) fn read_bool(
+    reader: &mut WireReader<'_>,
+    field: ExecutableTemplateField,
+) -> Result<bool, InterfaceValidationError> {
+    match read_u32(reader, field)? {
         0 => Ok(false),
         1 => Ok(true),
-        _ => Err(invalid_discriminant(raw)),
+        other => Err(unknown_tag(field, other)),
     }
 }
 
@@ -30,14 +33,13 @@ pub(super) fn write_optional<T>(encoder: &mut WireEncoder, value: Option<T>, wri
 
 pub(super) fn read_optional<T>(
     reader: &mut WireReader<'_>,
+    field: ExecutableTemplateField,
     read: impl FnOnce(&mut WireReader<'_>) -> Result<T, InterfaceValidationError>,
 ) -> Result<Option<T>, InterfaceValidationError> {
-    let raw = read_u32(reader)?;
-
-    match raw {
+    match read_u32(reader, field)? {
         0 => Ok(None),
         1 => read(reader).map(Some),
-        _ => Err(invalid_discriminant(raw)),
+        other => Err(unknown_tag(field, other)),
     }
 }
 
@@ -48,16 +50,48 @@ pub(super) fn write_count(encoder: &mut WireEncoder, count: usize) {
 pub(super) fn read_count(
     reader: &mut WireReader<'_>,
     limits: InterfaceValidationLimits,
+    field: ExecutableTemplateField,
 ) -> Result<usize, InterfaceValidationError> {
-    let count = read_u32(reader)?;
+    let count = read_u32(reader, field)?;
 
     limits.check(InterfaceLimit::TemplateGraphSize, u64::from(count))?;
 
-    usize::try_from(count).map_err(|_| crate::implementation::invalid_value(crate::InterfaceValidationField::Value))
+    Ok(slot_index(count))
 }
 
-pub(super) fn read_u32(reader: &mut WireReader<'_>) -> Result<u32, InterfaceValidationError> {
-    reader.read_u32().map_err(map_wire_error)
+pub(super) fn read_u32(
+    reader: &mut WireReader<'_>,
+    field: ExecutableTemplateField,
+) -> Result<u32, InterfaceValidationError> {
+    reader.read_u32().map_err(|error| wire_error(field.into(), error))
+}
+
+/// Maps a byte-reader failure to its exact position within the executable template payload.
+pub(super) const fn wire_error(field: InterfaceValidationField, error: WireDecodeError) -> InterfaceValidationError {
+    crate::decode::map_wire_error(InterfaceValidationContext::ExecutableTemplate, field, error)
+}
+
+/// Reports one structural failure of an executable template payload.
+pub(super) fn malformed<E: From<InterfaceValidationError>>(cause: InterfaceMalformedCause) -> E {
+    E::from(InterfaceValidationError::Malformed {
+        context: InterfaceValidationContext::ExecutableTemplate,
+        cause,
+    })
+}
+
+/// Reports a closed wire tag that names no known value of `field`.
+pub(super) fn unknown_tag<E: From<InterfaceValidationError>>(field: ExecutableTemplateField, raw: u32) -> E {
+    malformed(InterfaceMalformedCause::InvalidDiscriminant { field: field.into(), actual: u64::from(raw) })
+}
+
+/// Reports a decoded value that its executable template field cannot hold.
+pub(super) fn invalid_value<E: From<InterfaceValidationError>>(field: ExecutableTemplateField) -> E {
+    malformed(InterfaceMalformedCause::InvalidValue { field: field.into() })
+}
+
+/// Widens a wire slot to an index. Supported hosts have at least 32-bit pointers.
+pub(super) fn slot_index(slot: u32) -> usize {
+    usize::try_from(slot).expect("supported hosts have at least 32-bit pointers, so every u32 slot fits usize")
 }
 
 /// Interface tables that executable templates reference by slot, in wire order.
@@ -75,8 +109,31 @@ pub(crate) enum TemplateTable {
 impl TemplateTable {
     pub(crate) const COUNT: usize = 7;
 
+    const ALL: [Self; Self::COUNT] = [
+        Self::Type,
+        Self::ConstantValue,
+        Self::ConstantTerm,
+        Self::Substitution,
+        Self::TraitApplication,
+        Self::ImplementationInstance,
+        Self::DependencyContract,
+    ];
+
     pub(crate) const fn index(self) -> usize {
         self as usize
+    }
+
+    /// Returns the template field that references slots of this table.
+    pub(super) const fn field(self) -> ExecutableTemplateField {
+        match self {
+            Self::Type => ExecutableTemplateField::Type,
+            Self::ConstantValue => ExecutableTemplateField::ConstantValue,
+            Self::ConstantTerm => ExecutableTemplateField::ConstantTerm,
+            Self::Substitution => ExecutableTemplateField::Substitution,
+            Self::TraitApplication => ExecutableTemplateField::TraitApplication,
+            Self::ImplementationInstance => ExecutableTemplateField::ImplementationInstance,
+            Self::DependencyContract => ExecutableTemplateField::DependencyContract,
+        }
     }
 }
 
@@ -104,15 +161,19 @@ impl ExecutableTemplateReferences {
     ) -> Result<Self, InterfaceValidationError> {
         let mut references = Self::default();
 
-        for table in &mut references.tables {
-            let count = read_count(reader, limits)?;
+        for (table, field) in references.tables.iter_mut().zip(TemplateTable::ALL.map(TemplateTable::field)) {
+            let count = read_count(reader, limits, field)?;
 
             for _ in 0..count {
-                table.push(read_u32(reader)?);
+                table.push(read_u32(reader, field)?);
             }
 
-            if !table.windows(2).all(|pair| pair[0] < pair[1]) {
-                return Err(crate::implementation::invalid_value(crate::InterfaceValidationField::Value));
+            if let Some(pair) = table.windows(2).find(|pair| pair[0] >= pair[1]) {
+                return Err(malformed(InterfaceMalformedCause::OrderingViolation {
+                    field: field.into(),
+                    previous: u64::from(pair[0]),
+                    actual: u64::from(pair[1]),
+                }));
             }
         }
 
@@ -136,33 +197,20 @@ impl ExecutableTemplateSlots {
     }
 }
 
-const fn invalid_discriminant(actual: u32) -> InterfaceValidationError {
-    InterfaceValidationError::Malformed {
-        context: crate::InterfaceValidationContext::Artifact,
-        cause: crate::InterfaceMalformedCause::InvalidDiscriminant {
-            field: crate::InterfaceValidationField::Value,
-            actual: actual as u64,
-        },
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::{ExecutableTemplateReferences, FORMAT_VERSION, TemplateTable, read_bool, read_count, read_optional};
     use crate::wire::{WireEncoder, WireReader};
     use crate::{
-        InterfaceLimit, InterfaceMalformedCause, InterfaceValidationContext, InterfaceValidationError,
-        InterfaceValidationField, InterfaceValidationLimits,
+        ExecutableTemplateField, InterfaceLimit, InterfaceMalformedCause, InterfaceValidationContext,
+        InterfaceValidationError, InterfaceValidationLimits,
     };
 
     #[test]
     fn executable_template_markers_preserve_invalid_discriminants() {
-        let expected = |raw: u32| InterfaceValidationError::Malformed {
-            context: InterfaceValidationContext::Artifact,
-            cause: InterfaceMalformedCause::InvalidDiscriminant {
-                field: InterfaceValidationField::Value,
-                actual: u64::from(raw),
-            },
+        let expected = |field: ExecutableTemplateField, raw: u32| InterfaceValidationError::Malformed {
+            context: InterfaceValidationContext::ExecutableTemplate,
+            cause: InterfaceMalformedCause::InvalidDiscriminant { field: field.into(), actual: u64::from(raw) },
         };
 
         let mut boolean = WireEncoder::new();
@@ -171,7 +219,10 @@ mod tests {
 
         let mut boolean_reader = WireReader::new(boolean.bytes());
 
-        assert_eq!(read_bool(&mut boolean_reader), Err(expected(2)));
+        assert_eq!(
+            read_bool(&mut boolean_reader, ExecutableTemplateField::CallCleanup),
+            Err(expected(ExecutableTemplateField::CallCleanup, 2))
+        );
 
         let mut optional = WireEncoder::new();
 
@@ -180,8 +231,10 @@ mod tests {
         let mut optional_reader = WireReader::new(optional.bytes());
 
         assert_eq!(
-            read_optional(&mut optional_reader, |_| { Ok::<_, InterfaceValidationError>(()) }),
-            Err(expected(3))
+            read_optional(&mut optional_reader, ExecutableTemplateField::PanicSource, |_| {
+                Ok::<_, InterfaceValidationError>(())
+            }),
+            Err(expected(ExecutableTemplateField::PanicSource, 3))
         );
     }
 
@@ -195,7 +248,7 @@ mod tests {
         let limits = InterfaceValidationLimits::default().with_template_graph_size(1);
 
         assert_eq!(
-            read_count(&mut reader, limits),
+            read_count(&mut reader, limits, ExecutableTemplateField::BlockCount),
             Err(InterfaceValidationError::ResourceLimitExceeded {
                 limit: InterfaceLimit::TemplateGraphSize,
                 actual: 2,
@@ -220,7 +273,7 @@ mod tests {
 
         assert_eq!(ExecutableTemplateReferences::read(&mut reader, limits), Ok(references.clone()));
 
-        // Each table is canonical, so a repeated slot is malformed.
+        // Each table is canonical, so a repeated slot is an ordering violation.
         references.tables[TemplateTable::Type.index()] = vec![4, 4];
 
         let mut encoder = WireEncoder::new();
@@ -229,7 +282,17 @@ mod tests {
 
         let mut reader = WireReader::new(encoder.bytes());
 
-        assert!(ExecutableTemplateReferences::read(&mut reader, limits).is_err());
+        assert_eq!(
+            ExecutableTemplateReferences::read(&mut reader, limits),
+            Err(InterfaceValidationError::Malformed {
+                context: InterfaceValidationContext::ExecutableTemplate,
+                cause: InterfaceMalformedCause::OrderingViolation {
+                    field: ExecutableTemplateField::Type.into(),
+                    previous: 4,
+                    actual: 4,
+                },
+            })
+        );
     }
 
     #[test]

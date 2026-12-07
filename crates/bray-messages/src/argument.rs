@@ -17,13 +17,13 @@ impl ArgumentFormatter {
         Self { locale }
     }
 
-    pub(crate) fn format_named_arg(self, args: &[DiagnosticArg], name: DiagnosticArgName) -> String {
-        match args.iter().find(|arg| arg.name() == name) {
-            Some(arg) => match self.locale {
-                DiagnosticLocale::English => format_english_value(name, arg.value()),
-            },
-            None => format_missing_arg(name),
-        }
+    /// Formats the argument `name`, or returns `None` when `args` does not carry it.
+    pub(crate) fn format_named_arg(self, args: &[DiagnosticArg], name: DiagnosticArgName) -> Option<String> {
+        let arg = args.iter().find(|arg| arg.name() == name)?;
+
+        Some(match self.locale {
+            DiagnosticLocale::English => format_english_value(name, arg.value()),
+        })
     }
 }
 
@@ -43,8 +43,4 @@ pub(crate) fn format_source_location(locale: DiagnosticLocale, location: SourceL
     match locale {
         DiagnosticLocale::English => format_english_source_location(location),
     }
-}
-
-fn format_missing_arg(name: DiagnosticArgName) -> String {
-    format!("{{{}}}", name.as_str())
 }
