@@ -556,7 +556,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
     #[expect(
         clippy::too_many_arguments,
-        reason = "eight cleanup replay steps thread the same observer and transition hooks, and the cleanup module split replaces them with one replay value that removes this and five sibling expectations"
+        reason = "the cleanup replay steps thread the same observer and transition hooks, and the cleanup module split replaces them with one replay value that removes this and five sibling expectations"
     )]
     fn execute_scope_cleanup(
         &self,
