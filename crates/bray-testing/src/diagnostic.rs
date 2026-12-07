@@ -41,7 +41,21 @@ pub fn assert_goal_state_diagnostic(diagnostic: &Diagnostic) {
     );
 
     // Rendering panics when a component lacks an argument that its template names.
-    DiagnosticRenderer::english().render(diagnostic);
+    let rendered = DiagnosticRenderer::english().render(diagnostic);
+
+    let components = std::iter::once(rendered.message())
+        .chain(rendered.labels().iter().map(|label| label.message()))
+        .chain(rendered.notes().iter().map(|note| note.message()))
+        .chain(rendered.related_locations().iter().map(|location| location.message()))
+        .chain(rendered.suggestions().iter().map(|suggestion| suggestion.message()));
+
+    for component in components {
+        assert!(
+            !component.trim().is_empty(),
+            "{:?} rendered an empty user-facing component:\n{rendered:#?}",
+            diagnostic.kind(),
+        );
+    }
 
     assert!(
         !DiagnosticRenderer::english().primary_message_contains_recovery_instruction(diagnostic.kind()),
