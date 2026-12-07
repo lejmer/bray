@@ -458,6 +458,10 @@ pub(in crate::analysis::storage_flow) type EdgeOutcomes<Upstream> = (
 );
 
 /// A source lane's state, shared by the failure rows of one invocation.
+#[expect(
+    clippy::large_enum_variant,
+    reason = "a propagation also stores its reached state inline, so boxing the owned source would allocate per lane without shrinking it much"
+)]
 enum PropagationSource<'state> {
     Owned(Cow<'state, StorageFlowState>),
     Shared(std::sync::Arc<Cow<'state, StorageFlowState>>),
