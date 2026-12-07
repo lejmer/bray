@@ -39,12 +39,11 @@ where
 
     let mut diagnostics = evaluated.diagnostics().clone();
 
-    let Some((value, elements, targets)) = evaluated.value().clone() else {
+    let Some((value, usage)) = evaluated.value().clone() else {
         return CheckerOutcome::complete(None, diagnostics);
     };
 
     let mut budget = EvaluationBudget::from_limits(limits);
-    let usage = ConstantEvaluationUsage::new(0, elements, 0).with_targets(targets);
 
     if let Err(problem) = budget.try_charge_usage(&usage) {
         match problem.render(context, DiagnosticId::new(0), None, || Ok(result_type)) {
@@ -65,7 +64,7 @@ fn evaluate_layout<C>(
     arguments: &[ConstantValueId],
     result_type: TypeId,
     resolve: impl FnOnce(TypeId) -> CheckerQueryResult<DiagnosticResult<Option<ConstantMemoryLayout>>, C::UpstreamError>,
-) -> CheckerQueryResult<DiagnosticResult<Option<(ConstantValueId, u64, TargetInputs)>>, C::UpstreamError>
+) -> CheckerQueryResult<DiagnosticResult<Option<(ConstantValueId, ConstantEvaluationUsage)>>, C::UpstreamError>
 where
     C: CheckerRequestContext + ?Sized,
     C::UpstreamError: From<SemanticValueStoreError>,
@@ -129,7 +128,10 @@ where
             TargetInputs::new([TargetInput::Layout(ty)])
         };
 
-        return Ok(DiagnosticResult::new(Some((value, 0, targets)), diagnostics));
+        return Ok(DiagnosticResult::new(
+            Some((value, ConstantEvaluationUsage::new(0, 0, 0).with_targets(targets))),
+            diagnostics,
+        ));
     }
 
     let [count] = arguments else {
@@ -185,7 +187,10 @@ where
         .chain([TargetInput::Layout(ty)]),
     );
 
-    Ok(DiagnosticResult::new(Some((value, elements, targets)), diagnostics))
+    Ok(DiagnosticResult::new(
+        Some((value, ConstantEvaluationUsage::new(0, elements, 0).with_targets(targets))),
+        diagnostics,
+    ))
 }
 
 /// Returns the answer of a layout query when it is the same on every target.

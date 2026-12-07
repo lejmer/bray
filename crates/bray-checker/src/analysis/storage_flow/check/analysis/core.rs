@@ -293,6 +293,9 @@ fn observation_scopes(
     scopes
 }
 
+/// Captured storage that retires at one boundary, with how each value retires.
+type Retirements = BTreeSet<(Target, StorageValueRetirement)>;
+
 #[derive(Default)]
 pub(in crate::analysis::storage_flow) struct BlockPublication {
     reachable_blocks: BTreeSet<bray_bound_tree::BoundBlockId>,
@@ -537,12 +540,9 @@ where
         (AnalysisOperationId, Option<bray_bound_tree::StorageDeferredProducer>),
         std::sync::Arc<[bray_bound_tree::StorageValueCapture]>,
     >,
-    pub(super) capture_retirements:
-        BTreeMap<(bray_bound_tree::StorageMutation, StorageValueBoundary), BTreeSet<(Target, StorageValueRetirement)>>,
-    pub(super) operation_retirements: BTreeMap<
-        ((AnalysisOperationId, StorageValueBoundary), StorageOutcomeRows),
-        BTreeSet<(Target, StorageValueRetirement)>,
-    >,
+    pub(super) capture_retirements: BTreeMap<(bray_bound_tree::StorageMutation, StorageValueBoundary), Retirements>,
+    pub(super) operation_retirements:
+        BTreeMap<((AnalysisOperationId, StorageValueBoundary), StorageOutcomeRows), Retirements>,
     pub(super) synchronous_cleanup: BTreeSet<bray_symbols::DependencyRequirement>,
     pub(super) receiver_cleanup: BTreeSet<bray_symbols::TypeId>,
     pub(in crate::analysis::storage_flow) report_boundary: Option<BoundExpressionId>,

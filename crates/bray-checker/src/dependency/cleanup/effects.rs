@@ -11,7 +11,7 @@ pub(in crate::dependency) fn prepare_future_effects<C: CheckerRequestContext + ?
     request: CheckerUnitView<'_, C>,
     inputs: impl IntoIterator<Item = (DependencySubjectRoot, TypeId)>,
     result: TypeId,
-) -> Result<(Vec<Effect>, Vec<Effect>), CheckerQueryError<C::UpstreamError>> {
+) -> crate::CheckerQueryResult<(Vec<Effect>, Vec<Effect>), C::UpstreamError> {
     let mut captures = Vec::new();
 
     for (root, ty) in inputs {

@@ -11,6 +11,12 @@ use crate::CheckerRequestContext;
 use crate::analysis::storage_flow::memory::{Source, Target};
 use crate::analysis::storage_flow::model::StorageFlowState;
 
+/// Surviving observations of exact typed pointees.
+type StablePointees = BTreeMap<
+    (Target, bray_symbols::TypeId),
+    std::collections::BTreeSet<(std::sync::Arc<[StorageProjection]>, StorageObservationKind)>,
+>;
+
 impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     pub(super) fn preserve_returned_observations(
         &self,
@@ -525,10 +531,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         (stable_descriptors, stable_values, stable_pointees): (
             &mut std::collections::BTreeSet<StoragePath>,
             &mut BTreeMap<StoragePath, StorageObservationKind>,
-            &mut BTreeMap<
-                (Target, bray_symbols::TypeId),
-                std::collections::BTreeSet<(std::sync::Arc<[StorageProjection]>, StorageObservationKind)>,
-            >,
+            &mut StablePointees,
         ),
     ) {
         for (value, observation) in self.input.footprint.observations(path) {

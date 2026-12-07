@@ -11,15 +11,27 @@ use super::shape::{Shape, cached_shape};
 
 use bray_bound_tree::StorageObservationKind as Observation;
 
+/// Observations at the projections below one typed root.
+type RootObservations = BTreeSet<(Vec<StorageProjection>, Observation)>;
+
+/// Observations at the access paths below one root.
+type PathObservations = Vec<(StoragePath, Observation)>;
+
+/// The access paths, stable descriptors and stable values of an atomic observation domain.
+type AtomicDomain<'footprint> = (
+    &'footprint mut BTreeMap<bray_bound_tree::StorageAccessId, Vec<StoragePath>>,
+    &'footprint mut BTreeSet<StoragePath>,
+    &'footprint mut BTreeMap<StoragePath, Observation>,
+);
+
 #[derive(Debug, Default)]
 pub(crate) struct Footprint {
     pub(crate) atomic: Option<StorageInvalidation>,
     pub(crate) references: Vec<(StoragePath, TypeId)>,
     pub(crate) whole_sources: Vec<(StoragePath, TypeId)>,
     pub(crate) complete_reference_types: std::sync::Arc<BTreeMap<TypeId, bool>>,
-    pub(crate) owned_observations: BTreeMap<bray_bound_tree::StorageIdentityId, Vec<(StoragePath, Observation)>>,
-    pub(crate) borrowed_observations:
-        BTreeMap<StoragePath, (bray_symbols::BorrowKind, TypeId, Vec<(StoragePath, Observation)>)>,
+    pub(crate) owned_observations: BTreeMap<bray_bound_tree::StorageIdentityId, PathObservations>,
+    pub(crate) borrowed_observations: BTreeMap<StoragePath, (bray_symbols::BorrowKind, TypeId, PathObservations)>,
     pub(crate) empty_markers: BTreeMap<StoragePath, TypeId>,
     pub(crate) discriminants: BTreeMap<bray_bound_tree::StorageIdentityId, BTreeSet<StoragePath>>,
     shapes: BTreeMap<TypeId, Shape>,
@@ -423,7 +435,7 @@ pub(crate) fn prepare<C: CheckerRequestContext + ?Sized>(
 /// kind and target type. A root that is itself a shared loan of `shared` is the slot with no projections.
 fn borrowed_paths<'observations, C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
-    observations: &'observations BTreeSet<(Vec<StorageProjection>, Observation)>,
+    observations: &'observations RootObservations,
     shared: Option<TypeId>,
 ) -> BTreeMap<&'observations [StorageProjection], (bray_symbols::BorrowKind, TypeId)> {
     let mut borrowed_paths = observations
@@ -454,11 +466,7 @@ impl Footprint {
     /// The access paths and stable observations of the atomic observation domain that construction fills.
     fn atomic_domain(
         &mut self,
-    ) -> (
-        &mut BTreeMap<bray_bound_tree::StorageAccessId, Vec<StoragePath>>,
-        &mut BTreeSet<StoragePath>,
-        &mut BTreeMap<StoragePath, Observation>,
-    ) {
+    ) -> AtomicDomain<'_> {
         let Some(StorageInvalidation::Observed { accesses, stable_descriptors, stable_values, .. }) = &mut self.atomic
         else {
             unreachable!("footprint construction starts with its complete observation domain");
@@ -477,7 +485,7 @@ impl Footprint {
         identity: &bray_bound_tree::StorageIdentity,
         ty: TypeId,
         static_types: Option<&BTreeSet<TypeId>>,
-    ) -> Result<(BTreeSet<(Vec<StorageProjection>, Observation)>, bool), CheckerQueryError<C::UpstreamError>> {
+    ) -> crate::CheckerQueryResult<(RootObservations, bool), C::UpstreamError> {
         let complete_reference_types = std::sync::Arc::get_mut(&mut self.complete_reference_types)
             .expect("a new footprint owns its type cache before publication");
 

@@ -3,6 +3,7 @@ use bray_symbols::{DependencyMutationKind, DependencyStorageEffect, DependencySu
 
 use super::super::core::StorageFlowCollector;
 use crate::CheckerRequestContext;
+use crate::execution_guarantees::ArgumentRegions;
 use crate::analysis::storage_flow::memory::{Effect, MutationTarget, State, Target};
 
 impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
@@ -15,7 +16,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             Option<&crate::ExecutionCallEvidence>,
             Option<(bray_bound_tree::BoundExecutionSite, &Target)>,
         ),
-        mut input_regions: impl FnMut() -> Option<(std::sync::Arc<[Target]>, std::sync::Arc<[Target]>)>,
+        mut input_regions: impl FnMut() -> Option<ArgumentRegions>,
         mut resolve: impl FnMut(&DependencySubject, Option<&StorageReferencePath>, bool) -> Option<Vec<MutationTarget>>,
         mut carried: impl FnMut(
             &DependencySubject,
@@ -36,7 +37,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             Option<&crate::ExecutionCallEvidence>,
             Option<(bray_bound_tree::BoundExecutionSite, &Target)>,
         ),
-        input_regions: &mut impl FnMut() -> Option<(std::sync::Arc<[Target]>, std::sync::Arc<[Target]>)>,
+        input_regions: &mut impl FnMut() -> Option<ArgumentRegions>,
         resolve: &mut impl FnMut(&DependencySubject, Option<&StorageReferencePath>, bool) -> Option<Vec<MutationTarget>>,
         carried: &mut impl FnMut(
             &DependencySubject,
@@ -297,7 +298,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             Option<(bray_bound_tree::BoundExecutionSite, &Target)>,
         ),
         invocation: &bray_symbols::DependencyEffectInvocation,
-        input_regions: &mut impl FnMut() -> Option<(std::sync::Arc<[Target]>, std::sync::Arc<[Target]>)>,
+        input_regions: &mut impl FnMut() -> Option<ArgumentRegions>,
         resolve: &mut impl FnMut(&DependencySubject, Option<&StorageReferencePath>, bool) -> Option<Vec<MutationTarget>>,
         carried: &mut impl FnMut(
             &DependencySubject,
@@ -432,7 +433,7 @@ fn push_target_effects(
 }
 
 /// Publication of every admitted input region by an opaque callee.
-fn input_escapes(regions: Option<(std::sync::Arc<[Target]>, std::sync::Arc<[Target]>)>) -> Vec<Effect> {
+fn input_escapes(regions: Option<ArgumentRegions>) -> Vec<Effect> {
     let Some((raw, borrowed)) = regions else {
         return vec![Effect::Escape(None)];
     };

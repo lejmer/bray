@@ -2,6 +2,13 @@ use crate::CheckerRequestContext;
 use crate::analysis::storage_flow::memory::{Origin, Place, ReachedAccess, State, Target};
 use bray_bound_tree::{StorageAccessId, StorageAddressValue, StoragePlan, StorageProjection, StorageReferencePath};
 
+/// Where a reference route starts: its root target, the route, and any borrowed root with its capability.
+type ReferenceStart<'storage> = (
+    Target,
+    &'storage StorageReferencePath,
+    Option<(Target, bray_bound_tree::BorrowCapabilityId)>,
+);
+
 impl crate::analysis::storage_flow::model::StorageFlowInput {
     pub(in crate::analysis::storage_flow) fn reference_slots<'a>(
         &'a self,
@@ -154,11 +161,7 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
         memory: &State,
         storage: &'storage StoragePlan,
         access: StorageAccessId,
-    ) -> Option<(
-        Target,
-        &'storage StorageReferencePath,
-        Option<(Target, bray_bound_tree::BorrowCapabilityId)>,
-    )> {
+    ) -> Option<ReferenceStart<'storage>> {
         let logical = storage.logical_path(access)?;
 
         let (_, path) = storage.reference_route(access)?;
