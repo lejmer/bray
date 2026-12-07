@@ -1,4 +1,8 @@
-use crate::{CompilationProfileAggregation, CompilationProfileCategory, CompilationProfileSubjectKind, CompilationProfileUnit};
+use crate::{
+    CompilationProfileAggregation, CompilationProfileCategory, CompilationProfileDescriptorKind,
+    CompilationProfileMetricDescriptor, CompilationProfileOperationDescriptor, CompilationProfileQueryDescriptor,
+    CompilationProfileSubjectKind, CompilationProfileUnit,
+};
 
 /// Compiler operation kind measured by a profile, with a stable schema identity.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -179,6 +183,11 @@ impl ProfileOperation {
             Self::InterfaceCommit,
             Self::NativePackageAssembly,
         ]
+    }
+
+    /// Resolves a stable schema name recorded in a profile report.
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::all().into_iter().find(|operation| operation.name() == name)
     }
 }
 
@@ -425,6 +434,11 @@ impl ProfileMetricKind {
             Self::SchedulerHelpers,
         ]
     }
+
+    /// Resolves a stable schema name recorded in a profile report.
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::all().into_iter().find(|metric| metric.descriptor().0 == name)
+    }
 }
 
 macro_rules! define_profile_query_kinds {
@@ -544,6 +558,11 @@ define_profile_query_kinds! {
 }
 
 impl ProfileQueryKind {
+    /// Resolves a stable schema name recorded in a profile report.
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::all().into_iter().find(|query| query.name() == name)
+    }
+
     /// Metric counting the units that this query completes, if any.
     pub const fn completed_unit_metric(self) -> Option<ProfileMetricKind> {
         match self {
@@ -552,6 +571,50 @@ impl ProfileQueryKind {
             _ => None,
         }
     }
+}
+
+impl CompilationProfileOperationDescriptor {
+    /// Returns the operation kind this descriptor names.
+    ///
+    /// Panics when the name is unknown. Validation rejects such a report, and the compiler writes only known names.
+    pub fn operation(&self) -> ProfileOperation {
+        known_kind(
+            CompilationProfileDescriptorKind::Operation,
+            &self.name,
+            ProfileOperation::from_name,
+        )
+    }
+}
+
+impl CompilationProfileQueryDescriptor {
+    /// Returns the query kind this descriptor names.
+    ///
+    /// Panics when the name is unknown. Validation rejects such a report, and the compiler writes only known names.
+    pub fn query(&self) -> ProfileQueryKind {
+        known_kind(CompilationProfileDescriptorKind::Query, &self.name, ProfileQueryKind::from_name)
+    }
+}
+
+impl CompilationProfileMetricDescriptor {
+    /// Returns the metric kind this descriptor names.
+    ///
+    /// Panics when the name is unknown. Validation rejects such a report, and the compiler writes only known names.
+    pub fn metric(&self) -> ProfileMetricKind {
+        known_kind(
+            CompilationProfileDescriptorKind::Metric,
+            &self.name,
+            ProfileMetricKind::from_name,
+        )
+    }
+}
+
+fn known_kind<Kind>(
+    descriptor: CompilationProfileDescriptorKind,
+    name: &str,
+    resolve: fn(&str) -> Option<Kind>,
+) -> Kind {
+    resolve(name)
+        .unwrap_or_else(|| panic!("validated profile report names an unknown {descriptor:?} descriptor {name:?}"))
 }
 
 #[cfg(test)]

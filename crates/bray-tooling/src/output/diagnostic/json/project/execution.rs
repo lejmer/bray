@@ -136,6 +136,11 @@ pub(in crate::output::diagnostic::json) enum DiagnosticProfileValidationProblemJ
         kind: &'static str,
         id: u16,
     },
+    UnknownDescriptorName {
+        kind: &'static str,
+        id: u16,
+        name: String,
+    },
     InvalidRuntimeArtifactIdentity {
         index: usize,
     },
@@ -181,6 +186,11 @@ impl DiagnosticProfileValidationProblemJson {
             Problem::UnknownDescriptor { kind, id } => {
                 Self::UnknownDescriptor { kind: profile_descriptor_kind_key(*kind), id: *id }
             }
+            Problem::UnknownDescriptorName { kind, id, name } => Self::UnknownDescriptorName {
+                kind: profile_descriptor_kind_key(*kind),
+                id: *id,
+                name: name.structured_output_source().to_owned(),
+            },
             Problem::InvalidRuntimeArtifactIdentity { index } => Self::InvalidRuntimeArtifactIdentity { index: *index },
             Problem::NonCanonicalRuntimeArtifacts { first, second } => Self::NonCanonicalRuntimeArtifacts {
                 first: first.structured_output_source().to_owned(),

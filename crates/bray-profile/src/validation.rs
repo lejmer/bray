@@ -1,6 +1,9 @@
 use std::collections::BTreeSet;
 
-use crate::{COMPILATION_PROFILE_SCHEMA_REVISION, CompilationProfileReport, ProfileText};
+use crate::{
+    COMPILATION_PROFILE_SCHEMA_REVISION, CompilationProfileReport, ProfileMetricKind, ProfileOperation,
+    ProfileQueryKind, ProfileText,
+};
 
 /// Structural reason a compiler profile report cannot be analyzed safely.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -35,6 +38,12 @@ pub enum CompilationProfileValidationError {
     UnknownDescriptor {
         kind: CompilationProfileDescriptorKind,
         id: u16,
+    },
+    /// A descriptor uses a name that this toolchain does not define.
+    UnknownDescriptorName {
+        kind: CompilationProfileDescriptorKind,
+        id: u16,
+        name: ProfileText,
     },
     /// A selected runtime artifact has no stable identity.
     InvalidRuntimeArtifactIdentity {
@@ -96,6 +105,24 @@ impl CompilationProfileReport {
         validate_unique(
             self.descriptors.metrics.iter().map(|entry| entry.id),
             CompilationProfileDescriptorKind::Metric,
+        )?;
+
+        validate_names(
+            self.descriptors.operations.iter().map(|entry| (entry.id, entry.name.as_str())),
+            CompilationProfileDescriptorKind::Operation,
+            ProfileOperation::from_name,
+        )?;
+
+        validate_names(
+            self.descriptors.queries.iter().map(|entry| (entry.id, entry.name.as_str())),
+            CompilationProfileDescriptorKind::Query,
+            ProfileQueryKind::from_name,
+        )?;
+
+        validate_names(
+            self.descriptors.metrics.iter().map(|entry| (entry.id, entry.name.as_str())),
+            CompilationProfileDescriptorKind::Metric,
+            ProfileMetricKind::from_name,
         )?;
 
         validate_observations(
@@ -483,6 +510,21 @@ fn validate_unique(
     Ok(())
 }
 
+fn validate_names<'report, Kind>(
+    descriptors: impl IntoIterator<Item = (u16, &'report str)>,
+    kind: CompilationProfileDescriptorKind,
+    resolve: fn(&str) -> Option<Kind>,
+) -> Result<(), CompilationProfileValidationError> {
+    match descriptors.into_iter().find(|(_, name)| resolve(name).is_none()) {
+        Some((id, name)) => Err(CompilationProfileValidationError::UnknownDescriptorName {
+            kind,
+            id,
+            name: ProfileText::recorded(name),
+        }),
+        None => Ok(()),
+    }
+}
+
 fn validate_observations(
     observations: impl IntoIterator<Item = u16>,
     descriptors: impl IntoIterator<Item = u16>,
@@ -534,6 +576,22 @@ mod tests {
             Err(CompilationProfileValidationError::DuplicateObservation {
                 kind: CompilationProfileDescriptorKind::Operation,
                 id: duplicate.operations[0].id,
+            })
+        );
+    }
+
+    #[test]
+    fn validation_rejects_descriptor_names_this_toolchain_does_not_define() {
+        let mut unknown = report(1_000_000);
+
+        unknown.descriptors.queries[0].name = "retired_query".to_owned();
+
+        assert_eq!(
+            unknown.validate(),
+            Err(CompilationProfileValidationError::UnknownDescriptorName {
+                kind: CompilationProfileDescriptorKind::Query,
+                id: 1_000,
+                name: crate::test_support::text("retired_query"),
             })
         );
     }

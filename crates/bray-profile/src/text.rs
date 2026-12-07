@@ -22,6 +22,11 @@ impl ProfileText {
         Self(key.into())
     }
 
+    /// Copies text that a decoded report recorded in a plain string field.
+    pub(crate) fn recorded(text: &str) -> Self {
+        Self(text.into())
+    }
+
     /// Returns the exact recorded text.
     pub fn as_str(&self) -> &str {
         &self.0

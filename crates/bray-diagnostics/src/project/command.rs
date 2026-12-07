@@ -396,6 +396,12 @@ pub enum DiagnosticProfileValidationProblem {
         kind: DiagnosticProfileDescriptorKind,
         id: u16,
     },
+    /// A descriptor uses a name that this toolchain does not define.
+    UnknownDescriptorName {
+        kind: DiagnosticProfileDescriptorKind,
+        id: u16,
+        name: crate::DiagnosticSnippet,
+    },
     /// A selected runtime artifact has no stable identity.
     InvalidRuntimeArtifactIdentity {
         index: usize,

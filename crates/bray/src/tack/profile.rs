@@ -117,6 +117,13 @@ fn load_profile(path: &Path) -> Result<CompilationProfileReport, DiagnosticBag> 
                 CompilationProfileValidationError::UnknownDescriptor { kind, id } => {
                     DiagnosticProfileValidationProblem::UnknownDescriptor { kind: diagnostic_descriptor_kind(kind), id }
                 }
+                CompilationProfileValidationError::UnknownDescriptorName { kind, id, name } => {
+                    DiagnosticProfileValidationProblem::UnknownDescriptorName {
+                        kind: diagnostic_descriptor_kind(kind),
+                        id,
+                        name: bray_diagnostics::DiagnosticSnippet::of(&name),
+                    }
+                }
                 CompilationProfileValidationError::InvalidRuntimeArtifactIdentity { index } => {
                     DiagnosticProfileValidationProblem::InvalidRuntimeArtifactIdentity { index }
                 }
@@ -352,5 +359,45 @@ mod tests {
                 && *actual == unsupported.schema_revision
                 && *expected == COMPILATION_PROFILE_SCHEMA_REVISION
         )));
+    }
+
+    #[test]
+    fn stored_profiles_reject_descriptor_names_this_toolchain_does_not_define() {
+        let mut unknown = report(1_000_000);
+
+        unknown.descriptors.metrics[0].name = "compiler.retired.metric".to_owned();
+
+        let file = report_file(&unknown);
+
+        let result = run_profile_command(file.path().to_path_buf(), None, bray_tooling::OutputFormat::Text);
+
+        let diagnostic = result
+            .diagnostics()
+            .by_kind(bray_diagnostics::DiagnosticKind::ProjectCommandFailed)
+            .next()
+            .expect("profile validation must reject the unknown descriptor name");
+
+        assert!(diagnostic.args().iter().any(|argument| matches!(
+            argument.value(),
+            bray_diagnostics::DiagnosticArgValue::ProjectCommandFailure(
+                bray_diagnostics::DiagnosticProjectCommandFailure::ProfileValidation {
+                    path,
+                    problem: bray_diagnostics::DiagnosticProfileValidationProblem::UnknownDescriptorName {
+                        kind: bray_diagnostics::DiagnosticProfileDescriptorKind::Metric,
+                        id: 2_000,
+                        name,
+                    },
+                },
+            ) if path == file.path() && name.structured_output_source() == "compiler.retired.metric"
+        )));
+
+        assert!(
+            bray_messages::DiagnosticRenderer::english()
+                .render(diagnostic)
+                .message()
+                .contains(
+                    "names metric descriptor 2000 'compiler.retired.metric', which this toolchain does not define"
+                )
+        );
     }
 }
