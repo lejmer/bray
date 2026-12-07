@@ -4,9 +4,9 @@ use std::sync::Arc;
 use bray_bound_tree::{StorageCleanupAction, StorageCleanupActionKind, StorageEffectRow, StorageMutation, StoragePath};
 use bray_symbols::DependencySubjectRoot;
 
-use super::super::cleanup::CleanupOperands;
 use super::super::core::StorageFlowCollector;
 use super::super::effect_rows::{EffectRows, SelectedEffectRows};
+use super::apply::CleanupOperands;
 use crate::CheckerRequestContext;
 use crate::analysis::guarantee::{CleanupMutation, ExecutionState};
 use crate::analysis::storage_flow::memory::{Effect, EffectOutcomes, State, Target};
@@ -105,7 +105,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         }
     }
 
-    pub(in crate::analysis::storage_flow::check::analysis) fn lifecycle_effects(
+    pub(super) fn lifecycle_effects(
         &self,
         memory: &State,
         receiver: Option<&Target>,

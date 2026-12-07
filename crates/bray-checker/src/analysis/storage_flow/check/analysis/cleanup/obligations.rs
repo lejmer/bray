@@ -113,7 +113,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         Ok(())
     }
 
-    pub(in crate::analysis::storage_flow::check::analysis) fn record_cleanup_obligations(
+    pub(super) fn record_cleanup_obligations(
         &mut self,
         operation: AnalysisOperationKind,
         execution: &ExecutionState,
@@ -369,7 +369,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     /// value, such as an unchanged part of an input, or one that a callee returned or took out
     /// of a borrowed input. An open value counts only when its input is owned, since a
     /// borrowed input's target stays with the caller.
-    pub(in crate::analysis::storage_flow::check::analysis) fn received_input(
+    pub(super) fn received_input(
         &self,
         execution: &ExecutionState,
         mutation: &CleanupMutation<'_>,

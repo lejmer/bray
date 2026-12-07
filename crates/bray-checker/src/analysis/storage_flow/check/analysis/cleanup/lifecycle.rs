@@ -19,7 +19,7 @@ pub(super) struct ReceiverWrites {
 }
 
 impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
-    pub(in crate::analysis::storage_flow::check::analysis) fn cleanup_receiver(
+    pub(super) fn cleanup_receiver(
         &self,
         memory: &State,
         access: StorageAccessId,
