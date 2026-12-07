@@ -29,7 +29,7 @@ pub(crate) enum BoundInspectionRenderError {
     SourceIndexOverflow(bray_source::TextSizeOverflow),
     Type(TypeInspectionError),
     Capacity {
-        resource: &'static str,
+        resource: bray_diagnostics::DiagnosticInspectionResource,
         actual: usize,
     },
 }

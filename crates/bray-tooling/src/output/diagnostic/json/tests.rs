@@ -252,7 +252,7 @@ fn inspection_failures_keep_exact_leaf_context_in_json() {
     let failure = DiagnosticInspectionFailure::Source {
         format: DiagnosticInspectionOutputFormat::Json,
         cause: DiagnosticInspectionFailureDetail::new(
-            "source_inspection_json",
+            bray_diagnostics::DiagnosticInspectionFailureReason::SourceJson,
             [DiagnosticFailureField::new(
                 "report",
                 DiagnosticFailureValue::Foreign(bray_diagnostics::DiagnosticForeignText::of(&std::io::Error::other(

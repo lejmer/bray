@@ -87,8 +87,8 @@ pub use emission::{
 pub use id::DiagnosticId;
 pub use inspection::{
     DiagnosticBoundInspectionFailure, DiagnosticInspectionFailure, DiagnosticInspectionFailureDetail,
-    DiagnosticInspectionOutputFormat, DiagnosticInspectionTarget, DiagnosticLoweredInspectionFailure,
-    DiagnosticSymbolInspectionFailure,
+    DiagnosticInspectionFailureReason, DiagnosticInspectionOutputFormat, DiagnosticInspectionResource,
+    DiagnosticInspectionTarget, DiagnosticLoweredInspectionFailure, DiagnosticSymbolInspectionFailure,
 };
 pub use interface::{
     DiagnosticExecutableTemplateField, DiagnosticGenericArgumentKind, DiagnosticInterfaceCompressionFailure,

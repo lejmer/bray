@@ -2,6 +2,7 @@ use serde::Serialize;
 
 use super::super::emission::{
     DiagnosticEmissionFailureJson, DiagnosticEmissionFieldJson, diagnostic_failure_context, diagnostic_failure_facts,
+    text_field,
 };
 
 #[derive(Serialize)]
@@ -81,22 +82,22 @@ impl DiagnosticInspectionFailureJson {
         match failure {
             Failure::Source { format, cause } => Self::Source {
                 format: inspection_output_format_key(*format),
-                cause: cause.reason(),
+                cause: cause.reason().as_str(),
                 context: inspection_failure_fields(cause),
             },
             Failure::Token { format, cause } => Self::Token {
                 format: inspection_output_format_key(*format),
-                cause: cause.reason(),
+                cause: cause.reason().as_str(),
                 context: inspection_failure_fields(cause),
             },
             Failure::Syntax { format, cause } => Self::Syntax {
                 format: inspection_output_format_key(*format),
-                cause: cause.reason(),
+                cause: cause.reason().as_str(),
                 context: inspection_failure_fields(cause),
             },
             Failure::Declaration { format, cause } => Self::Declaration {
                 format: inspection_output_format_key(*format),
-                cause: cause.reason(),
+                cause: cause.reason().as_str(),
                 context: inspection_failure_fields(cause),
             },
             Failure::Symbol { format, cause } => {
@@ -232,14 +233,20 @@ fn detail_failure(
     Option<DiagnosticEmissionFailureJson>,
     Vec<DiagnosticEmissionFieldJson>,
 ) {
-    (detail.reason(), None, inspection_failure_fields(detail))
+    (detail.reason().as_str(), None, inspection_failure_fields(detail))
 }
 
 fn inspection_failure_fields(
     detail: &bray_diagnostics::DiagnosticInspectionFailureDetail,
 ) -> Vec<DiagnosticEmissionFieldJson> {
-    let mut fields = diagnostic_failure_context(detail.context());
+    let mut fields = match detail.reason() {
+        bray_diagnostics::DiagnosticInspectionFailureReason::ResourceLimit(resource) => {
+            vec![text_field("resource", resource.as_str())]
+        }
+        _ => Vec::new(),
+    };
 
+    fields.extend(diagnostic_failure_context(detail.context()));
     fields.extend(diagnostic_failure_facts(detail.facts()));
 
     fields

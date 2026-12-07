@@ -15,7 +15,7 @@ use crate::inspection::{
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum StorageInspectionError {
     Capacity {
-        resource: &'static str,
+        resource: bray_diagnostics::DiagnosticInspectionResource,
         actual: usize,
     },
     Type(TypeInspectionError),
@@ -471,7 +471,7 @@ struct InspectionStorageAlternative {
 impl InspectionStorageAlternative {
     fn new(id: usize, alternative: &StorageAlternative) -> Result<Self, StorageInspectionError> {
         let id = u32::try_from(id).map_err(|_| StorageInspectionError::Capacity {
-            resource: "inspection_storage_alternative_count",
+            resource: bray_diagnostics::DiagnosticInspectionResource::StorageAlternativeCount,
             actual: id,
         })?;
 

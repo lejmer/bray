@@ -1,16 +1,81 @@
 use crate::DiagnosticEmissionEvaluationFailure;
 
+/// Quantity whose supported limit an inspection report exceeded.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum DiagnosticInspectionResource {
+    /// Size of the inspected source text.
+    SourceTextBytes,
+    /// Number of lines in the inspected source.
+    SourceLineCount,
+    /// Nesting depth of an inspected type.
+    TypeDepth,
+    /// Number of storage alternatives in a bound-tree report.
+    StorageAlternativeCount,
+}
+
+impl DiagnosticInspectionResource {
+    /// Returns the stable machine key for this resource.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::SourceTextBytes => "source_text_bytes",
+            Self::SourceLineCount => "source_line_count",
+            Self::TypeDepth => "type_depth",
+            Self::StorageAlternativeCount => "inspection_storage_alternative_count",
+        }
+    }
+}
+
+/// Leaf reason of one inspection-report failure.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum DiagnosticInspectionFailureReason {
+    /// The report exceeded the supported limit of one resource.
+    ResourceLimit(DiagnosticInspectionResource),
+    /// The source report could not be serialized as JSON.
+    SourceJson,
+    /// The token report could not be serialized as JSON.
+    TokenJson,
+    /// The syntax report could not be serialized as JSON.
+    SyntaxJson,
+    /// The declaration report could not be serialized as JSON.
+    DeclarationJson,
+    /// The symbol report could not be serialized as JSON.
+    SymbolJson,
+    /// The bound-tree report could not be serialized as JSON.
+    BoundJson,
+    /// The lowered-code report could not be serialized as JSON.
+    LoweredJson,
+}
+
+impl DiagnosticInspectionFailureReason {
+    /// Returns the stable machine key for this reason.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::ResourceLimit(_) => "inspection_resource_limit",
+            Self::SourceJson => "source_inspection_json",
+            Self::TokenJson => "token_inspection_json",
+            Self::SyntaxJson => "syntax_inspection_json",
+            Self::DeclarationJson => "declaration_inspection_json",
+            Self::SymbolJson => "symbol_inspection_json",
+            Self::BoundJson => "bound_inspection_json",
+            Self::LoweredJson => "lowered_inspection_json",
+        }
+    }
+}
+
 /// Exact machine-readable detail retained for an inspection-report failure.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct DiagnosticInspectionFailureDetail {
-    reason: &'static str,
+    reason: DiagnosticInspectionFailureReason,
     context: Box<[crate::DiagnosticFailureField]>,
     facts: Box<[crate::DiagnosticFailureFact]>,
 }
 
 impl DiagnosticInspectionFailureDetail {
     /// Creates one exact inspection failure and its typed machine context.
-    pub fn new(reason: &'static str, context: impl Into<Box<[crate::DiagnosticFailureField]>>) -> Self {
+    pub fn new(
+        reason: DiagnosticInspectionFailureReason,
+        context: impl Into<Box<[crate::DiagnosticFailureField]>>,
+    ) -> Self {
         Self {
             reason,
             context: context.into(),
@@ -18,8 +83,8 @@ impl DiagnosticInspectionFailureDetail {
         }
     }
 
-    /// Returns the stable machine key for the exact failure.
-    pub const fn reason(&self) -> &'static str {
+    /// Returns the leaf reason.
+    pub const fn reason(&self) -> DiagnosticInspectionFailureReason {
         self.reason
     }
 
