@@ -276,7 +276,7 @@ using core.atomic;
         bray_testing::assert_goal_state_diagnostic_outcome(
             diagnostics,
             (!valid).then_some(DiagnosticKind::CheckingExecutionGuaranteeNotProven),
-            &operation,
+            operation,
         );
     }
 }

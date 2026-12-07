@@ -745,7 +745,7 @@ mod tests {
 
         bytes.extend_from_slice(member);
 
-        if member.len() % 2 != 0 {
+        if !member.len().is_multiple_of(2) {
             bytes.push(b'\n');
         }
 

@@ -44,6 +44,18 @@ pub enum StorageObservationKind {
     Reference(bray_symbols::TypeId),
 }
 
+/// Surviving observations of exact typed pointees, keyed by pointee and its viewed type.
+pub type StablePointeeObservations = std::collections::BTreeMap<
+    (crate::StorageTarget, bray_symbols::TypeId),
+    std::collections::BTreeSet<(std::sync::Arc<[crate::StorageProjection]>, StorageObservationKind)>,
+>;
+
+/// Classified unchanged values held by an invocation's entry or normal result, keyed by snapshot path.
+pub type SnapshotObservations = std::collections::BTreeMap<
+    (crate::StorageSnapshotRoot, std::sync::Arc<[crate::StorageProjection]>),
+    StorageObservationKind,
+>;
+
 impl StorageObservationKind {
     /// An inline value or descriptor identity, excluding protected and reached contents.
     pub const fn is_ordinary_inline(self) -> bool {
@@ -93,10 +105,7 @@ impl StorageObservationKind {
         targets: impl IntoIterator<Item = &'a crate::StorageTarget>,
         ty: bray_symbols::TypeId,
         projections: &[crate::StorageProjection],
-        observations: &mut std::collections::BTreeMap<
-            (crate::StorageTarget, bray_symbols::TypeId),
-            std::collections::BTreeSet<(std::sync::Arc<[crate::StorageProjection]>, Self)>,
-        >,
+        observations: &mut StablePointeeObservations,
     ) {
         if self.is_ordinary_inline() {
             for target in targets {

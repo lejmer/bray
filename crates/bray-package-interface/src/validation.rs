@@ -444,7 +444,12 @@ fn decode_directory(
 
     let mut decoded_allocation = 0_u64;
 
-    for (index, chunk) in bytes[directory_range.clone()].chunks_exact(DirectoryEntry::LENGTH).enumerate() {
+    for (index, chunk) in bytes[directory_range.clone()]
+        .as_chunks::<{ DirectoryEntry::LENGTH }>()
+        .0
+        .iter()
+        .enumerate()
+    {
         let raw_tag = chunk
             .get(..4)
             .and_then(|bytes| <[u8; 4]>::try_from(bytes).ok())

@@ -422,11 +422,13 @@ fn declare_static_finalizer_resolver<'context>(
     let incident = crate::mapping::incident::record_value(
         module,
         &builder,
-        identity,
-        source,
-        (backing, payload),
-        report,
-        destroy,
+        crate::mapping::incident::IncidentDescription {
+            identity,
+            source,
+            storage: (backing, payload),
+            report,
+            destroy,
+        },
         types,
     )?;
 

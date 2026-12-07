@@ -177,37 +177,37 @@ fn evaluate(base: &[BigFloat; 2], exponent: &[BigFloat; 2], precision: usize, co
         return polar(&scale, &angle, precision, constants);
     }
 
-    if d.is_zero() {
-        if let Some((negative, mut count)) = integer_exponent(
+    if d.is_zero()
+        && let Some((negative, mut count)) = integer_exponent(
             c,
             a.exponent()
                 .unwrap_or(0)
                 .unsigned_abs()
                 .max(b.exponent().unwrap_or(0).unsigned_abs()),
-        ) {
-            let mut result = [one, zero];
+        )
+    {
+        let mut result = [one, zero];
 
-            // Each clone retains a numerical accumulator that the loop mutates independently.
-            let mut factor = base.clone();
+        // Each clone retains a numerical accumulator that the loop mutates independently.
+        let mut factor = base.clone();
 
-            while count != 0 {
-                if count & 1 != 0 {
-                    result = multiply(&result, &factor, precision);
-                }
-
-                count >>= 1;
-
-                if count != 0 {
-                    factor = multiply(&factor, &factor, precision);
-                }
+        while count != 0 {
+            if count & 1 != 0 {
+                result = multiply(&result, &factor, precision);
             }
 
-            return if negative {
-                reciprocal(&result, precision)
-            } else {
-                result
-            };
+            count >>= 1;
+
+            if count != 0 {
+                factor = multiply(&factor, &factor, precision);
+            }
         }
+
+        return if negative {
+            reciprocal(&result, precision)
+        } else {
+            result
+        };
     }
 
     let squared = sum(&product(a, a), &product(b, b));

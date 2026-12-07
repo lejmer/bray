@@ -2424,20 +2424,20 @@ fn check(provider: &crate::Compilation, imported: bool, name: &str, body: &str, 
         ));
     }
 
-    if !valid {
-        if !diagnostics.iter().any(|diagnostic| {
+    if !valid
+        && !diagnostics.iter().any(|diagnostic| {
             matches!(
                 diagnostic.kind(),
                 bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven
                     | bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency
                     | bray_diagnostics::DiagnosticKind::CheckingTrustedWitnessTransferNotProven
             )
-        }) {
-            return Some(format!(
-                "unexpected rejection for {name}: {}",
-                super::fixtures::diagnostic_messages(diagnostics)
-            ));
-        }
+        })
+    {
+        return Some(format!(
+            "unexpected rejection for {name}: {}",
+            super::fixtures::diagnostic_messages(diagnostics)
+        ));
     }
 
     let completion = match name {

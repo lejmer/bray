@@ -1138,7 +1138,7 @@ struct Buffer
     }
 
     fn last_source_structure(compilation: &Compilation) -> NamedTypeSymbolId {
-        crate::test_support::symbol_graph(&compilation)
+        crate::test_support::symbol_graph(compilation)
             .structures()
             .iter()
             .rev()

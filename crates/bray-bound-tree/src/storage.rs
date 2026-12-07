@@ -28,8 +28,8 @@ pub use capture::{
     merge_storage_contents, selected_storage_values, storage_selector_parent, storage_value_subtree,
 };
 pub use value::{
-    ReportDependencies, StorageAddressValue, StorageDependencyCompleteness, StorageMutationTarget, StorageValueBinding,
-    StorageValueRetirement,
+    ReportDependencies, StorageAddressValue, StorageDependencyCompleteness, StorageMutationTarget,
+    StorageTargetRetirement, StorageValueBinding, StorageValueRetirement,
 };
 
 pub use target::{StorageOrigin, StorageTarget};
@@ -50,8 +50,9 @@ pub use model::{
     StorageIdentityId, StorageProjection, StorageRelationship,
 };
 pub use observation::{
-    StorageCleanupAction, StorageCleanupActionKind, StorageCompletion, StorageFailureWrites, StorageMutation,
-    StorageObservationKind, StorageObservationTransition, StorageObservedTarget, StorageTaskOutcome,
+    SnapshotObservations, StablePointeeObservations, StorageCleanupAction, StorageCleanupActionKind, StorageCompletion,
+    StorageFailureWrites, StorageMutation, StorageObservationKind, StorageObservationTransition, StorageObservedTarget,
+    StorageTaskOutcome,
 };
 pub use parts::{StorageCleanupPart, StorageCleanupProjection, StorageCleanupProjectionKind, StorageProtocolCall};
 pub use plan::{

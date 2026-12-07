@@ -20,6 +20,7 @@ pub(crate) struct CleanupIncidentMetadata {
 }
 
 impl CleanupIncidentMetadata {
+    #[cfg(test)]
     pub(crate) fn into_native(self) -> bray_runtime_abi::NativeReportSegment {
         bray_runtime_abi::NativeReportSegment {
             ordinal: self.ordinal,
@@ -159,6 +160,7 @@ impl CleanupReportSink {
         Self::default()
     }
 
+    #[cfg(test)]
     pub(crate) fn transfer(
         &self,
         producer: CleanupIncidentProducer,
@@ -169,6 +171,7 @@ impl CleanupReportSink {
         self.transfer_records(producer, origin, payload.into_records(admitted));
     }
 
+    #[cfg(test)]
     pub(crate) fn transfer_records(
         &self,
         producer: CleanupIncidentProducer,

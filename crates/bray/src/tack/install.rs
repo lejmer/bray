@@ -236,7 +236,7 @@ mod tests {
         let workspace = directory.path();
 
         let plan = GitInstallPlan::new(
-            &workspace,
+            workspace,
             &crate::test_support::command_line_text("math"),
             "https://example.invalid/math.git",
         )
@@ -269,15 +269,15 @@ mod tests {
         );
 
         assert!(
-            GitInstallPlan::new(&workspace, &crate::test_support::command_line_text("../math"), "repository").is_err()
+            GitInstallPlan::new(workspace, &crate::test_support::command_line_text("../math"), "repository").is_err()
         );
 
         assert!(
-            GitInstallPlan::new(&workspace, &crate::test_support::command_line_text("math/tools"), "repository")
+            GitInstallPlan::new(workspace, &crate::test_support::command_line_text("math/tools"), "repository")
                 .is_err()
         );
 
-        assert!(GitInstallPlan::new(&workspace, &crate::test_support::command_line_text("math"), "").is_err());
+        assert!(GitInstallPlan::new(workspace, &crate::test_support::command_line_text("math"), "").is_err());
 
         std::fs::create_dir(workspace.join("vendor"))
             .unwrap_or_else(|error| panic!("test vendor directory should be created: {error:?}"));
@@ -285,7 +285,7 @@ mod tests {
         std::fs::create_dir(workspace.join("vendor").join("math"))
             .unwrap_or_else(|error| panic!("test destination should be created: {error:?}"));
 
-        let plan = GitInstallPlan::new(&workspace, &crate::test_support::command_line_text("math"), "repository")
+        let plan = GitInstallPlan::new(workspace, &crate::test_support::command_line_text("math"), "repository")
             .unwrap_or_else(|error| panic!("install plan should be valid: {error:?}"));
 
         assert!(prepare_install_destination(&plan).is_err());

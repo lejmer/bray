@@ -160,7 +160,7 @@ fn storing_address_bits_does_not_bind_destination_initialization_to_the_pointee(
         bray_testing::assert_goal_state_diagnostic_outcome(
             diagnostics,
             (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
-            &after,
+            after,
         );
     }
 }
@@ -266,7 +266,7 @@ fn address_guarantees_follow_derived_values_without_revoking_independent_markers
         bray_testing::assert_goal_state_diagnostic_outcome(
             diagnostics,
             (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
-            &body,
+            body,
         );
     }
 }

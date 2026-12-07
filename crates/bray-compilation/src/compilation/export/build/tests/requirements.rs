@@ -329,7 +329,7 @@ fn imported_requirement_diagnostics_retain_actual_fields_and_arguments() {
         assert_eq!(path.last().map(bray_diagnostics::DiagnosticName::as_str), Some("live"));
 
         let owner = if operand == "actual_owner" {
-            bray_diagnostics::DiagnosticCondition::Named(vec![bray_testing::diagnostic_name(&operand)])
+            bray_diagnostics::DiagnosticCondition::Named(vec![bray_testing::diagnostic_name(operand)])
         } else {
             bray_diagnostics::DiagnosticCondition::Application {
                 path: vec![
@@ -1156,7 +1156,7 @@ fn default_observations_substitute_preceding_inputs_before_checking_entry() {
         );
 
         for checked in [&source, &imported] {
-            bray_testing::assert_error_free(checked.check_diagnostics(), valid, &condition);
+            bray_testing::assert_error_free(checked.check_diagnostics(), valid, condition);
         }
     }
 }

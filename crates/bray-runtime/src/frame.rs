@@ -24,6 +24,7 @@ impl FrameExecutionState {
         Self { frame, origin: None, descriptor }
     }
 
+    #[cfg(test)]
     pub(crate) const fn with_origin(mut self, origin: bray_platform::RuntimeThreadId) -> Self {
         self.origin = Some(origin);
 
@@ -223,6 +224,7 @@ impl RuntimePanic {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn into_records(
         mut self,
         admitted: &mut crate::outgoing::OutgoingRecords,

@@ -1218,6 +1218,19 @@ fn recovered_error_constant_instance(
     ))
 }
 
+/// The value of a `target.*` property, which depends on that property.
+fn target_constant(definition: AnyConstantDefinitionId, value: ConstantValueId) -> EvaluatedConstantCall {
+    let AnyConstantDefinitionId::Constant(property) = definition else {
+        panic!("only a declared constant exposes a target property: {definition:?}");
+    };
+
+    EvaluatedConstantCall::new(
+        value,
+        bray_checker::ConstantEvaluationUsage::default()
+            .with_targets(bray_symbols::TargetInputs::new([bray_symbols::TargetInput::Property(property)])),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
@@ -2643,17 +2656,4 @@ const RESULT: Holder<i32> = Holder<i32>.make();
             assert_eq!(integer_value(&checked, value.value().value()), expected);
         }
     }
-}
-
-/// The value of a `target.*` property, which depends on that property.
-fn target_constant(definition: AnyConstantDefinitionId, value: ConstantValueId) -> EvaluatedConstantCall {
-    let AnyConstantDefinitionId::Constant(property) = definition else {
-        panic!("only a declared constant exposes a target property: {definition:?}");
-    };
-
-    EvaluatedConstantCall::new(
-        value,
-        bray_checker::ConstantEvaluationUsage::default()
-            .with_targets(bray_symbols::TargetInputs::new([bray_symbols::TargetInput::Property(property)])),
-    )
 }

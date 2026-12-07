@@ -321,7 +321,7 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::{ExternalToolHost, NativeExternalToolHost};
-    use crate::{ExternalToolFailure, ExternalToolInvocation, ExternalToolProcessBudget, ExternalToolResponseFile};
+    use crate::{ExternalToolFailure, ExternalToolInvocation, ExternalToolResponseFile};
 
     const CHILD_MARKER_VARIABLE: &str = "BRAY_EXTERNAL_TOOL_CHILD_MARKER";
     const CHILD_RESPONSE_FILE_VARIABLE: &str = "BRAY_EXTERNAL_TOOL_CHILD_RESPONSE_FILE";

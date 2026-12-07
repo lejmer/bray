@@ -211,7 +211,7 @@ mod tests {
             path: vec![crate::test_support::name("requires_each_operand")],
             types: Vec::new(),
             arguments: vec![
-                DiagnosticCondition::Source(crate::test_support::snippet(&inline)),
+                DiagnosticCondition::Source(crate::test_support::snippet(inline)),
                 DiagnosticCondition::Source(crate::test_support::snippet(&long)),
                 DiagnosticCondition::Literal(crate::test_support::snippet(&"1".repeat(100))),
                 DiagnosticCondition::String(crate::test_support::snippet(&"s".repeat(100))),

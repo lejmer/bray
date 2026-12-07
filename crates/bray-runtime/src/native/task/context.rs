@@ -13,13 +13,14 @@ pub extern "C" fn bray_runtime_execution_context_admission(reference: NativeTask
     catch_unwind(AssertUnwindSafe(|| {
         let cancellation = crate::CancellationContext::native(reference);
 
-        let output_context = if root != 0 {
-            super::super::host::with_output(crate::context::current_task_output)
+        // A root task writes to the host's run output. A child keeps its parent's output.
+        let admission = if root != 0 {
+            super::super::host::with_output(|| NativeCallback::admit(cancellation))
         } else {
-            crate::context::current_task_output()
+            NativeCallback::admit(cancellation)
         };
 
-        let callback = match NativeCallback::admit(cancellation, output_context) {
+        let callback = match admission {
             Ok(callback) => callback,
             Err(status) => return status.code(),
         };

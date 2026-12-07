@@ -1378,7 +1378,7 @@ mod tests {
                 panic!("exact predicate query must publish one definition state");
             };
 
-            definition.state().clone()
+            *definition.state()
         };
 
         assert_eq!(state(fixture.opaque_predicate_owner), PredicateDefinitionState::OpaqueTrusted);

@@ -103,8 +103,8 @@ pub struct TargetAlignmentLimits {
 impl TargetAlignmentLimits {
     /// Creates alignment properties when both maxima are powers of two and allocation does not exceed storage.
     pub const fn try_new(max_storage: NonZeroU64, max_allocation: NonZeroU64) -> Option<Self> {
-        if !max_storage.get().is_power_of_two()
-            || !max_allocation.get().is_power_of_two()
+        if !max_storage.is_power_of_two()
+            || !max_allocation.is_power_of_two()
             || max_allocation.get() > max_storage.get()
         {
             return None;

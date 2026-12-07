@@ -2,4 +2,4 @@ mod control;
 mod entry;
 mod values;
 
-pub use entry::inline_call;
+pub use entry::{MirInlineParameters, inline_call};

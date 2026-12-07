@@ -104,14 +104,9 @@ pub fn run_build_request(
 
     let runtime = join_runtime_resolution(runtime);
 
-    let compilation = if front_end_failed {
-        match front_end_errors(compilation, runtime.as_ref().err(), output_format) {
-            Ok(compilation) => compilation,
-            Err(result) => return result,
-        }
-    } else {
-        compilation
-    };
+    if front_end_failed && let Some(diagnostics) = front_end_errors(&compilation, runtime.as_ref().err()) {
+        return driver_result_from_compilation(compilation, diagnostics, output_format, ExitCode::FAILURE);
+    }
 
     let runtime = match runtime {
         Ok(runtime) => runtime,
@@ -257,30 +252,22 @@ pub fn run_build_request(
     emission_result(compilation, outcome, output_format)
 }
 
-/// Reports front-end errors, with any runtime problem first, so a broken toolchain shows
+/// Collects front-end errors, with any runtime problem first, so a broken toolchain shows
 /// every missing part at once.
 fn front_end_errors(
-    compilation: bray_compilation::Compilation,
+    compilation: &bray_compilation::Compilation,
     runtime: Option<&DiagnosticBag>,
-    output_format: OutputFormat,
-) -> Result<bray_compilation::Compilation, DriverRunResult> {
+) -> Option<DiagnosticBag> {
     let diagnostics = compilation.check_diagnostics();
 
     if !diagnostics.has_errors() {
-        return Ok(compilation);
+        return None;
     }
 
-    let diagnostics = match runtime {
+    Some(match runtime {
         Some(runtime) => runtime.merged(diagnostics),
         None => diagnostics.clone(),
-    };
-
-    Err(driver_result_from_compilation(
-        compilation,
-        diagnostics,
-        output_format,
-        ExitCode::FAILURE,
-    ))
+    })
 }
 
 fn emission_result(

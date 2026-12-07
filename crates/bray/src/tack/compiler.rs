@@ -1066,6 +1066,10 @@ struct DependencyArtifact {
     native_implementation: Option<PathBuf>,
 }
 
+#[expect(
+    clippy::large_enum_variant,
+    reason = "one action exists per compiler invocation and is never stored in a collection"
+)]
 enum CompilerAction {
     Check {
         interface: Option<PathBuf>,

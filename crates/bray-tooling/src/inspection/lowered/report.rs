@@ -56,7 +56,7 @@ pub(crate) fn render_lowered_inspection(
 
     let stdout = match output_format {
         OutputFormat::Text => render_text_report(&report),
-        OutputFormat::Json => render_pretty_json(&report).map_err(|error| LoweredInspectionRenderError::Json(error))?,
+        OutputFormat::Json => render_pretty_json(&report).map_err(LoweredInspectionRenderError::Json)?,
     };
 
     Ok(InspectionOutput::new(stdout, diagnostics))
@@ -87,7 +87,7 @@ pub(crate) fn render_mir_inspection(
                 diagnostics: diagnostic_jsons(&diagnostics, Some(compilation.sources())),
             };
 
-            render_pretty_json(&report).map_err(|error| LoweredInspectionRenderError::Json(error))?
+            render_pretty_json(&report).map_err(LoweredInspectionRenderError::Json)?
         }
     };
 

@@ -419,7 +419,7 @@ mod tests {
     use super::{diagnostic_failure_context, package_interface_failure_context, semantic_value_failure_context};
 
     fn package(name: &str) -> DiagnosticInterfaceSymbolIdentity {
-        DiagnosticInterfaceSymbolIdentity::Package(bray_testing::diagnostic_name(&name))
+        DiagnosticInterfaceSymbolIdentity::Package(bray_testing::diagnostic_name(name))
     }
 
     #[test]

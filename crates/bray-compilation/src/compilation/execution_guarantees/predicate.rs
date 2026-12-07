@@ -1231,7 +1231,7 @@ mod tests {
 
             let checked = compilation(&source);
 
-            bray_testing::assert_error_free(checked.check_diagnostics(), valid, &body);
+            bray_testing::assert_error_free(checked.check_diagnostics(), valid, body);
 
             if valid {
                 crate::test_support::assert_boolean_constants(&checked, &[("RESULT", true)]);
@@ -1257,7 +1257,7 @@ mod tests {
             bray_testing::assert_goal_state_diagnostic_outcome(
                 compilation(&source).check_diagnostics(),
                 (!valid).then_some(DiagnosticKind::CheckingExecutionGuaranteeNotProven),
-                &step,
+                step,
             );
         }
     }

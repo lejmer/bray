@@ -16,4 +16,4 @@ pub use model::{
     MirUnitKey,
 };
 pub use reconstruction::{MirReconstructionMappings, reachable_blocks, reconstruct_reachable, reconstruct_with_edits};
-pub use splice::{append_cleanup_continuation, inline_call};
+pub use splice::{MirInlineParameters, append_cleanup_continuation, inline_call};

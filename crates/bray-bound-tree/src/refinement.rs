@@ -60,13 +60,9 @@ pub enum StorageInvalidation {
         /// Physical reference slots retained independently of their current logical aliases.
         stable_reference_slots: BTreeSet<crate::StorageTarget>,
         /// Classified unchanged values held by this invocation's entry or normal result.
-        normal_snapshots:
-            BTreeMap<(crate::StorageSnapshotRoot, Arc<[crate::StorageProjection]>), crate::StorageObservationKind>,
+        normal_snapshots: crate::SnapshotObservations,
         /// Surviving observations of exact typed pointees, without ownership or initialization.
-        stable_pointees: BTreeMap<
-            (crate::StorageTarget, bray_symbols::TypeId),
-            BTreeSet<(Arc<[crate::StorageProjection]>, crate::StorageObservationKind)>,
-        >,
+        stable_pointees: crate::StablePointeeObservations,
     },
     /// Execution reached its boundary without changing storage observations.
     Unchanged,
@@ -94,13 +90,9 @@ pub enum StorageInvalidation {
         /// Physical reference slots retained independently of their current logical aliases.
         stable_reference_slots: BTreeSet<crate::StorageTarget>,
         /// Classified unchanged values held by this invocation's entry or normal result.
-        normal_snapshots:
-            BTreeMap<(crate::StorageSnapshotRoot, Arc<[crate::StorageProjection]>), crate::StorageObservationKind>,
+        normal_snapshots: crate::SnapshotObservations,
         /// Surviving observations of exact typed pointees, without ownership or initialization.
-        stable_pointees: BTreeMap<
-            (crate::StorageTarget, bray_symbols::TypeId),
-            BTreeSet<(Arc<[crate::StorageProjection]>, crate::StorageObservationKind)>,
-        >,
+        stable_pointees: crate::StablePointeeObservations,
     },
 }
 
@@ -480,14 +472,7 @@ impl StorageInvalidation {
     }
 
     /// Returns physical observation preservation resolved by storage flow.
-    pub fn stable_pointees(
-        &self,
-    ) -> Option<
-        &BTreeMap<
-            (crate::StorageTarget, bray_symbols::TypeId),
-            BTreeSet<(Arc<[crate::StorageProjection]>, crate::StorageObservationKind)>,
-        >,
-    > {
+    pub fn stable_pointees(&self) -> Option<&crate::StablePointeeObservations> {
         match self {
             Self::All { stable_pointees, .. } | Self::Observed { stable_pointees, .. } => Some(stable_pointees),
             Self::Unchanged => None,
@@ -518,10 +503,7 @@ impl StorageInvalidation {
     }
 
     /// Returns the original observation kinds of captured invocation snapshots.
-    pub fn normal_snapshots(
-        &self,
-    ) -> Option<&BTreeMap<(crate::StorageSnapshotRoot, Arc<[crate::StorageProjection]>), crate::StorageObservationKind>>
-    {
+    pub fn normal_snapshots(&self) -> Option<&crate::SnapshotObservations> {
         match self {
             Self::All { normal_snapshots, .. } | Self::Observed { normal_snapshots, .. } => Some(normal_snapshots),
             Self::Unchanged => None,
