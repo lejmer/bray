@@ -145,13 +145,13 @@ fn renderer_renders_syntax_diagnostics_from_catalog() {
 
     let rendered = DiagnosticRenderer::english().render(&diagnostic);
 
-    assert_eq!(rendered.message(), "expected func keyword but found end of file token");
+    assert_eq!(rendered.message(), "expected 'func' but found end of file");
 
     let [label] = rendered.labels() else {
         panic!("expected one rendered label: {rendered:?}");
     };
 
-    assert_eq!(label.message(), "insert func keyword here");
+    assert_eq!(label.message(), "insert 'func' here");
 }
 
 #[test]
@@ -235,12 +235,12 @@ fn renderer_renders_declaration_diagnostics_from_catalog() {
 
     assert_eq!(
         renderer.render(&modifier).message(),
-        "public modifier is not valid on this declaration"
+        "'public' modifier is not valid on this declaration"
     );
 
     assert_eq!(
         renderer.render(&directives).message(),
-        "entrypoint and test directives cannot be combined"
+        "'@entrypoint' and '@test' directives cannot be combined"
     );
 }
 

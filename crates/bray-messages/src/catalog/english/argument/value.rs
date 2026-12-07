@@ -43,30 +43,15 @@ use super::source::{
     format_english_artifact_digest, format_english_artifact_kind, format_english_character,
     format_english_foreign_text, format_english_io_error_kind, format_english_module_trust, format_english_name_kind,
     format_english_output_sink, format_english_path, format_english_quoted_code, format_english_quoted_text,
-    format_english_source_input_kind, format_english_syntax_kind, format_english_syntax_kind_without_suffix,
-    format_english_type, format_source_span,
+    format_english_source_input_kind, format_english_type, format_source_span,
 };
+use super::syntax::format_english_syntax_kind;
 use super::target::{
     format_english_target_fact, format_english_target_predicate_value_kind, format_english_target_value,
 };
-use bray_diagnostics::{DiagnosticArgName, DiagnosticArgValue};
+use bray_diagnostics::DiagnosticArgValue;
 
-pub(crate) fn format_value(name: DiagnosticArgName, value: &DiagnosticArgValue) -> String {
-    if let DiagnosticArgValue::SyntaxKind(kind) = value {
-        match name {
-            DiagnosticArgName::ModifierKind | DiagnosticArgName::ConflictingModifierKind => {
-                return format_english_syntax_kind_without_suffix(*kind, "_keyword");
-            }
-            DiagnosticArgName::DirectiveKind | DiagnosticArgName::ConflictingDirectiveKind => {
-                return format_english_syntax_kind_without_suffix(*kind, "_directive");
-            }
-            DiagnosticArgName::TraitMemberName => {
-                return format_english_quoted_text(&format_english_syntax_kind_without_suffix(*kind, "_keyword"));
-            }
-            _ => {}
-        }
-    }
-
+pub(crate) fn format_value(value: &DiagnosticArgValue) -> String {
     match value {
         DiagnosticArgValue::Count(count) => count.to_string(),
         DiagnosticArgValue::Byte(byte) => format!("0x{byte:02X}"),

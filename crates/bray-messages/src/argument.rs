@@ -22,7 +22,7 @@ impl ArgumentFormatter {
         let arg = args.iter().find(|arg| arg.name() == name)?;
 
         Some(match self.locale {
-            DiagnosticLocale::English => format_english_value(name, arg.value()),
+            DiagnosticLocale::English => format_english_value(arg.value()),
         })
     }
 }

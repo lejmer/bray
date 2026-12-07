@@ -10,6 +10,7 @@ mod project;
 mod selection;
 mod semantics;
 mod source;
+mod syntax;
 mod target;
 mod value;
 

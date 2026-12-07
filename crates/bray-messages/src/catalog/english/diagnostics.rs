@@ -1030,6 +1030,7 @@ const BINDING_MALFORMED_DIRECTIVE_ARGUMENT: &[MessageTemplatePart] =
 const CHECKING_DUPLICATE_MODULE_CONTRIBUTION_DIRECTIVE: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("duplicate "),
     MessageTemplatePart::Arg(DiagnosticArgName::ActualSyntaxKind),
+    MessageTemplatePart::Text(" directive"),
 ];
 
 const CHECKING_INVALID_STORED_TYPE: &[MessageTemplatePart] = &[MessageTemplatePart::Arg(

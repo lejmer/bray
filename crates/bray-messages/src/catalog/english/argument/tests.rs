@@ -17,21 +17,12 @@ use super::format_value;
 
 #[test]
 fn bitcode_labels_do_not_assume_a_backend() {
-    for (name, value) in [
-        (
-            DiagnosticArgName::ArtifactKind,
-            DiagnosticArgValue::ArtifactKind(DiagnosticArtifactKind::BackendBitcode),
-        ),
-        (
-            DiagnosticArgName::ActualLinkInputKind,
-            DiagnosticArgValue::LinkInputKind(DiagnosticLinkInputKind::Bitcode),
-        ),
-        (
-            DiagnosticArgName::LinkRequirement,
-            DiagnosticArgValue::LinkRequirement(DiagnosticLinkRequirement::InputBitcode),
-        ),
+    for value in [
+        DiagnosticArgValue::ArtifactKind(DiagnosticArtifactKind::BackendBitcode),
+        DiagnosticArgValue::LinkInputKind(DiagnosticLinkInputKind::Bitcode),
+        DiagnosticArgValue::LinkRequirement(DiagnosticLinkRequirement::InputBitcode),
     ] {
-        assert_eq!(format_value(name, &value), "bitcode");
+        assert_eq!(format_value(&value), "bitcode");
     }
 }
 
@@ -87,7 +78,7 @@ fn argument_formatter_formats_representative_english_values() {
         formatter
             .format_named_arg(&args, DiagnosticArgName::ExpectedSyntaxKind)
             .as_deref(),
-        Some("func keyword")
+        Some("'func'")
     );
 
     assert_eq!(
@@ -130,10 +121,7 @@ fn nested_interface_symbol_identities_render_as_one_semantic_path() {
     };
 
     assert_eq!(
-        format_value(
-            DiagnosticArgName::InterfaceSymbolIdentity,
-            &DiagnosticArgValue::InterfaceSymbolIdentity(identity),
-        ),
+        format_value(&DiagnosticArgValue::InterfaceSymbolIdentity(identity),),
         "'example.math::function sum::callable parameter 2'"
     );
 }
@@ -155,13 +143,9 @@ fn callable_overload_problems_render_exact_arm_signatures() {
     );
 
     assert_eq!(
-        format_value(
-            DiagnosticArgName::CallableOverloadProblem,
-            &DiagnosticArgValue::CallableOverloadProblem(DiagnosticCallableOverloadProblem::ConflictingSignatures {
-                arm,
-                conflicting
-            },),
-        ),
+        format_value(&DiagnosticArgValue::CallableOverloadProblem(
+            DiagnosticCallableOverloadProblem::ConflictingSignatures { arm, conflicting },
+        ),),
         "'example.first' with signature (bool) -> unit has the same call surface as 'example.second' with signature (bool) -> unit"
     );
 }

@@ -3,7 +3,6 @@ use bray_diagnostics::{
     DiagnosticIoErrorKind, DiagnosticModuleTrust, DiagnosticNameKind, DiagnosticOutputSink,
 };
 use bray_source::{SourceInputKind, SourceLocation, SourceOrigin, SourceSpan};
-use bray_syntax::SyntaxKind;
 use std::fmt::{Display, Write as _};
 use std::path::Path;
 
@@ -222,14 +221,6 @@ pub(super) fn format_english_character(character: char) -> String {
     }
 
     format!("'{}'", character.escape_default())
-}
-
-pub(super) fn format_english_syntax_kind(kind: SyntaxKind) -> String {
-    kind.as_str().replace('_', " ")
-}
-
-pub(super) fn format_english_syntax_kind_without_suffix(kind: SyntaxKind, suffix: &str) -> String {
-    kind.as_str().strip_suffix(suffix).unwrap_or(kind.as_str()).replace('_', " ")
 }
 
 pub(super) fn format_english_quoted_text(text: &str) -> String {
