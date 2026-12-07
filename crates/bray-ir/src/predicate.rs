@@ -31,14 +31,8 @@ pub enum MirPredicateReference {
 
 impl MirPredicateReference {
     /// Creates an erased callable requirement without acquiring or consuming its inputs.
-    pub fn condition(
-        condition: ConstantTermId,
-        input_types: impl IntoIterator<Item = TypeId>,
-    ) -> Self {
-        Self::Condition {
-            condition,
-            input_types: shared_slice(input_types),
-        }
+    pub fn condition(condition: ConstantTermId, input_types: impl IntoIterator<Item = TypeId>) -> Self {
+        Self::Condition { condition, input_types: shared_slice(input_types) }
     }
 }
 
@@ -56,10 +50,7 @@ pub struct MirPredicateKey {
 impl MirPredicateKey {
     /// Associates a compiler-derived structural identity with its checked reference.
     pub const fn new(identity: [u8; 32], reference: MirPredicateReference) -> Self {
-        Self {
-            identity,
-            reference,
-        }
+        Self { identity, reference }
     }
 
     /// Returns the checked reference used to realize this unit in its compilation.

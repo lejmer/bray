@@ -3,9 +3,7 @@
 use bray_parser::{lex_source_unit, parse_compilation_unit, parse_source_unit};
 use bray_source::SourceId;
 use bray_syntax::SyntaxText;
-use bray_testing::{
-    assert_single_final_eof, assert_tokens_cover_source_text, try_test_source_store,
-};
+use bray_testing::{assert_single_final_eof, assert_tokens_cover_source_text, try_test_source_store};
 
 libfuzzer_sys::fuzz_target!(|bytes: &[u8]| {
     let text = match std::str::from_utf8(bytes) {
@@ -13,8 +11,7 @@ libfuzzer_sys::fuzz_target!(|bytes: &[u8]| {
         Err(_) => return,
     };
 
-    let sources = try_test_source_store([text])
-        .expect("test source store should accept arbitrary UTF-8 source text");
+    let sources = try_test_source_store([text]).expect("test source store should accept arbitrary UTF-8 source text");
 
     let snapshot = sources
         .get(SourceId::new(0))
@@ -35,11 +32,13 @@ libfuzzer_sys::fuzz_target!(|bytes: &[u8]| {
     assert_eq!(source_unit_result.source_id(), snapshot.source_id());
     assert_eq!(source_unit.full_text(), snapshot.text());
     assert_eq!(source_unit_tokens.as_slice(), lex_result.tokens());
-    assert!(source_unit_result
-        .diagnostics()
-        .iter()
-        .take(lex_result.diagnostics().len())
-        .eq(lex_result.diagnostics().iter()));
+    assert!(
+        source_unit_result
+            .diagnostics()
+            .iter()
+            .take(lex_result.diagnostics().len())
+            .eq(lex_result.diagnostics().iter())
+    );
 
     let parse_result = parse_compilation_unit(&sources);
     let syntax_tree = parse_result.syntax_tree();

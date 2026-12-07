@@ -1,5 +1,5 @@
+use crate::test_support::compilation;
 use bray_diagnostics::{DiagnosticArgValue, DiagnosticContractObligationKind, DiagnosticKind};
-use crate::test_support::{compilation};
 
 #[test]
 fn owned_postconditions_follow_a_scoped_mutable_alias() {
@@ -8,14 +8,8 @@ fn owned_postconditions_follow_a_scoped_mutable_alias() {
             "let mut other: Flags = { ready = false }; { let mut borrowed: &mut Flags = &mut value; if condition { borrowed = &mut other; } borrowed.ready = true; }",
             false,
         ),
-        (
-            "{ let borrowed: &mut Flags = &mut value; borrowed.ready = true; }",
-            true,
-        ),
-        (
-            "{ let borrowed: &mut Flags = &mut value; borrowed.ready = false; }",
-            false,
-        ),
+        ("{ let borrowed: &mut Flags = &mut value; borrowed.ready = true; }", true),
+        ("{ let borrowed: &mut Flags = &mut value; borrowed.ready = false; }", false),
         (
             "{ let borrowed: &mut Flags = &mut value; borrowed.ready = true; } value.ready = false;",
             false,
@@ -58,8 +52,12 @@ fn owned_postconditions_follow_a_scoped_mutable_alias() {
 
 #[test]
 fn compound_borrow_postconditions_agree_with_the_next_owner_read() {
-    for (replacement, valid) in [("", true), ("lease = { first = first, second = second };", false)] {
-        let source = format!(r#"
+    for (replacement, valid) in [
+        ("", true),
+        ("lease = { first = first, second = second };", false),
+    ] {
+        let source = format!(
+            r#"
             trusted module app;
 
             struct Cell
@@ -94,7 +92,8 @@ fn compound_borrow_postconditions_agree_with_the_next_owner_read() {
                     observe(&lease);
                 }}
             }}
-        "#);
+        "#
+        );
 
         bray_testing::assert_goal_state_diagnostic_outcome(
             compilation(&source).check_diagnostics(),
@@ -107,60 +106,25 @@ fn compound_borrow_postconditions_agree_with_the_next_owner_read() {
 #[test]
 fn borrowed_scalar_authority_tracks_storage_independently_of_copied_values() {
     for (parameter, initial, action, valid) in [
-        (
-            "",
-            "let mut value: u8 = 1; let mut other: u8 = 1;",
-            "observe(&value);",
-            true,
-        ),
-        (
-            "",
-            "let mut value: u8 = 1; let mut other: u8 = 1;",
-            "observe(&other);",
-            false,
-        ),
+        ("", "let mut value: u8 = 1; let mut other: u8 = 1;", "observe(&value);", true),
+        ("", "let mut value: u8 = 1; let mut other: u8 = 1;", "observe(&other);", false),
         (
             "",
             "let mut value: u8 = 1; let mut other: u8 = 1;",
             "other = 2; observe(&value);",
             true,
         ),
-        (
-            "",
-            "let mut value: u8 = 1;",
-            "value = 2; observe(&value);",
-            false,
-        ),
-        (
-            "",
-            "let mut value: u8 = 1;",
-            "value = 1; observe(&value);",
-            false,
-        ),
-        (
-            "",
-            "let mut value: u8 = 1;",
-            "value = 2; value = 1; observe(&value);",
-            false,
-        ),
+        ("", "let mut value: u8 = 1;", "value = 2; observe(&value);", false),
+        ("", "let mut value: u8 = 1;", "value = 1; observe(&value);", false),
+        ("", "let mut value: u8 = 1;", "value = 2; value = 1; observe(&value);", false),
         (
             "",
             "let mut value: u8 = 1;",
             "value = 2; establish(&value); observe(&value);",
             true,
         ),
-        (
-            "pos mut value: u8",
-            "let mut other = value;",
-            "observe(&value);",
-            true,
-        ),
-        (
-            "pos mut value: u8",
-            "let mut other = value;",
-            "observe(&other);",
-            false,
-        ),
+        ("pos mut value: u8", "let mut other = value;", "observe(&value);", true),
+        ("pos mut value: u8", "let mut other = value;", "observe(&other);", false),
         (
             "pos mut value: u8",
             "let mut other = value;",
@@ -317,7 +281,11 @@ fn borrowed_postconditions_name_the_updated_storage_only() {
         }
     }
 
-    assert!(failures.is_empty(), "nested borrowed cases completed: count={completed}\n{}", failures.join("\n"));
+    assert!(
+        failures.is_empty(),
+        "nested borrowed cases completed: count={completed}\n{}",
+        failures.join("\n")
+    );
 }
 
 #[test]
@@ -325,16 +293,24 @@ fn scoped_borrow_postconditions_survive_capability_retirement() {
     let mut failures = Vec::new();
 
     for asynchronous in ["", "async"] {
-    for (case, (action, promised, valid)) in [
-        ("observe(&first);", true, true),
-        ("let moved = relay(first); observe(&moved);", true, true),
-        ("first.epoch = 2; observe(&first);", true, false),
-        ("observe(&second);", true, false),
-        ("observe(&first);", false, false),
-    ].into_iter().enumerate() {
-        let guarantee = if promised { "ensures(trusted live(&lease.slot))" } else { "" };
+        for (case, (action, promised, valid)) in [
+            ("observe(&first);", true, true),
+            ("let moved = relay(first); observe(&moved);", true, true),
+            ("first.epoch = 2; observe(&first);", true, false),
+            ("observe(&second);", true, false),
+            ("observe(&first);", false, false),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let guarantee = if promised {
+                "ensures(trusted live(&lease.slot))"
+            } else {
+                ""
+            };
 
-        let source = format!(r#"
+            let source = format!(
+                r#"
             trusted module app;
 
             struct Owner
@@ -394,21 +370,25 @@ fn scoped_borrow_postconditions_survive_capability_retirement() {
 
                 {action}
             }}
-        "#);
+        "#
+            );
 
-        let application = compilation(&source);
-        let diagnostics = application.check_diagnostics();
-        let kinds = diagnostics.iter().map(|diagnostic| diagnostic.kind()).collect::<Vec<_>>();
+            let application = compilation(&source);
+            let diagnostics = application.check_diagnostics();
+            let kinds = diagnostics.iter().map(|diagnostic| diagnostic.kind()).collect::<Vec<_>>();
 
-        if diagnostics.has_errors() == valid {
-            failures.push(format!("scoped borrow asynchronous={asynchronous:?}, case={case}, valid={valid}, diagnostics={kinds:?}"));
+            if diagnostics.has_errors() == valid {
+                failures.push(format!(
+                    "scoped borrow asynchronous={asynchronous:?}, case={case}, valid={valid}, diagnostics={kinds:?}"
+                ));
+            }
+
+            if !valid && !kinds.contains(&DiagnosticKind::CheckingTrustedObligationNotProven) {
+                failures.push(format!(
+                    "scoped borrow asynchronous={asynchronous:?}, case={case} lacks its authority rejection: {kinds:?}"
+                ));
+            }
         }
-
-        if !valid && !kinds.contains(&DiagnosticKind::CheckingTrustedObligationNotProven) {
-            failures.push(format!("scoped borrow asynchronous={asynchronous:?}, case={case} lacks its authority rejection: {kinds:?}"));
-        }
-    }
-
     }
 
     assert!(failures.is_empty(), "{}", failures.join("\n"));
@@ -417,11 +397,7 @@ fn scoped_borrow_postconditions_survive_capability_retirement() {
 #[test]
 fn completion_observes_the_evaluated_borrow_after_its_source_slot_changes() {
     for (invocation, observed, expected) in [
-        (
-            "redirect(holder.slot, &mut holder);",
-            "first",
-            None,
-        ),
+        ("redirect(holder.slot, &mut holder);", "first", None),
         (
             "redirect(holder.slot, &mut holder);",
             "second",
@@ -471,11 +447,7 @@ fn completion_observes_the_evaluated_borrow_after_its_source_slot_changes() {
         let application = compilation(&source);
         let diagnostics = application.check_diagnostics();
 
-        assert_eq!(
-            diagnostics.has_errors(),
-            expected.is_some(),
-            "{source}: {diagnostics:#?}"
-        );
+        assert_eq!(diagnostics.has_errors(), expected.is_some(), "{source}: {diagnostics:#?}");
 
         if let Some(expected) = expected {
             bray_testing::assert_goal_state_diagnostic_kind(diagnostics, expected);
@@ -695,7 +667,8 @@ func caller(pos mut value: Value)
     let provider = trusted take(&mut value);
     observe(&mut value, &provider);
 }
-"#.replace("$PRESERVED", preserved);
+"#
+        .replace("$PRESERVED", preserved);
 
         let application = compilation(&source);
         let diagnostics = application.check_diagnostics();
@@ -703,10 +676,21 @@ func caller(pos mut value: Value)
         bray_testing::assert_error_free(diagnostics, valid, &source);
 
         if !valid {
-            assert!(diagnostics.by_kind(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven).any(|diagnostic| {
-                diagnostic.primary_span().is_some_and(|span|
-                    crate::test_support::diagnostic_at_call(diagnostic, span.source_id(), &source, "observe(&mut value, &provider)"))
-            }), "{diagnostics:?}");
+            assert!(
+                diagnostics
+                    .by_kind(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven)
+                    .any(|diagnostic| {
+                        diagnostic.primary_span().is_some_and(|span| {
+                            crate::test_support::diagnostic_at_call(
+                                diagnostic,
+                                span.source_id(),
+                                &source,
+                                "observe(&mut value, &provider)",
+                            )
+                        })
+                    }),
+                "{diagnostics:?}"
+            );
         }
     }
 }

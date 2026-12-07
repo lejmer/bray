@@ -1,8 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use bray_bound_tree::{
-    CheckedExpressionSemantics, CheckedMemoryOperations, StoragePlan, UnwindBehavior,
-};
+use bray_bound_tree::{CheckedExpressionSemantics, CheckedMemoryOperations, StoragePlan, UnwindBehavior};
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::ExecutionProperty;
 
@@ -86,20 +84,14 @@ pub fn check_unwind_candidate<C: CheckerRequestContext + ?Sized>(
         .map(|edge| edge.id())
         .collect();
 
-    let Some(reachable) =
-        super::super::reachability::analyze_reachability_excluding(graph, request, &excluded)
-    else {
+    let Some(reachable) = super::super::reachability::analyze_reachability_excluding(graph, request, &excluded) else {
         return CheckerOutcome::Cancelled;
     };
 
     let mut may_unwind = false;
     let mut cancellation = bray_symbols::CurrentRunCancellation::NotEntered;
 
-    for exit in graph
-        .exits()
-        .iter()
-        .filter(|exit| reachable.is_block_reachable(exit.block()))
-    {
+    for exit in graph.exits().iter().filter(|exit| reachable.is_block_reachable(exit.block())) {
         match exit.kind() {
             AnalysisExitKind::Cancellation | AnalysisExitKind::Recovery => {
                 may_unwind = true;
@@ -215,27 +207,18 @@ pub fn check_unwind_candidate<C: CheckerRequestContext + ?Sized>(
             if !valid {
                 match expressions.selections().expression(expression) {
                     Some(bray_bound_tree::SemanticSelection::Call(call))
-                        if matches!(
-                            call.resolution().result(),
-                            bray_bound_tree::BoundCallResult::Immediate(_)
-                        ) =>
+                        if matches!(call.resolution().result(), bray_bound_tree::BoundCallResult::Immediate(_)) =>
                     {
                         // A local access check can panic before this invocation.
                         // Retain the invocation's independent cancellation dependency.
                         dependencies.push(crate::ExecutionDependency {
                             target: crate::ExecutionDependencyTarget::selected(call),
-                            obligation: crate::ExecutionObligation::Property(
-                                ExecutionProperty::Total,
-                                None,
-                            ),
+                            obligation: crate::ExecutionObligation::Property(ExecutionProperty::Total, None),
                             occurrence: expression.into(),
                         });
                     }
                     Some(bray_bound_tree::SemanticSelection::Operation(_))
-                        if expressions
-                            .selections()
-                            .invoked_callable(expression.into())
-                            .is_some() =>
+                        if expressions.selections().invoked_callable(expression.into()).is_some() =>
                     {
                         dependencies.push(super::operation::invocation_dependency(
                             expressions.selections(),
@@ -265,11 +248,7 @@ pub fn check_unwind_candidate<C: CheckerRequestContext + ?Sized>(
         .iter()
         .filter(|block| reachable.is_block_reachable(block.id()))
         .flat_map(|block| block.operations())
-        .map(|operation| {
-            graph
-                .operation(*operation)
-                .expect("reachable block retains its operation")
-        })
+        .map(|operation| graph.operation(*operation).expect("reachable block retains its operation"))
     {
         if let super::super::model::AnalysisOperationKind::Call {
             invocation: invocation @ bray_bound_tree::BoundExecutionSite::CallInput { .. },
@@ -346,14 +325,8 @@ pub fn check_unwind_candidate<C: CheckerRequestContext + ?Sized>(
             behavior: UnwindBehavior::new(may_unwind, cancellation),
             entry_conditions,
             calls,
-            dependencies: dependencies
-                .into_iter()
-                .map(|dependency| dependency.target)
-                .collect(),
-            admissions: admissions
-                .into_iter()
-                .map(|dependency| dependency.target)
-                .collect(),
+            dependencies: dependencies.into_iter().map(|dependency| dependency.target).collect(),
+            admissions: admissions.into_iter().map(|dependency| dependency.target).collect(),
         },
         diagnostics,
     )

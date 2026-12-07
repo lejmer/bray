@@ -10,7 +10,8 @@ pub(crate) fn implicit_input_type(
     storage: &bray_bound_tree::StoragePlan,
     plan: bray_bound_tree::StorageAccessPlan,
 ) -> TypeId {
-    let reached = storage.access(plan.access())
+    let reached = storage
+        .access(plan.access())
         .expect("implicit input retains its checked access")
         .reached_type();
 
@@ -28,9 +29,7 @@ pub(crate) fn selected_storage_protocol_call<C: CheckerRequestContext + ?Sized>(
     target: TypeId,
     member: &CompilerKnownDeclarationKey,
 ) -> Result<DiagnosticResult<Option<StorageProtocolCall>>, CheckerQueryError<C::UpstreamError>> {
-    let selected = request
-        .context()
-        .storage_protocol_callable(storage, target, member)?;
+    let selected = request.context().storage_protocol_callable(storage, target, member)?;
 
     let (selected, diagnostics) = selected.into_parts();
 
@@ -75,10 +74,11 @@ impl<C: CheckerRequestContext + ?Sized> super::plan::Planner<'_, C> {
             (bray_symbols::BorrowKind::Shared, "StorageBorrow"),
             (bray_symbols::BorrowKind::Mutable, "StorageBorrowMut"),
         ] {
-            let member = bray_compiler_known::CompilerKnownDeclarationKey::try_new(member).unwrap_or_else(|| panic!("plan_owned_borrows requires compiler-known declaration key, owner: {owner:?}"));
+            let member = bray_compiler_known::CompilerKnownDeclarationKey::try_new(member).unwrap_or_else(|| {
+                panic!("plan_owned_borrows requires compiler-known declaration key, owner: {owner:?}")
+            });
 
-            let selected =
-                super::selected_storage_protocol_call(self.request, *storage, *target, &member)?;
+            let selected = super::selected_storage_protocol_call(self.request, *storage, *target, &member)?;
 
             let (call, diagnostics) = selected.into_parts();
 
@@ -93,9 +93,9 @@ impl<C: CheckerRequestContext + ?Sized> super::plan::Planner<'_, C> {
             };
 
             match call {
-                Some(call) => self
-                    .builder_mut()
-                    .set_owned_borrow(owner, kind, call).unwrap_or_else(|error| panic!("The storage-plan builder rejected one exact relationship. in plan_owned_borrows: {error:?}")),
+                Some(call) => self.builder_mut().set_owned_borrow(owner, kind, call).unwrap_or_else(|error| {
+                    panic!("The storage-plan builder rejected one exact relationship. in plan_owned_borrows: {error:?}")
+                }),
                 None => complete = false,
             }
         }
@@ -130,13 +130,8 @@ impl<C: CheckerRequestContext + ?Sized> super::plan::Planner<'_, C> {
             };
 
             Some(
-                StorageProtocolCall::new(
-                    callable,
-                    signature.callable_type(),
-                    parameter.ty(),
-                    signature.result(),
-                )
-                .with_dispatch(dispatch),
+                StorageProtocolCall::new(callable, signature.callable_type(), parameter.ty(), signature.result())
+                    .with_dispatch(dispatch),
             )
         }))
     }

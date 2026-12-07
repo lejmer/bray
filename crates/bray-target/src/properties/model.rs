@@ -3,8 +3,8 @@ use std::num::NonZeroU64;
 use bray_base::NonEmptySharedStr;
 
 use super::{
-    TargetAbiScalars, TargetAbiSupport, TargetAtomicSupport, TargetCDataModel,
-    TargetForeignAbiContract, TargetScalarSupport,
+    TargetAbiScalars, TargetAbiSupport, TargetAtomicSupport, TargetCDataModel, TargetForeignAbiContract,
+    TargetScalarSupport,
 };
 
 /// Stable identity details of one target profile.
@@ -110,10 +110,7 @@ impl TargetAlignmentLimits {
             return None;
         }
 
-        Some(Self {
-            max_storage,
-            max_allocation,
-        })
+        Some(Self { max_storage, max_allocation })
     }
 
     /// Returns the maximum supported storage alignment in bytes.
@@ -146,18 +143,8 @@ pub struct TargetNativeSymbolSupport {
 
 impl TargetNativeSymbolSupport {
     /// Creates target native-symbol capability properties.
-    pub const fn new(
-        ordinals: bool,
-        versions: bool,
-        weak_binding: bool,
-        optional_data: bool,
-    ) -> Self {
-        Self {
-            ordinals,
-            versions,
-            weak_binding,
-            optional_data,
-        }
+    pub const fn new(ordinals: bool, versions: bool, weak_binding: bool, optional_data: bool) -> Self {
+        Self { ordinals, versions, weak_binding, optional_data }
     }
 
     /// Returns whether native symbols can be selected by ordinal.
@@ -190,11 +177,7 @@ impl Default for TargetNativeSymbolSupport {
 impl TargetOperationSupport {
     /// Creates target operation capability properties.
     pub const fn new(raw_memory: bool, allocation: bool, callable_addresses: bool) -> Self {
-        Self {
-            raw_memory,
-            allocation,
-            callable_addresses,
-        }
+        Self { raw_memory, allocation, callable_addresses }
     }
 
     /// Returns whether compiler-known raw-memory operations are available.
@@ -231,10 +214,7 @@ pub struct TargetProperties {
 
 impl TargetProperties {
     /// Creates a complete set of independently supplied language target properties.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "the constructor keeps each independent target capability explicit"
-    )]
+    #[expect(clippy::too_many_arguments, reason = "the constructor keeps each independent target capability explicit")]
     pub const fn new(
         identity: TargetPlatformIdentity,
         scalars: TargetScalarSupport,
@@ -391,9 +371,7 @@ mod tests {
     use std::num::NonZeroU64;
 
     use crate::test_support::test_target_profile;
-    use crate::{
-        TargetAlignmentLimits, TargetPlatformIdentity, TargetPropertyKind, TargetPropertyValue,
-    };
+    use crate::{TargetAlignmentLimits, TargetPlatformIdentity, TargetPropertyKind, TargetPropertyValue};
 
     #[test]
     fn derived_properties_cannot_contradict_machine_properties() {

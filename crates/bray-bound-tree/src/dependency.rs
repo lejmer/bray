@@ -2,9 +2,8 @@ use std::sync::Arc;
 
 use bray_base::sorted_unique_shared_slice;
 use bray_symbols::{
-    BorrowKind, DependencyContractTemplateData, DependencyGuard, DependencyRequirement,
-    DependencyRequirementKind, DependencySubject, ImplementationInstanceId,
-    LifecycleObligationKind, StaticSymbolId, UnionVariantSymbolId,
+    BorrowKind, DependencyContractTemplateData, DependencyGuard, DependencyRequirement, DependencyRequirementKind,
+    DependencySubject, ImplementationInstanceId, LifecycleObligationKind, StaticSymbolId, UnionVariantSymbolId,
 };
 
 use crate::identity::define_unit_scoped_id;
@@ -72,13 +71,18 @@ pub enum BoundDependencySubject {
 
 impl BoundDependencySubject {
     /// A static requirement retains the declaration and its storage duration.
-    pub fn from_static_root(values: &bray_symbols::SemanticValueStore, root: bray_symbols::DependencySubjectRoot) -> Option<Self> {
+    pub fn from_static_root(
+        values: &bray_symbols::SemanticValueStore,
+        root: bray_symbols::DependencySubjectRoot,
+    ) -> Option<Self> {
         let declaration = root.static_declaration(values)?;
 
-        Some(match root.static_duration().expect("a static declaration has a storage duration") {
-            bray_symbols::StaticStorageDuration::Product => Self::ProductStatic(declaration),
-            bray_symbols::StaticStorageDuration::ExactThread => Self::ExactThreadStatic(declaration),
-        })
+        Some(
+            match root.static_duration().expect("a static declaration has a storage duration") {
+                bray_symbols::StaticStorageDuration::Product => Self::ProductStatic(declaration),
+                bray_symbols::StaticStorageDuration::ExactThread => Self::ExactThreadStatic(declaration),
+            },
+        )
     }
 
     /// Whether this subject names ordinary storage or a borrow capability.
@@ -140,16 +144,10 @@ impl From<DependencyRequirementKind> for BoundDependencyRequirementKind {
             DependencyRequirementKind::ValueDependencies => Self::ValueDependencies,
             DependencyRequirementKind::StorageAlive => Self::StorageAlive,
             DependencyRequirementKind::StorageInitialized => Self::StorageInitialized,
-            DependencyRequirementKind::BorrowCapabilityActive(kind) => {
-                Self::BorrowCapabilityActive(kind)
-            }
-            DependencyRequirementKind::ExclusiveMutationAuthority => {
-                Self::ExclusiveMutationAuthority
-            }
+            DependencyRequirementKind::BorrowCapabilityActive(kind) => Self::BorrowCapabilityActive(kind),
+            DependencyRequirementKind::ExclusiveMutationAuthority => Self::ExclusiveMutationAuthority,
             DependencyRequirementKind::ScopedCapabilityLive => Self::ScopedCapabilityLive,
-            DependencyRequirementKind::LifecycleObligation(kind) => {
-                Self::LifecycleObligationAttached(kind)
-            }
+            DependencyRequirementKind::LifecycleObligation(kind) => Self::LifecycleObligationAttached(kind),
         }
     }
 }
@@ -160,16 +158,10 @@ impl From<BoundDependencyRequirementKind> for DependencyRequirementKind {
             BoundDependencyRequirementKind::ValueDependencies => Self::ValueDependencies,
             BoundDependencyRequirementKind::StorageAlive => Self::StorageAlive,
             BoundDependencyRequirementKind::StorageInitialized => Self::StorageInitialized,
-            BoundDependencyRequirementKind::BorrowCapabilityActive(kind) => {
-                Self::BorrowCapabilityActive(kind)
-            }
-            BoundDependencyRequirementKind::ExclusiveMutationAuthority => {
-                Self::ExclusiveMutationAuthority
-            }
+            BoundDependencyRequirementKind::BorrowCapabilityActive(kind) => Self::BorrowCapabilityActive(kind),
+            BoundDependencyRequirementKind::ExclusiveMutationAuthority => Self::ExclusiveMutationAuthority,
             BoundDependencyRequirementKind::ScopedCapabilityLive => Self::ScopedCapabilityLive,
-            BoundDependencyRequirementKind::LifecycleObligationAttached(kind) => {
-                Self::LifecycleObligation(kind)
-            }
+            BoundDependencyRequirementKind::LifecycleObligationAttached(kind) => Self::LifecycleObligation(kind),
         }
     }
 }
@@ -193,10 +185,7 @@ pub trait DependencyContractInstantiationContext {
     ) -> Result<BoundDependencyRequirement, Self::Error>;
 
     /// Resolves one formal semantic guard to its exact bound-unit condition.
-    fn resolve_guard(
-        &mut self,
-        guard: &DependencyGuard,
-    ) -> Result<BoundDependencyGuard, Self::Error>;
+    fn resolve_guard(&mut self, guard: &DependencyGuard) -> Result<BoundDependencyGuard, Self::Error>;
 }
 
 /// A typed failure while instantiating a portable dependency contract.
@@ -212,10 +201,7 @@ pub enum DependencyContractInstantiationError<E> {
 
 impl<E> DependencyContractInstantiationError<E> {
     /// Maps the exact resolver failure while preserving contract-owned failures.
-    pub fn map_resolution<F>(
-        self,
-        map: impl FnOnce(E) -> F,
-    ) -> DependencyContractInstantiationError<F> {
+    pub fn map_resolution<F>(self, map: impl FnOnce(E) -> F) -> DependencyContractInstantiationError<F> {
         match self {
             Self::Resolution(error) => DependencyContractInstantiationError::Resolution(map(error)),
             Self::ForeignUnit => DependencyContractInstantiationError::ForeignUnit,
@@ -249,20 +235,14 @@ impl BoundDependencyGuard {
             Self::NullablePresent(access) | Self::ActiveUnionVariant { access, .. } => {
                 BoundDependencySubject::StorageAccess(access)
             }
-            Self::BorrowCapabilityActive(capability) => {
-                BoundDependencySubject::BorrowCapability(capability)
-            }
-            Self::ScopedCapabilityLive(capability) => {
-                BoundDependencySubject::ScopedCapability(capability)
-            }
+            Self::BorrowCapabilityActive(capability) => BoundDependencySubject::BorrowCapability(capability),
+            Self::ScopedCapabilityLive(capability) => BoundDependencySubject::ScopedCapability(capability),
         }
     }
 
     fn is_valid_for(self, unit: BoundUnitId) -> bool {
         match self {
-            Self::NullablePresent(access) | Self::ActiveUnionVariant { access, .. } => {
-                access.unit() == unit
-            }
+            Self::NullablePresent(access) | Self::ActiveUnionVariant { access, .. } => access.unit() == unit,
             Self::BorrowCapabilityActive(capability) => capability.unit() == unit,
             Self::ScopedCapabilityLive(capability) => capability.unit() == unit,
         }
@@ -270,12 +250,8 @@ impl BoundDependencyGuard {
 
     fn exists_in(self, storage: &StoragePlan) -> bool {
         match self {
-            Self::NullablePresent(access) | Self::ActiveUnionVariant { access, .. } => {
-                storage.access(access).is_some()
-            }
-            Self::BorrowCapabilityActive(capability) => {
-                storage.borrow_capability(capability).is_some()
-            }
+            Self::NullablePresent(access) | Self::ActiveUnionVariant { access, .. } => storage.access(access).is_some(),
+            Self::BorrowCapabilityActive(capability) => storage.borrow_capability(capability).is_some(),
             Self::ScopedCapabilityLive(capability) => capability.unit() == storage.unit(),
         }
     }
@@ -311,19 +287,11 @@ impl GuardedBoundDependencyRequirement {
     }
 
     fn is_valid_for(&self, unit: BoundUnitId) -> bool {
-        self.guard.is_valid_for(unit)
-            && self
-                .requirements
-                .iter()
-                .all(|requirement| requirement.is_valid_for(unit))
+        self.guard.is_valid_for(unit) && self.requirements.iter().all(|requirement| requirement.is_valid_for(unit))
     }
 
     fn exists_in(&self, storage: &StoragePlan) -> bool {
-        self.guard.exists_in(storage)
-            && self
-                .requirements
-                .iter()
-                .all(|requirement| requirement.exists_in(storage))
+        self.guard.exists_in(storage) && self.requirements.iter().all(|requirement| requirement.exists_in(storage))
     }
 }
 
@@ -353,10 +321,7 @@ pub enum BoundDependencyRequirement {
 
 impl BoundDependencyRequirement {
     /// Creates an unconditional requirement.
-    pub const fn direct(
-        subject: BoundDependencySubject,
-        kind: BoundDependencyRequirementKind,
-    ) -> Self {
+    pub const fn direct(subject: BoundDependencySubject, kind: BoundDependencyRequirementKind) -> Self {
         Self::Direct { subject, kind }
     }
 
@@ -371,9 +336,17 @@ impl BoundDependencyRequirement {
     /// Returns an access whose reached storage must remain available.
     pub fn retained_storage_access(&self) -> Option<StorageAccessId> {
         match self {
-            Self::Direct { subject: BoundDependencySubject::StorageAccess(access), kind }
-                if !matches!(kind, BoundDependencyRequirementKind::ValueDependencies
-                    | BoundDependencyRequirementKind::BorrowCapabilityActive(_)) => Some(*access),
+            Self::Direct {
+                subject: BoundDependencySubject::StorageAccess(access),
+                kind,
+            } if !matches!(
+                kind,
+                BoundDependencyRequirementKind::ValueDependencies
+                    | BoundDependencyRequirementKind::BorrowCapabilityActive(_)
+            ) =>
+            {
+                Some(*access)
+            }
             _ => None,
         }
     }
@@ -458,15 +431,11 @@ impl BoundDependencyContract {
     }
 
     pub(crate) fn is_valid_for(&self, unit: BoundUnitId) -> bool {
-        self.requirements
-            .iter()
-            .all(|requirement| requirement.is_valid_for(unit))
+        self.requirements.iter().all(|requirement| requirement.is_valid_for(unit))
     }
 
     pub(crate) fn exists_in(&self, storage: &StoragePlan) -> bool {
-        self.requirements
-            .iter()
-            .all(|requirement| requirement.exists_in(storage))
+        self.requirements.iter().all(|requirement| requirement.exists_in(storage))
     }
 }
 
@@ -500,9 +469,7 @@ where
         DependencyRequirement::ResultCall { .. }
         | DependencyRequirement::CleanupDependencies { .. }
         | DependencyRequirement::FixedPoint { .. }
-        | DependencyRequirement::Variable { .. } => {
-            Err(DependencyContractInstantiationError::UnresolvedWitness)
-        }
+        | DependencyRequirement::Variable { .. } => Err(DependencyContractInstantiationError::UnresolvedWitness),
         DependencyRequirement::Direct { subject, kind } => {
             let requirement = context
                 .resolve_requirement(subject, *kind)
@@ -532,10 +499,7 @@ where
 
 impl BoundUnitId {
     /// Returns an instantiated dependency contract only when it belongs to this unit.
-    pub fn checked_dependency_contract(
-        self,
-        id: BoundDependencyContractId,
-    ) -> Option<BoundDependencyContractId> {
+    pub fn checked_dependency_contract(self, id: BoundDependencyContractId) -> Option<BoundDependencyContractId> {
         (id.unit() == self).then_some(id)
     }
 
@@ -545,10 +509,7 @@ impl BoundUnitId {
     }
 
     /// Returns a lifecycle obligation only when it belongs to this unit.
-    pub fn checked_lifecycle_obligation(
-        self,
-        id: LifecycleObligationId,
-    ) -> Option<LifecycleObligationId> {
+    pub fn checked_lifecycle_obligation(self, id: LifecycleObligationId) -> Option<LifecycleObligationId> {
         (id.unit() == self).then_some(id)
     }
 }
@@ -556,15 +517,13 @@ impl BoundUnitId {
 #[cfg(test)]
 mod tests {
     use bray_symbols::{
-        BorrowKind, DependencyContractTemplateData, DependencyGuard, DependencyRequirement,
-        DependencyRequirementKind, DependencySubject, DependencySubjectRoot,
-        LifecycleObligationKind, SymbolOrdinal,
+        BorrowKind, DependencyContractTemplateData, DependencyGuard, DependencyRequirement, DependencyRequirementKind,
+        DependencySubject, DependencySubjectRoot, LifecycleObligationKind, SymbolOrdinal,
     };
 
     use super::{
-        BoundDependencyContract, BoundDependencyGuard, BoundDependencyRequirement,
-        BoundDependencyRequirementKind, BoundDependencySubject,
-        DependencyContractInstantiationContext, DependencyContractInstantiationError,
+        BoundDependencyContract, BoundDependencyGuard, BoundDependencyRequirement, BoundDependencyRequirementKind,
+        BoundDependencySubject, DependencyContractInstantiationContext, DependencyContractInstantiationError,
         LifecycleObligationId, ScopedCapabilityId,
     };
     use crate::{BorrowCapabilityId, BoundUnitId, StorageAccessId, StorageIdentityId};
@@ -574,10 +533,7 @@ mod tests {
         let unit = BoundUnitId::new(6);
         let subject = BoundDependencySubject::Storage(StorageIdentityId::from_slot(unit, 0));
 
-        let requirement = BoundDependencyRequirement::direct(
-            subject,
-            BoundDependencyRequirementKind::StorageAlive,
-        );
+        let requirement = BoundDependencyRequirement::direct(subject, BoundDependencyRequirementKind::StorageAlive);
 
         let contract = BoundDependencyContract::new([
             requirement.clone(),
@@ -609,10 +565,7 @@ mod tests {
             panic!("guarded constructor must retain the guard");
         };
 
-        assert_eq!(
-            guarded.guard(),
-            BoundDependencyGuard::NullablePresent(access)
-        );
+        assert_eq!(guarded.guard(), BoundDependencyGuard::NullablePresent(access));
 
         assert_eq!(guarded.requirements(), &[nested]);
     }
@@ -630,9 +583,7 @@ mod tests {
             ),
             BoundDependencyRequirement::direct(
                 BoundDependencySubject::LifecycleObligation(obligation),
-                BoundDependencyRequirementKind::LifecycleObligationAttached(
-                    LifecycleObligationKind::Finalization,
-                ),
+                BoundDependencyRequirementKind::LifecycleObligationAttached(LifecycleObligationKind::Finalization),
             ),
         ];
 
@@ -657,18 +608,12 @@ mod tests {
     fn portable_templates_instantiate_to_exact_unit_local_contracts() {
         let unit = BoundUnitId::new(14);
 
-        let parameter =
-            DependencySubject::root(DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)));
+        let parameter = DependencySubject::root(DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)));
 
-        let direct = DependencyRequirement::direct(
-            parameter.clone(),
-            DependencyRequirementKind::StorageInitialized,
-        );
+        let direct = DependencyRequirement::direct(parameter.clone(), DependencyRequirementKind::StorageInitialized);
 
-        let guarded = DependencyRequirement::guarded(
-            DependencyGuard::NullablePresent(parameter),
-            [direct.clone(), direct],
-        );
+        let guarded =
+            DependencyRequirement::guarded(DependencyGuard::NullablePresent(parameter), [direct.clone(), direct]);
 
         let template = DependencyContractTemplateData::new([guarded]);
 
@@ -683,10 +628,7 @@ mod tests {
             panic!("template guard must remain nested");
         };
 
-        assert_eq!(
-            guarded.guard(),
-            BoundDependencyGuard::NullablePresent(access)
-        );
+        assert_eq!(guarded.guard(), BoundDependencyGuard::NullablePresent(access));
 
         assert_eq!(guarded.requirements().len(), 1);
 
@@ -703,8 +645,7 @@ mod tests {
     fn template_instantiation_rejects_foreign_unit_mappings() {
         let unit = BoundUnitId::new(20);
 
-        let parameter =
-            DependencySubject::root(DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)));
+        let parameter = DependencySubject::root(DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)));
 
         let template = DependencyContractTemplateData::new([DependencyRequirement::direct(
             parameter,
@@ -745,10 +686,7 @@ mod tests {
             ))
         }
 
-        fn resolve_guard(
-            &mut self,
-            _guard: &DependencyGuard,
-        ) -> Result<BoundDependencyGuard, Self::Error> {
+        fn resolve_guard(&mut self, _guard: &DependencyGuard) -> Result<BoundDependencyGuard, Self::Error> {
             Ok(BoundDependencyGuard::NullablePresent(self.access))
         }
     }

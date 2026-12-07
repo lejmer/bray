@@ -16,8 +16,8 @@ use super::super::dependencies::ExpressionTypeDependencies;
 use super::super::inference::{InferenceTypeId, TypeInferenceContext};
 use super::super::region::ExpressionTypeRegions;
 use super::aggregate::{
-    expected_result_success, infer_array, infer_array_generator, infer_catch,
-    infer_general_generator, infer_range, infer_repeated_array, infer_tuple,
+    expected_result_success, infer_array, infer_array_generator, infer_catch, infer_general_generator, infer_range,
+    infer_repeated_array, infer_tuple,
 };
 
 pub(crate) fn propagate_dynamic_constraints<C>(
@@ -36,24 +36,12 @@ where
 
     let ordered_variables = expressions
         .iter()
-        .filter_map(|expression| {
-            variables
-                .get(expression)
-                .copied()
-                .map(|variable| (*expression, variable))
-        })
+        .filter_map(|expression| variables.get(expression).copied().map(|variable| (*expression, variable)))
         .collect::<Vec<_>>();
 
     inference.check_expectations(&ordered_variables);
 
-    if !propagate_blocks(
-        request,
-        block_variables,
-        regions,
-        variables,
-        types,
-        inference,
-    ) {
+    if !propagate_blocks(request, block_variables, regions, variables, types, inference) {
         return None;
     }
 
@@ -66,36 +54,19 @@ where
 
         propagate_control_transfer(request, expression_id, variables, regions, types, inference);
 
-        if let Some(BoundExpression::BoxConstruction(construction)) =
-            request.view().expression(expression_id)
-        {
-            super::box_construction::infer_box(
-                request,
-                expression_id,
-                construction,
-                variables,
-                types,
-                inference,
-            );
+        if let Some(BoundExpression::BoxConstruction(construction)) = request.view().expression(expression_id) {
+            super::box_construction::infer_box(request, expression_id, construction, variables, types, inference);
 
             continue;
         }
 
         if let Some(BoundExpression::Await(expression)) = request.view().expression(expression_id) {
-            infer_await(
-                request,
-                expression_id,
-                expression.operand(),
-                variables,
-                inference,
-            );
+            infer_await(request, expression_id, expression.operand(), variables, inference);
 
             continue;
         }
 
-        let Some(BoundExpression::Structured(expression)) =
-            request.view().expression(expression_id)
-        else {
+        let Some(BoundExpression::Structured(expression)) = request.view().expression(expression_id) else {
             continue;
         };
 
@@ -103,10 +74,7 @@ where
             BoundStructuredExpressionKind::With => {
                 if let Some(&failure) = types.scoped_failures.get(&expression_id)
                     && let Some(&variable) = variables.get(&expression_id)
-                    && let Some(&body) = expression
-                        .blocks()
-                        .first()
-                        .and_then(|body| block_variables.get(body))
+                    && let Some(&body) = expression.blocks().first().and_then(|body| block_variables.get(body))
                 {
                     let expected_success = expected_result_success(request, variable, inference);
 
@@ -125,82 +93,39 @@ where
                         let result = if success == types.error || inference.is_recovered(body) {
                             types.error
                         } else {
-                            representation_union_type(
-                                request,
-                                RepresentationRole::Result,
-                                [success, failure],
-                            )
+                            representation_union_type(request, RepresentationRole::Result, [success, failure])
                         };
 
                         inference.add_evidence(variable, result, expression_id);
                     }
                 }
             }
-            BoundStructuredExpressionKind::Tuple => infer_tuple(
-                request,
-                expression_id,
-                expression.operands(),
-                variables,
-                types,
-                inference,
-            ),
-            BoundStructuredExpressionKind::Array => infer_array(
-                request,
-                expression_id,
-                expression.operands(),
-                variables,
-                types,
-                inference,
-            ),
-            BoundStructuredExpressionKind::RepeatedArray => infer_repeated_array(
-                request,
-                expression_id,
-                expression.operands(),
-                variables,
-                types,
-                inference,
-            ),
-            BoundStructuredExpressionKind::Range => infer_range(
-                request,
-                expression_id,
-                expression.operands(),
-                variables,
-                inference,
-            ),
-            BoundStructuredExpressionKind::ArrayGenerator => infer_array_generator(
-                request,
-                expression_id,
-                expression,
-                variables,
-                regions,
-                types,
-                inference,
-            ),
-            BoundStructuredExpressionKind::GeneralGenerator => infer_general_generator(
-                request,
-                expression_id,
-                expression,
-                variables,
-                regions,
-                inference,
-            ),
-            BoundStructuredExpressionKind::Catch => infer_catch(
-                request,
-                expression_id,
-                expression,
-                variables,
-                block_variables,
-                types,
-                inference,
-            ),
-            BoundStructuredExpressionKind::Absence => {
-                infer_absence(request, expression_id, variables, inference)
+            BoundStructuredExpressionKind::Tuple => {
+                infer_tuple(request, expression_id, expression.operands(), variables, types, inference)
             }
+            BoundStructuredExpressionKind::Array => {
+                infer_array(request, expression_id, expression.operands(), variables, types, inference)
+            }
+            BoundStructuredExpressionKind::RepeatedArray => {
+                infer_repeated_array(request, expression_id, expression.operands(), variables, types, inference)
+            }
+            BoundStructuredExpressionKind::Range => {
+                infer_range(request, expression_id, expression.operands(), variables, inference)
+            }
+            BoundStructuredExpressionKind::ArrayGenerator => {
+                infer_array_generator(request, expression_id, expression, variables, regions, types, inference)
+            }
+            BoundStructuredExpressionKind::GeneralGenerator => {
+                infer_general_generator(request, expression_id, expression, variables, regions, inference)
+            }
+            BoundStructuredExpressionKind::Catch => {
+                infer_catch(request, expression_id, expression, variables, block_variables, types, inference)
+            }
+            BoundStructuredExpressionKind::Absence => infer_absence(request, expression_id, variables, inference),
             BoundStructuredExpressionKind::Borrow => {
                 infer_borrow(request, expression_id, expression, variables, inference)
             }
-            BoundStructuredExpressionKind::NullablePropagation
-            | BoundStructuredExpressionKind::ResultPropagation => {
+            BoundStructuredExpressionKind::NullablePropagation | BoundStructuredExpressionKind::ResultPropagation => {
                 infer_propagation(request, expression_id, expression, variables, inference)
             }
             _ => {}
@@ -228,22 +153,18 @@ fn infer_await<C>(
     };
 
     if let Some(future) = inference.evidence(operand_variable) {
-        let completion = request
-            .available_compiler_known_symbols()
-            .unary_representation_argument(
-                request.semantic_values(),
-                RepresentationRole::Future,
-                future,
-            );
+        let completion = request.available_compiler_known_symbols().unary_representation_argument(
+            request.semantic_values(),
+            RepresentationRole::Future,
+            future,
+        );
 
         if let Some(completion) = completion {
             inference.add_evidence(variable, completion, expression);
         }
     }
 
-    let completion = inference
-        .evidence(variable)
-        .or(inference.unique_expectation(variable));
+    let completion = inference.evidence(variable).or(inference.unique_expectation(variable));
 
     let Some(completion) = completion else {
         return;
@@ -338,15 +259,9 @@ fn infer_propagation<C>(
         return;
     }
 
-    let substitution = request
-        .semantic_values()
-        .generic_substitution_data(*substitution);
+    let substitution = request.semantic_values().generic_substitution_data(*substitution);
 
-    let Some(GenericArgument::Type(success)) = substitution
-        .bindings()
-        .first()
-        .map(|binding| binding.argument())
-    else {
+    let Some(GenericArgument::Type(success)) = substitution.bindings().first().map(|binding| binding.argument()) else {
         return;
     };
 
@@ -386,21 +301,19 @@ fn infer_borrow<C>(
         matches!(data, TypeData::Borrow { kind: expected, .. } if *expected == kind)
     });
 
-    let expected = expected.or_else(|| inference.evidence(variable).filter(|ty| {
-        let data = request.semantic_values().type_data(*ty);
+    let expected = expected.or_else(|| {
+        inference.evidence(variable).filter(|ty| {
+            let data = request.semantic_values().type_data(*ty);
 
-        matches!(data, TypeData::Borrow { kind: selected, target }
+            matches!(data, TypeData::Borrow { kind: selected, target }
             if *selected == kind && matches!(request.semantic_values().type_data(*target), TypeData::TraitView(_)))
-    }));
+        })
+    });
 
     if let Some(expected) = expected {
         let data = request.semantic_values().type_data(expected);
 
-        let TypeData::Borrow {
-            target: expected_target,
-            ..
-        } = data
-        else {
+        let TypeData::Borrow { target: expected_target, .. } = data else {
             return;
         };
 
@@ -420,21 +333,8 @@ fn infer_borrow<C>(
             None => false,
         };
 
-        if !is_reborrow
-            && !matches!(
-                request
-                    .semantic_values()
-                    .type_data(*expected_target),
-                TypeData::TraitView(_)
-            )
-        {
-            add_operand_expectation(
-                request,
-                Some(operand),
-                Some(*expected_target),
-                variables,
-                inference,
-            );
+        if !is_reborrow && !matches!(request.semantic_values().type_data(*expected_target), TypeData::TraitView(_)) {
+            add_operand_expectation(request, Some(operand), Some(*expected_target), variables, inference);
         }
 
         inference.add_evidence(variable, expected, expression_id);
@@ -488,11 +388,7 @@ where
         };
 
         if last.is_some_and(|expression| {
-            own_block_yield(
-                request.view(),
-                expression,
-                block.origin().source_anchor().syntax(),
-            )
+            own_block_yield(request.view(), expression, block.origin().source_anchor().syntax())
         }) {
             continue;
         }
@@ -534,8 +430,7 @@ fn propagate_control_transfer<C>(
 ) where
     C: CheckerRequestContext + ?Sized,
 {
-    let Some(BoundExpression::ControlTransfer(transfer)) = request.view().expression(expression_id)
-    else {
+    let Some(BoundExpression::ControlTransfer(transfer)) = request.view().expression(expression_id) else {
         return;
     };
 
@@ -585,20 +480,11 @@ fn add_transfer_value<C>(
 ) where
     C: CheckerRequestContext + ?Sized,
 {
-    let is_nullable = |expected| {
-        matches!(
-            request.semantic_values().type_data(expected),
-            TypeData::Nullable(_)
-        )
-    };
+    let is_nullable = |expected| matches!(request.semantic_values().type_data(expected), TypeData::Nullable(_));
 
     let nullable_expectation = inference
         .unique_matching_expectation(target, is_nullable)
-        .or_else(|| {
-            inference
-                .evidence(target)
-                .filter(|expected| is_nullable(*expected))
-        });
+        .or_else(|| inference.evidence(target).filter(|expected| is_nullable(*expected)));
 
     if let (Some(expected), Some(operand)) = (nullable_expectation, operand) {
         add_expectations(
@@ -613,12 +499,7 @@ fn add_transfer_value<C>(
         return;
     }
 
-    match operand.and_then(|expression| {
-        variables
-            .get(&expression)
-            .copied()
-            .map(|variable| (expression, variable))
-    }) {
+    match operand.and_then(|expression| variables.get(&expression).copied().map(|variable| (expression, variable))) {
         Some((expression, operand)) => {
             // A yielded value contributes to the join; the join cannot change its type.
             // In particular, a never-valued operand stays never when another arm yields.
@@ -655,8 +536,7 @@ fn propagate_assignment<C>(
 ) where
     C: CheckerRequestContext + ?Sized,
 {
-    let Some(BoundExpression::Assignment(assignment)) = request.view().expression(expression_id)
-    else {
+    let Some(BoundExpression::Assignment(assignment)) = request.view().expression(expression_id) else {
         return;
     };
 
@@ -672,18 +552,12 @@ fn propagate_assignment<C>(
         return;
     };
 
-    let actual = variables
-        .get(value)
-        .copied()
-        .and_then(|value| inference.evidence(value));
+    let actual = variables.get(value).copied().and_then(|value| inference.evidence(value));
 
     let expected_data = request.semantic_values().type_data(expected);
 
     let expected = match expected_data {
-        TypeData::Borrow {
-            kind: BorrowKind::Mutable,
-            target,
-        } => *target,
+        TypeData::Borrow { kind: BorrowKind::Mutable, target } => *target,
         _ => expected,
     };
 

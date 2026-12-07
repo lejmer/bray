@@ -1,11 +1,11 @@
 use bray_bound_tree::BoundOperator;
 use bray_symbols::ConstantValueData;
-use std::sync::{Arc, OnceLock};
-use std::collections::HashSet;
 use std::cmp::Ordering;
+use std::collections::HashSet;
+use std::sync::{Arc, OnceLock};
 
-use super::traversal::{NodeIdentity, visit_once};
 use super::operands::ExecutionOperands;
+use super::traversal::{NodeIdentity, visit_once};
 
 /// How a current observation relates to the storage or value that retains it.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -47,7 +47,10 @@ pub struct ExecutionCallResult {
 impl ExecutionCallResult {
     /// Describes a result of the given type.
     pub fn new(values: &bray_symbols::SemanticValueStore, ty: bray_symbols::TypeId) -> Self {
-        Self { ty, is_reference: matches!(values.type_data(ty), bray_symbols::TypeData::Borrow { .. }) }
+        Self {
+            ty,
+            is_reference: matches!(values.type_data(ty), bray_symbols::TypeData::Borrow { .. }),
+        }
     }
 
     /// Replaces the type.
@@ -117,15 +120,9 @@ pub enum ExecutionConditionKind {
     },
     /// Fresh contents of one value identity after a checked mutation.
     /// The identity carries no previous contents or new guarantee.
-    PostState(
-        bray_bound_tree::StorageMutation,
-        Arc<ExecutionCondition>,
-    ),
+    PostState(bray_bound_tree::StorageMutation, Arc<ExecutionCondition>),
     /// The current value of storage where control-flow predecessors meet.
-    Joined(
-        ExecutionJoinSite,
-        crate::execution_guarantees::ExecutionPlace,
-    ),
+    Joined(ExecutionJoinSite, crate::execution_guarantees::ExecutionPlace),
     /// A produced opaque scalar datum with an immutable execution identity and no owner authority.
     ScalarValue(Arc<ExecutionCondition>),
     /// A proof-only correspondence between the same immutable data observations.
@@ -155,10 +152,7 @@ pub enum ExecutionConditionKind {
         Option<ExecutionCallResult>,
     ),
     /// One component of an observed immutable value.
-    Projection(
-        bray_bound_tree::StorageProjection,
-        Arc<ExecutionCondition>,
-    ),
+    Projection(bray_bound_tree::StorageProjection, Arc<ExecutionCondition>),
     /// A predicate occurrence that must be established by trusted evidence.
     Trusted(Arc<ExecutionCondition>),
     /// The contents reached through a borrowed predicate argument, rather than an immutable value snapshot.
@@ -209,7 +203,11 @@ impl Drop for ConditionNode {
 
 impl std::fmt::Debug for ConditionNode {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.debug_struct("ConditionNode").field("kind", &self.kind).field("hash", &self.hash).finish()
+        formatter
+            .debug_struct("ConditionNode")
+            .field("kind", &self.kind)
+            .field("hash", &self.hash)
+            .finish()
     }
 }
 
@@ -222,8 +220,11 @@ impl ConditionNode {
         let mut contains_storage = contains_deferred || matches!(kind, ExecutionConditionKind::CapturedValue { .. });
 
         let mut contains_redundant_reference_context = match &kind {
-            ExecutionConditionKind::Observation { owner, contents, kind: super::ExecutionObservationKind::Reference } =>
-                ExecutionCondition::redundant_reference_contents(owner, contents).is_some(),
+            ExecutionConditionKind::Observation {
+                owner,
+                contents,
+                kind: super::ExecutionObservationKind::Reference,
+            } => ExecutionCondition::redundant_reference_contents(owner, contents).is_some(),
             ExecutionConditionKind::DeferredValue { value, .. } => value.contains_redundant_reference_context(),
             _ => false,
         };
@@ -252,7 +253,21 @@ impl ConditionNode {
             _ => false,
         };
 
-        Self { kind, hash, contains_deferred, contains_storage, contains_redundant_reference_context, may_observe_live_value, prefix_starts_empty, roots, mutations, depth, without_storage: OnceLock::new(), values: OnceLock::new(), interned: false }
+        Self {
+            kind,
+            hash,
+            contains_deferred,
+            contains_storage,
+            contains_redundant_reference_context,
+            may_observe_live_value,
+            prefix_starts_empty,
+            roots,
+            mutations,
+            depth,
+            without_storage: OnceLock::new(),
+            values: OnceLock::new(),
+            interned: false,
+        }
     }
 
     #[cfg(test)]
@@ -264,9 +279,13 @@ impl ConditionNode {
         node
     }
 
-    pub(super) const fn hash(&self) -> u64 { self.hash }
+    pub(super) const fn hash(&self) -> u64 {
+        self.hash
+    }
 
-    pub(super) fn mark_interned(&mut self) { self.interned = true; }
+    pub(super) fn mark_interned(&mut self) {
+        self.interned = true;
+    }
 
     /// Whether this node and a node with canonical children have equal fields,
     /// identical children and the same storage and frame records.
@@ -275,18 +294,28 @@ impl ConditionNode {
     /// transitions map each record by identity, so equal records stay distinct.
     pub(super) fn same_node(&self, other: &Self) -> bool {
         let same_records = match (&self.kind, &other.kind) {
-            (ExecutionConditionKind::CapturedValue { storage, .. }, ExecutionConditionKind::CapturedValue { storage: other, .. }) =>
-                Arc::ptr_eq(storage, other),
-            (ExecutionConditionKind::DeferredValue { frame, .. }, ExecutionConditionKind::DeferredValue { frame: other, .. }) =>
-                Arc::ptr_eq(frame, other),
+            (
+                ExecutionConditionKind::CapturedValue { storage, .. },
+                ExecutionConditionKind::CapturedValue { storage: other, .. },
+            ) => Arc::ptr_eq(storage, other),
+            (
+                ExecutionConditionKind::DeferredValue { frame, .. },
+                ExecutionConditionKind::DeferredValue { frame: other, .. },
+            ) => Arc::ptr_eq(frame, other),
             _ => true,
         };
 
         same_records
             && self.shallow_cmp(other).is_eq()
-            && self.cmp_parts(other, &mut |left, right| {
-                if Arc::ptr_eq(&left.0, &right.0) { Ordering::Equal } else { Ordering::Less }
-            }).is_eq()
+            && self
+                .cmp_parts(other, &mut |left, right| {
+                    if Arc::ptr_eq(&left.0, &right.0) {
+                        Ordering::Equal
+                    } else {
+                        Ordering::Less
+                    }
+                })
+                .is_eq()
     }
 }
 
@@ -297,12 +326,18 @@ impl ExecutionCondition {
     }
 
     /// Returns the condition's structural kind.
-    pub fn kind(&self) -> &ExecutionConditionKind { &self.0.kind }
+    pub fn kind(&self) -> &ExecutionConditionKind {
+        &self.0.kind
+    }
 
     /// How many operations are nested in the condition.
-    pub(in crate::execution_guarantees) fn depth(&self) -> u32 { self.0.depth }
+    pub(in crate::execution_guarantees) fn depth(&self) -> u32 {
+        self.0.depth
+    }
 
-    pub(in crate::execution_guarantees) fn address(&self) -> usize { Arc::as_ptr(&self.0).addr() }
+    pub(in crate::execution_guarantees) fn address(&self) -> usize {
+        Arc::as_ptr(&self.0).addr()
+    }
 
     /// Hashes of the values and the called functions in this condition. Conditions that have none in common say
     /// nothing about each other.
@@ -311,7 +346,9 @@ impl ExecutionCondition {
             let call = self.0.kind.call_hash();
             let mut values = self.0.kind.root_hash().into_iter().chain(call).collect::<Vec<_>>();
 
-            for child in self.children() { values.extend_from_slice(child.values()); }
+            for child in self.children() {
+                values.extend_from_slice(child.values());
+            }
 
             values.sort_unstable();
             values.dedup();
@@ -320,63 +357,94 @@ impl ExecutionCondition {
         })
     }
 
-    pub(super) fn contains_deferred(&self) -> bool { self.0.contains_deferred }
+    pub(super) fn contains_deferred(&self) -> bool {
+        self.0.contains_deferred
+    }
 
     /// The root bits of every identified value or storage root in this condition.
-    pub(crate) fn roots(&self) -> u64 { self.0.roots }
+    pub(crate) fn roots(&self) -> u64 {
+        self.0.roots
+    }
 
     /// The memoized result of a pure rewrite of this node into a value without its own root.
     pub(super) fn without_storage_memo(&self, rewrite: impl FnOnce(&Self) -> Self) -> Self {
-        self.0.without_storage.get_or_init(|| {
-            let rewritten = rewrite(self);
+        self.0
+            .without_storage
+            .get_or_init(|| {
+                let rewritten = rewrite(self);
 
-            (!Arc::ptr_eq(&rewritten.0, &self.0)).then_some(rewritten)
-        }).clone().unwrap_or_else(|| self.clone())
+                (!Arc::ptr_eq(&rewritten.0, &self.0)).then_some(rewritten)
+            })
+            .clone()
+            .unwrap_or_else(|| self.clone())
     }
 
     /// Whether a subterm can equal an input with these root bits. `u64::MAX`
     /// admits every subterm, including inputs that have no identified root.
-    pub(crate) fn may_contain(&self, roots: u64) -> bool { roots == u64::MAX || self.0.roots & roots != 0 }
+    pub(crate) fn may_contain(&self, roots: u64) -> bool {
+        roots == u64::MAX || self.0.roots & roots != 0
+    }
 
     /// Whether a subterm can equal a condition with exactly these root bits. A
     /// condition without identified roots can equal any subterm.
-    pub(super) fn may_contain_all(&self, roots: u64) -> bool { roots & !self.0.roots == 0 }
+    pub(super) fn may_contain_all(&self, roots: u64) -> bool {
+        roots & !self.0.roots == 0
+    }
 
     pub(super) fn may_depend_on(&self, mutation: bray_bound_tree::StorageMutation) -> bool {
         self.0.mutations & super::traversal::mutation_bit(mutation.occurrence()) != 0
     }
 
-    pub(super) fn contains_storage(&self) -> bool { self.0.contains_storage }
+    pub(super) fn contains_storage(&self) -> bool {
+        self.0.contains_storage
+    }
 
-    pub(super) fn contains_redundant_reference_context(&self) -> bool { self.0.contains_redundant_reference_context }
-    pub(super) fn may_observe_live_value(&self) -> bool { self.0.may_observe_live_value }
+    pub(super) fn contains_redundant_reference_context(&self) -> bool {
+        self.0.contains_redundant_reference_context
+    }
+    pub(super) fn may_observe_live_value(&self) -> bool {
+        self.0.may_observe_live_value
+    }
 
     /// The prefix was built from an empty buffer, so it covers all initialized elements.
-    pub(crate) fn prefix_starts_empty(&self) -> bool { self.computed_value().0.prefix_starts_empty }
+    pub(crate) fn prefix_starts_empty(&self) -> bool {
+        self.computed_value().0.prefix_starts_empty
+    }
 
     /// Returns a shared Boolean condition.
     pub fn boolean(value: bool) -> Self {
-        static TRUE: std::sync::LazyLock<ExecutionCondition> = std::sync::LazyLock::new(|| ExecutionCondition::new(ExecutionConditionKind::Boolean(true)));
-        static FALSE: std::sync::LazyLock<ExecutionCondition> = std::sync::LazyLock::new(|| ExecutionCondition::new(ExecutionConditionKind::Boolean(false)));
+        static TRUE: std::sync::LazyLock<ExecutionCondition> =
+            std::sync::LazyLock::new(|| ExecutionCondition::new(ExecutionConditionKind::Boolean(true)));
 
-        if value { TRUE.clone() } else { FALSE.clone() }
+        static FALSE: std::sync::LazyLock<ExecutionCondition> =
+            std::sync::LazyLock::new(|| ExecutionCondition::new(ExecutionConditionKind::Boolean(false)));
+
+        if value {
+            TRUE.clone()
+        } else {
+            FALSE.clone()
+        }
     }
 
     /// Returns the shared unknown condition.
     pub fn unknown() -> Self {
-        static UNKNOWN: std::sync::LazyLock<ExecutionCondition> = std::sync::LazyLock::new(|| ExecutionCondition::new(ExecutionConditionKind::Unknown));
+        static UNKNOWN: std::sync::LazyLock<ExecutionCondition> =
+            std::sync::LazyLock::new(|| ExecutionCondition::new(ExecutionConditionKind::Unknown));
 
         UNKNOWN.clone()
     }
 
     /// Returns the shared completion result condition.
     pub fn result() -> Self {
-        static RESULT: std::sync::LazyLock<ExecutionCondition> = std::sync::LazyLock::new(|| ExecutionCondition::new(ExecutionConditionKind::Result));
+        static RESULT: std::sync::LazyLock<ExecutionCondition> =
+            std::sync::LazyLock::new(|| ExecutionCondition::new(ExecutionConditionKind::Result));
 
         RESULT.clone()
     }
 
-    pub(super) fn cached_hash(&self) -> u64 { self.0.hash }
+    pub(super) fn cached_hash(&self) -> u64 {
+        self.0.hash
+    }
 
     #[cfg(test)]
     pub(super) fn with_test_hash(kind: ExecutionConditionKind, hash: u64) -> Self {
@@ -384,28 +452,46 @@ impl ExecutionCondition {
     }
 }
 
-fn compare_operands(left: &[ExecutionCondition], right: &[ExecutionCondition], child: &mut impl FnMut(&ExecutionCondition, &ExecutionCondition) -> Ordering) -> Ordering {
-    left.iter().zip(right).map(|(left, right)| child(left, right)).find(|order| !order.is_eq())
+fn compare_operands(
+    left: &[ExecutionCondition],
+    right: &[ExecutionCondition],
+    child: &mut impl FnMut(&ExecutionCondition, &ExecutionCondition) -> Ordering,
+) -> Ordering {
+    left.iter()
+        .zip(right)
+        .map(|(left, right)| child(left, right))
+        .find(|order| !order.is_eq())
         .unwrap_or_else(|| left.len().cmp(&right.len()))
 }
 
 /// Orders shared records by contents, ending at identity first.
 fn same_or_cmp<T: Ord>(left: &Arc<T>, right: &Arc<T>) -> Ordering {
-    if Arc::ptr_eq(left, right) { Ordering::Equal } else { left.cmp(right) }
+    if Arc::ptr_eq(left, right) {
+        Ordering::Equal
+    } else {
+        left.cmp(right)
+    }
 }
 
 impl ConditionNode {
     /// Compares variant declaration order, then structural hashes, without traversal.
     fn shallow_cmp(&self, other: &Self) -> Ordering {
         if std::mem::discriminant(&self.kind) != std::mem::discriminant(&other.kind) {
-            return self.kind.partial_cmp(&other.kind).expect("execution condition variants retain their declaration order");
+            return self
+                .kind
+                .partial_cmp(&other.kind)
+                .expect("execution condition variants retain their declaration order");
         }
 
         self.hash.cmp(&other.hash)
     }
 
     /// Compare exact root fields in declaration order, delegating recursive identity to the caller.
-    fn cmp_parts(&self, other: &Self, child: &mut impl FnMut(&ExecutionCondition, &ExecutionCondition) -> Ordering) -> Ordering {
+    fn cmp_parts(
+        &self,
+        other: &Self,
+        child: &mut impl FnMut(&ExecutionCondition, &ExecutionCondition) -> Ordering,
+    ) -> Ordering {
         use ExecutionConditionKind as C;
 
         match (&self.kind, &other.kind) {
@@ -415,49 +501,124 @@ impl ConditionNode {
             (C::Input(a), C::Input(b)) => a.cmp(b),
             (C::Expression(a), C::Expression(b)) | (C::ScopedCapability(a), C::ScopedCapability(b)) => a.cmp(b),
             (C::Result, C::Result) | (C::Unknown, C::Unknown) => Ordering::Equal,
-            (C::Tagged(tag, a), C::Tagged(other_tag, b))
-            | (C::VariantTest(tag, a), C::VariantTest(other_tag, b)) => tag.cmp(other_tag).then_with(|| child(a, b)),
-            (C::Discriminant(a), C::Discriminant(b)) | (C::Present(a), C::Present(b))
-            | (C::ScalarValue(a), C::ScalarValue(b)) | (C::Trusted(a), C::Trusted(b))
+            (C::Tagged(tag, a), C::Tagged(other_tag, b)) | (C::VariantTest(tag, a), C::VariantTest(other_tag, b)) => {
+                tag.cmp(other_tag).then_with(|| child(a, b))
+            }
+            (C::Discriminant(a), C::Discriminant(b))
+            | (C::Present(a), C::Present(b))
+            | (C::ScalarValue(a), C::ScalarValue(b))
+            | (C::Trusted(a), C::Trusted(b))
             | (C::Borrowed(a), C::Borrowed(b)) => child(a, b),
             (C::Descriptor(kind, a), C::Descriptor(other_kind, b)) => kind.cmp(other_kind).then_with(|| child(a, b)),
-            (C::Constructed(base, fields), C::Constructed(other_base, other_fields)) =>
-                child(base, other_base).then_with(|| fields.iter().zip(other_fields.iter())
-                    .map(|((field, value), (other_field, other_value))| field.cmp(other_field).then_with(|| child(value, other_value)))
-                    .find(|order| !order.is_eq()).unwrap_or_else(|| fields.len().cmp(&other_fields.len()))),
-            (C::Observation { owner, contents, kind }, C::Observation { owner: other_owner, contents: other_contents, kind: other_kind }) =>
-                child(owner, other_owner).then_with(|| child(contents, other_contents)).then_with(|| kind.cmp(other_kind)),
-            (C::StorageValue(operation, operands), C::StorageValue(other_operation, other_operands)) =>
-                operation.cmp(other_operation).then_with(|| compare_operands(operands, other_operands, child)),
-            (C::CapturedValue { value, storage }, C::CapturedValue { value: other_value, storage: other_storage }) =>
-                child(value, other_value).then_with(|| same_or_cmp(storage, other_storage)),
-            (C::DeferredValue { value, frame }, C::DeferredValue { value: other_value, frame: other_frame }) =>
-                child(value, other_value).then_with(|| same_or_cmp(frame, other_frame)),
-            (C::PostState(mutation, owner), C::PostState(other_mutation, other_owner)) =>
-                mutation.cmp(other_mutation).then_with(|| child(owner, other_owner)),
-            (C::Joined(site, place), C::Joined(other_site, other_place)) =>
-                (site, place).cmp(&(other_site, other_place)),
-            (C::ValueAlias(left, right), C::ValueAlias(other_left, other_right)) =>
-                child(left, other_left).then_with(|| child(right, other_right)),
-            (C::InitializedSnapshot(place, join, value), C::InitializedSnapshot(other_place, other_join, other_value)) =>
-                place.cmp(other_place).then_with(|| child(join, other_join)).then_with(|| child(value, other_value)),
-            (C::Operation(operator, operands), C::Operation(other_operator, other_operands)) =>
-                operator.cmp(other_operator).then_with(|| compare_operands(operands, other_operands, child)),
-            (C::Predicate(predicate, substitution, operands), C::Predicate(other_predicate, other_substitution, other_operands)) =>
-                (predicate, substitution).cmp(&(other_predicate, other_substitution)).then_with(|| compare_operands(operands, other_operands, child)),
-            (C::Call(callable, implementation, witnesses, operands, returned), C::Call(other_callable, other_implementation, other_witnesses, other_operands, other_returned)) =>
-                (callable, implementation, witnesses).cmp(&(other_callable, other_implementation, other_witnesses))
-                    .then_with(|| compare_operands(operands, other_operands, child)).then_with(|| returned.cmp(other_returned)),
-            (C::Projection(field, value), C::Projection(other_field, other_value)) => field.cmp(other_field).then_with(|| child(value, other_value)),
-            (C::Entry { condition, captured }, C::Entry { condition: other_condition, captured: other_captured }) =>
-                child(condition, other_condition).then_with(|| captured.cmp(other_captured)),
+            (C::Constructed(base, fields), C::Constructed(other_base, other_fields)) => child(base, other_base)
+                .then_with(|| {
+                    fields
+                        .iter()
+                        .zip(other_fields.iter())
+                        .map(|((field, value), (other_field, other_value))| {
+                            field.cmp(other_field).then_with(|| child(value, other_value))
+                        })
+                        .find(|order| !order.is_eq())
+                        .unwrap_or_else(|| fields.len().cmp(&other_fields.len()))
+                }),
+            (
+                C::Observation { owner, contents, kind },
+                C::Observation {
+                    owner: other_owner,
+                    contents: other_contents,
+                    kind: other_kind,
+                },
+            ) => child(owner, other_owner)
+                .then_with(|| child(contents, other_contents))
+                .then_with(|| kind.cmp(other_kind)),
+            (C::StorageValue(operation, operands), C::StorageValue(other_operation, other_operands)) => operation
+                .cmp(other_operation)
+                .then_with(|| compare_operands(operands, other_operands, child)),
+            (C::CapturedValue { value, storage }, C::CapturedValue { value: other_value, storage: other_storage }) => {
+                child(value, other_value).then_with(|| same_or_cmp(storage, other_storage))
+            }
+            (C::DeferredValue { value, frame }, C::DeferredValue { value: other_value, frame: other_frame }) => {
+                child(value, other_value).then_with(|| same_or_cmp(frame, other_frame))
+            }
+            (C::PostState(mutation, owner), C::PostState(other_mutation, other_owner)) => {
+                mutation.cmp(other_mutation).then_with(|| child(owner, other_owner))
+            }
+            (C::Joined(site, place), C::Joined(other_site, other_place)) => {
+                (site, place).cmp(&(other_site, other_place))
+            }
+            (C::ValueAlias(left, right), C::ValueAlias(other_left, other_right)) => {
+                child(left, other_left).then_with(|| child(right, other_right))
+            }
+            (
+                C::InitializedSnapshot(place, join, value),
+                C::InitializedSnapshot(other_place, other_join, other_value),
+            ) => place
+                .cmp(other_place)
+                .then_with(|| child(join, other_join))
+                .then_with(|| child(value, other_value)),
+            (C::Operation(operator, operands), C::Operation(other_operator, other_operands)) => operator
+                .cmp(other_operator)
+                .then_with(|| compare_operands(operands, other_operands, child)),
+            (
+                C::Predicate(predicate, substitution, operands),
+                C::Predicate(other_predicate, other_substitution, other_operands),
+            ) => (predicate, substitution)
+                .cmp(&(other_predicate, other_substitution))
+                .then_with(|| compare_operands(operands, other_operands, child)),
+            (
+                C::Call(callable, implementation, witnesses, operands, returned),
+                C::Call(other_callable, other_implementation, other_witnesses, other_operands, other_returned),
+            ) => (callable, implementation, witnesses)
+                .cmp(&(other_callable, other_implementation, other_witnesses))
+                .then_with(|| compare_operands(operands, other_operands, child))
+                .then_with(|| returned.cmp(other_returned)),
+            (C::Projection(field, value), C::Projection(other_field, other_value)) => {
+                field.cmp(other_field).then_with(|| child(value, other_value))
+            }
+            (
+                C::Entry { condition, captured },
+                C::Entry {
+                    condition: other_condition,
+                    captured: other_captured,
+                },
+            ) => child(condition, other_condition).then_with(|| captured.cmp(other_captured)),
             // Different variants need only their derived declaration order, with no operand traversal.
-            (C::Boolean(_) | C::Variant(_) | C::Literal(_) | C::Input(_) | C::Expression(_) | C::ScopedCapability(_)
-                | C::Result | C::Unknown | C::Tagged(..) | C::VariantTest(..) | C::Discriminant(_) | C::Present(_)
-                | C::ScalarValue(_) | C::Trusted(_) | C::Borrowed(_) | C::Descriptor(..)
-                | C::Constructed(..) | C::Observation { .. } | C::PostState(..) | C::Joined(..) | C::ValueAlias(..)
-                | C::InitializedSnapshot(..) | C::Operation(..) | C::Predicate(..) | C::Call(..) | C::Projection(..)
-                | C::Entry { .. } | C::StorageValue(..) | C::CapturedValue { .. } | C::DeferredValue { .. }, _) => self.kind.partial_cmp(&other.kind).expect("execution condition variants retain their declaration order"),
+            (
+                C::Boolean(_)
+                | C::Variant(_)
+                | C::Literal(_)
+                | C::Input(_)
+                | C::Expression(_)
+                | C::ScopedCapability(_)
+                | C::Result
+                | C::Unknown
+                | C::Tagged(..)
+                | C::VariantTest(..)
+                | C::Discriminant(_)
+                | C::Present(_)
+                | C::ScalarValue(_)
+                | C::Trusted(_)
+                | C::Borrowed(_)
+                | C::Descriptor(..)
+                | C::Constructed(..)
+                | C::Observation { .. }
+                | C::PostState(..)
+                | C::Joined(..)
+                | C::ValueAlias(..)
+                | C::InitializedSnapshot(..)
+                | C::Operation(..)
+                | C::Predicate(..)
+                | C::Call(..)
+                | C::Projection(..)
+                | C::Entry { .. }
+                | C::StorageValue(..)
+                | C::CapturedValue { .. }
+                | C::DeferredValue { .. },
+                _,
+            ) => self
+                .kind
+                .partial_cmp(&other.kind)
+                .expect("execution condition variants retain their declaration order"),
         }
     }
 }
@@ -474,7 +635,8 @@ fn compare_nodes(left: &ConditionNode, right: &ConditionNode) -> Ordering {
         return Ordering::Equal;
     }
 
-    left.shallow_cmp(right).then_with(|| compare_structure(left, right, &mut ComparedPairs::default()))
+    left.shallow_cmp(right)
+        .then_with(|| compare_structure(left, right, &mut ComparedPairs::default()))
 }
 
 fn compare_structure(left: &ConditionNode, right: &ConditionNode, pairs: &mut ComparedPairs) -> Ordering {
@@ -531,7 +693,9 @@ impl PartialEq for ExecutionCondition {
 impl Eq for ExecutionCondition {}
 
 impl PartialOrd for ExecutionCondition {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> { Some(self.cmp(other)) }
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
 }
 
 impl ExecutionCondition {
@@ -553,16 +717,16 @@ impl ExecutionCondition {
                 | ExecutionConditionKind::Present(value)
                 | ExecutionConditionKind::Projection(_, value)
                 | ExecutionConditionKind::VariantTest(_, value)
-                | ExecutionConditionKind::Entry {
-                    condition: value, ..
-                }
-                => condition = value,
+                | ExecutionConditionKind::Entry { condition: value, .. } => condition = value,
                 _ => return false,
             }
         }
     }
     pub(crate) fn contains_trusted(&self) -> bool {
-        if let ExecutionConditionKind::Operation(_, operands) | ExecutionConditionKind::Predicate(_, _, operands) | ExecutionConditionKind::Call(_, _, _, operands, _) = self.kind() {
+        if let ExecutionConditionKind::Operation(_, operands)
+        | ExecutionConditionKind::Predicate(_, _, operands)
+        | ExecutionConditionKind::Call(_, _, _, operands, _) = self.kind()
+        {
             return operands.contains_trusted();
         }
 
@@ -570,10 +734,14 @@ impl ExecutionCondition {
     }
 
     fn contains_trusted_in<'a>(&'a self, seen: &mut HashSet<NodeIdentity<'a>>, pending: bool) -> bool {
-        if !visit_once(seen, NodeIdentity(self), pending) { return false; }
+        if !visit_once(seen, NodeIdentity(self), pending) {
+            return false;
+        }
 
         match self.kind() {
-            ExecutionConditionKind::ValueAlias(left, right) => left.contains_trusted_in(seen, true) || right.contains_trusted_in(seen, pending),
+            ExecutionConditionKind::ValueAlias(left, right) => {
+                left.contains_trusted_in(seen, true) || right.contains_trusted_in(seen, pending)
+            }
             ExecutionConditionKind::Trusted(_) => true,
             ExecutionConditionKind::Operation(_, operands)
             | ExecutionConditionKind::StorageValue(_, operands)
@@ -588,14 +756,16 @@ impl ExecutionCondition {
             | ExecutionConditionKind::Present(value)
             | ExecutionConditionKind::Projection(_, value)
             | ExecutionConditionKind::Borrowed(value)
-            | ExecutionConditionKind::Entry {
-                condition: value, ..
+            | ExecutionConditionKind::Entry { condition: value, .. } => value.contains_trusted_in(seen, pending),
+            ExecutionConditionKind::Observation { owner, contents: value, .. } => {
+                owner.contains_trusted_in(seen, true) || value.contains_trusted_in(seen, pending)
             }
-            => value.contains_trusted_in(seen, pending),
-            ExecutionConditionKind::Observation { owner, contents: value, .. } => owner.contains_trusted_in(seen, true) || value.contains_trusted_in(seen, pending),
             ExecutionConditionKind::Constructed(base, fields) => {
                 base.contains_trusted_in(seen, pending || !fields.is_empty())
-                    || fields.iter().enumerate().any(|(index, (_, value))| value.contains_trusted_in(seen, pending || index + 1 < fields.len()))
+                    || fields
+                        .iter()
+                        .enumerate()
+                        .any(|(index, (_, value))| value.contains_trusted_in(seen, pending || index + 1 < fields.len()))
             }
             ExecutionConditionKind::Boolean(_)
             | ExecutionConditionKind::Variant(_)
@@ -613,19 +783,27 @@ impl ExecutionCondition {
     }
 
     pub(crate) fn contains_unknown(&self) -> bool {
-        if let ExecutionConditionKind::Operation(_, operands) = self.kind() { return operands.contains_unknown(); }
+        if let ExecutionConditionKind::Operation(_, operands) = self.kind() {
+            return operands.contains_unknown();
+        }
 
         self.contains_unknown_in(&mut HashSet::new(), false)
     }
 
     fn contains_unknown_in<'a>(&'a self, seen: &mut HashSet<NodeIdentity<'a>>, pending: bool) -> bool {
-        if !visit_once(seen, NodeIdentity(self), pending) { return false; }
+        if !visit_once(seen, NodeIdentity(self), pending) {
+            return false;
+        }
 
         match self.kind() {
-            ExecutionConditionKind::ValueAlias(left, right) => left.contains_unknown_in(seen, true) || right.contains_unknown_in(seen, pending),
+            ExecutionConditionKind::ValueAlias(left, right) => {
+                left.contains_unknown_in(seen, true) || right.contains_unknown_in(seen, pending)
+            }
             ExecutionConditionKind::Operation(_, operands) => operands.contains_unknown(),
             ExecutionConditionKind::StorageValue(_, operands) => operands.contains_unknown(),
-            ExecutionConditionKind::Observation { owner, contents: value, .. } => owner.contains_unknown_in(seen, true) || value.contains_unknown_in(seen, pending),
+            ExecutionConditionKind::Observation { owner, contents: value, .. } => {
+                owner.contains_unknown_in(seen, true) || value.contains_unknown_in(seen, pending)
+            }
             ExecutionConditionKind::Trusted(value)
             | ExecutionConditionKind::CapturedValue { value, .. }
             | ExecutionConditionKind::DeferredValue { value, .. }
@@ -635,10 +813,7 @@ impl ExecutionCondition {
             | ExecutionConditionKind::Present(value)
             | ExecutionConditionKind::Projection(_, value)
             | ExecutionConditionKind::VariantTest(_, value)
-            | ExecutionConditionKind::Entry {
-                condition: value, ..
-            }
-            => value.contains_unknown_in(seen, pending),
+            | ExecutionConditionKind::Entry { condition: value, .. } => value.contains_unknown_in(seen, pending),
             _ => self.is_unknown(),
         }
     }
@@ -665,28 +840,48 @@ mod tests {
         let mut seen = HashSet::new();
 
         assert!(!shared.contains_trusted_in(&mut seen, false));
-        assert!(seen.len() <= 41, "qualification work follows the graph rather than its expanded tree");
+
+        assert!(
+            seen.len() <= 41,
+            "qualification work follows the graph rather than its expanded tree"
+        );
 
         seen.clear();
 
         assert!(!shared.contains_unknown_in(&mut seen, false));
-        assert!(seen.len() <= 41, "unknown detection follows the graph rather than its expanded tree");
+
+        assert!(
+            seen.len() <= 41,
+            "unknown detection follows the graph rather than its expanded tree"
+        );
 
         let qualified = C::new(K::Trusted(Arc::new(C::unknown())));
-        let tagged = C::new(K::Tagged(UnionVariantSymbolId::from_symbol_id(SymbolId::new(900)), Arc::new(qualified.clone())));
+
+        let tagged = C::new(K::Tagged(
+            UnionVariantSymbolId::from_symbol_id(SymbolId::new(900)),
+            Arc::new(qualified.clone()),
+        ));
 
         assert!(tagged.contains_trusted());
         assert!(!tagged.contains_unknown(), "tagged payloads are opaque to unknown detection");
 
         let scalar = C::new(K::ScalarValue(Arc::new(qualified.clone())));
 
-        assert!(!scalar.contains_trusted(), "scalar observations do not carry qualified authority");
+        assert!(
+            !scalar.contains_trusted(),
+            "scalar observations do not carry qualified authority"
+        );
+
         assert!(!scalar.contains_unknown());
 
         let later = C::new(K::Operation(LogicalOr, vec![shared, qualified].into()));
 
         assert!(later.contains_trusted());
-        assert!(later.contains_unknown(), "an earlier false shared subtree cannot hide a later unknown");
+
+        assert!(
+            later.contains_unknown(),
+            "an earlier false shared subtree cannot hide a later unknown"
+        );
     }
 
     #[test]
@@ -713,8 +908,8 @@ mod tests {
 
     #[test]
     fn ordering_is_total_and_agrees_with_structural_equality() {
-        use bray_bound_tree::BoundOperator::LogicalAnd;
         use super::ExecutionObservationKind::{Owned, Reference};
+        use bray_bound_tree::BoundOperator::LogicalAnd;
 
         let mut shared = C::boolean(false);
 
@@ -722,21 +917,45 @@ mod tests {
             shared = C::new(K::Operation(LogicalOr, vec![shared.clone(), shared].into()));
         }
 
-        let mut terms = vec![C::unknown(), C::result(), C::boolean(false), C::boolean(true), shared.clone()];
+        let mut terms = vec![
+            C::unknown(),
+            C::result(),
+            C::boolean(false),
+            C::boolean(true),
+            shared.clone(),
+        ];
 
         for value in [C::boolean(false), C::boolean(true), shared] {
             let value = Arc::new(value);
 
-            for other in [Arc::new(C::boolean(false)), Arc::new(C::boolean(true)), Arc::clone(&value)] {
+            for other in [
+                Arc::new(C::boolean(false)),
+                Arc::new(C::boolean(true)),
+                Arc::clone(&value),
+            ] {
                 terms.extend([
                     C::new(K::ValueAlias(Arc::clone(&value), Arc::clone(&other))),
-                    C::new(K::Observation { owner: Arc::clone(&value), contents: Arc::clone(&other), kind: Owned }),
-                    C::new(K::Observation { owner: Arc::clone(&other), contents: Arc::clone(&value), kind: Reference }),
+                    C::new(K::Observation {
+                        owner: Arc::clone(&value),
+                        contents: Arc::clone(&other),
+                        kind: Owned,
+                    }),
+                    C::new(K::Observation {
+                        owner: Arc::clone(&other),
+                        contents: Arc::clone(&value),
+                        kind: Reference,
+                    }),
                     C::new(K::Entry { condition: Arc::clone(&value), captured: false }),
                     C::new(K::Entry { condition: Arc::clone(&other), captured: true }),
-                    C::new(K::Constructed(Arc::clone(&value), vec![(bray_bound_tree::StorageProjection::NullableValue, (*other).clone())].into())),
+                    C::new(K::Constructed(
+                        Arc::clone(&value),
+                        vec![(bray_bound_tree::StorageProjection::NullableValue, (*other).clone())].into(),
+                    )),
                     C::new(K::Operation(LogicalOr, vec![(*value).clone(), (*other).clone()].into())),
-                    C::new(K::Operation(LogicalAnd, vec![(*other).clone(), (*value).clone(), C::unknown()].into())),
+                    C::new(K::Operation(
+                        LogicalAnd,
+                        vec![(*other).clone(), (*value).clone(), C::unknown()].into(),
+                    )),
                 ]);
             }
         }

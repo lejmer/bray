@@ -166,10 +166,7 @@ fn terminal_destructor_distinguishes_graceful_dependencies_from_external_ownersh
         if accepted {
             assert!(diagnostics.is_empty(), "{diagnostics:?}");
         } else {
-            assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::CheckingDestructorOwnershipIntroduction,
-            );
+            assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingDestructorOwnershipIntroduction);
         }
     }
 }
@@ -435,8 +432,7 @@ fn assert_destructor_alias_rejected(compilation: &Compilation) {
     assert!(
         diagnostics.iter().any(|diagnostic| matches!(
             diagnostic.kind(),
-            DiagnosticKind::CheckingDestructorOwnershipIntroduction
-                | DiagnosticKind::CheckingUnprovedDestructorEffects
+            DiagnosticKind::CheckingDestructorOwnershipIntroduction | DiagnosticKind::CheckingUnprovedDestructorEffects
         )),
         "{diagnostics:?}"
     );

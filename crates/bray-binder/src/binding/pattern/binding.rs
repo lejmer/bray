@@ -1,22 +1,17 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    BoundPattern, BoundPatternEntry, BoundPatternEntryKind, BoundPatternId, BoundPatternTarget,
-    BoundReferenceTarget,
+    BoundPattern, BoundPatternEntry, BoundPatternEntryKind, BoundPatternId, BoundPatternTarget, BoundReferenceTarget,
 };
 use bray_declarations::SyntaxAnchor;
-use bray_diagnostics::{
-    Diagnostic, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind,
-};
+use bray_diagnostics::{Diagnostic, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind};
 use bray_symbols::{LocalBindingSymbolId, LocalScopeId, SymbolName, SymbolOrdinal, TypeId};
 use bray_syntax::{CasePatternSyntax, IrrefutablePatternSyntax, SourceSyntaxNode, SyntaxToken};
 
 use super::syntax::{BindingOccurrence, PatternSyntax, bound_mode, pattern_kind};
 use crate::BindingQueryContext;
 use crate::binder::{Binder, PatternBindingMode};
-use crate::binding::name::{
-    name_is_available, name_text_is_available, report_name_already_defined, symbol_name,
-};
+use crate::binding::name::{name_is_available, name_text_is_available, report_name_already_defined, symbol_name};
 use crate::binding::{BindingError, BindingResult};
 use crate::lookup::PathBindingContext;
 
@@ -85,10 +80,7 @@ macro_rules! define_pattern_binder {
                 .iter()
                 .map(|(name, binding)| {
                     let anchor = self.unit().local_symbol_syntax_anchor((*binding).into());
-                    (
-                        name.clone(),
-                        bray_source::SourceSpan::new(anchor.source_id(), anchor.range()),
-                    )
+                    (name.clone(), bray_source::SourceSpan::new(anchor.source_id(), anchor.range()))
                 })
                 .collect::<BTreeMap<_, _>>();
 
@@ -135,9 +127,7 @@ macro_rules! define_pattern_binder {
             for entry in syntax.$entries() {
                 let nested = entry.$entry_children().collect::<Vec<_>>();
 
-                let name = entry
-                    .identifier_token()
-                    .and_then(|token| symbol_name(entry.source(), &token));
+                let name = entry.identifier_token().and_then(|token| symbol_name(entry.source(), &token));
 
                 let mut nested_pattern = None;
                 let mut shorthand_binding = None;
@@ -154,8 +144,7 @@ macro_rules! define_pattern_binder {
                 if nested.is_empty()
                     && entry.dot_dot_token().is_none()
                     && let Some(token) = entry.identifier_token()
-                    && let Some(binding) =
-                        self.push_pattern_binding(&entry, token, &mut ordinal, state)?
+                    && let Some(binding) = self.push_pattern_binding(&entry, token, &mut ordinal, state)?
                 {
                     shorthand_binding = Some(binding);
                     introduced.push(binding);
@@ -179,9 +168,7 @@ macro_rules! define_pattern_binder {
             let (target, name_can_bind, is_contextual_name) =
                 self.bind_pattern_target(state.context, syntax, input_type, state.mode)?;
 
-            let is_binding = binding_token.is_some()
-                && name_can_bind
-                && state.mode != PatternBindingMode::Assignment;
+            let is_binding = binding_token.is_some() && name_can_bind && state.mode != PatternBindingMode::Assignment;
 
             let direct_binding = if is_binding {
                 match binding_token {
@@ -270,10 +257,7 @@ where
         ordinal: &mut u32,
         state: &mut PatternBindingState,
     ) -> BindingResult<Option<LocalBindingSymbolId>, C::UpstreamError> {
-        if state.suppress_bindings
-            || state.mode == PatternBindingMode::Assignment
-            || token.is_missing()
-        {
+        if state.suppress_bindings || state.mode == PatternBindingMode::Assignment || token.is_missing() {
             return Ok(None);
         }
 
@@ -285,11 +269,7 @@ where
             return Ok(None);
         };
 
-        if let Some((_, binding)) = state
-            .coherent
-            .iter()
-            .find(|(candidate, _)| candidate == &name)
-        {
+        if let Some((_, binding)) = state.coherent.iter().find(|(candidate, _)| candidate == &name) {
             return Ok(Some(*binding));
         }
 
@@ -310,9 +290,7 @@ where
 
         let current = SymbolOrdinal::new(*ordinal);
 
-        *ordinal = ordinal
-            .checked_add(1)
-            .ok_or(BindingError::IdentityCapacityExceeded)?;
+        *ordinal = ordinal.checked_add(1).ok_or(BindingError::IdentityCapacityExceeded)?;
 
         let anchor = SyntaxAnchor::from_node(syntax);
 
@@ -340,19 +318,12 @@ where
         let mut grouped = Vec::<(SymbolName, Vec<SyntaxAnchor>, bool)>::new();
 
         for occurrence in occurrences {
-            match grouped
-                .iter_mut()
-                .find(|(name, _, _)| name == &occurrence.name)
-            {
+            match grouped.iter_mut().find(|(name, _, _)| name == &occurrence.name) {
                 Some((_, anchors, is_recovered)) => {
                     anchors.push(occurrence.anchor);
                     *is_recovered |= occurrence.is_recovered;
                 }
-                None => grouped.push((
-                    occurrence.name,
-                    vec![occurrence.anchor],
-                    occurrence.is_recovered,
-                )),
+                None => grouped.push((occurrence.name, vec![occurrence.anchor], occurrence.is_recovered)),
             }
         }
 
@@ -363,8 +334,7 @@ where
                 continue;
             };
 
-            let span =
-                bray_source::SourceSpan::new(first_anchor.source_id(), first_anchor.range());
+            let span = bray_source::SourceSpan::new(first_anchor.source_id(), first_anchor.range());
 
             if !name_text_is_available(self, context, &name, span) {
                 continue;
@@ -377,13 +347,9 @@ where
             // The pending symbol and coherent-name lookup independently retain shared text.
             let lookup_name = name.clone();
 
-            let binding = self.unit_mut().push_binding(
-                context.scope(),
-                name,
-                anchors,
-                Some(ordinal),
-                is_recovered,
-            )?;
+            let binding = self
+                .unit_mut()
+                .push_binding(context.scope(), name, anchors, Some(ordinal), is_recovered)?;
 
             bindings.push((lookup_name, binding));
         }
@@ -439,18 +405,12 @@ where
             return Ok((true, Vec::new()));
         };
 
-        let first_names = first
-            .iter()
-            .map(|occurrence| &occurrence.name)
-            .collect::<BTreeSet<_>>();
+        let first_names = first.iter().map(|occurrence| &occurrence.name).collect::<BTreeSet<_>>();
 
-        let is_coherent = resolved.iter().skip(1).all(|bindings| {
-            bindings
-                .iter()
-                .map(|occurrence| &occurrence.name)
-                .collect::<BTreeSet<_>>()
-                == first_names
-        });
+        let is_coherent = resolved
+            .iter()
+            .skip(1)
+            .all(|bindings| bindings.iter().map(|occurrence| &occurrence.name).collect::<BTreeSet<_>>() == first_names);
 
         let occurrences = if is_coherent {
             resolved.into_iter().flatten().collect()
@@ -474,12 +434,7 @@ where
                 .copied();
 
             if let Some((_, owner)) = contextual {
-                let Some(name) = self
-                    .unit_view()
-                    .pattern(owner)
-                    .and_then(BoundPattern::name)
-                    .cloned()
-                else {
+                let Some(name) = self.unit_view().pattern(owner).and_then(BoundPattern::name).cloned() else {
                     continue;
                 };
 
@@ -500,10 +455,7 @@ where
         mode: PatternBindingMode,
     ) -> BindingResult<(Option<BoundPatternTarget>, bool, bool), C::UpstreamError> {
         let is_contextual_name = syntax.bare_name_token().is_some()
-            && matches!(
-                mode,
-                PatternBindingMode::MatchObserve | PatternBindingMode::MatchConsume
-            )
+            && matches!(mode, PatternBindingMode::MatchObserve | PatternBindingMode::MatchConsume)
             && self.type_is_error(input_type);
 
         let result = if let Some(token) = syntax.bare_name_token() {
@@ -517,9 +469,7 @@ where
         } else {
             match (syntax.first_path(), syntax.simple_binding_token()) {
                 (Some(path), _) => match mode {
-                    PatternBindingMode::Assignment => {
-                        self.bind_assignment_pattern_path(context, &path)?
-                    }
+                    PatternBindingMode::Assignment => self.bind_assignment_pattern_path(context, &path)?,
                     PatternBindingMode::Declaration
                     | PatternBindingMode::Scoped
                     | PatternBindingMode::MatchObserve
@@ -537,9 +487,7 @@ where
         };
 
         Ok(match result {
-            bray_symbols::MemberLookupResult::Found(target) => {
-                (Some(target), false, is_contextual_name)
-            }
+            bray_symbols::MemberLookupResult::Found(target) => (Some(target), false, is_contextual_name),
             bray_symbols::MemberLookupResult::NotFound
             | bray_symbols::MemberLookupResult::UndeclaredDependency
             | bray_symbols::MemberLookupResult::WrongKind(_) => (None, true, is_contextual_name),
@@ -551,9 +499,7 @@ where
 
     fn type_is_error(&self, ty: TypeId) -> bool {
         matches!(
-            self.binding_context()
-                .semantic_values()
-                .type_data(ty),
+            self.binding_context().semantic_values().type_data(ty),
             bray_symbols::TypeData::Error
         )
     }
@@ -567,10 +513,7 @@ where
             SeverityKind::Error,
         )
         .with_primary_span(span)
-        .with_label(DiagnosticLabel::primary(
-            DiagnosticLabelKind::AlternativePattern,
-            span,
-        ));
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::AlternativePattern, span));
 
         self.add_diagnostic(diagnostic);
     }
@@ -603,9 +546,7 @@ mod tests {
 
         let (mut binder, block) = crate::binding::test_support::binder_and_block(&binding_context);
 
-        let Some(pattern) =
-            crate::binding::test_support::first_descendant::<CasePatternSyntax>(&block)
-        else {
+        let Some(pattern) = crate::binding::test_support::first_descendant::<CasePatternSyntax>(&block) else {
             panic!("test block must contain a case pattern");
         };
 
@@ -619,8 +560,7 @@ mod tests {
 
         let root = binder.unit().root_scope();
 
-        let context =
-            crate::binding::test_support::internal_path_context(binder.binding_context(), root);
+        let context = crate::binding::test_support::internal_path_context(binder.binding_context(), root);
 
         let bound = match binder.bind_case_pattern(
             context,
@@ -637,15 +577,9 @@ mod tests {
             panic!("bound case pattern must be committed");
         };
 
-        assert_eq!(
-            pattern.mode(),
-            bray_bound_tree::BoundPatternMode::MatchObserve
-        );
+        assert_eq!(pattern.mode(), bray_bound_tree::BoundPatternMode::MatchObserve);
 
-        assert_eq!(
-            pattern.kind(),
-            bray_bound_tree::BoundPatternKind::Alternative
-        );
+        assert_eq!(pattern.kind(), bray_bound_tree::BoundPatternKind::Alternative);
 
         assert_eq!(pattern.children().len(), 2);
         assert_eq!(bound.bindings().len(), 1);
@@ -674,10 +608,7 @@ mod tests {
 
         let (mut binder, block) = crate::binding::test_support::binder_and_block(&binding_context);
 
-        let Some(declaration) = block
-            .block_items()
-            .find_map(|item| item.local_binding_declaration())
-        else {
+        let Some(declaration) = block.block_items().find_map(|item| item.local_binding_declaration()) else {
             panic!("test block must contain a local declaration");
         };
 
@@ -700,8 +631,7 @@ mod tests {
 
         binder.unit_mut().activate_local(root, existing);
 
-        let context =
-            crate::binding::test_support::internal_path_context(binder.binding_context(), root);
+        let context = crate::binding::test_support::internal_path_context(binder.binding_context(), root);
 
         let bound = match binder.bind_irrefutable_pattern(
             context,
@@ -718,10 +648,7 @@ mod tests {
             panic!("assignment pattern must be committed");
         };
 
-        assert_eq!(
-            pattern.mode(),
-            bray_bound_tree::BoundPatternMode::Assignment
-        );
+        assert_eq!(pattern.mode(), bray_bound_tree::BoundPatternMode::Assignment);
 
         assert_eq!(
             pattern.target(),
@@ -755,16 +682,13 @@ mod tests {
 
         let (mut binder, block) = crate::binding::test_support::binder_and_block(&binding_context);
 
-        let Some(pattern) =
-            crate::binding::test_support::first_descendant::<CasePatternSyntax>(&block)
-        else {
+        let Some(pattern) = crate::binding::test_support::first_descendant::<CasePatternSyntax>(&block) else {
             panic!("test block must contain a case pattern");
         };
 
         let root = binder.unit().root_scope();
 
-        let context =
-            crate::binding::test_support::internal_path_context(binder.binding_context(), root);
+        let context = crate::binding::test_support::internal_path_context(binder.binding_context(), root);
 
         let subject_type = fixture
             .semantic_values
@@ -821,16 +745,13 @@ mod tests {
 
         let (mut binder, block) = crate::binding::test_support::binder_and_block(&binding_context);
 
-        let Some(pattern) =
-            crate::binding::test_support::first_descendant::<CasePatternSyntax>(&block)
-        else {
+        let Some(pattern) = crate::binding::test_support::first_descendant::<CasePatternSyntax>(&block) else {
             panic!("test block must contain a case pattern");
         };
 
         let root = binder.unit().root_scope();
 
-        let context =
-            crate::binding::test_support::internal_path_context(binder.binding_context(), root);
+        let context = crate::binding::test_support::internal_path_context(binder.binding_context(), root);
 
         let bound = match binder.bind_case_pattern(
             context,
@@ -848,10 +769,7 @@ mod tests {
         };
 
         assert!(
-            matches!(
-                pattern.target(),
-                Some(bray_bound_tree::BoundPatternTarget::Surface(_))
-            ),
+            matches!(pattern.target(), Some(bray_bound_tree::BoundPatternTarget::Surface(_))),
             "{pattern:?}"
         );
 

@@ -2,10 +2,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use bray_diagnostics::{
-    DiagnosticBag, DiagnosticDocumentParseKind, DiagnosticIoErrorKind,
-    DiagnosticProfileComparisonProblem, DiagnosticProfileContext, DiagnosticProfileDescriptorKind,
-    DiagnosticProfileValidationProblem, DiagnosticProjectCommandFailure,
-    DiagnosticProjectOperation,
+    DiagnosticBag, DiagnosticDocumentParseKind, DiagnosticIoErrorKind, DiagnosticProfileComparisonProblem,
+    DiagnosticProfileContext, DiagnosticProfileDescriptorKind, DiagnosticProfileValidationProblem,
+    DiagnosticProjectCommandFailure, DiagnosticProjectOperation,
 };
 use bray_messages::CompilerProfileMessageRenderer;
 use bray_profile::{
@@ -41,8 +40,8 @@ pub(super) fn run_profile_command(
                 Ok(comparison) => comparison,
                 Err(error) => {
                     return failure(
-                        operation_diagnostics(DiagnosticProjectCommandFailure::ProfileComparison(
-                            Box::new(match error {
+                        operation_diagnostics(DiagnosticProjectCommandFailure::ProfileComparison(Box::new(
+                            match error {
                                 CompilationProfileComparisonError::Context { before, after } => {
                                     DiagnosticProfileComparisonProblem::Context {
                                         before: diagnostic_profile_context(*before),
@@ -55,8 +54,8 @@ pub(super) fn run_profile_command(
                                         id,
                                     }
                                 }
-                            }),
-                        )),
+                            },
+                        ))),
                         output_format,
                     );
                 }
@@ -67,13 +66,7 @@ pub(super) fn run_profile_command(
         None => renderer.summary(&first),
     };
 
-    TackRunResult::with_output(
-        ExitCode::SUCCESS,
-        DiagnosticBag::new(),
-        output_format,
-        output,
-        String::new(),
-    )
+    TackRunResult::with_output(ExitCode::SUCCESS, DiagnosticBag::new(), output_format, output, String::new())
 }
 
 fn load_profile(path: &Path) -> Result<CompilationProfileReport, DiagnosticBag> {
@@ -122,37 +115,35 @@ fn load_profile(path: &Path) -> Result<CompilationProfileReport, DiagnosticBag> 
                     }
                 }
                 CompilationProfileValidationError::UnknownDescriptor { kind, id } => {
-                    DiagnosticProfileValidationProblem::UnknownDescriptor {
-                        kind: diagnostic_descriptor_kind(kind),
-                        id,
-                    }
+                    DiagnosticProfileValidationProblem::UnknownDescriptor { kind: diagnostic_descriptor_kind(kind), id }
                 }
                 CompilationProfileValidationError::InvalidRuntimeArtifactIdentity { index } => {
                     DiagnosticProfileValidationProblem::InvalidRuntimeArtifactIdentity { index }
                 }
-                CompilationProfileValidationError::NonCanonicalRuntimeArtifacts {
-                    first,
-                    second,
-                } => DiagnosticProfileValidationProblem::NonCanonicalRuntimeArtifacts {
-                    first: bray_diagnostics::DiagnosticSnippet::of(&first),
-                    second: bray_diagnostics::DiagnosticSnippet::of(&second),
-                },
+                CompilationProfileValidationError::NonCanonicalRuntimeArtifacts { first, second } => {
+                    DiagnosticProfileValidationProblem::NonCanonicalRuntimeArtifacts {
+                        first: bray_diagnostics::DiagnosticSnippet::of(&first),
+                        second: bray_diagnostics::DiagnosticSnippet::of(&second),
+                    }
+                }
                 CompilationProfileValidationError::InvalidRuntimeRole { index } => {
                     DiagnosticProfileValidationProblem::InvalidRuntimeRole { index }
                 }
                 CompilationProfileValidationError::NonCanonicalRuntimeRoles { first, second } => {
-                    DiagnosticProfileValidationProblem::NonCanonicalRuntimeRoles { first: bray_diagnostics::DiagnosticSnippet::of(&first), second: bray_diagnostics::DiagnosticSnippet::of(&second) }
+                    DiagnosticProfileValidationProblem::NonCanonicalRuntimeRoles {
+                        first: bray_diagnostics::DiagnosticSnippet::of(&first),
+                        second: bray_diagnostics::DiagnosticSnippet::of(&second),
+                    }
                 }
                 CompilationProfileValidationError::InvalidNativeCallbackEntry { index } => {
                     DiagnosticProfileValidationProblem::InvalidNativeCallbackEntry { index }
                 }
-                CompilationProfileValidationError::NonCanonicalNativeCallbackEntries {
-                    first,
-                    second,
-                } => DiagnosticProfileValidationProblem::NonCanonicalNativeCallbackEntries {
-                    first: bray_diagnostics::DiagnosticSnippet::of(&first),
-                    second: bray_diagnostics::DiagnosticSnippet::of(&second),
-                },
+                CompilationProfileValidationError::NonCanonicalNativeCallbackEntries { first, second } => {
+                    DiagnosticProfileValidationProblem::NonCanonicalNativeCallbackEntries {
+                        first: bray_diagnostics::DiagnosticSnippet::of(&first),
+                        second: bray_diagnostics::DiagnosticSnippet::of(&second),
+                    }
+                }
                 CompilationProfileValidationError::InvalidSchedulerStatistics => {
                     DiagnosticProfileValidationProblem::InvalidSchedulerStatistics
                 }
@@ -169,9 +160,7 @@ fn load_profile(path: &Path) -> Result<CompilationProfileReport, DiagnosticBag> 
     Ok(report)
 }
 
-fn diagnostic_profile_context(
-    context: bray_profile::CompilationProfileContext,
-) -> DiagnosticProfileContext {
+fn diagnostic_profile_context(context: bray_profile::CompilationProfileContext) -> DiagnosticProfileContext {
     DiagnosticProfileContext {
         package: bray_diagnostics::DiagnosticSnippet::of(&context.package),
         product: bray_diagnostics::DiagnosticSnippet::of(&context.product),
@@ -183,31 +172,23 @@ const fn diagnostic_descriptor_kind(
     kind: bray_profile::CompilationProfileDescriptorKind,
 ) -> DiagnosticProfileDescriptorKind {
     match kind {
-        bray_profile::CompilationProfileDescriptorKind::Operation => {
-            DiagnosticProfileDescriptorKind::Operation
-        }
-        bray_profile::CompilationProfileDescriptorKind::Query => {
-            DiagnosticProfileDescriptorKind::Query
-        }
-        bray_profile::CompilationProfileDescriptorKind::Metric => {
-            DiagnosticProfileDescriptorKind::Metric
-        }
+        bray_profile::CompilationProfileDescriptorKind::Operation => DiagnosticProfileDescriptorKind::Operation,
+        bray_profile::CompilationProfileDescriptorKind::Query => DiagnosticProfileDescriptorKind::Query,
+        bray_profile::CompilationProfileDescriptorKind::Metric => DiagnosticProfileDescriptorKind::Metric,
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use bray_testing::TemporaryFile;
     use bray_profile::{
-        COMPILATION_PROFILE_SCHEMA_REVISION, CompilationProfileAggregation,
-        CompilationProfileCategory, CompilationProfileContext, CompilationProfileDescriptorCatalog,
-        CompilationProfileDurationDistribution, CompilationProfileMetric,
-        CompilationProfileMetricDescriptor, CompilationProfileMode,
+        COMPILATION_PROFILE_SCHEMA_REVISION, CompilationProfileAggregation, CompilationProfileCategory,
+        CompilationProfileContext, CompilationProfileDescriptorCatalog, CompilationProfileDurationDistribution,
+        CompilationProfileMetric, CompilationProfileMetricDescriptor, CompilationProfileMode,
         CompilationProfileOperationDescriptor, CompilationProfileOperationStatistics,
-        CompilationProfileQueryDescriptor, CompilationProfileQueryStatistics,
-        CompilationProfileReport, CompilationProfileSchedulerStatistics,
-        CompilationProfileTimeBreakdown, CompilationProfileUnit,
+        CompilationProfileQueryDescriptor, CompilationProfileQueryStatistics, CompilationProfileReport,
+        CompilationProfileSchedulerStatistics, CompilationProfileTimeBreakdown, CompilationProfileUnit,
     };
+    use bray_testing::TemporaryFile;
 
     use super::run_profile_command;
 
@@ -248,10 +229,7 @@ mod tests {
                     aggregation: CompilationProfileAggregation::SumAndMaximum,
                     allowed_subjects: Vec::new(),
                 }],
-                queries: vec![CompilationProfileQueryDescriptor {
-                    id: 1_000,
-                    name: "syntax_tree".to_owned(),
-                }],
+                queries: vec![CompilationProfileQueryDescriptor { id: 1_000, name: "syntax_tree".to_owned() }],
                 metrics: vec![CompilationProfileMetricDescriptor {
                     id: 2_000,
                     name: "compiler.source.units".to_owned(),
@@ -305,10 +283,7 @@ mod tests {
                 diagnostic_merges: 0,
                 merged_diagnostics: 0,
             }],
-            metrics: vec![CompilationProfileMetric {
-                id: 2_000,
-                value: 1,
-            }],
+            metrics: vec![CompilationProfileMetric { id: 2_000, value: 1 }],
             runtime_artifacts: Vec::new(),
             runtime_roles: Vec::new(),
             native_callback_entries: Vec::new(),
@@ -319,8 +294,8 @@ mod tests {
     }
 
     fn report_file(report: &CompilationProfileReport) -> TemporaryFile {
-        let bytes = serde_json::to_vec(report)
-            .unwrap_or_else(|error| panic!("profile fixture must serialize: {error:?}"));
+        let bytes =
+            serde_json::to_vec(report).unwrap_or_else(|error| panic!("profile fixture must serialize: {error:?}"));
 
         TemporaryFile::write("profile.json", &bytes)
     }
@@ -330,19 +305,11 @@ mod tests {
         let before = report_file(&report(1_000_000));
         let after = report_file(&report(1_500_000));
 
-        let shown = run_profile_command(
-            before.path().to_path_buf(),
-            None,
-            bray_tooling::OutputFormat::Text,
-        );
+        let shown = run_profile_command(before.path().to_path_buf(), None, bray_tooling::OutputFormat::Text);
 
         assert!(shown.diagnostics().is_empty());
 
-        assert!(
-            shown
-                .stdout()
-                .contains("Top queries by evaluation self time")
-        );
+        assert!(shown.stdout().contains("Top queries by evaluation self time"));
 
         assert!(shown.stdout().contains("Compilation units and artifacts"));
 
@@ -355,11 +322,7 @@ mod tests {
         assert!(compared.diagnostics().is_empty());
         assert!(compared.stdout().contains("+500 us (+50.0%)"));
 
-        assert!(
-            compared
-                .stdout()
-                .contains("Largest query evaluation self-time changes")
-        );
+        assert!(compared.stdout().contains("Largest query evaluation self-time changes"));
     }
 
     #[test]
@@ -370,11 +333,7 @@ mod tests {
 
         let file = report_file(&unsupported);
 
-        let result = run_profile_command(
-            file.path().to_path_buf(),
-            None,
-            bray_tooling::OutputFormat::Text,
-        );
+        let result = run_profile_command(file.path().to_path_buf(), None, bray_tooling::OutputFormat::Text);
 
         let diagnostic = result
             .diagnostics()

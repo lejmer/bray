@@ -1,8 +1,7 @@
 use bray_bound_tree::{CheckedTemplateOperation, ConstructionInputId, ConstructionTarget};
 use bray_ir::{
-    MirAggregate, MirAggregateKind, MirBlockId, MirConstruction, MirConstructionInput,
-    MirFieldReference, MirNumericConversionKind, MirOperand, MirOperationKind, MirPlace,
-    MirProjectionKind, MirStorageKind, MirStoreKind,
+    MirAggregate, MirAggregateKind, MirBlockId, MirConstruction, MirConstructionInput, MirFieldReference,
+    MirNumericConversionKind, MirOperand, MirOperationKind, MirPlace, MirProjectionKind, MirStorageKind, MirStoreKind,
 };
 use bray_symbols::{AnySymbolId, TypeData, TypeId};
 
@@ -25,29 +24,15 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         let target_data = self.context.semantic_values().type_data(target);
 
         match (source_data, target_data) {
-            (
-                _,
-                TypeData::Borrow {
-                    kind,
-                    target: pointee,
-                },
-            ) if !matches!(source_data, TypeData::Borrow { .. }) || source == *pointee => {
+            (_, TypeData::Borrow { kind, target: pointee })
+                if !matches!(source_data, TypeData::Borrow { .. }) || source == *pointee =>
+            {
                 let operand = self.convert(block, operand, *pointee)?;
                 let place = self.place(block, operand)?;
 
-                self.value(
-                    block,
-                    MirOperationKind::Borrow { kind: *kind, place },
-                    target,
-                )
+                self.value(block, MirOperationKind::Borrow { kind: *kind, place }, target)
             }
-            (
-                TypeData::Borrow { .. },
-                TypeData::Borrow {
-                    kind,
-                    target: pointee,
-                },
-            ) => {
+            (TypeData::Borrow { .. }, TypeData::Borrow { kind, target: pointee }) => {
                 let place = self.observed_place(block, operand)?;
 
                 assert_eq!(
@@ -59,11 +44,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
                     self.source
                 );
 
-                self.value(
-                    block,
-                    MirOperationKind::Borrow { kind: *kind, place },
-                    target,
-                )
+                self.value(block, MirOperationKind::Borrow { kind: *kind, place }, target)
             }
             (TypeData::Borrow { .. }, _) => {
                 let place = self.observed_place(block, operand)?;
@@ -72,24 +53,14 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             }
             (_, TypeData::Nullable(element)) if *element == source => self.value(
                 block,
-                MirOperationKind::Aggregate(MirAggregate::new(
-                    MirAggregateKind::NullablePresent,
-                    [operand],
-                )),
+                MirOperationKind::Aggregate(MirAggregate::new(MirAggregateKind::NullablePresent, [operand])),
                 target,
             ),
-            _ if self.integer_type_shape(source).is_some()
-                && self.integer_type_shape(target).is_some() =>
-            {
-                self.value(
-                    block,
-                    MirOperationKind::NumericConversion {
-                        kind: MirNumericConversionKind::Truncate,
-                        operand,
-                    },
-                    target,
-                )
-            }
+            _ if self.integer_type_shape(source).is_some() && self.integer_type_shape(target).is_some() => self.value(
+                block,
+                MirOperationKind::NumericConversion { kind: MirNumericConversionKind::Truncate, operand },
+                target,
+            ),
             (TypeData::Callable(_), TypeData::Callable(_)) => self.value(
                 block,
                 MirOperationKind::Convert {
@@ -147,14 +118,8 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
                 )
             }
             (
-                TypeData::Named {
-                    definition: source_definition,
-                    ..
-                },
-                TypeData::Named {
-                    definition: target_definition,
-                    ..
-                },
+                TypeData::Named { definition: source_definition, .. },
+                TypeData::Named { definition: target_definition, .. },
             ) if self
                 .context
                 .representation_role(*source_definition)
@@ -168,10 +133,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             {
                 self.value(
                     block,
-                    MirOperationKind::NumericConversion {
-                        kind: MirNumericConversionKind::Truncate,
-                        operand,
-                    },
+                    MirOperationKind::NumericConversion { kind: MirNumericConversionKind::Truncate, operand },
                     target,
                 )
             }
@@ -181,15 +143,9 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         }
     }
 
-    pub(super) fn observe(
-        &mut self,
-        block: MirBlockId,
-        operand: MirOperand,
-    ) -> Result<MirOperand, C::Error> {
+    pub(super) fn observe(&mut self, block: MirBlockId, operand: MirOperand) -> Result<MirOperand, C::Error> {
         if matches!(
-            self.context
-                .semantic_values()
-                .type_data(self.builder.operand_type(&operand)),
+            self.context.semantic_values().type_data(self.builder.operand_type(&operand)),
             TypeData::Borrow { .. }
         ) {
             return Ok(MirOperand::Copy(self.observed_place(block, operand)?));
@@ -198,11 +154,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         Ok(operand)
     }
 
-    pub(super) fn place(
-        &mut self,
-        block: MirBlockId,
-        value: MirOperand,
-    ) -> Result<MirPlace, C::Error> {
+    pub(super) fn place(&mut self, block: MirBlockId, value: MirOperand) -> Result<MirPlace, C::Error> {
         if let MirOperand::Copy(place) | MirOperand::Move(place) = value {
             return Ok(place);
         }
@@ -223,11 +175,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         Ok(place)
     }
 
-    pub(super) fn observed_place(
-        &mut self,
-        block: MirBlockId,
-        value: MirOperand,
-    ) -> Result<MirPlace, C::Error> {
+    pub(super) fn observed_place(&mut self, block: MirBlockId, value: MirOperand) -> Result<MirPlace, C::Error> {
         let mut place = self.place(block, value)?;
 
         loop {
@@ -257,8 +205,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
                 self.value(block, MirOperationKind::Borrow { kind: *kind, place }, ty)?
             }
-            CheckedTemplateOperation::Tuple(elements)
-            | CheckedTemplateOperation::Array(elements) => {
+            CheckedTemplateOperation::Tuple(elements) | CheckedTemplateOperation::Array(elements) => {
                 let mut values = Vec::with_capacity(elements.len());
 
                 for element in elements.iter() {
@@ -274,27 +221,23 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
                     MirAggregateKind::Array
                 };
 
-                self.value(
-                    block,
-                    MirOperationKind::Aggregate(MirAggregate::new(kind, values)),
-                    ty,
-                )?
+                self.value(block, MirOperationKind::Aggregate(MirAggregate::new(kind, values)), ty)?
             }
             CheckedTemplateOperation::RepeatedArray { value } => {
                 let (continued, value) = self.node(block, *value)?;
 
                 block = continued;
 
-                self.value(block, MirOperationKind::Aggregate(MirAggregate::new(
-                    MirAggregateKind::RepeatedArray, [value],
-                )), ty)?
+                self.value(
+                    block,
+                    MirOperationKind::Aggregate(MirAggregate::new(MirAggregateKind::RepeatedArray, [value])),
+                    ty,
+                )?
             }
             CheckedTemplateOperation::Construct { variant, fields } => {
                 let target = match variant {
                     Some(key) => match *key {
-                        AnySymbolId::UnionVariant(variant) => {
-                            ConstructionTarget::UnionVariant(variant)
-                        }
+                        AnySymbolId::UnionVariant(variant) => ConstructionTarget::UnionVariant(variant),
                         _ => panic!("checked union construction retains its active variant"),
                     },
                     None => match self.context.semantic_values().type_data(ty) {
@@ -311,9 +254,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
                 for field in fields.iter() {
                     let id = match field.0 {
                         AnySymbolId::StructField(field) => ConstructionInputId::StructField(field),
-                        AnySymbolId::UnionPayloadField(field) => {
-                            ConstructionInputId::UnionPayloadField(field)
-                        }
+                        AnySymbolId::UnionPayloadField(field) => ConstructionInputId::UnionPayloadField(field),
                         _ => {
                             panic!("checked aggregate construction retains its field declarations")
                         }
@@ -323,18 +264,10 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
                     block = continued;
 
-                    inputs.push(MirConstructionInput::new(
-                        id,
-                        self.context.predicate_input_ordinal(id)?,
-                        value,
-                    ));
+                    inputs.push(MirConstructionInput::new(id, self.context.predicate_input_ordinal(id)?, value));
                 }
 
-                self.value(
-                    block,
-                    MirOperationKind::Construct(MirConstruction::new(target, inputs)),
-                    ty,
-                )?
+                self.value(block, MirOperationKind::Construct(MirConstruction::new(target, inputs)), ty)?
             }
             CheckedTemplateOperation::Project { subject, member } => {
                 let (continued, value) = self.node(block, *subject)?;
@@ -369,11 +302,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
                 MirOperand::Copy(place.project(MirProjectionKind::TupleField(index.raw()), ty))
             }
-            CheckedTemplateOperation::Index {
-                subject,
-                index,
-                call: None,
-            } => {
+            CheckedTemplateOperation::Index { subject, index, call: None } => {
                 let (continued, subject) = self.node(block, *subject)?;
 
                 let (continued, index) = self.node(continued, *index)?;
@@ -384,12 +313,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
                 MirOperand::Copy(place.project(MirProjectionKind::Index(index), ty))
             }
-            CheckedTemplateOperation::Slice {
-                subject,
-                lower,
-                upper,
-                call: None,
-            } => {
+            CheckedTemplateOperation::Slice { subject, lower, upper, call: None } => {
                 let (continued, subject) = self.node(block, *subject)?;
 
                 block = continued;
@@ -410,21 +334,16 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
                 let place = self.observed_place(block, subject)?;
 
-                MirOperand::Copy(place.project(
-                    MirProjectionKind::Slice {
-                        start: bounds.remove(0),
-                        end: bounds.remove(0),
-                    },
-                    ty,
-                ))
+                MirOperand::Copy(
+                    place.project(MirProjectionKind::Slice { start: bounds.remove(0), end: bounds.remove(0) }, ty),
+                )
             }
             CheckedTemplateOperation::VariantTest { subject, variant } => {
                 let (continued, subject) = self.node(block, *subject)?;
 
                 block = continued;
 
-                let AnySymbolId::UnionVariant(variant) = *variant
-                else {
+                let AnySymbolId::UnionVariant(variant) = *variant else {
                     panic!("checked union test retains its variant");
                 };
 

@@ -1,10 +1,8 @@
-use bray_bound_tree::{
-    AnyBoundNodeId, BoundExpressionId, BoundUnitId, BoundUnitKey, BoundWalkOutcome,
-};
+use bray_bound_tree::{AnyBoundNodeId, BoundExpressionId, BoundUnitId, BoundUnitKey, BoundWalkOutcome};
 use bray_source::{SourceId, SourceSpan};
 use bray_symbols::{
-    AnySymbolId, GenericOwnerId, GenericSubstitutionShapeError, ImplementationCoherenceDomainKey,
-    PackageIdentity, SymbolKind, SymbolQueryKind, TypeId,
+    AnySymbolId, GenericOwnerId, GenericSubstitutionShapeError, ImplementationCoherenceDomainKey, PackageIdentity,
+    SymbolKind, SymbolQueryKind, TypeId,
 };
 
 use crate::fact::{CompilationFactKey, SymbolQueryKey};
@@ -29,11 +27,7 @@ impl SemanticQueryError {
 
 impl std::fmt::Display for SemanticQueryError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            formatter,
-            "compiler semantic-query failure: {:?}",
-            self.cause()
-        )
+        write!(formatter, "compiler semantic-query failure: {:?}", self.cause())
     }
 }
 
@@ -51,9 +45,7 @@ impl From<SemanticQueryFailure> for SemanticQueryError {
             _ => panic!("semantic query construction violated its established contract: {cause:?}"),
         }
 
-        Self {
-            cause: Box::new(cause),
-        }
+        Self { cause: Box::new(cause) }
     }
 }
 
@@ -68,10 +60,7 @@ pub(crate) enum SemanticQueryFailure {
 
 impl SemanticQueryFailure {
     #[track_caller]
-    pub(crate) fn contract(
-        context: SemanticQueryContext,
-        violation: SemanticQueryViolation,
-    ) -> Self {
+    pub(crate) fn contract(context: SemanticQueryContext, violation: SemanticQueryViolation) -> Self {
         Self::Contract(SemanticQueryContractFailure::new(context, violation, None))
     }
 
@@ -81,11 +70,7 @@ impl SemanticQueryFailure {
         violation: SemanticQueryViolation,
         source: SourceSpan,
     ) -> Self {
-        Self::Contract(SemanticQueryContractFailure::new(
-            context,
-            violation,
-            Some(source),
-        ))
+        Self::Contract(SemanticQueryContractFailure::new(context, violation, Some(source)))
     }
 
     fn source(&self) -> Option<SourceSpan> {
@@ -122,12 +107,7 @@ impl SemanticQueryContractFailure {
             ),
         };
 
-        Self {
-            context,
-            data,
-            value,
-            source,
-        }
+        Self { context, data, value, source }
     }
 
     pub(crate) const fn data(&self) -> SemanticDataKind {
@@ -179,9 +159,9 @@ pub(crate) enum SemanticQueryContext {
 impl SemanticQueryContext {
     fn source(&self) -> Option<SourceSpan> {
         match self {
-            Self::Unit(unit)
-            | Self::Expression { unit, .. }
-            | Self::LocalReference { unit, .. } => Some(unit_source(unit)),
+            Self::Unit(unit) | Self::Expression { unit, .. } | Self::LocalReference { unit, .. } => {
+                Some(unit_source(unit))
+            }
             Self::Fact(_)
             | Self::SymbolQuery(_)
             | Self::Symbol(_)
@@ -321,8 +301,7 @@ pub(crate) enum SemanticDataKind {
 #[cfg(test)]
 mod tests {
     use super::{
-        SemanticDataKind, SemanticQueryContext, SemanticQueryError, SemanticQueryFailure,
-        SemanticQueryViolation,
+        SemanticDataKind, SemanticQueryContext, SemanticQueryError, SemanticQueryFailure, SemanticQueryViolation,
     };
 
     #[test]
@@ -331,10 +310,7 @@ mod tests {
 
         let error = SemanticQueryError::from(SemanticQueryFailure::contract(
             context.clone(),
-            SemanticQueryViolation::CountOverflow {
-                data: SemanticDataKind::Type,
-                value: u64::MAX,
-            },
+            SemanticQueryViolation::CountOverflow { data: SemanticDataKind::Type, value: u64::MAX },
         ));
 
         let SemanticQueryFailure::Contract(capacity) = error.cause() else {
@@ -345,10 +321,7 @@ mod tests {
         assert_eq!(capacity.context(), &context);
 
         let panic = std::panic::catch_unwind(|| {
-            SemanticQueryFailure::contract(
-                context,
-                SemanticQueryViolation::Missing(SemanticDataKind::Type),
-            )
+            SemanticQueryFailure::contract(context, SemanticQueryViolation::Missing(SemanticDataKind::Type))
         })
         .expect_err("missing semantic relationship must panic");
 

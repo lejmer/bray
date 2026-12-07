@@ -1,17 +1,15 @@
 use bray_bound_tree::BoundReferenceTarget;
 use bray_compilation::{CancellationToken, QueryPriority, SemanticAvailability};
 use bray_declarations::DeclarationKind;
-use bray_diagnostics::{
-    DiagnosticBag, DiagnosticLabelStyle, DiagnosticSuggestionApplicability, SeverityKind,
-};
+use bray_diagnostics::{DiagnosticBag, DiagnosticLabelStyle, DiagnosticSuggestionApplicability, SeverityKind};
 use bray_messages::DiagnosticRenderer;
 use bray_source::{SourceSnapshot, SourceSpan, SourceStore};
 use bray_symbols::SymbolKind;
 use bray_syntax::SyntaxKind;
 
 use crate::model::{
-    CodeAction, CodeActionContext, Diagnostic, DiagnosticData, DiagnosticRelatedInformation,
-    DocumentDiagnosticReport, Location, Range, SemanticTokens, TextEdit, WorkspaceEdit,
+    CodeAction, CodeActionContext, Diagnostic, DiagnosticData, DiagnosticRelatedInformation, DocumentDiagnosticReport,
+    Location, Range, SemanticTokens, TextEdit, WorkspaceEdit,
 };
 use crate::workspace::DocumentSnapshot;
 
@@ -42,13 +40,7 @@ pub(super) fn semantic_tokens(
             .chain(token.trailing_trivia())
             .filter(|trivia| is_comment(trivia.kind()))
         {
-            push_semantic_token(
-                &mut absolute,
-                source,
-                trivia.range(),
-                Some(15),
-                multiline_support,
-            );
+            push_semantic_token(&mut absolute, source, trivia.range(), Some(15), multiline_support);
         }
 
         if token.is_missing() || token.range().is_empty() {
@@ -61,21 +53,13 @@ pub(super) fn semantic_tokens(
             syntax_token_type(token.kind())
         };
 
-        push_semantic_token(
-            &mut absolute,
-            source,
-            token.range(),
-            token_type,
-            multiline_support,
-        );
+        push_semantic_token(&mut absolute, source, token.range(), token_type, multiline_support);
     }
 
     absolute.sort_unstable();
     absolute.dedup();
 
-    Ok(SemanticTokens {
-        data: encode_semantic_tokens(absolute),
-    })
+    Ok(SemanticTokens { data: encode_semantic_tokens(absolute) })
 }
 
 pub(super) fn diagnostics(
@@ -86,11 +70,7 @@ pub(super) fn diagnostics(
 
     Ok(DocumentDiagnosticReport {
         kind: "full",
-        items: lsp_diagnostics(
-            source(document)?,
-            document.compilation.sources(),
-            &diagnostics,
-        ),
+        items: lsp_diagnostics(source(document)?, document.compilation.sources(), &diagnostics),
     })
 }
 
@@ -104,13 +84,7 @@ pub(super) fn code_actions(
     let sources = document.compilation.sources();
     let diagnostics = document_diagnostics(document, cancellation)?;
 
-    Ok(suggestion_actions(
-        source,
-        sources,
-        &diagnostics,
-        requested_range,
-        context,
-    ))
+    Ok(suggestion_actions(source, sources, &diagnostics, requested_range, context))
 }
 
 fn suggestion_actions(
@@ -158,9 +132,7 @@ fn suggestion_actions(
         };
 
         if !context.diagnostics.iter().any(|candidate| {
-            candidate.range == range
-                && candidate.code == diagnostic.kind().code().raw()
-                && candidate.data == Some(data)
+            candidate.range == range && candidate.code == diagnostic.kind().code().raw() && candidate.data == Some(data)
         }) {
             continue;
         }
@@ -175,8 +147,7 @@ fn suggestion_actions(
             actions.push(CodeAction {
                 title: suggestion.message().to_owned(),
                 kind: "quickfix",
-                is_preferred: suggestion.applicability()
-                    == DiagnosticSuggestionApplicability::MachineApplicable,
+                is_preferred: suggestion.applicability() == DiagnosticSuggestionApplicability::MachineApplicable,
                 diagnostics: vec![originating_diagnostic.clone()],
                 edit,
             });
@@ -192,22 +163,12 @@ fn document_diagnostics(
 ) -> Result<DiagnosticBag, QueryError> {
     let compilation = document.compilation.as_ref();
 
-    let mut diagnostics = compilation.diagnostics_for_source(
-        document.source_id,
-        cancellation,
-        QueryPriority::Interactive,
-    )?;
+    let mut diagnostics =
+        compilation.diagnostics_for_source(document.source_id, cancellation, QueryPriority::Interactive)?;
 
-    for unit in compilation.bound_units_for_source(
-        document.source_id,
-        cancellation,
-        QueryPriority::Interactive,
-    )? {
-        let unit_diagnostics = compilation.diagnostics_for_unit(
-            unit.value().key().clone(),
-            cancellation,
-            QueryPriority::Interactive,
-        )?;
+    for unit in compilation.bound_units_for_source(document.source_id, cancellation, QueryPriority::Interactive)? {
+        let unit_diagnostics =
+            compilation.diagnostics_for_unit(unit.value().key().clone(), cancellation, QueryPriority::Interactive)?;
 
         diagnostics = diagnostics.merged(&unit_diagnostics);
     }
@@ -238,11 +199,7 @@ fn encode_semantic_tokens(tokens: Vec<(u32, u32, u32, u32)>) -> Vec<u32> {
     data
 }
 
-fn lsp_diagnostics(
-    source: &SourceSnapshot,
-    sources: &SourceStore,
-    diagnostics: &DiagnosticBag,
-) -> Vec<Diagnostic> {
+fn lsp_diagnostics(source: &SourceSnapshot, sources: &SourceStore, diagnostics: &DiagnosticBag) -> Vec<Diagnostic> {
     diagnostics
         .iter()
         .zip(0_u64..)
@@ -284,10 +241,7 @@ fn lsp_diagnostic(
 
         push_related_information(
             &mut related_information,
-            DiagnosticRelatedInformation {
-                location,
-                message: related.message().to_owned(),
-            },
+            DiagnosticRelatedInformation { location, message: related.message().to_owned() },
         );
     }
 
@@ -299,10 +253,7 @@ fn lsp_diagnostic(
         } else if let Some(location) = lsp_location(sources, label.span()) {
             push_related_information(
                 &mut related_information,
-                DiagnosticRelatedInformation {
-                    location,
-                    message: label.message().to_owned(),
-                },
+                DiagnosticRelatedInformation { location, message: label.message().to_owned() },
             );
         }
     }
@@ -352,10 +303,7 @@ fn lsp_location(sources: &SourceStore, span: SourceSpan) -> Option<Location> {
     Some(Location { uri, range })
 }
 
-fn workspace_edit(
-    sources: &SourceStore,
-    edits: &[bray_diagnostics::DiagnosticSourceEdit],
-) -> Option<WorkspaceEdit> {
+fn workspace_edit(sources: &SourceStore, edits: &[bray_diagnostics::DiagnosticSourceEdit]) -> Option<WorkspaceEdit> {
     let mut changes = std::collections::BTreeMap::<String, Vec<TextEdit>>::new();
 
     for edit in edits {
@@ -390,22 +338,13 @@ fn identifier_token_type(
 ) -> Result<Option<u32>, QueryError> {
     let compilation = document.compilation.as_ref();
 
-    let symbol = compilation.symbol_at(
-        document.source_id,
-        position,
-        cancellation,
-        QueryPriority::Interactive,
-    )?;
+    let symbol = compilation.symbol_at(document.source_id, position, cancellation, QueryPriority::Interactive)?;
 
     let kind = match symbol {
         SemanticAvailability::Available(BoundReferenceTarget::Local(symbol))
-        | SemanticAvailability::Recovered(Some(BoundReferenceTarget::Local(symbol))) => {
-            Some(symbol.kind())
-        }
+        | SemanticAvailability::Recovered(Some(BoundReferenceTarget::Local(symbol))) => Some(symbol.kind()),
         SemanticAvailability::Available(BoundReferenceTarget::Surface(symbol))
-        | SemanticAvailability::Recovered(Some(BoundReferenceTarget::Surface(symbol))) => {
-            Some(symbol.kind())
-        }
+        | SemanticAvailability::Recovered(Some(BoundReferenceTarget::Surface(symbol))) => Some(symbol.kind()),
         SemanticAvailability::Recovered(None) | SemanticAvailability::Unavailable => None,
     };
 
@@ -413,19 +352,16 @@ fn identifier_token_type(
         return Ok(Some(symbol_token_type(kind)));
     }
 
-    let declaration = compilation.declaration_at(
-        document.source_id,
-        position,
-        cancellation,
-        QueryPriority::Interactive,
-    )?;
+    let declaration =
+        compilation.declaration_at(document.source_id, position, cancellation, QueryPriority::Interactive)?;
 
     let kind = match declaration {
-        SemanticAvailability::Available(declaration)
-        | SemanticAvailability::Recovered(Some(declaration)) => compilation
-            .declaration_table()
-            .declaration(declaration)
-            .map(|declaration| declaration_token_type(declaration.kind())),
+        SemanticAvailability::Available(declaration) | SemanticAvailability::Recovered(Some(declaration)) => {
+            compilation
+                .declaration_table()
+                .declaration(declaration)
+                .map(|declaration| declaration_token_type(declaration.kind()))
+        }
         SemanticAvailability::Recovered(None) | SemanticAvailability::Unavailable => None,
     };
 
@@ -438,9 +374,9 @@ const fn syntax_token_type(kind: SyntaxKind) -> Option<u32> {
     }
 
     match kind {
-        SyntaxKind::StringLiteralToken
-        | SyntaxKind::ByteStringLiteralToken
-        | SyntaxKind::CharacterLiteralToken => Some(16),
+        SyntaxKind::StringLiteralToken | SyntaxKind::ByteStringLiteralToken | SyntaxKind::CharacterLiteralToken => {
+            Some(16)
+        }
         SyntaxKind::DecimalIntegerLiteralToken
         | SyntaxKind::BinaryIntegerLiteralToken
         | SyntaxKind::HexadecimalIntegerLiteralToken
@@ -577,10 +513,7 @@ fn push_semantic_token(
         }
 
         tokens.push((
-            range
-                .start
-                .line
-                .saturating_add(u32::try_from(line_offset).unwrap_or(u32::MAX)),
+            range.start.line.saturating_add(u32::try_from(line_offset).unwrap_or(u32::MAX)),
             if line_offset == 0 {
                 range.start.character
             } else {
@@ -670,30 +603,16 @@ mod tests {
 
         assert_ne!(primary_label.message(), rendered.message());
 
-        assert!(
-            diagnostic
-                .message
-                .lines()
-                .any(|line| line == primary_label.message())
-        );
+        assert!(diagnostic.message.lines().any(|line| line == primary_label.message()));
 
-        let actions = suggestion_actions(
-            source,
-            &sources,
-            parsed.diagnostics(),
-            diagnostic.range,
-            &context,
-        );
+        let actions = suggestion_actions(source, &sources, parsed.diagnostics(), diagnostic.range, &context);
 
         assert_eq!(actions.len(), 1);
         assert!(!actions[0].is_preferred);
         assert_eq!(actions[0].kind, "quickfix");
         assert_eq!(actions[0].diagnostics, std::slice::from_ref(diagnostic));
 
-        assert_eq!(
-            actions[0].edit.changes["file:///main.bray"][0].new_text,
-            ";"
-        );
+        assert_eq!(actions[0].edit.changes["file:///main.bray"][0].new_text, ";");
 
         let excluded = suggestion_actions(
             source,
@@ -751,9 +670,7 @@ mod tests {
 
         let diagnostic = published
             .iter()
-            .find(|diagnostic| {
-                diagnostic.code == DiagnosticKind::DeclarationDuplicateName.code().raw()
-            })
+            .find(|diagnostic| diagnostic.code == DiagnosticKind::DeclarationDuplicateName.code().raw())
             .unwrap_or_else(|| panic!("LSP should publish the duplicate declaration"));
 
         assert_eq!(diagnostic.related_information.len(), 1);
@@ -806,16 +723,7 @@ mod tests {
             only: Some(vec!["quickfix".to_owned()]),
         };
 
-        assert!(
-            suggestion_actions(
-                source,
-                &sources,
-                parsed.diagnostics(),
-                diagnostic.range,
-                &stale,
-            )
-            .is_empty()
-        );
+        assert!(suggestion_actions(source, &sources, parsed.diagnostics(), diagnostic.range, &stale,).is_empty());
     }
 
     #[test]
@@ -842,10 +750,7 @@ mod tests {
 
         let secondary = bray_source::SourceSpan::new(
             SourceId::new(0),
-            bray_source::TextRange::new(
-                bray_source::TextSize::new(5),
-                bray_source::TextSize::new(10),
-            ),
+            bray_source::TextRange::new(bray_source::TextSize::new(5), bray_source::TextSize::new(10)),
         );
 
         let label = bray_diagnostics::DiagnosticLabel::secondary(
@@ -865,28 +770,18 @@ mod tests {
         .with_label(label.clone())
         .with_label(label);
 
-        let published = lsp_diagnostics(
-            source,
-            &sources,
-            &bray_diagnostics::DiagnosticBag::single(diagnostic),
-        );
+        let published = lsp_diagnostics(source, &sources, &bray_diagnostics::DiagnosticBag::single(diagnostic));
 
         assert_eq!(published[0].related_information.len(), 1);
 
-        assert_eq!(
-            published[0].related_information[0].message,
-            "invalid identifier"
-        );
+        assert_eq!(published[0].related_information[0].message, "invalid identifier");
     }
 
     #[test]
     fn code_action_ranges_use_half_open_overlap_with_explicit_insertions() {
         let position = |character| Position { line: 0, character };
 
-        let range = |start, end| Range {
-            start: position(start),
-            end: position(end),
-        };
+        let range = |start, end| Range { start: position(start), end: position(end) };
 
         assert!(!ranges_overlap(range(0, 2), range(2, 4)));
         assert!(ranges_overlap(range(0, 2), range(1, 3)));

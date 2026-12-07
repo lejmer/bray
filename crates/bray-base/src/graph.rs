@@ -2,10 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// Returns roots and every reachable dependency in deterministic identity order.
 /// Cycles are visited once, and identities need not be small or copyable.
-pub fn transitive_dependencies<N, I>(
-    roots: impl IntoIterator<Item = N>,
-    dependencies: impl Fn(&N) -> I,
-) -> BTreeSet<N>
+pub fn transitive_dependencies<N, I>(roots: impl IntoIterator<Item = N>, dependencies: impl Fn(&N) -> I) -> BTreeSet<N>
 where
     N: Clone + Ord,
     I: IntoIterator<Item = N>,
@@ -126,16 +123,12 @@ mod tests {
 
         components.sort_unstable();
 
-        assert_eq!(
-            components,
-            vec![vec![0, 1], vec![2, 3], vec![4], vec![5], vec![6]]
-        );
+        assert_eq!(components, vec![vec![0, 1], vec![2, 3], vec![4], vec![5], vec![6]]);
     }
 
     #[test]
     fn deep_graphs_use_an_explicit_traversal_stack() {
-        let components =
-            strongly_connected_components([0u32], |node| (node < 20_000).then_some(node + 1));
+        let components = strongly_connected_components([0u32], |node| (node < 20_000).then_some(node + 1));
 
         assert_eq!(components.len(), 20_001);
         assert!(components.iter().all(|component| component.len() == 1));

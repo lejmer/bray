@@ -73,9 +73,7 @@ impl DiagnosticInterfaceSymbolIdentityJson {
 
         match identity {
             Identity::CompilerKnownEnvironment => Self::CompilerKnownEnvironment,
-            Identity::Package(package) => Self::Package {
-                package: package.as_str().to_owned(),
-            },
+            Identity::Package(package) => Self::Package { package: package.as_str().to_owned() },
             Identity::Module { owner, path } => Self::Module {
                 owner: Box::new(Self::from_identity(owner)),
                 path: path.iter().map(|segment| segment.as_str().to_owned()).collect(),
@@ -84,20 +82,12 @@ impl DiagnosticInterfaceSymbolIdentityJson {
                 key: key.as_str().to_owned(),
                 symbol_kind: kind.as_str(),
             },
-            Identity::SourceDeclaration {
-                owner,
-                kind,
-                declaration,
-            } => Self::SourceDeclaration {
+            Identity::SourceDeclaration { owner, kind, declaration } => Self::SourceDeclaration {
                 owner: Box::new(Self::from_identity(owner)),
                 symbol_kind: kind.as_str(),
                 declaration: *declaration,
             },
-            Identity::Declaration {
-                owner,
-                kind,
-                identity,
-            } => match identity {
+            Identity::Declaration { owner, kind, identity } => match identity {
                 DeclarationIdentity::Name(name) => Self::NamedDeclaration {
                     owner: Box::new(Self::from_identity(owner)),
                     symbol_kind: kind.as_str(),
@@ -121,12 +111,24 @@ impl DiagnosticInterfaceSymbolIdentityJson {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub(in crate::output::diagnostic::json) enum DiagnosticInterfaceSynthesizedIdentityJson {
     ReceiverParameter,
-    DeclaredGenericTypeParameter { ordinal: u32 },
-    DeclaredGenericConstParameter { ordinal: u32 },
-    CallableParameter { ordinal: u32 },
-    PredicateParameter { ordinal: u32 },
-    InferredImplementationTypeParameter { ordinal: u32 },
-    InferredImplementationConstParameter { ordinal: u32 },
+    DeclaredGenericTypeParameter {
+        ordinal: u32,
+    },
+    DeclaredGenericConstParameter {
+        ordinal: u32,
+    },
+    CallableParameter {
+        ordinal: u32,
+    },
+    PredicateParameter {
+        ordinal: u32,
+    },
+    InferredImplementationTypeParameter {
+        ordinal: u32,
+    },
+    InferredImplementationConstParameter {
+        ordinal: u32,
+    },
     CallableParameterDefaultProvider,
     StructFieldDefaultProvider,
     UnionPayloadDefaultProvider,
@@ -138,12 +140,8 @@ impl DiagnosticInterfaceSynthesizedIdentityJson {
 
         match identity {
             Identity::ReceiverParameter => Self::ReceiverParameter,
-            Identity::DeclaredGenericTypeParameter(ordinal) => {
-                Self::DeclaredGenericTypeParameter { ordinal }
-            }
-            Identity::DeclaredGenericConstParameter(ordinal) => {
-                Self::DeclaredGenericConstParameter { ordinal }
-            }
+            Identity::DeclaredGenericTypeParameter(ordinal) => Self::DeclaredGenericTypeParameter { ordinal },
+            Identity::DeclaredGenericConstParameter(ordinal) => Self::DeclaredGenericConstParameter { ordinal },
             Identity::CallableParameter(ordinal) => Self::CallableParameter { ordinal },
             Identity::PredicateParameter(ordinal) => Self::PredicateParameter { ordinal },
             Identity::InferredImplementationTypeParameter(ordinal) => {

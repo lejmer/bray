@@ -3,9 +3,8 @@ use std::sync::Arc;
 use bray_base::{shared_slice, sorted_unique_shared_slice};
 
 use crate::{
-    BodyBehaviorCall, BoundDependencySubject,
-    BoundExpressionId, BoundUnitId, BoundUnitKind, StorageAccessId, StorageIdentityId,
-    StorageScope,
+    BodyBehaviorCall, BoundDependencySubject, BoundExpressionId, BoundUnitId, BoundUnitKind, StorageAccessId,
+    StorageIdentityId, StorageScope,
 };
 
 /// A language-defined operation on an owned future or task.
@@ -47,7 +46,9 @@ impl AsyncTaskOperation {
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum AsyncSuspensionKind {
     /// Wait for one future expression to complete.
-    Await { operand: BoundExpressionId },
+    Await {
+        operand: BoundExpressionId,
+    },
     /// Yield execution so another ready task can run.
     Yield,
     /// Drive the selected asynchronous scoped lifecycle invocation.
@@ -75,22 +76,13 @@ impl AsyncSuspensionPoint {
             "merged suspension paths retain the same occurrence"
         );
 
-        assert_eq!(
-            self.kind, other.kind,
-            "merged suspension paths retain the same execution kind"
-        );
+        assert_eq!(self.kind, other.kind, "merged suspension paths retain the same execution kind");
 
         *self = Self::new(
             self.occurrence,
             self.kind,
-            self.deferred_calls
-                .iter()
-                .chain(other.deferred_calls.iter())
-                .cloned(),
-            self.retained_subjects
-                .iter()
-                .chain(other.retained_subjects.iter())
-                .copied(),
+            self.deferred_calls.iter().chain(other.deferred_calls.iter()).cloned(),
+            self.retained_subjects.iter().chain(other.retained_subjects.iter()).copied(),
             self.cancellation_broadcast
                 .iter()
                 .chain(other.cancellation_broadcast.iter())
@@ -230,20 +222,11 @@ impl AsyncStorageRequirement {
         transfers: bool,
         cleanup: AsyncStorageCleanupRequirement,
     ) -> Self {
-        Self {
-            identity,
-            owner,
-            transfers,
-            cleanup,
-            parts: None,
-        }
+        Self { identity, owner, transfers, cleanup, parts: None }
     }
 
     /// Selects represented-part cleanup instead of whole-value cleanup for this identity.
-    pub fn with_parts(
-        mut self,
-        parts: impl IntoIterator<Item = crate::StorageCleanupPart>,
-    ) -> Self {
+    pub fn with_parts(mut self, parts: impl IntoIterator<Item = crate::StorageCleanupPart>) -> Self {
         self.parts = Some(shared_slice(parts));
 
         self
@@ -255,14 +238,18 @@ impl AsyncStorageRequirement {
     }
 
     /// Selects the contiguous part range below a checked destination path.
-    pub fn parts_below(&self, prefix: &[crate::StorageProjection])
-        -> Option<(Arc<[crate::StorageCleanupPart]>, std::ops::Range<usize>)>
-    {
+    pub fn parts_below(
+        &self,
+        prefix: &[crate::StorageProjection],
+    ) -> Option<(Arc<[crate::StorageCleanupPart]>, std::ops::Range<usize>)> {
         let parts = self.parts.as_ref()?;
 
         let contains = |part: &crate::StorageCleanupPart| {
             part.projections().get(..prefix.len()).is_some_and(|projections| {
-                projections.iter().zip(prefix).all(|(part, projection)| part.projection().contains(*projection))
+                projections
+                    .iter()
+                    .zip(prefix)
+                    .all(|(part, projection)| part.projection().contains(*projection))
             })
         };
 
@@ -302,14 +289,8 @@ pub struct AsyncStorageExitDecision {
 
 impl AsyncStorageExitDecision {
     /// Creates one source-correlated storage disposition.
-    pub const fn new(
-        identity: StorageIdentityId,
-        disposition: AsyncStorageExitDisposition,
-    ) -> Self {
-        Self {
-            identity,
-            disposition,
-        }
+    pub const fn new(identity: StorageIdentityId, disposition: AsyncStorageExitDisposition) -> Self {
+        Self { identity, disposition }
     }
 
     /// Returns the live storage identity being disposed.
@@ -372,34 +353,22 @@ impl CheckedAsync {
         let storage_requirements = storage_requirements.into();
         let cleanup_types = shared_slice(cleanup_types);
 
-        if frame_dependencies
-            .iter()
-            .any(|subject| !subject.is_valid_for(unit))
+        if frame_dependencies.iter().any(|subject| !subject.is_valid_for(unit))
             || suspensions.iter().any(|suspension| {
                 suspension.occurrence().node().unit() != unit
-                    || suspension
-                        .cancellation_broadcast()
-                        .iter()
-                        .any(|access| access.unit() != unit)
+                    || suspension.cancellation_broadcast().iter().any(|access| access.unit() != unit)
                     || match suspension.kind() {
                         AsyncSuspensionKind::Await { operand } => operand.unit() != unit,
-                        AsyncSuspensionKind::Yield
-                        | AsyncSuspensionKind::ScopedCall
-                        | AsyncSuspensionKind::Cleanup => false,
+                        AsyncSuspensionKind::Yield | AsyncSuspensionKind::ScopedCall | AsyncSuspensionKind::Cleanup => {
+                            false
+                        }
                     }
-                    || suspension
-                        .retained_subjects()
-                        .iter()
-                        .any(|subject| !subject.is_valid_for(unit))
+                    || suspension.retained_subjects().iter().any(|subject| !subject.is_valid_for(unit))
             })
-            || task_operations
-                .iter()
-                .any(|operation| operation.expression().unit() != unit)
+            || task_operations.iter().any(|operation| operation.expression().unit() != unit)
             || storage_requirements.iter().any(|requirement| {
                 requirement.identity().unit() != unit
-                    || requirement
-                        .owner()
-                        .is_some_and(|owner| owner.unit() != unit)
+                    || requirement.owner().is_some_and(|owner| owner.unit() != unit)
                     || requirement
                         .parts()
                         .is_some_and(|parts| parts.iter().any(|part| !part.is_valid_for(unit)))
@@ -422,7 +391,10 @@ impl CheckedAsync {
             return Err(AsyncAnalysisBuildError::DuplicateSuspension);
         }
 
-        if task_operations.windows(2).any(|pair| pair[0].expression() == pair[1].expression()) {
+        if task_operations
+            .windows(2)
+            .any(|pair| pair[0].expression() == pair[1].expression())
+        {
             return Err(AsyncAnalysisBuildError::DuplicateTaskOperation);
         }
 
@@ -464,8 +436,10 @@ impl CheckedAsync {
 
     /// Returns the checked suspension at the given occurrence.
     pub fn suspension(&self, occurrence: crate::BoundExecutionSite) -> Option<&AsyncSuspensionPoint> {
-        self.suspensions.binary_search_by_key(&occurrence, AsyncSuspensionPoint::occurrence)
-            .ok().map(|index| &self.suspensions[index])
+        self.suspensions
+            .binary_search_by_key(&occurrence, AsyncSuspensionPoint::occurrence)
+            .ok()
+            .map(|index| &self.suspensions[index])
     }
 
     /// Returns task operations in expression order.
@@ -475,8 +449,10 @@ impl CheckedAsync {
 
     /// Returns the task operation selected for one expression.
     pub fn task_operation(&self, expression: BoundExpressionId) -> Option<AsyncTaskOperationKind> {
-        self.task_operations.binary_search_by_key(&expression, |operation| operation.expression())
-            .ok().map(|index| self.task_operations[index].kind())
+        self.task_operations
+            .binary_search_by_key(&expression, |operation| operation.expression())
+            .ok()
+            .map(|index| self.task_operations[index].kind())
     }
 
     /// Returns independently checked storage requirements in identity order.
@@ -485,11 +461,9 @@ impl CheckedAsync {
     }
 
     /// Returns the checked cleanup requirement for one storage identity.
-    pub fn storage_requirement(
-        &self,
-        identity: StorageIdentityId,
-    ) -> Option<&AsyncStorageRequirement> {
-        self.storage_requirements.binary_search_by_key(&identity, AsyncStorageRequirement::identity)
+    pub fn storage_requirement(&self, identity: StorageIdentityId) -> Option<&AsyncStorageRequirement> {
+        self.storage_requirements
+            .binary_search_by_key(&identity, AsyncStorageRequirement::identity)
             .ok()
             .map(|index| &self.storage_requirements[index])
     }
@@ -508,12 +482,12 @@ impl CheckedAsync {
 #[cfg(test)]
 mod tests {
     use super::{
-        AsyncStorageRequirement, AsyncSuspensionKind,
-        AsyncSuspensionPoint, AsyncTaskOperation, AsyncTaskOperationKind, CheckedAsync,
+        AsyncStorageRequirement, AsyncSuspensionKind, AsyncSuspensionPoint, AsyncTaskOperation, AsyncTaskOperationKind,
+        CheckedAsync,
     };
     use crate::{
-        AsyncStorageCleanupRequirement, BoundDependencySubject, BoundExpressionId,
-        BoundUnitId, BoundUnitKind, StorageAccessId, StorageIdentityId,
+        AsyncStorageCleanupRequirement, BoundDependencySubject, BoundExpressionId, BoundUnitId, BoundUnitKind,
+        StorageAccessId, StorageIdentityId,
     };
 
     #[test]
@@ -561,16 +535,8 @@ mod tests {
         let occurrence = BoundExpressionId::from_slot(unit, 1);
         let point = AsyncSuspensionPoint::new(occurrence, AsyncSuspensionKind::Yield, [], [], [], false);
 
-        let analysis = CheckedAsync::try_new(
-            unit,
-            BoundUnitKind::CallableBody,
-            [],
-            [point.clone(), point],
-            [],
-            [],
-            [],
-            false,
-        );
+        let analysis =
+            CheckedAsync::try_new(unit, BoundUnitKind::CallableBody, [], [point.clone(), point], [], [], [], false);
 
         assert_eq!(analysis, Err(super::AsyncAnalysisBuildError::DuplicateSuspension));
     }
@@ -588,38 +554,18 @@ mod tests {
         let first_identity = StorageIdentityId::from_slot(unit, 1);
         let second_identity = StorageIdentityId::from_slot(unit, 2);
 
-        let requirements = [first_identity, second_identity].map(|identity| {
-            AsyncStorageRequirement::new(
-                identity,
-                None,
-                false,
-                AsyncStorageCleanupRequirement::None,
-            )
-        });
+        let requirements = [first_identity, second_identity]
+            .map(|identity| AsyncStorageRequirement::new(identity, None, false, AsyncStorageCleanupRequirement::None));
 
-        let analysis = CheckedAsync::try_new(
-            unit,
-            BoundUnitKind::CallableBody,
-            [],
-            [],
-            [],
-            requirements.clone(),
-            [],
-            false,
-        )
-        .expect("fixture checked async must be valid");
+        let analysis =
+            CheckedAsync::try_new(unit, BoundUnitKind::CallableBody, [], [], [], requirements.clone(), [], false)
+                .expect("fixture checked async must be valid");
 
         assert_eq!(analysis.storage_requirements(), &requirements);
 
-        assert_eq!(
-            analysis.storage_requirement(first_identity),
-            Some(&requirements[0])
-        );
+        assert_eq!(analysis.storage_requirement(first_identity), Some(&requirements[0]));
 
-        assert_eq!(
-            analysis.storage_requirement(second_identity),
-            Some(&requirements[1])
-        );
+        assert_eq!(analysis.storage_requirement(second_identity), Some(&requirements[1]));
 
         for missing_unit in [unit, BoundUnitId::new(8)] {
             assert!(
@@ -627,7 +573,6 @@ mod tests {
                     .storage_requirement(StorageIdentityId::from_slot(missing_unit, 3))
                     .is_none()
             );
-
         }
     }
 
@@ -635,8 +580,7 @@ mod tests {
     fn cleanup_type_components_reject_foreign_expression_identities() {
         let unit = BoundUnitId::new(7);
 
-        let values = bray_symbols::SemanticValueStore::try_new()
-            .expect("fixture semantic value store must be valid");
+        let values = bray_symbols::SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
 
         let ty = values
             .intern_type(bray_symbols::TypeData::tuple([]))
@@ -649,34 +593,18 @@ mod tests {
                 ty,
             );
 
-            let shape =
-                crate::StorageCleanupType::new(ty, crate::AsyncStorageCleanupRequirement::None)
-                    .with_components([projection], None, false);
+            let shape = crate::StorageCleanupType::new(ty, crate::AsyncStorageCleanupRequirement::None)
+                .with_components([projection], None, false);
 
-            let result = CheckedAsync::try_new(
-                unit,
-                BoundUnitKind::CallableBody,
-                [],
-                [],
-                [],
-                [],
-                [shape],
-                false,
-            );
+            let result = CheckedAsync::try_new(unit, BoundUnitKind::CallableBody, [], [], [], [], [shape], false);
 
             if component_unit == unit {
                 assert_eq!(
-                    result
-                        .expect("fixture `result` call must succeed")
-                        .cleanup_types()[0]
-                        .components(),
+                    result.expect("fixture `result` call must succeed").cleanup_types()[0].components(),
                     Some([projection].as_slice())
                 );
             } else {
-                assert!(matches!(
-                    result,
-                    Err(super::AsyncAnalysisBuildError::ForeignUnit)
-                ));
+                assert!(matches!(result, Err(super::AsyncAnalysisBuildError::ForeignUnit)));
             }
         }
     }

@@ -24,20 +24,16 @@ impl Lowerer<'_> {
 
         let lowered = self.lower_selected_argument_input(expression, argument, current, &source)?;
 
-        let Some(current) = lowered.block else { return Ok(Some(lowered)); };
+        let Some(current) = lowered.block else {
+            return Ok(Some(lowered));
+        };
 
         let message = lowered.value.expect("testing failure retains its staged message value");
 
-        let current = self.lower_primitive_requirements(
-            expression,
-            current,
-            &source,
-            selection,
-            std::slice::from_ref(&message),
-        )?;
+        let current =
+            self.lower_primitive_requirements(expression, current, &source, selection, std::slice::from_ref(&message))?;
 
-        let report_type =
-            self.representation_type(bray_compiler_known::RepresentationRole::PanicReport)?;
+        let report_type = self.representation_type(bray_compiler_known::RepresentationRole::PanicReport)?;
 
         let report = self.push_panic_report(
             expression,

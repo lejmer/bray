@@ -210,8 +210,8 @@ mod tests {
     use std::mem::size_of;
 
     use super::{
-        AnyBoundNodeId, BoundBlockId, BoundCallableBodyId, BoundExpressionId, BoundNodeKind,
-        BoundPatternId, ExactBoundNodeId,
+        AnyBoundNodeId, BoundBlockId, BoundCallableBodyId, BoundExpressionId, BoundNodeKind, BoundPatternId,
+        ExactBoundNodeId,
     };
     use crate::BoundUnitId;
 

@@ -4,21 +4,18 @@ use bray_bound_tree::{BoundCallResult, BoundCallableTarget, BoundResolvedCall};
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
-    CallableAbi, CallableConstness, CallableDependencyContracts, CallableInstanceData,
-    CallableParameterData, CallableParameterMode, CallablePosition, CallableSignature,
-    CallableSignatureTemplate, CallableTrust, CallableTypeData, GenericArgument, GenericOwnerId,
-    GenericParameterSymbolId, GenericSubstitutionData, GenericSubstitutionId,
-    PredicateInstanceData, TypeData, TypeExpressionTemplate, TypeId,
+    CallableAbi, CallableConstness, CallableDependencyContracts, CallableInstanceData, CallableParameterData,
+    CallableParameterMode, CallablePosition, CallableSignature, CallableSignatureTemplate, CallableTrust,
+    CallableTypeData, GenericArgument, GenericOwnerId, GenericParameterSymbolId, GenericSubstitutionData,
+    GenericSubstitutionId, PredicateInstanceData, TypeData, TypeExpressionTemplate, TypeId,
 };
 
 use crate::{
-    CallableCandidate, CallableCandidateState, CheckedConstantTerms, CheckerQueryError,
-    CheckerQueryResult, normalize_callable_signature, resolve_callable_signature_template,
-    resolve_type_expression_template,
+    CallableCandidate, CallableCandidateState, CheckedConstantTerms, CheckerQueryError, CheckerQueryResult,
+    normalize_callable_signature, resolve_callable_signature_template, resolve_type_expression_template,
 };
 use bray_bound_tree::{
-    CallableCandidateTemplateState, CallableDeclarationCandidateTemplate,
-    PredicateCandidateTemplate,
+    CallableCandidateTemplateState, CallableDeclarationCandidateTemplate, PredicateCandidateTemplate,
 };
 
 pub(crate) enum TemplateResolution<T> {
@@ -38,11 +35,10 @@ where
         return Ok(TemplateResolution::Unsupported);
     }
 
-    let arguments =
-        match resolve_generic_arguments(request, template.generic_arguments(), diagnostics)? {
-            TemplateResolution::Resolved(arguments) => arguments,
-            TemplateResolution::Unsupported => return Ok(TemplateResolution::Unsupported),
-        };
+    let arguments = match resolve_generic_arguments(request, template.generic_arguments(), diagnostics)? {
+        TemplateResolution::Resolved(arguments) => arguments,
+        TemplateResolution::Unsupported => return Ok(TemplateResolution::Unsupported),
+    };
 
     resolve_predicate_candidate_with_arguments(request, template, arguments, diagnostics)
 }
@@ -56,8 +52,7 @@ pub(super) fn resolve_open_predicate_candidate<C>(
 where
     C: crate::CheckerRequestContext + ?Sized,
 {
-    let arguments =
-        open_generic_arguments_with_prefix(request, explicit, template.generic().parameters());
+    let arguments = open_generic_arguments_with_prefix(request, explicit, template.generic().parameters());
 
     match resolve_predicate_candidate_with_arguments(request, template, arguments, diagnostics)? {
         TemplateResolution::Resolved(candidate) => Ok(candidate),
@@ -91,9 +86,7 @@ where
     let mut parameters = Vec::with_capacity(template.signature().parameters().len());
 
     for parameter in template.signature().parameters() {
-        let TemplateResolution::Resolved(ty) =
-            resolve_type_template(request, parameter.ty(), diagnostics)?
-        else {
+        let TemplateResolution::Resolved(ty) = resolve_type_template(request, parameter.ty(), diagnostics)? else {
             return Ok(TemplateResolution::Unsupported);
         };
 
@@ -109,8 +102,7 @@ where
         ));
     }
 
-    let result =
-        crate::representation::representation_type(request, RepresentationRole::ScalarBool);
+    let result = crate::representation::representation_type(request, RepresentationRole::ScalarBool);
 
     let dependencies = request
         .semantic_values()
@@ -136,10 +128,7 @@ where
         .intern_type(TypeData::Callable(callable)).unwrap_or_else(|error| panic!("The canonical semantic value store rejected a construction or lookup operation. in resolve_predicate_candidate_with_arguments: {error:?}"));
 
     let resolution = BoundResolvedCall::new(
-        BoundCallableTarget::Predicate(PredicateInstanceData::new(
-            template.definition(),
-            substitution,
-        )),
+        BoundCallableTarget::Predicate(PredicateInstanceData::new(template.definition(), substitution)),
         [],
         BoundCallResult::Immediate(result),
     );
@@ -170,7 +159,10 @@ where
         .map(|parameter| {
             request
                 .semantic_values()
-                .intern_generic_parameter_argument(parameter).unwrap_or_else(|error| panic!("open_generic_arguments must satisfy its checked construction contract: {error:?}"))
+                .intern_generic_parameter_argument(parameter)
+                .unwrap_or_else(|error| {
+                    panic!("open_generic_arguments must satisfy its checked construction contract: {error:?}")
+                })
         })
         .collect()
 }
@@ -209,11 +201,10 @@ where
         return Ok(Some(TemplateResolution::Unsupported));
     }
 
-    let arguments =
-        match resolve_generic_arguments(request, template.generic_arguments(), diagnostics)? {
-            TemplateResolution::Resolved(arguments) => arguments,
-            TemplateResolution::Unsupported => return Ok(Some(TemplateResolution::Unsupported)),
-        };
+    let arguments = match resolve_generic_arguments(request, template.generic_arguments(), diagnostics)? {
+        TemplateResolution::Resolved(arguments) => arguments,
+        TemplateResolution::Unsupported => return Ok(Some(TemplateResolution::Unsupported)),
+    };
 
     resolve_declaration_candidate_with_arguments(request, template, arguments, diagnostics)
 }
@@ -227,8 +218,7 @@ pub(super) fn resolve_open_declaration_candidate<C>(
 where
     C: crate::CheckerRequestContext + ?Sized,
 {
-    let arguments =
-        open_generic_arguments_with_prefix(request, explicit, template.generic().parameters());
+    let arguments = open_generic_arguments_with_prefix(request, explicit, template.generic().parameters());
 
     resolve_declaration_candidate_with_arguments(request, template, arguments, diagnostics)
 }
@@ -254,13 +244,9 @@ where
     let substitution = values
         .intern_generic_substitution(substitution).unwrap_or_else(|error| panic!("The canonical semantic value store rejected a construction or lookup operation. in resolve_declaration_candidate_with_arguments: {error:?}"));
 
-    let inherited =
-        request
-            .context()
-            .inherited_callable_substitution(CallableInstanceData::new(
-                template.definition(),
-                substitution,
-            ))?;
+    let inherited = request
+        .context()
+        .inherited_callable_substitution(CallableInstanceData::new(template.definition(), substitution))?;
 
     diagnostics.add_range(inherited.diagnostics().iter().cloned());
 
@@ -268,11 +254,10 @@ where
         return Ok(None);
     };
 
-    let mut signature =
-        match resolve_signature(request, template.signature(), substitution, diagnostics)? {
-            TemplateResolution::Resolved(signature) => signature,
-            TemplateResolution::Unsupported => return Ok(Some(TemplateResolution::Unsupported)),
-        };
+    let mut signature = match resolve_signature(request, template.signature(), substitution, diagnostics)? {
+        TemplateResolution::Resolved(signature) => signature,
+        TemplateResolution::Unsupported => return Ok(Some(TemplateResolution::Unsupported)),
+    };
 
     let callable_type = values.type_data(signature.callable_type());
 
@@ -282,16 +267,17 @@ where
         );
     };
 
-    let callable_owner =
-        GenericOwnerId::try_new(template.definition().symbol()).unwrap_or_else(|| {
-            panic!("resolve_declaration_candidate_with_arguments requires generic callable owner")
-        });
+    let callable_owner = GenericOwnerId::try_new(template.definition().symbol())
+        .unwrap_or_else(|| panic!("resolve_declaration_candidate_with_arguments requires generic callable owner"));
 
     let callable_substitution = if callable_owner == template.generic().owner() {
         substitution
     } else {
-        values
-            .inherit_generic_substitution(substitution, callable_owner).unwrap_or_else(|error| panic!("resolve_declaration_candidate_with_arguments must satisfy its checked construction contract: {error:?}"))
+        values.inherit_generic_substitution(substitution, callable_owner).unwrap_or_else(|error| {
+            panic!(
+                "resolve_declaration_candidate_with_arguments must satisfy its checked construction contract: {error:?}"
+            )
+        })
     };
 
     {
@@ -334,31 +320,25 @@ where
     let key = template.key().clone();
 
     Ok(Some(TemplateResolution::Resolved(
-        CallableCandidate::new(
-            key,
-            resolution,
-            signature,
-            defaults,
-            candidate_state(template.state()),
-        )
-        .with_generic_substitution(substitution)
-        .with_parameter_borrows(
-            template
-                .signature()
-                .parameter_type_templates(values)
-                .expect("callable candidate must have parameter type templates")
-                .iter()
-                .map(|template| match template {
-                    TypeExpressionTemplate::Borrow { kind, .. } => Some(*kind),
-                    TypeExpressionTemplate::Resolved(ty) => match values.type_data(*ty) {
-                        TypeData::Borrow { kind, .. } => Some(*kind),
+        CallableCandidate::new(key, resolution, signature, defaults, candidate_state(template.state()))
+            .with_generic_substitution(substitution)
+            .with_parameter_borrows(
+                template
+                    .signature()
+                    .parameter_type_templates(values)
+                    .expect("callable candidate must have parameter type templates")
+                    .iter()
+                    .map(|template| match template {
+                        TypeExpressionTemplate::Borrow { kind, .. } => Some(*kind),
+                        TypeExpressionTemplate::Resolved(ty) => match values.type_data(*ty) {
+                            TypeData::Borrow { kind, .. } => Some(*kind),
+                            _ => None,
+                        },
                         _ => None,
-                    },
-                    _ => None,
-                }),
-        )
-        .with_contract(template.contract().clone())
-        .with_generic_constraints(template.generic().constraints().iter().cloned()),
+                    }),
+            )
+            .with_contract(template.contract().clone())
+            .with_generic_constraints(template.generic().constraints().iter().cloned()),
     )))
 }
 
@@ -375,14 +355,11 @@ where
         TemplateResolution::Unsupported => return Ok(TemplateResolution::Unsupported),
     };
 
-    let Some(ty) =
-        resolve_type_expression_template(request.semantic_values(), template, &constants)
-    else {
+    let Some(ty) = resolve_type_expression_template(request.semantic_values(), template, &constants) else {
         return Ok(TemplateResolution::Unsupported);
     };
 
-    crate::normalize_type_valued_members(request.context(), ty, diagnostics)
-        .map(TemplateResolution::Resolved)
+    crate::normalize_type_valued_members(request.context(), ty, diagnostics).map(TemplateResolution::Resolved)
 }
 
 pub(crate) fn resolve_signature<C>(
@@ -394,31 +371,19 @@ pub(crate) fn resolve_signature<C>(
 where
     C: crate::CheckerRequestContext + ?Sized,
 {
-    let constants = match checked_terms(
-        request,
-        [template.callable_type(), template.result()],
-        diagnostics,
-    )? {
+    let constants = match checked_terms(request, [template.callable_type(), template.result()], diagnostics)? {
         TemplateResolution::Resolved(constants) => constants,
         TemplateResolution::Unsupported => return Ok(TemplateResolution::Unsupported),
     };
 
-    let Some(signature) = resolve_callable_signature_template(
-        request.semantic_values(),
-        template,
-        substitution,
-        &constants,
-    ) else {
+    let Some(signature) =
+        resolve_callable_signature_template(request.semantic_values(), template, substitution, &constants)
+    else {
         return Ok(TemplateResolution::Unsupported);
     };
 
-    normalize_callable_signature(
-        request.context(),
-        signature,
-        Some(substitution),
-        diagnostics,
-    )
-    .map(TemplateResolution::Resolved)
+    normalize_callable_signature(request.context(), signature, Some(substitution), diagnostics)
+        .map(TemplateResolution::Resolved)
 }
 
 pub(super) fn resolve_generic_arguments<C>(
@@ -436,12 +401,8 @@ where
         match argument {
             bray_symbols::GenericArgumentTemplate::Resolved(argument) => {
                 let argument = match argument {
-                    GenericArgument::Type(ty) => {
-                        GenericArgument::Type(normalizer.normalize_type(*ty)?)
-                    }
-                    GenericArgument::Constant(term) => {
-                        GenericArgument::Constant(normalizer.normalize_term(*term)?)
-                    }
+                    GenericArgument::Type(ty) => GenericArgument::Type(normalizer.normalize_type(*ty)?),
+                    GenericArgument::Constant(term) => GenericArgument::Constant(normalizer.normalize_term(*term)?),
                 };
 
                 diagnostics.extend(normalizer.take_diagnostics());
@@ -449,9 +410,7 @@ where
                 resolved.push(argument);
             }
             bray_symbols::GenericArgumentTemplate::Type(ty) => {
-                let TemplateResolution::Resolved(ty) =
-                    resolve_type_template(request, ty, diagnostics)?
-                else {
+                let TemplateResolution::Resolved(ty) = resolve_type_template(request, ty, diagnostics)? else {
                     return Ok(TemplateResolution::Unsupported);
                 };
 
@@ -493,9 +452,7 @@ where
     let mut diagnostics = DiagnosticBag::new();
 
     match resolve_generic_arguments(request, arguments, &mut diagnostics) {
-        Ok(TemplateResolution::Resolved(arguments)) => {
-            crate::CheckerOutcome::complete(Some(arguments), diagnostics)
-        }
+        Ok(TemplateResolution::Resolved(arguments)) => crate::CheckerOutcome::complete(Some(arguments), diagnostics),
         Ok(TemplateResolution::Unsupported) => crate::CheckerOutcome::complete(None, diagnostics),
         Err(CheckerQueryError::Cancelled) => crate::CheckerOutcome::Cancelled,
         Err(CheckerQueryError::Upstream(error)) => crate::CheckerOutcome::UpstreamFailure(error),
@@ -532,9 +489,7 @@ where
 
     Ok(CheckedConstantTerms::try_from_terms(terms)
         .map(TemplateResolution::Resolved)
-        .unwrap_or_else(|error| {
-            panic!("checked_terms must satisfy its checked construction contract: {error:?}")
-        }))
+        .unwrap_or_else(|error| panic!("checked_terms must satisfy its checked construction contract: {error:?}")))
 }
 
 /// Resolves the immediate or lazy result of a closed callable signature.
@@ -555,9 +510,7 @@ where
     .expect("checked callable invocation retains its semantic result representation")
 }
 
-pub(super) const fn candidate_state(
-    state: CallableCandidateTemplateState,
-) -> CallableCandidateState {
+pub(super) const fn candidate_state(state: CallableCandidateTemplateState) -> CallableCandidateState {
     match state {
         CallableCandidateTemplateState::Visible => CallableCandidateState::Available,
         CallableCandidateTemplateState::Inaccessible => CallableCandidateState::Inaccessible,

@@ -24,8 +24,16 @@ impl<'a, 'view, C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'a, 'view
         entry.clear();
         entry.extend_from_slice(assumptions);
         self.excluded_edges = excluded_edges;
-        self.candidate_evidence.get_mut().expect("candidate evidence lock is not poisoned").clear();
-        self.consumed_completion_dependencies.get_mut().expect("completion dependency lock is not poisoned").clear();
+
+        self.candidate_evidence
+            .get_mut()
+            .expect("candidate evidence lock is not poisoned")
+            .clear();
+
+        self.consumed_completion_dependencies
+            .get_mut()
+            .expect("completion dependency lock is not poisoned")
+            .clear();
 
         let mut reached_acyclic = BTreeSet::new();
 
@@ -118,15 +126,20 @@ pub(crate) fn prepare_execution_flow<'a, 'view, C: CheckerRequestContext + ?Size
                 .declaration_symbol::<bray_symbols::PredicateSymbolId>(&key)
                 .map(|predicate| (predicate.into(), preserves_contents, pointers))
         })
-        .fold((BTreeMap::new(), BTreeSet::new()), |(mut pointers, mut contents), (predicate, preserves_contents, arguments)| {
-            pointers.insert(predicate, arguments);
+        .fold(
+            (BTreeMap::new(), BTreeSet::new()),
+            |(mut pointers, mut contents), (predicate, preserves_contents, arguments)| {
+                pointers.insert(predicate, arguments);
 
-            // Initialization observes pointer values too, but writes must still
-            // invalidate it independently of spatial permissions.
-            if preserves_contents { contents.insert(predicate); }
+                // Initialization observes pointer values too, but writes must still
+                // invalidate it independently of spatial permissions.
+                if preserves_contents {
+                    contents.insert(predicate);
+                }
 
-            (pointers, contents)
-        });
+                (pointers, contents)
+            },
+        );
 
     let owned_allocation = request
         .context()

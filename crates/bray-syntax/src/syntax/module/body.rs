@@ -2,11 +2,11 @@ use super::item::{ExportDeclarationSyntax, UsingDeclarationSyntax};
 use crate::SyntaxKind;
 use crate::node::define_source_syntax_node;
 use crate::{
-    CallableContractDeclarationSyntax, CallableOverloadDeclarationSyntax,
-    ConstantDeclarationSyntax, FunctionDeclarationSyntax, ImplementationOverloadDeclarationSyntax,
-    InherentImplementationDeclarationSyntax, NamedTraitImplementationDeclarationSyntax,
-    PredicateDeclarationSyntax, StaticDeclarationSyntax, StructDeclarationSyntax,
-    TraitDeclarationSyntax, UnionDeclarationSyntax, UnnamedTraitImplementationDeclarationSyntax,
+    CallableContractDeclarationSyntax, CallableOverloadDeclarationSyntax, ConstantDeclarationSyntax,
+    FunctionDeclarationSyntax, ImplementationOverloadDeclarationSyntax, InherentImplementationDeclarationSyntax,
+    NamedTraitImplementationDeclarationSyntax, PredicateDeclarationSyntax, StaticDeclarationSyntax,
+    StructDeclarationSyntax, TraitDeclarationSyntax, UnionDeclarationSyntax,
+    UnnamedTraitImplementationDeclarationSyntax,
 };
 
 define_source_syntax_node! {

@@ -22,8 +22,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         if let Some(effects) = call_effects {
             self.record_resolved_effects(&state.memory, effects, Some(&mut state.effect_prefix));
-        } else if self.call_attempt(kind).is_some() || kind.explicit_attempt_expression()
-            .is_some_and(|expression| self.memory.operation(expression).is_some())
+        } else if self.call_attempt(kind).is_some()
+            || kind
+                .explicit_attempt_expression()
+                .is_some_and(|expression| self.memory.operation(expression).is_some())
         {
             self.record_effect(DependencyStorageEffect::Unknown, Some(&mut state.effect_prefix));
         }
@@ -40,25 +42,41 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         roots: Option<&[Target]>,
         escaped: &std::collections::BTreeSet<Target>,
     ) -> Option<StorageInvalidation> {
+        let mut observed = effects
+            .map(|effects| {
+                let mut invalidation =
+                    self.resolved_observations(&state.memory, effects, roots.into_iter().flatten().cloned(), escaped);
 
-        let mut observed = effects.map(|effects| {
-            let mut invalidation = self.resolved_observations(&state.memory, effects, roots.into_iter().flatten().cloned(), escaped);
+                if invalidation.observation_transition() != bray_bound_tree::StorageObservationTransition::Unchanged
+                    && let StorageInvalidation::Observed { snapshots, .. } = &mut invalidation
+                {
+                    // An unchanged descriptor exposes the new contents of exactly its reached referent.
+                    snapshots.extend(returned_referents.into_iter().filter(|(_, observed)| {
+                        effects
+                            .iter()
+                            .filter_map(Effect::mutation)
+                            .any(|(changed, _)| observed.target.contains(changed))
+                    }));
+                }
 
-            if invalidation.observation_transition() != bray_bound_tree::StorageObservationTransition::Unchanged
-                && let StorageInvalidation::Observed { snapshots, .. } = &mut invalidation {
-                // An unchanged descriptor exposes the new contents of exactly its reached referent.
-                snapshots.extend(returned_referents.into_iter().filter(|(_, observed)| {
-                    effects.iter().filter_map(Effect::mutation).any(|(changed, _)| observed.target.contains(changed))
-                }));
-            }
-
-            invalidation
-        }).or_else(|| {
-            roots.map(|roots| self.opaque_observations_with_escapes(&state.memory, (roots.iter().cloned(), false), escaped, &[], false))
-        }).or_else(|| {
-            kind.explicit_attempt_expression().is_some_and(|expression| self.memory.operation(expression).is_some())
-                .then(StorageInvalidation::unknown)
-        });
+                invalidation
+            })
+            .or_else(|| {
+                roots.map(|roots| {
+                    self.opaque_observations_with_escapes(
+                        &state.memory,
+                        (roots.iter().cloned(), false),
+                        escaped,
+                        &[],
+                        false,
+                    )
+                })
+            })
+            .or_else(|| {
+                kind.explicit_attempt_expression()
+                    .is_some_and(|expression| self.memory.operation(expression).is_some())
+                    .then(StorageInvalidation::unknown)
+            });
 
         if local.is_empty() {
             return observed;
@@ -67,9 +85,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let local_observations = if local.iter().any(Effect::may_reach_all_inputs) {
             StorageInvalidation::unknown()
         } else {
-            let transition = if local.iter().all(|effect| {
-                matches!(effect.mutation(), Some((_, DependencyMutationKind::Consume)))
-            }) {
+            let transition = if local
+                .iter()
+                .all(|effect| matches!(effect.mutation(), Some((_, DependencyMutationKind::Consume))))
+            {
                 bray_bound_tree::StorageObservationTransition::Transfer
             } else {
                 bray_bound_tree::StorageObservationTransition::Unknown
@@ -77,7 +96,8 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
             let targets = local.iter().filter_map(Effect::mutation).map(|(target, _)| target);
 
-            self.target_observations(&state.memory, targets).with_observation_transition(transition)
+            self.target_observations(&state.memory, targets)
+                .with_observation_transition(transition)
         };
 
         if let Some(observed) = &mut observed {
@@ -98,12 +118,11 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     ) {
         if self.call_attempt(kind).is_some()
             && kind.occurrence().expression().is_some_and(|expression| {
-                !matches!(
-                    kind.occurrence(),
-                    bray_bound_tree::BoundExecutionSite::Node(_)
-                ) || self.memory.operation(expression).is_none_or(|operation| {
-                    crate::memory::execution::commits_buffer_cleanup(operation.kind())
-                })
+                !matches!(kind.occurrence(), bray_bound_tree::BoundExecutionSite::Node(_))
+                    || self
+                        .memory
+                        .operation(expression)
+                        .is_none_or(|operation| crate::memory::execution::commits_buffer_cleanup(operation.kind()))
             })
         {
             let occurrence = kind.occurrence();
@@ -130,42 +149,55 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let entry = execution.admitted_call(occurrence);
         let result = self.invocation_result(occurrence).map(Target::storage);
 
-        self.resolve_effects(&state.memory, storage, (effects, entry, result.as_ref().map(|result| (occurrence, result))),
-            || entry?.argument_regions(contract.input_count()), |subject, path, indirect| {
-            let values = self.request.semantic_values();
-            let root = subject.subject_root();
+        self.resolve_effects(
+            &state.memory,
+            storage,
+            (effects, entry, result.as_ref().map(|result| (occurrence, result))),
+            || entry?.argument_regions(contract.input_count()),
+            |subject, path, indirect| {
+                let values = self.request.semantic_values();
+                let root = subject.subject_root();
 
-            if root.is_static() {
-                let start = path.map_or_else(|| self.static_location(subject), |_| {
-                    self.static_location(&DependencySubject::root(root))
-                })?;
+                if root.is_static() {
+                    let start = path.map_or_else(
+                        || self.static_location(subject),
+                        |_| self.static_location(&DependencySubject::root(root)),
+                    )?;
 
-                return state.memory.reference_effect_targets(values, start, path, indirect);
-            }
+                    return state.memory.reference_effect_targets(values, start, path, indirect);
+                }
 
-            if root == bray_symbols::DependencySubjectRoot::Result {
-                return None;
-            }
+                if root == bray_symbols::DependencySubjectRoot::Result {
+                    return None;
+                }
 
-            let path = self.invocation_reference_path(occurrence, root, path?)?;
+                let path = self.invocation_reference_path(occurrence, root, path?)?;
 
-            if indirect || !path.steps().is_empty() {
+                if indirect || !path.steps().is_empty() {
+                    let captured = self.execution.invocation_capture(entry?, occurrence, root)?;
+
+                    return state.memory.captured_effect_targets(values, captured, &path, indirect);
+                }
+
+                let slot = self.invocation_place(occurrence, root)?;
+                let target = Target::storage(slot).project(path.projections());
+
+                Some(vec![bray_bound_tree::StorageMutationTarget::location(target)])
+            },
+            |subject, path, ty, include_inline| {
+                let root = subject.subject_root();
+                let path = self.invocation_reference_path(occurrence, root, path)?;
                 let captured = self.execution.invocation_capture(entry?, occurrence, root)?;
 
-                return state.memory.captured_effect_targets(values, captured, &path, indirect);
-            }
-
-            let slot = self.invocation_place(occurrence, root)?;
-            let target = Target::storage(slot).project(path.projections());
-
-            Some(vec![bray_bound_tree::StorageMutationTarget::location(target)])
-        }, |subject, path, ty, include_inline| {
-            let root = subject.subject_root();
-            let path = self.invocation_reference_path(occurrence, root, path)?;
-            let captured = self.execution.invocation_capture(entry?, occurrence, root)?;
-
-            state.memory.captured_cleanup_effects(self.request.semantic_values(), captured, &path, ty, include_inline)
-        })
+                state.memory.captured_cleanup_effects(
+                    self.request.semantic_values(),
+                    captured,
+                    &path,
+                    ty,
+                    include_inline,
+                )
+            },
+        )
     }
 
     pub(super) fn call_effect_outcomes<'outcome>(
@@ -177,8 +209,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         (admitted, pure): (&[(usize, &'outcome bray_symbols::CapturedValueOutcome)], bool),
         failure_prefixes: &mut EffectRows,
     ) -> EffectOutcomes {
-        let mut selection = SelectedEffectRows::new(contracts.deferred_effect_outcomes().is_none()
-            && admitted.len() != contracts.captured_values().len());
+        let mut selection = SelectedEffectRows::new(
+            contracts.deferred_effect_outcomes().is_none() && admitted.len() != contracts.captured_values().len(),
+        );
 
         selection.apply_pure_normal_bound(pure);
 
@@ -190,11 +223,15 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let failures = contracts.reports().failures();
 
         if failures.is_some() {
-            let retained = DependencyFailureKind::ALL.into_iter().flat_map(|kind| {
-                self.execution.invocation_failure_rows(execution, occurrence, kind)
-                    .flatten()
-                    .map(move |row| StorageEffectRow::Abnormal(kind, row))
-            }).collect::<std::collections::BTreeSet<_>>();
+            let retained = DependencyFailureKind::ALL
+                .into_iter()
+                .flat_map(|kind| {
+                    self.execution
+                        .invocation_failure_rows(execution, occurrence, kind)
+                        .flatten()
+                        .map(move |row| StorageEffectRow::Abnormal(kind, row))
+                })
+                .collect::<std::collections::BTreeSet<_>>();
 
             selection.select_failures(
                 failures,
@@ -207,9 +244,11 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             self.call_effects(state, execution, occurrence, std::slice::from_ref(effect))
         });
 
-        let cells = bray_symbols::common_cell_changes(admitted.iter().map(|(index, _)| {
-            prefixes.get(&StorageEffectRow::NormalCells(*index))
-        }));
+        let cells = bray_symbols::common_cell_changes(
+            admitted
+                .iter()
+                .map(|(index, _)| prefixes.get(&StorageEffectRow::NormalCells(*index))),
+        );
 
         if let Some(cells) = cells {
             state.memory.stage_cell_changes(occurrence, &cells);

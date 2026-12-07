@@ -25,11 +25,8 @@ pub(super) fn braced_body_is_empty(node: SyntaxNodeView<'_>) -> bool {
         return false;
     };
 
-    let whitespace_only = |trivia: &[SyntaxTrivia]| {
-        trivia
-            .iter()
-            .all(|trivia| trivia.kind() == SyntaxKind::WhitespaceTrivia)
-    };
+    let whitespace_only =
+        |trivia: &[SyntaxTrivia]| trivia.iter().all(|trivia| trivia.kind() == SyntaxKind::WhitespaceTrivia);
 
     open.kind() == SyntaxKind::OpenBraceToken
         && close.kind() == SyntaxKind::CloseBraceToken
@@ -47,9 +44,7 @@ pub(super) fn compact_match_arm_body_is_empty(node: SyntaxNodeView<'_>) -> Optio
         return Some(true);
     };
 
-    if items.next().is_some()
-        || item.expression().is_none() && item.generator_iteration_expression().is_none()
-    {
+    if items.next().is_some() || item.expression().is_none() && item.generator_iteration_expression().is_none() {
         return None;
     }
 

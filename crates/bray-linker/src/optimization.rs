@@ -143,10 +143,7 @@ impl OptimizationReportRequest {
     }
 
     pub(crate) fn environment(&self) -> (OsString, OsString) {
-        (
-            OsString::from(REPORT_ENVIRONMENT),
-            self.path.as_os_str().to_owned(),
-        )
+        (OsString::from(REPORT_ENVIRONMENT), self.path.as_os_str().to_owned())
     }
 
     pub(crate) fn prepare(&self) -> Result<(), LinkOptimizationReportProblem> {
@@ -161,8 +158,7 @@ impl OptimizationReportRequest {
             kind => LinkOptimizationReportProblem::Inaccessible(kind),
         })?;
 
-        let raw: RawReport =
-            serde_json::from_slice(&bytes).map_err(|_| LinkOptimizationReportProblem::Malformed)?;
+        let raw: RawReport = serde_json::from_slice(&bytes).map_err(|_| LinkOptimizationReportProblem::Malformed)?;
 
         let report = raw.validate(&self.expected_toolchain, self.expected_driver)?;
 
@@ -220,15 +216,11 @@ impl RawReport {
         expected_driver: &str,
     ) -> Result<LinkOptimizationReport, LinkOptimizationReportProblem> {
         if self.format != FORMAT {
-            return Err(LinkOptimizationReportProblem::UnsupportedFormat(
-                self.format,
-            ));
+            return Err(LinkOptimizationReportProblem::UnsupportedFormat(self.format));
         }
 
         if self.toolchain != expected_toolchain {
-            return Err(LinkOptimizationReportProblem::ToolchainMismatch(
-                self.toolchain,
-            ));
+            return Err(LinkOptimizationReportProblem::ToolchainMismatch(self.toolchain));
         }
 
         if self.driver != expected_driver {
@@ -340,9 +332,7 @@ mod tests {
 
         assert_eq!(
             request.read(),
-            Err(LinkOptimizationReportProblem::DriverMismatch(
-                "elf".to_owned()
-            ))
+            Err(LinkOptimizationReportProblem::DriverMismatch("elf".to_owned()))
         );
 
         request.abandon();
@@ -394,9 +384,7 @@ mod tests {
 
         assert_eq!(
             report.validate("current-linker", "coff"),
-            Err(LinkOptimizationReportProblem::ToolchainMismatch(
-                "stale-linker".to_owned()
-            ))
+            Err(LinkOptimizationReportProblem::ToolchainMismatch("stale-linker".to_owned()))
         );
     }
 }

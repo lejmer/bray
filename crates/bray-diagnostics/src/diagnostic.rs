@@ -180,32 +180,23 @@ mod tests {
 
     use super::Diagnostic;
     use crate::{
-        DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticId, DiagnosticKind,
-        DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind,
-        DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticSourceEdit,
-        DiagnosticSuggestion, DiagnosticSuggestionApplicability, DiagnosticSuggestionKind,
-        SeverityKind,
+        DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticId, DiagnosticKind, DiagnosticLabel,
+        DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation,
+        DiagnosticRelatedLocationKind, DiagnosticSourceEdit, DiagnosticSuggestion, DiagnosticSuggestionApplicability,
+        DiagnosticSuggestionKind, SeverityKind,
     };
 
     #[test]
     fn diagnostics_publish_structured_locale_neutral_data() {
-        let span = SourceSpan::new(
-            SourceId::new(1),
-            TextRange::new(TextSize::new(3), TextSize::new(4)),
-        );
+        let span = SourceSpan::new(SourceId::new(1), TextRange::new(TextSize::new(3), TextSize::new(4)));
 
-        let arg = DiagnosticArg::new(
-            DiagnosticArgName::Character,
-            DiagnosticArgValue::Character('\u{0}'),
-        );
+        let arg = DiagnosticArg::new(DiagnosticArgName::Character, DiagnosticArgValue::Character('\u{0}'));
 
-        let label = DiagnosticLabel::primary(DiagnosticLabelKind::InvalidCharacter, span)
-            .with_arg(arg.clone());
+        let label = DiagnosticLabel::primary(DiagnosticLabelKind::InvalidCharacter, span).with_arg(arg.clone());
 
         let note = DiagnosticNote::new(DiagnosticNoteKind::CharacterNotAccepted);
 
-        let related =
-            DiagnosticRelatedLocation::new(DiagnosticRelatedLocationKind::RequirementOrigin, span);
+        let related = DiagnosticRelatedLocation::new(DiagnosticRelatedLocationKind::RequirementOrigin, span);
 
         let suggestion = DiagnosticSuggestion::try_edits(
             DiagnosticSuggestionKind::ReplaceWithLineFeed,

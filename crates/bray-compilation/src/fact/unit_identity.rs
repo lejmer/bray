@@ -23,8 +23,7 @@ impl BoundUnitIdentityMap {
                 return bray_syntax::SyntaxWalkControl::Continue;
             };
 
-            let source =
-                BoundSourceAnchor::new(SyntaxAnchor::from_node(&node), node.source().version());
+            let source = BoundSourceAnchor::new(SyntaxAnchor::from_node(&node), node.source().version());
 
             let Ok(ordinal) = u32::try_from(source_ordinals.len()) else {
                 overflowed = Some(source_ordinals.len());
@@ -52,31 +51,22 @@ impl BoundUnitIdentityMap {
     pub(crate) fn unit_id(&self, key: &BoundUnitKey) -> Result<BoundUnitId, FactQueryError> {
         // Identity failures escape this borrowed lookup and therefore own their exact unit keys.
         let Some(source_ordinal) = self.source_ordinals.get(&key.source()).copied() else {
-            panic!(
-                "query runtime UnknownUnitSource contract failed: unit={:?}",
-                key
-            );
+            panic!("query runtime UnknownUnitSource contract failed: unit={:?}", key);
         };
 
         let Some(raw) = source_ordinal
             .checked_mul(UNIT_KIND_COUNT)
             .and_then(|base| base.checked_add(unit_kind_ordinal(key.kind())))
         else {
-            return Err(FactRuntimeFailure::UnitIdentityCapacityExhausted {
-                unit: key.clone(),
-                source_ordinal,
-            }
-            .into());
+            return Err(FactRuntimeFailure::UnitIdentityCapacityExhausted { unit: key.clone(), source_ordinal }.into());
         };
 
         let unit = BoundUnitId::new(raw);
 
-        let mut claimed_units = self.claimed_units.lock().unwrap_or_else(|_| {
-            panic!(
-                "query runtime UnitIdentityStatePoisoned contract failed: unit={:?}",
-                key
-            )
-        });
+        let mut claimed_units = self
+            .claimed_units
+            .lock()
+            .unwrap_or_else(|_| panic!("query runtime UnitIdentityStatePoisoned contract failed: unit={:?}", key));
 
         if let Some(existing) = claimed_units.get(&unit) {
             return if existing == key {
@@ -133,9 +123,8 @@ mod tests {
             claimed_units: Mutex::new(BTreeMap::new()),
         };
 
-        let panic =
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| identities.unit_id(&key)))
-                .expect_err("compiler invariant must panic");
+        let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| identities.unit_id(&key)))
+            .expect_err("compiler invariant must panic");
 
         let message = bray_testing::panic_payload_text(panic.as_ref());
 
@@ -179,10 +168,8 @@ mod tests {
             claimed_units: Mutex::new(BTreeMap::from([(BoundUnitId::new(0), existing.clone())])),
         };
 
-        let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            identities.unit_id(&requested)
-        }))
-        .expect_err("compiler invariant must panic");
+        let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| identities.unit_id(&requested)))
+            .expect_err("compiler invariant must panic");
 
         let message = bray_testing::panic_payload_text(panic.as_ref());
 
@@ -207,9 +194,8 @@ mod tests {
             panic!("poison unit identity state");
         }));
 
-        let panic =
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| identities.unit_id(&key)))
-                .expect_err("compiler invariant must panic");
+        let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| identities.unit_id(&key)))
+            .expect_err("compiler invariant must panic");
 
         let message = bray_testing::panic_payload_text(panic.as_ref());
 

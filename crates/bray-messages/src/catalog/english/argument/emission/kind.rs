@@ -1,7 +1,7 @@
 use bray_diagnostics::{
     DiagnosticArtifactRequirement, DiagnosticAssemblySyntaxKind, DiagnosticDebugInformationMode,
-    DiagnosticDebugOutputMode, DiagnosticLinkInputKind, DiagnosticLinkedArtifactKind,
-    DiagnosticLinkedProductKind, DiagnosticProductKind,
+    DiagnosticDebugOutputMode, DiagnosticLinkInputKind, DiagnosticLinkedArtifactKind, DiagnosticLinkedProductKind,
+    DiagnosticProductKind,
 };
 
 pub(crate) const fn format_english_link_input_kind(kind: DiagnosticLinkInputKind) -> &'static str {
@@ -16,9 +16,7 @@ pub(crate) const fn format_english_link_input_kind(kind: DiagnosticLinkInputKind
     }
 }
 
-pub(crate) const fn format_english_linked_artifact_kind(
-    kind: DiagnosticLinkedArtifactKind,
-) -> &'static str {
+pub(crate) const fn format_english_linked_artifact_kind(kind: DiagnosticLinkedArtifactKind) -> &'static str {
     match kind {
         DiagnosticLinkedArtifactKind::Executable => "executable",
         DiagnosticLinkedArtifactKind::SharedLibrary => "shared library",
@@ -29,9 +27,7 @@ pub(crate) const fn format_english_linked_artifact_kind(
     }
 }
 
-pub(crate) const fn format_english_linked_product_kind(
-    kind: DiagnosticLinkedProductKind,
-) -> &'static str {
+pub(crate) const fn format_english_linked_product_kind(kind: DiagnosticLinkedProductKind) -> &'static str {
     match kind {
         DiagnosticLinkedProductKind::Executable => "executable",
         DiagnosticLinkedProductKind::SharedLibrary => "shared library",
@@ -47,9 +43,7 @@ pub(crate) const fn format_english_product_kind(kind: DiagnosticProductKind) -> 
     }
 }
 
-pub(crate) const fn format_english_debug_information_mode(
-    kind: DiagnosticDebugInformationMode,
-) -> &'static str {
+pub(crate) const fn format_english_debug_information_mode(kind: DiagnosticDebugInformationMode) -> &'static str {
     match kind {
         DiagnosticDebugInformationMode::None => "no debug information",
         DiagnosticDebugInformationMode::LineTables => "line-table debug information",
@@ -57,9 +51,7 @@ pub(crate) const fn format_english_debug_information_mode(
     }
 }
 
-pub(crate) const fn format_english_debug_output_mode(
-    kind: DiagnosticDebugOutputMode,
-) -> &'static str {
+pub(crate) const fn format_english_debug_output_mode(kind: DiagnosticDebugOutputMode) -> &'static str {
     match kind {
         DiagnosticDebugOutputMode::Omit => "omitted debug output",
         DiagnosticDebugOutputMode::Embedded => "embedded debug output",
@@ -67,9 +59,7 @@ pub(crate) const fn format_english_debug_output_mode(
     }
 }
 
-pub(crate) const fn format_english_assembly_syntax(
-    kind: DiagnosticAssemblySyntaxKind,
-) -> &'static str {
+pub(crate) const fn format_english_assembly_syntax(kind: DiagnosticAssemblySyntaxKind) -> &'static str {
     match kind {
         DiagnosticAssemblySyntaxKind::TargetDefault => "the target-default assembly syntax",
         DiagnosticAssemblySyntaxKind::Intel => "Intel assembly syntax",
@@ -77,9 +67,7 @@ pub(crate) const fn format_english_assembly_syntax(
     }
 }
 
-pub(crate) const fn format_english_artifact_requirement(
-    kind: DiagnosticArtifactRequirement,
-) -> &'static str {
+pub(crate) const fn format_english_artifact_requirement(kind: DiagnosticArtifactRequirement) -> &'static str {
     match kind {
         DiagnosticArtifactRequirement::Required => "required",
         DiagnosticArtifactRequirement::Optional => "optional",

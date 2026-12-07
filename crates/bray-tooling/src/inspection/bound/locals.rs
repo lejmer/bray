@@ -84,11 +84,6 @@ impl InspectionLocalSymbol {
     }
 
     const fn anonymous(symbol_kind: &'static str, id: u32, recovered: bool) -> Self {
-        Self {
-            symbol_kind,
-            id,
-            name: None,
-            recovered,
-        }
+        Self { symbol_kind, id, name: None, recovered }
     }
 }

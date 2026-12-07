@@ -4,16 +4,14 @@ use crate::collection::TypedSymbolRecords;
 use crate::provider::symbol_key_from_provider;
 use crate::record::for_each_declaration_symbol;
 use crate::{
-    AnySymbolId, CallableParameterDefaultProviderSymbol, CallableParameterDefaultProviderSymbolId,
-    ExternalSymbolKey, MemberLookupIndex, MemberLookupResult, MemberVisibility, ModuleSymbol,
-    ModuleSymbolId, PackageSymbol, PackageSymbolId, ReceiverParameterSymbol,
-    ReceiverParameterSymbolId, StructFieldDefaultProviderSymbol,
-    StructFieldDefaultProviderSymbolId, SymbolName, SymbolProvider,
-    UnionPayloadDefaultProviderSymbol, UnionPayloadDefaultProviderSymbolId,
+    AnySymbolId, CallableParameterDefaultProviderSymbol, CallableParameterDefaultProviderSymbolId, ExternalSymbolKey,
+    MemberLookupIndex, MemberLookupResult, MemberVisibility, ModuleSymbol, ModuleSymbolId, PackageSymbol,
+    PackageSymbolId, ReceiverParameterSymbol, ReceiverParameterSymbolId, StructFieldDefaultProviderSymbol,
+    StructFieldDefaultProviderSymbolId, SymbolName, SymbolProvider, UnionPayloadDefaultProviderSymbol,
+    UnionPayloadDefaultProviderSymbolId,
 };
 
-pub(super) type ImportedLookups =
-    BTreeMap<AnySymbolId, BTreeMap<SymbolName, (AnySymbolId, MemberVisibility)>>;
+pub(super) type ImportedLookups = BTreeMap<AnySymbolId, BTreeMap<SymbolName, (AnySymbolId, MemberVisibility)>>;
 
 macro_rules! define_imported_symbol_skeleton {
     ($($record:ident, $id:ident, $variant:ident, $singular:ident, $plural:ident, $relationships:ty;)+) => {
@@ -322,11 +320,7 @@ macro_rules! impl_provider {
 
 impl_provider!(PackageSymbolId, PackageSymbol, package);
 impl_provider!(ModuleSymbolId, ModuleSymbol, module);
-impl_provider!(
-    ReceiverParameterSymbolId,
-    ReceiverParameterSymbol,
-    receiver_parameter
-);
+impl_provider!(ReceiverParameterSymbolId, ReceiverParameterSymbol, receiver_parameter);
 impl_provider!(
     CallableParameterDefaultProviderSymbolId,
     CallableParameterDefaultProviderSymbol,
@@ -346,8 +340,8 @@ impl_provider!(
 #[cfg(test)]
 mod tests {
     use crate::{
-        AnySymbolId, FunctionSymbol, FunctionSymbolId, ImportedInterfaceId, ImportedSymbolSkeleton,
-        MemberLookupResult, SymbolOrigin, SymbolProvider,
+        AnySymbolId, FunctionSymbol, FunctionSymbolId, ImportedInterfaceId, ImportedSymbolSkeleton, MemberLookupResult,
+        SymbolOrigin, SymbolProvider,
     };
 
     use super::super::test_support::{build_skeleton, interface_fixture, package_identity};
@@ -358,21 +352,15 @@ mod tests {
 
         let skeleton = build_skeleton([fixture.input]);
 
-        let Some(AnySymbolId::Package(package_id)) =
-            skeleton.symbol_by_external_key(&fixture.package_key)
-        else {
+        let Some(AnySymbolId::Package(package_id)) = skeleton.symbol_by_external_key(&fixture.package_key) else {
             panic!("package key must remap to a package symbol");
         };
 
-        let Some(AnySymbolId::Module(module_id)) =
-            skeleton.symbol_by_external_key(&fixture.module_key)
-        else {
+        let Some(AnySymbolId::Module(module_id)) = skeleton.symbol_by_external_key(&fixture.module_key) else {
             panic!("module key must remap to a module symbol");
         };
 
-        let Some(AnySymbolId::Function(function_id)) =
-            skeleton.symbol_by_external_key(&fixture.function_key)
-        else {
+        let Some(AnySymbolId::Function(function_id)) = skeleton.symbol_by_external_key(&fixture.function_key) else {
             panic!("function key must remap to a function symbol");
         };
 
@@ -395,10 +383,7 @@ mod tests {
         assert_eq!(function.origin(), SymbolOrigin::Imported);
         assert_eq!(function.declaration(), None);
 
-        assert_eq!(
-            skeleton.symbol_key(function_id.into()),
-            Some(function.key())
-        );
+        assert_eq!(skeleton.symbol_key(function_id.into()), Some(function.key()));
 
         assert_eq!(
             function.imported_semantic_key().map(|key| key.interface()),
@@ -410,10 +395,7 @@ mod tests {
             MemberLookupResult::Found(function_id.into())
         );
 
-        assert_eq!(
-            skeleton.lookup(package_id.into(), "run"),
-            MemberLookupResult::NotFound
-        );
+        assert_eq!(skeleton.lookup(package_id.into(), "run"), MemberLookupResult::NotFound);
     }
 
     #[test]

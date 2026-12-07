@@ -48,9 +48,7 @@ pub(super) fn sources(workload: &str) -> Result<[PeerSource; 2], String> {
         "process_pipe_transfer" => ("process_pipe_transfer", "16"),
         "file_output" => ("file_output", "11"),
         _ => {
-            return Err(format!(
-                "workload {workload} has no Rust and C++ peer sources"
-            ));
+            return Err(format!("workload {workload} has no Rust and C++ peer sources"));
         }
     };
 
@@ -92,9 +90,7 @@ pub(in crate::performance) fn corpus_contract(workload: &str) -> String {
 pub(in crate::performance) fn comparison_contract(workload: &str) -> Option<&'static str> {
     match workload {
         "small_output" => Some("start and complete an empty program once"),
-        "hello_world" => Some(
-            "write the 12 bytes of Hello world! to standard output once and flush before returning",
-        ),
+        "hello_world" => Some("write the 12 bytes of Hello world! to standard output once and flush before returning"),
         "incremental_bytes_small" => Some(
             "successfully append 64 bytes with value 65 to an initially empty growable byte sequence and validate its final length",
         ),
@@ -113,15 +109,13 @@ pub(in crate::performance) fn comparison_contract(workload: &str) -> Option<&'st
         "ordered_collections_monotonic_updates" => Some(
             "insert 4096 ascending integer key-value pairs into an ordered map, insert 4096 descending integer values into an ordered set, successfully look up every key and value, and validate both final lengths",
         ),
-        "filesystem_metadata" => {
-            Some("read metadata successfully for the same existing path 256 times")
-        }
+        "filesystem_metadata" => Some("read metadata successfully for the same existing path 256 times"),
         "filesystem_reused_paths" => Some(
             "reuse three paths across eight cycles of directory creation and opening, file opening and metadata, rename, and removal",
         ),
-        "filesystem_directory_iteration" => Some(
-            "create eight files, enumerate their names and metadata 128 times, and remove the files and directory",
-        ),
+        "filesystem_directory_iteration" => {
+            Some("create eight files, enumerate their names and metadata 128 times, and remove the files and directory")
+        }
         "process_context" => Some("read the current process identity 1024 times"),
         "monotonic_clock" => Some("read a monotonic clock successfully 1024 times"),
         "borrowed_text" => Some(
@@ -151,9 +145,9 @@ pub(in crate::performance) fn comparison_contract(workload: &str) -> Option<&'st
         "format_writer" => Some(
             "format decimal unsigned integer 42 directly to a validating byte writer exactly 1024 times and validate every output byte",
         ),
-        "stream_output" => Some(
-            "complete 1024 standard-output calls that each write one byte and flush before returning",
-        ),
+        "stream_output" => {
+            Some("complete 1024 standard-output calls that each write one byte and flush before returning")
+        }
         "async_output" => Some(
             "complete and await 128 sequential asynchronous standard-output calls that each write one byte and flush before returning",
         ),
@@ -180,11 +174,7 @@ mod tests {
     #[test]
     fn every_workload_has_a_contract_and_both_peer_sources() {
         for workload in super::super::super::corpus::WORKLOADS {
-            assert!(
-                comparison_contract(workload.id).is_some(),
-                "{}",
-                workload.id
-            );
+            assert!(comparison_contract(workload.id).is_some(), "{}", workload.id);
 
             assert!(sources(workload.id).is_ok(), "{}", workload.id);
         }

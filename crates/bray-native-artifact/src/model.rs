@@ -187,9 +187,7 @@ impl NativeUnitSummary {
     pub fn defined_symbols(&self) -> impl Iterator<Item = &NativeSymbolIdentity> {
         let (exact, opaque) = match self {
             Self::Exact { definitions, .. } => (definitions.as_ref(), &[][..]),
-            Self::Opaque { provided, .. } | Self::LazyArchive { provided, .. } => {
-                (&[][..], provided.as_ref())
-            }
+            Self::Opaque { provided, .. } | Self::LazyArchive { provided, .. } => (&[][..], provided.as_ref()),
         };
 
         exact
@@ -217,9 +215,7 @@ impl NativeUnitSummary {
         provided: impl IntoIterator<Item = NativeSymbolIdentity>,
         references: impl IntoIterator<Item = NativeSymbolContract>,
     ) -> Self {
-        let provided = provided
-            .into_iter()
-            .collect::<std::collections::BTreeSet<_>>();
+        let provided = provided.into_iter().collect::<std::collections::BTreeSet<_>>();
 
         let references = references
             .into_iter()
@@ -260,9 +256,9 @@ impl NativeUnitSummary {
     /// Returns native references known to leave this physical payload.
     pub fn references(&self) -> &[NativeSymbolContract] {
         match self {
-            Self::Exact { references, .. }
-            | Self::Opaque { references, .. }
-            | Self::LazyArchive { references, .. } => references,
+            Self::Exact { references, .. } | Self::Opaque { references, .. } | Self::LazyArchive { references, .. } => {
+                references
+            }
         }
     }
 }
@@ -343,19 +339,12 @@ impl NativeUnit {
         native_links: impl IntoIterator<Item = NativeLinkRequirement>,
     ) -> Self {
         let summary = match summary {
-            NativeUnitSummary::Exact {
-                definitions,
-                references,
-                roots,
-            } => NativeUnitSummary::Exact {
+            NativeUnitSummary::Exact { definitions, references, roots } => NativeUnitSummary::Exact {
                 definitions: sorted(definitions),
                 references: sorted(references),
                 roots: sorted(roots),
             },
-            NativeUnitSummary::Opaque {
-                provided,
-                references,
-            } => NativeUnitSummary::Opaque {
+            NativeUnitSummary::Opaque { provided, references } => NativeUnitSummary::Opaque {
                 provided: sorted(provided),
                 references: sorted(references),
             },
@@ -428,8 +417,8 @@ fn sorted<T: Clone + Ord>(items: Arc<[T]>) -> Arc<[T]> {
 #[cfg(test)]
 mod tests {
     use super::{
-        NativeContentDigest, NativeDefinition, NativeDefinitionSelection, NativeSymbolContract,
-        NativeSymbolIdentity, NativeUnitKind, NativeUnitSummary,
+        NativeContentDigest, NativeDefinition, NativeDefinitionSelection, NativeSymbolContract, NativeSymbolIdentity,
+        NativeUnitKind, NativeUnitSummary,
     };
     use bray_symbols::{NativeSymbolBinding, NativeSymbolPresence};
     use bray_target::NativeTarget;
@@ -460,8 +449,15 @@ mod tests {
             roots: [].into(),
         };
 
-        let defined = summary.defined_symbols().filter_map(NativeSymbolIdentity::name).collect::<Vec<_>>();
-        let fallback = summary.fallback_symbols().filter_map(NativeSymbolIdentity::name).collect::<Vec<_>>();
+        let defined = summary
+            .defined_symbols()
+            .filter_map(NativeSymbolIdentity::name)
+            .collect::<Vec<_>>();
+
+        let fallback = summary
+            .fallback_symbols()
+            .filter_map(NativeSymbolIdentity::name)
+            .collect::<Vec<_>>();
 
         assert_eq!(defined, ["physical"]);
         assert_eq!(fallback, ["provider"]);

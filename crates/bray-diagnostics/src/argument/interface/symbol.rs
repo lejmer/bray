@@ -2,9 +2,7 @@ use super::super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue};
 
 impl DiagnosticArg {
     /// Creates an exact imported symbol-graph construction problem argument.
-    pub fn interface_symbol_graph_problem(
-        problem: crate::DiagnosticInterfaceSymbolGraphProblem,
-    ) -> Self {
+    pub fn interface_symbol_graph_problem(problem: crate::DiagnosticInterfaceSymbolGraphProblem) -> Self {
         Self::new(
             DiagnosticArgName::InterfaceSymbolGraphProblem,
             DiagnosticArgValue::InterfaceSymbolGraphProblem(problem),
@@ -20,9 +18,7 @@ impl DiagnosticArg {
     }
 
     /// Creates an exact package-interface validation failure argument.
-    pub fn interface_validation_failure(
-        failure: crate::DiagnosticInterfaceValidationFailure,
-    ) -> Self {
+    pub fn interface_validation_failure(failure: crate::DiagnosticInterfaceValidationFailure) -> Self {
         Self::new(
             DiagnosticArgName::InterfaceValidationFailure,
             DiagnosticArgValue::InterfaceValidationFailure(failure),

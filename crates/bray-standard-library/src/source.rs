@@ -45,7 +45,6 @@ mod tests {
     }
 
     fn package(value: &str) -> PackageIdentity {
-        PackageIdentity::try_new(value)
-            .unwrap_or_else(|| panic!("test package identity must be valid: {value}"))
+        PackageIdentity::try_new(value).unwrap_or_else(|| panic!("test package identity must be valid: {value}"))
     }
 }

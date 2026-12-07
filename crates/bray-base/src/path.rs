@@ -9,9 +9,7 @@ pub fn is_canonical_relative_path(value: &str) -> bool {
         && !value.contains(':')
         && !value.contains('\\')
         && !value.contains('\0')
-        && value
-            .split('/')
-            .all(|part| !part.is_empty() && part != "." && part != "..")
+        && value.split('/').all(|part| !part.is_empty() && part != "." && part != "..")
 }
 
 #[cfg(test)]

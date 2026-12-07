@@ -1,6 +1,4 @@
-use bray_diagnostics::{
-    DiagnosticBag, DiagnosticEmissionEvaluationFailure, DiagnosticEmissionFailure,
-};
+use bray_diagnostics::{DiagnosticBag, DiagnosticEmissionEvaluationFailure, DiagnosticEmissionFailure};
 use bray_symbols::ProductIdentity;
 use bray_target::TargetIdentity;
 
@@ -23,63 +21,50 @@ pub(super) fn query_failure_diagnostics(
     )
 }
 
-pub(crate) fn diagnostic_evaluation_failure(
-    error: &FactQueryError,
-) -> DiagnosticEmissionEvaluationFailure {
+pub(crate) fn diagnostic_evaluation_failure(error: &FactQueryError) -> DiagnosticEmissionEvaluationFailure {
     match error {
         FactQueryError::Cancelled => DiagnosticEmissionEvaluationFailure::Cancelled,
         FactQueryError::Cycle(cycle) => {
             DiagnosticEmissionEvaluationFailure::Cycle(crate::fact::diagnostic_cycle_failure(cycle))
         }
         FactQueryError::SymbolCapacity { index } => {
-            DiagnosticEmissionEvaluationFailure::SemanticQuery(
-                crate::fact::diagnostic_symbol_capacity_failure(*index),
-            )
+            DiagnosticEmissionEvaluationFailure::SemanticQuery(crate::fact::diagnostic_symbol_capacity_failure(*index))
         }
         FactQueryError::UnsupportedCodegenProfile => DiagnosticEmissionEvaluationFailure::Product(
-            bray_diagnostics::DiagnosticProductQueryFailure::new(
-                "codegen_target_unsupported_profile",
-                [],
-            ),
+            bray_diagnostics::DiagnosticProductQueryFailure::new("codegen_target_unsupported_profile", []),
         ),
-        FactQueryError::PackageInterface(error) => DiagnosticEmissionEvaluationFailure::Product(
-            bray_diagnostics::DiagnosticProductQueryFailure::new(
+        FactQueryError::PackageInterface(error) => {
+            DiagnosticEmissionEvaluationFailure::Product(bray_diagnostics::DiagnosticProductQueryFailure::new(
                 interface_validation_reason(error.as_ref()),
                 [bray_diagnostics::DiagnosticFailureField::new(
                     "interface_validation_cause",
-                    bray_diagnostics::DiagnosticFailureValue::InterfaceValidationFailure(
-                        error.diagnostic_failure(),
-                    ),
+                    bray_diagnostics::DiagnosticFailureValue::InterfaceValidationFailure(error.diagnostic_failure()),
                 )],
-            ),
-        ),
-        FactQueryError::ImportedQuery(error) => DiagnosticEmissionEvaluationFailure::SemanticQuery(
-            diagnostic_imported_query_failure(error),
-        ),
-        FactQueryError::Runtime(error) => DiagnosticEmissionEvaluationFailure::Runtime(
-            crate::fact::diagnostic_fact_runtime_failure(error),
-        ),
-        FactQueryError::SemanticValueStoreCreate(_) => {
-            DiagnosticEmissionEvaluationFailure::SemanticValueStoreCreate
+            ))
         }
+        FactQueryError::ImportedQuery(error) => {
+            DiagnosticEmissionEvaluationFailure::SemanticQuery(diagnostic_imported_query_failure(error))
+        }
+        FactQueryError::Runtime(error) => {
+            DiagnosticEmissionEvaluationFailure::Runtime(crate::fact::diagnostic_fact_runtime_failure(error))
+        }
+        FactQueryError::SemanticValueStoreCreate(_) => DiagnosticEmissionEvaluationFailure::SemanticValueStoreCreate,
         FactQueryError::SemanticValueStore(error) => {
-            DiagnosticEmissionEvaluationFailure::SemanticValue(
-                crate::fact::diagnostic_semantic_value_failure(*error),
-            )
+            DiagnosticEmissionEvaluationFailure::SemanticValue(crate::fact::diagnostic_semantic_value_failure(*error))
         }
-        FactQueryError::BindingCapacity(error) => DiagnosticEmissionEvaluationFailure::Binding(
-            crate::fact::diagnostic_binding_failure(error),
-        ),
+        FactQueryError::BindingCapacity(error) => {
+            DiagnosticEmissionEvaluationFailure::Binding(crate::fact::diagnostic_binding_failure(error))
+        }
         FactQueryError::MirCapacity(_) => DiagnosticEmissionEvaluationFailure::MirCapacity,
-        FactQueryError::SemanticQuery(error) => DiagnosticEmissionEvaluationFailure::SemanticQuery(
-            crate::fact::diagnostic_semantic_query_failure(error),
-        ),
-        FactQueryError::Product(error) => DiagnosticEmissionEvaluationFailure::Product(
-            super::product_query::diagnostic_product_query_failure(error),
-        ),
-        FactQueryError::Foreign(error) => DiagnosticEmissionEvaluationFailure::Foreign(
-            super::foreign_query::diagnostic_foreign_query_failure(error),
-        ),
+        FactQueryError::SemanticQuery(error) => {
+            DiagnosticEmissionEvaluationFailure::SemanticQuery(crate::fact::diagnostic_semantic_query_failure(error))
+        }
+        FactQueryError::Product(error) => {
+            DiagnosticEmissionEvaluationFailure::Product(super::product_query::diagnostic_product_query_failure(error))
+        }
+        FactQueryError::Foreign(error) => {
+            DiagnosticEmissionEvaluationFailure::Foreign(super::foreign_query::diagnostic_foreign_query_failure(error))
+        }
     }
 }
 
@@ -123,23 +108,15 @@ pub(super) const fn interface_validation_reason(
         Error::ArtifactHashMismatch { .. } => "interface_artifact_hash_mismatch",
         Error::ContentHashMismatch { .. } => "interface_content_hash_mismatch",
         Error::SectionChecksumMismatch { .. } => "interface_section_checksum_mismatch",
-        Error::UnknownSectionChecksumMismatch { .. } => {
-            "interface_unknown_section_checksum_mismatch"
-        }
+        Error::UnknownSectionChecksumMismatch { .. } => "interface_unknown_section_checksum_mismatch",
         Error::SectionContentHashMismatch { .. } => "interface_section_content_hash_mismatch",
         Error::PayloadChecksumMismatch { .. } => "interface_payload_checksum_mismatch",
         Error::NativeUnitDigestMismatch { .. } => "native_payload_digest_mismatch",
         Error::PayloadContentHashMismatch { .. } => "interface_payload_content_hash_mismatch",
         Error::SpecializationKeyMismatch { .. } => "interface_specialization_key_mismatch",
-        Error::ImplementationConfigurationMismatch { .. } => {
-            "interface_implementation_configuration_mismatch"
-        }
-        Error::ImplementationInterfaceIdentityMismatch { .. } => {
-            "interface_implementation_identity_mismatch"
-        }
-        Error::ImplementationDependencyMismatch { .. } => {
-            "interface_implementation_dependency_mismatch"
-        }
+        Error::ImplementationConfigurationMismatch { .. } => "interface_implementation_configuration_mismatch",
+        Error::ImplementationInterfaceIdentityMismatch { .. } => "interface_implementation_identity_mismatch",
+        Error::ImplementationDependencyMismatch { .. } => "interface_implementation_dependency_mismatch",
         Error::ResourceLimitExceeded { .. } => "interface_resource_limit_exceeded",
     }
 }
@@ -147,8 +124,7 @@ pub(super) const fn interface_validation_reason(
 #[cfg(test)]
 mod tests {
     use bray_diagnostics::{
-        DiagnosticEmissionEvaluationFailure, DiagnosticFailureValue,
-        DiagnosticInterfaceValidationFailure,
+        DiagnosticEmissionEvaluationFailure, DiagnosticFailureValue, DiagnosticInterfaceValidationFailure,
     };
 
     use super::diagnostic_evaluation_failure;
@@ -157,9 +133,7 @@ mod tests {
     #[test]
     fn package_interface_conversion_preserves_the_typed_validation_failure() {
         let failure = diagnostic_evaluation_failure(&FactQueryError::PackageInterface(Box::new(
-            bray_package_interface::InterfaceValidationError::InvalidMagic {
-                actual: *b"not-bray",
-            },
+            bray_package_interface::InterfaceValidationError::InvalidMagic { actual: *b"not-bray" },
         )));
 
         let DiagnosticEmissionEvaluationFailure::Product(failure) = failure else {
@@ -171,11 +145,9 @@ mod tests {
 
         assert_eq!(
             failure.context()[0].value(),
-            &DiagnosticFailureValue::InterfaceValidationFailure(
-                DiagnosticInterfaceValidationFailure::InvalidMagic {
-                    actual: *b"not-bray",
-                }
-            )
+            &DiagnosticFailureValue::InterfaceValidationFailure(DiagnosticInterfaceValidationFailure::InvalidMagic {
+                actual: *b"not-bray",
+            })
         );
     }
 }

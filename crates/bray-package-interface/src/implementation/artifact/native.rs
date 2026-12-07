@@ -1,8 +1,8 @@
 use std::collections::BTreeSet;
 
 use bray_native_artifact::{
-    NativeArtifactIndex, NativeContentDigest, NativeIndexError, NativeUnit, NativeUnitKind,
-    NativeUnitSummary, WireError,
+    NativeArtifactIndex, NativeContentDigest, NativeIndexError, NativeUnit, NativeUnitKind, NativeUnitSummary,
+    WireError,
 };
 use bray_symbols::InterfaceSymbolId;
 
@@ -22,9 +22,7 @@ impl PackageImplementationArtifact {
     }
 
     /// Returns the primary native index used by source-definition bindings.
-    pub fn native_artifact(
-        &self,
-    ) -> Result<Option<NativeArtifactIndex>, PackageNativeArtifactError> {
+    pub fn native_artifact(&self) -> Result<Option<NativeArtifactIndex>, PackageNativeArtifactError> {
         self.native_index(None)
     }
 
@@ -50,17 +48,11 @@ impl PackageImplementationArtifact {
         };
 
         if let Some(revision) = index.bitcode_toolchain() {
-            return Ok(
-                (Some(revision) == bitcode_toolchain).then_some((NativeUnitKind::Bitcode, index))
-            );
+            return Ok((Some(revision) == bitcode_toolchain).then_some((NativeUnitKind::Bitcode, index)));
         }
 
         // Unstamped bitcode cannot be reused without its LLVM revision.
-        if index
-            .units()
-            .iter()
-            .any(|unit| unit.kind() == NativeUnitKind::Bitcode)
-        {
+        if index.units().iter().any(|unit| unit.kind() == NativeUnitKind::Bitcode) {
             return Ok(None);
         }
 
@@ -87,16 +79,13 @@ impl PackageImplementationArtifact {
             return Ok(None);
         };
 
-        let target =
-            bray_target::NativeTarget::for_identity(self.identity().configuration().target())
-                .ok_or(PackageNativeArtifactError::UnsupportedTarget)?;
+        let target = bray_target::NativeTarget::for_identity(self.identity().configuration().target())
+            .ok_or(PackageNativeArtifactError::UnsupportedTarget)?;
 
         let index = NativeArtifactIndex::decode_authenticated(&bytes, target)?;
 
         for unit in index.units() {
-            if kind.is_some_and(|kind| {
-                unit.kind() != kind && unit.kind() != NativeUnitKind::OpaqueArchive
-            }) {
+            if kind.is_some_and(|kind| unit.kind() != kind && unit.kind() != NativeUnitKind::OpaqueArchive) {
                 return Err(NativeIndexError::InvalidSummary(unit.digest()).into());
             }
 
@@ -128,11 +117,7 @@ impl PackageImplementationArtifact {
                 if let Some(expected) = producer
                     && index.producer() != expected
                 {
-                    return Err(NativeIndexError::WrongProducer {
-                        expected,
-                        actual: index.producer(),
-                    }
-                    .into());
+                    return Err(NativeIndexError::WrongProducer { expected, actual: index.producer() }.into());
                 }
 
                 producer = Some(index.producer());
@@ -150,9 +135,7 @@ impl PackageImplementationArtifact {
             }
 
             if !seen.contains(&entry.discriminator) {
-                return Err(PackageNativeArtifactError::UnindexedUnit(
-                    entry.discriminator,
-                ));
+                return Err(PackageNativeArtifactError::UnindexedUnit(entry.discriminator));
             }
         }
 
@@ -163,16 +146,11 @@ impl PackageImplementationArtifact {
         &self,
         binding: &crate::InterfaceNativeBinding,
     ) -> Result<(), PackageNativeArtifactError> {
-        let index = self
-            .native_artifact()?
-            .ok_or(PackageNativeArtifactError::MissingIndex)?;
+        let index = self.native_artifact()?.ok_or(PackageNativeArtifactError::MissingIndex)?;
 
         let unit = index
             .units()
-            .binary_search_by_key(
-                &NativeContentDigest::new(binding.unit()),
-                NativeUnit::digest,
-            )
+            .binary_search_by_key(&NativeContentDigest::new(binding.unit()), NativeUnit::digest)
             .ok()
             .and_then(|position| index.units().get(position))
             .ok_or(PackageNativeArtifactError::InvalidBinding(binding.owner()))?;
@@ -180,10 +158,7 @@ impl PackageImplementationArtifact {
         if binding.key().template_schema_revision() != CURRENT_TEMPLATE_SCHEMA_REVISION
             || binding.key().configuration() != self.identity().configuration()
             || binding.key().dependencies() != self.identity().dependencies()
-            || index
-                .target()
-                .codegen_symbol_name(binding.symbol())
-                .is_none_or(str::is_empty)
+            || index.target().codegen_symbol_name(binding.symbol()).is_none_or(str::is_empty)
             || !symbol_in_unit(unit, binding.symbol())
         {
             return Err(PackageNativeArtifactError::InvalidBinding(binding.owner()));
@@ -193,9 +168,7 @@ impl PackageImplementationArtifact {
     }
 
     /// Decodes all source-definition bindings for native import validation and later selection.
-    pub fn native_bindings(
-        &self,
-    ) -> Result<Vec<crate::InterfaceNativeBinding>, PackageNativeArtifactError> {
+    pub fn native_bindings(&self) -> Result<Vec<crate::InterfaceNativeBinding>, PackageNativeArtifactError> {
         let mut bindings = Vec::new();
 
         for (index, entry) in self.directory.iter().enumerate() {
@@ -223,9 +196,9 @@ fn symbol_in_unit(unit: &NativeUnit, symbol: &str) -> bool {
             .iter()
             .any(|definition| definition.symbol().identity().name() == Some(symbol)),
         NativeUnitSummary::Opaque { .. } => unit.kind() == NativeUnitKind::OpaqueArchive,
-        NativeUnitSummary::LazyArchive { provided, .. } => provided
-            .iter()
-            .any(|identity| identity.name() == Some(symbol)),
+        NativeUnitSummary::LazyArchive { provided, .. } => {
+            provided.iter().any(|identity| identity.name() == Some(symbol))
+        }
     }
 }
 
@@ -303,19 +276,13 @@ impl PackageNativeArtifactError {
                     WireError::InvalidSymbol => Cause::IndexInvalidSymbol,
                     WireError::InvalidLink => Cause::IndexInvalidLink,
                 },
-                NativeIndexError::IndexDigestMismatch {
-                    expected: declared,
-                    actual: computed,
-                } => {
+                NativeIndexError::IndexDigestMismatch { expected: declared, actual: computed } => {
                     expected = Some(declared.bytes());
                     actual = Some(computed.bytes());
 
                     Cause::IndexDigestMismatch
                 }
-                NativeIndexError::PayloadDigestMismatch {
-                    expected: declared,
-                    actual: computed,
-                } => {
+                NativeIndexError::PayloadDigestMismatch { expected: declared, actual: computed } => {
                     expected = Some(declared.bytes());
                     actual = Some(computed.bytes());
 
@@ -327,19 +294,13 @@ impl PackageNativeArtifactError {
 
                     Cause::WrongTarget
                 }
-                NativeIndexError::WrongProducer {
-                    expected: required,
-                    actual: supplied,
-                } => {
+                NativeIndexError::WrongProducer { expected: required, actual: supplied } => {
                     expected = Some(required.bytes());
                     actual = Some(supplied.bytes());
 
                     Cause::WrongProducer
                 }
-                NativeIndexError::Read {
-                    path: failed_path,
-                    kind,
-                } => {
+                NativeIndexError::Read { path: failed_path, kind } => {
                     path = Some(failed_path);
                     io_error_kind = Some(bray_diagnostics::DiagnosticIoErrorKind::from(kind));
 

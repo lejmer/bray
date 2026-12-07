@@ -1,17 +1,20 @@
-use super::{StorageFlowInput, StorageFlowState};
 use super::outcomes::StorageFlowOutcomes;
-use crate::analysis::outcomes::{cleanup_successor, edge_path};
+use super::{StorageFlowInput, StorageFlowState};
 use crate::analysis::fixed_point::{FixedPointDomain, FlowDirection};
 use crate::analysis::guarantee::ExecutionJoin;
 use crate::analysis::id::{AnalysisBlockId, AnalysisEdgeId};
 use crate::analysis::model::{AnalysisBlock, AnalysisEdge, AnalysisEdgeKind, AnalysisRefinement, ControlFlowGraph};
+use crate::analysis::outcomes::{cleanup_successor, edge_path};
 use crate::analysis::reachability::ReachabilityResult;
 use crate::analysis::storage_flow::check::{BlockPublication, FailureEdgeEffects, StorageFlowCollector};
 use crate::{CheckerRequestContext, CheckerUnitView};
-use bray_bound_tree::{BoundDependencySubject, CheckedMemoryOperationKind, CheckedMemoryOperations, Liveness, StorageAccessId, StorageAccessPurpose, StoragePlan};
+use bray_bound_tree::{
+    BoundDependencySubject, CheckedMemoryOperationKind, CheckedMemoryOperations, Liveness, StorageAccessId,
+    StorageAccessPurpose, StoragePlan,
+};
 use std::borrow::Cow;
-use std::sync::Mutex;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Mutex;
 
 pub(in crate::analysis::storage_flow) struct StorageFlowDomain<'analysis, C>
 where
@@ -44,10 +47,7 @@ impl<'analysis, C> StorageFlowDomain<'analysis, C>
 where
     C: CheckerRequestContext + ?Sized,
 {
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "the domain borrows each independently validated analysis input"
-    )]
+    #[expect(clippy::too_many_arguments, reason = "the domain borrows each independently validated analysis input")]
     pub(in crate::analysis::storage_flow) fn new(
         graph: &'analysis ControlFlowGraph,
         entry: StorageFlowState,
@@ -60,11 +60,7 @@ where
         memory: &'analysis CheckedMemoryOperations,
         input: &'analysis StorageFlowInput,
         request: CheckerUnitView<'analysis, C>,
-        execution: &'analysis crate::analysis::guarantee::ExecutionFlowDomain<
-            'analysis,
-            'analysis,
-            C,
-        >,
+        execution: &'analysis crate::analysis::guarantee::ExecutionFlowDomain<'analysis, 'analysis, C>,
         dependencies: &'analysis bray_bound_tree::CheckedDependencyContracts,
         values: &'analysis crate::dependency::ValueInputs,
         patterns: &'analysis bray_bound_tree::CheckedPatterns,
@@ -112,15 +108,19 @@ where
     pub(in crate::analysis::storage_flow) fn take_cyclic_publications(
         &mut self,
     ) -> BTreeMap<AnalysisBlockId, (StorageFlowCollector<'analysis, C>, BlockPublication)> {
-        std::mem::take(self.cyclic_publications.get_mut().expect("cyclic publication lock is not poisoned"))
+        std::mem::take(
+            self.cyclic_publications
+                .get_mut()
+                .expect("cyclic publication lock is not poisoned"),
+        )
     }
 
-    pub(in crate::analysis::storage_flow) fn into_edge_outcomes(
-        self,
-    ) -> EdgeOutcomes<C::UpstreamError> {
+    pub(in crate::analysis::storage_flow) fn into_edge_outcomes(self) -> EdgeOutcomes<C::UpstreamError> {
         (
             self.failure_effects.into_inner().expect("failure effect lock is not poisoned"),
-            self.reached_cleanup_edges.into_inner().expect("reached cleanup edge lock is not poisoned"),
+            self.reached_cleanup_edges
+                .into_inner()
+                .expect("reached cleanup edge lock is not poisoned"),
             self.lane_failure.into_inner().expect("lane failure lock is not poisoned"),
         )
     }
@@ -139,7 +139,8 @@ where
             Some(crate::analysis::model::AnalysisRefinement::InvocationFailure(occurrence, kind)) => {
                 let mut collector = self.collector(false);
 
-                collector.report_boundary = self.graph.block(edge.source()).expect("call source exists").report_boundary();
+                collector.report_boundary =
+                    self.graph.block(edge.source()).expect("call source exists").report_boundary();
 
                 let (state, record) = collector.failure_edge_state(&source, edge.id(), occurrence, kind, row)?;
 
@@ -155,7 +156,8 @@ where
         }
 
         // Patterns read their subject before the edge drops values that its successor does not use.
-        let patterns = edge.refinement()
+        let patterns = edge
+            .refinement()
             .filter(|_| edge.kind() != AnalysisEdgeKind::Recovery)
             .into_iter()
             .flat_map(|refinement| self.refinements.edge_facts(refinement));
@@ -174,34 +176,47 @@ where
         } else if let Some(refinement) = edge.refinement() {
             self.refine_pointer_observation(&mut incoming, refinement);
 
-            self.refinements
-                .insert_refinement(&mut incoming.refinements, refinement);
+            self.refinements.insert_refinement(&mut incoming.refinements, refinement);
         }
 
         use crate::analysis::model::AnalysisPropagationOutcome;
 
-        if let Some(crate::analysis::model::AnalysisRefinement::PropagationOutcome { expression, outcome }) = edge.refinement()
-            && matches!(outcome, AnalysisPropagationOutcome::Failure | AnalysisPropagationOutcome::RunFailure(_))
+        if let Some(crate::analysis::model::AnalysisRefinement::PropagationOutcome { expression, outcome }) =
+            edge.refinement()
+            && matches!(
+                outcome,
+                AnalysisPropagationOutcome::Failure | AnalysisPropagationOutcome::RunFailure(_)
+            )
         {
             let mut collector = self.collector(false);
 
             match outcome {
                 AnalysisPropagationOutcome::Failure => collector.propagate_reference_result(&mut incoming, expression),
                 AnalysisPropagationOutcome::RunFailure(bray_symbols::DependencyFailureKind::Panic) => {
-                    collector.report_boundary = self.graph.block(edge.source()).expect("propagation retains its source").report_boundary();
+                    collector.report_boundary = self
+                        .graph
+                        .block(edge.source())
+                        .expect("propagation retains its source")
+                        .report_boundary();
+
                     collector.propagate_run_report(&mut incoming, expression);
                 }
                 _ => {}
             }
 
-            collector.retire_consumed_value_slots(&mut incoming, expression.into(),
-                Some(bray_bound_tree::StorageValueConsumptionPhase::Completion));
+            collector.retire_consumed_value_slots(
+                &mut incoming,
+                expression.into(),
+                Some(bray_bound_tree::StorageValueConsumptionPhase::Completion),
+            );
         }
 
         use crate::analysis::model::AnalysisCaughtResult;
 
         let caught = match edge.refinement() {
-            Some(crate::analysis::model::AnalysisRefinement::CaughtResult { expression, outcome }) => Some((expression, outcome)),
+            Some(crate::analysis::model::AnalysisRefinement::CaughtResult { expression, outcome }) => {
+                Some((expression, outcome))
+            }
             _ => None,
         };
 
@@ -214,18 +229,17 @@ where
                 caught == Some((boundary, AnalysisCaughtResult::Panicked)),
             );
 
-            if transferred.is_some() { report = transferred; }
+            if transferred.is_some() {
+                report = transferred;
+            }
         }
 
         if let Some((expression, outcome)) = caught {
-            self.collector(false).publish_caught_value(&mut incoming, expression, outcome, report);
+            self.collector(false)
+                .publish_caught_value(&mut incoming, expression, outcome, report);
         }
 
-        let ends = self
-            .edge_lifetime_ends
-            .get(&edge.id())
-            .map(Vec::as_slice)
-            .unwrap_or_default();
+        let ends = self.edge_lifetime_ends.get(&edge.id()).map(Vec::as_slice).unwrap_or_default();
 
         if !ends.is_empty() && !recovered && !self.liveness.is_recovered() {
             let ended_borrows = ends
@@ -243,8 +257,12 @@ where
                 })
                 .collect::<BTreeSet<_>>();
 
-            incoming.end_borrows(ended_borrows, self.storage, self.input,
-                Some(self.edge_future_accesses.get(&edge.id()).map(Vec::as_slice).unwrap_or_default()));
+            incoming.end_borrows(
+                ended_borrows,
+                self.storage,
+                self.input,
+                Some(self.edge_future_accesses.get(&edge.id()).map(Vec::as_slice).unwrap_or_default()),
+            );
 
             for end in ends {
                 if let bray_bound_tree::BoundDependencySubject::Storage(id) = *end
@@ -259,18 +277,28 @@ where
     }
 
     fn refine_pointer_observation(&self, state: &mut StorageFlowState, refinement: AnalysisRefinement) {
-        let AnalysisRefinement::Condition { expression, value } = refinement else { return; };
+        let AnalysisRefinement::Condition { expression, value } = refinement else {
+            return;
+        };
 
-        let Some(operation) = self.memory.operation(expression) else { return; };
+        let Some(operation) = self.memory.operation(expression) else {
+            return;
+        };
 
-        if !matches!(operation.kind(), CheckedMemoryOperationKind::IsNull { .. }) { return; }
+        if !matches!(operation.kind(), CheckedMemoryOperationKind::IsNull { .. }) {
+            return;
+        }
 
         // The unary observation reads one inline place without changing it.
         // A dynamic route needs its admitted storage coordinate to refine the source.
-        let Some(target) = self.storage.node_plans(operation.arguments()[0].into())
+        let Some(target) = self
+            .storage
+            .node_plans(operation.arguments()[0].into())
             .find(|plan| plan.purpose() == StorageAccessPurpose::Read)
             .and_then(|plan| self.input.direct_reference_target(self.storage, plan.access()))
-        else { return; };
+        else {
+            return;
+        };
 
         state.memory.refine_nullness(&target, value);
     }
@@ -294,20 +322,36 @@ where
         let mut propagations = Vec::new();
 
         for (path, state) in source {
-            if let Some(crate::analysis::model::AnalysisRefinement::InvocationFailure(occurrence, kind)) = edge.refinement() {
-                let admitted = state.failure_at(occurrence).map_or(state.as_ref(), |entry| entry.state.as_ref());
+            if let Some(crate::analysis::model::AnalysisRefinement::InvocationFailure(occurrence, kind)) =
+                edge.refinement()
+            {
+                let admitted = state
+                    .failure_at(occurrence)
+                    .map_or(state.as_ref(), |entry| entry.state.as_ref());
 
                 let rows = admitted.execution.as_ref().map_or_else(Vec::new, |execution| {
-                    self.execution.invocation_failure_rows(execution, occurrence, kind).collect::<Vec<_>>()
+                    self.execution
+                        .invocation_failure_rows(execution, occurrence, kind)
+                        .collect::<Vec<_>>()
                 });
 
                 let state = std::sync::Arc::new(state);
 
                 for row in rows {
-                    propagations.push(Propagation { path: path.as_ref().map(|path| std::borrow::Borrow::borrow(path).clone()), source: Some(PropagationSource::Shared(std::sync::Arc::clone(&state))), row, reached: None });
+                    propagations.push(Propagation {
+                        path: path.as_ref().map(|path| std::borrow::Borrow::borrow(path).clone()),
+                        source: Some(PropagationSource::Shared(std::sync::Arc::clone(&state))),
+                        row,
+                        reached: None,
+                    });
                 }
             } else {
-                propagations.push(Propagation { path: path.as_ref().map(|path| std::borrow::Borrow::borrow(path).clone()), source: Some(PropagationSource::Owned(state)), row: None, reached: None });
+                propagations.push(Propagation {
+                    path: path.as_ref().map(|path| std::borrow::Borrow::borrow(path).clone()),
+                    source: Some(PropagationSource::Owned(state)),
+                    row: None,
+                    reached: None,
+                });
             }
         }
 
@@ -319,14 +363,23 @@ where
             let slots = propagations.into_iter().map(Mutex::new).collect::<Vec<_>>();
 
             let propagate = |index: usize| {
-                slots[index].lock().expect("propagation lock is not poisoned").propagate(self, edge);
+                slots[index]
+                    .lock()
+                    .expect("propagation lock is not poisoned")
+                    .propagate(self, edge);
             };
 
             if let Err(error) = self.request.context().for_each_index(slots.len(), &propagate) {
-                self.lane_failure.lock().expect("lane failure lock is not poisoned").get_or_insert(error);
+                self.lane_failure
+                    .lock()
+                    .expect("lane failure lock is not poisoned")
+                    .get_or_insert(error);
             }
 
-            propagations = slots.into_iter().map(|slot| slot.into_inner().expect("propagation lock is not poisoned")).collect();
+            propagations = slots
+                .into_iter()
+                .map(|slot| slot.into_inner().expect("propagation lock is not poisoned"))
+                .collect();
 
             // A failed lane schedule leaves unstarted propagations for this thread.
             for propagation in &mut propagations {
@@ -335,27 +388,54 @@ where
         }
 
         for propagation in propagations {
-            let Some((incoming, performed)) = propagation.reached.flatten() else { continue; };
+            let Some((incoming, performed)) = propagation.reached.flatten() else {
+                continue;
+            };
 
             reached_edge = true;
             failure_effects.extend(performed);
 
-            let path = edge_path(self.graph, edge, propagation.path.as_ref(), self.execution.result_edges.contains(&edge.id()), propagation.row);
+            let path = edge_path(
+                self.graph,
+                edge,
+                propagation.path.as_ref(),
+                self.execution.result_edges.contains(&edge.id()),
+                propagation.row,
+            );
 
             changed |= target.merge(join, path, Cow::Owned(incoming));
         }
 
-        if matches!(edge.refinement(),
-            Some(crate::analysis::model::AnalysisRefinement::CleanupOutcome { failure: Some(_), .. }
-                | crate::analysis::model::AnalysisRefinement::InvocationFailure(bray_bound_tree::BoundExecutionSite::ScopedExit(_), _)
-                | crate::analysis::model::AnalysisRefinement::InvocationEntry { invocation: bray_bound_tree::BoundExecutionSite::ScopedExit(_), admitted: false })) {
-            let mut edges = self.reached_cleanup_edges.lock().expect("reached cleanup edge lock is not poisoned");
+        if matches!(
+            edge.refinement(),
+            Some(
+                crate::analysis::model::AnalysisRefinement::CleanupOutcome { failure: Some(_), .. }
+                    | crate::analysis::model::AnalysisRefinement::InvocationFailure(
+                        bray_bound_tree::BoundExecutionSite::ScopedExit(_),
+                        _
+                    )
+                    | crate::analysis::model::AnalysisRefinement::InvocationEntry {
+                        invocation: bray_bound_tree::BoundExecutionSite::ScopedExit(_),
+                        admitted: false
+                    }
+            )
+        ) {
+            let mut edges = self
+                .reached_cleanup_edges
+                .lock()
+                .expect("reached cleanup edge lock is not poisoned");
 
-            if reached_edge { edges.insert(edge.id()); }
-            else { edges.remove(&edge.id()); }
+            if reached_edge {
+                edges.insert(edge.id());
+            } else {
+                edges.remove(&edge.id());
+            }
         }
 
-        if matches!(edge.refinement(), Some(crate::analysis::model::AnalysisRefinement::InvocationFailure(..))) {
+        if matches!(
+            edge.refinement(),
+            Some(crate::analysis::model::AnalysisRefinement::InvocationFailure(..))
+        ) {
             // A changed loop contribution supersedes the effects of its earlier approximation.
             let mut records = self.failure_effects.lock().expect("failure effect lock is not poisoned");
 
@@ -393,7 +473,9 @@ struct Propagation<'state> {
 
 impl Propagation<'_> {
     fn propagate<C: CheckerRequestContext + ?Sized>(&mut self, domain: &StorageFlowDomain<'_, C>, edge: &AnalysisEdge) {
-        let Some(source) = self.source.take() else { return; };
+        let Some(source) = self.source.take() else {
+            return;
+        };
 
         self.reached = Some(match source {
             PropagationSource::Owned(state) => domain.propagate_state(state, edge, self.row),
@@ -417,17 +499,21 @@ where
     }
 
     fn boundary(&self) -> Self::State {
-        StorageFlowOutcomes::entry(self.entry.lock().expect("entry state lock is not poisoned").take().expect("the fixed-point solver takes the body entry once"))
+        StorageFlowOutcomes::entry(
+            self.entry
+                .lock()
+                .expect("entry state lock is not poisoned")
+                .take()
+                .expect("the fixed-point solver takes the body entry once"),
+        )
     }
 
-    fn merge(
-        &self,
-        block: Option<AnalysisBlockId>,
-        target: &mut Self::State,
-        boundary: &Self::State,
-    ) -> bool {
+    fn merge(&self, block: Option<AnalysisBlockId>, target: &mut Self::State, boundary: &Self::State) -> bool {
         let mut changed = false;
-        let join = block.map_or(ExecutionJoin::Boundary, |block| ExecutionJoin::incoming_block(self.graph, block));
+
+        let join = block.map_or(ExecutionJoin::Boundary, |block| {
+            ExecutionJoin::incoming_block(self.graph, block)
+        });
 
         for (path, state) in boundary.iter() {
             changed |= target.merge(join, path.cloned(), Cow::Borrowed(state));
@@ -438,7 +524,10 @@ where
 
     fn transfer(&self, block: &AnalysisBlock, source: &Self::State) -> Self::State {
         if source.states().next().is_none() {
-            self.cyclic_publications.lock().expect("cyclic publication lock is not poisoned").remove(&block.id());
+            self.cyclic_publications
+                .lock()
+                .expect("cyclic publication lock is not poisoned")
+                .remove(&block.id());
 
             return Self::State::default();
         }
@@ -447,7 +536,10 @@ where
         let mut publication = BlockPublication::default();
         let output = publication.transfer(&mut collector, self.graph, block, source.clone());
 
-        self.cyclic_publications.lock().expect("cyclic publication lock is not poisoned").insert(block.id(), (collector, publication));
+        self.cyclic_publications
+            .lock()
+            .expect("cyclic publication lock is not poisoned")
+            .insert(block.id(), (collector, publication));
 
         output
     }
@@ -459,7 +551,9 @@ where
     fn can_consume_settled_output(&self, source: &AnalysisBlock, edge: &AnalysisEdge) -> bool {
         self.reachability.is_edge_reachable(edge.id())
             && !self.terminal_outputs.contains(&source.id())
-            && self.graph.is_last_successor(source, edge, |successor| self.reachability.is_edge_reachable(successor))
+            && self
+                .graph
+                .is_last_successor(source, edge, |successor| self.reachability.is_edge_reachable(successor))
     }
 
     fn propagate_settled_output(
@@ -470,7 +564,11 @@ where
     ) -> bool {
         let source = source.take().expect("settled predecessor has an output");
 
-        self.propagate_states(source.into_states().map(|(path, state)| (path, Cow::Owned(state))), edge, target)
+        self.propagate_states(
+            source.into_states().map(|(path, state)| (path, Cow::Owned(state))),
+            edge,
+            target,
+        )
     }
 
     fn convergence_bound(&self, graph: &ControlFlowGraph) -> usize {
@@ -490,5 +588,4 @@ where
             .saturating_mul(domain_size)
             .saturating_add(self.execution.convergence_bound(graph))
     }
-
 }

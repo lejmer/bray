@@ -1,8 +1,8 @@
 use bray_runtime_abi::{NativeRuntimeConfiguration, NativeRuntimeStatus};
 
 use super::export::{
-    bray_runtime_execution_shutdown, bray_runtime_task_event_creation,
-    bray_runtime_task_event_destruction, bray_runtime_task_event_signal,
+    bray_runtime_execution_shutdown, bray_runtime_task_event_creation, bray_runtime_task_event_destruction,
+    bray_runtime_task_event_signal,
 };
 
 #[test]
@@ -42,10 +42,7 @@ fn unattached_signal_preserves_attachment_and_rejects_retired_execution_names() 
     assert_eq!(status, NativeRuntimeStatus::SUCCESS);
     assert!(bray_runtime_execution_shutdown().is_success());
 
-    assert_eq!(
-        bray_runtime_task_event_signal(identity),
-        NativeRuntimeStatus::INVALID_ARGUMENT
-    );
+    assert_eq!(bray_runtime_task_event_signal(identity), NativeRuntimeStatus::INVALID_ARGUMENT);
 
     assert!(super::fixtures::startup(NativeRuntimeConfiguration::new(1, 1)).is_success());
 
@@ -54,10 +51,7 @@ fn unattached_signal_preserves_attachment_and_rejects_retired_execution_names() 
     assert_ne!(replacement, 0);
     assert_ne!(replacement, identity);
 
-    assert_eq!(
-        bray_runtime_task_event_signal(identity),
-        NativeRuntimeStatus::INVALID_ARGUMENT
-    );
+    assert_eq!(bray_runtime_task_event_signal(identity), NativeRuntimeStatus::INVALID_ARGUMENT);
 
     assert!(bray_runtime_task_event_destruction(replacement).is_success());
     assert!(bray_runtime_execution_shutdown().is_success());

@@ -99,20 +99,14 @@ impl ExpressionTypeInput {
     }
 
     /// Replaces canonical type evidence supplied by other checker services.
-    pub fn with_evidence(
-        mut self,
-        evidence: impl IntoIterator<Item = ExpressionTypeEvidence>,
-    ) -> Self {
+    pub fn with_evidence(mut self, evidence: impl IntoIterator<Item = ExpressionTypeEvidence>) -> Self {
         self.evidence = sorted_unique_shared_slice(evidence);
 
         self
     }
 
     /// Replaces expected types supplied by the binding context.
-    pub fn with_expectations(
-        mut self,
-        expectations: impl IntoIterator<Item = ExpressionTypeExpectation>,
-    ) -> Self {
+    pub fn with_expectations(mut self, expectations: impl IntoIterator<Item = ExpressionTypeExpectation>) -> Self {
         self.expectations = sorted_unique_shared_slice(expectations);
 
         self
@@ -126,20 +120,14 @@ impl ExpressionTypeInput {
     }
 
     /// Replaces exact semantic selections established by operation resolution.
-    pub fn with_operation_selections(
-        mut self,
-        selections: impl IntoIterator<Item = SemanticSelectionEntry>,
-    ) -> Self {
+    pub fn with_operation_selections(mut self, selections: impl IntoIterator<Item = SemanticSelectionEntry>) -> Self {
         self.operation_selections = shared_slice(selections);
 
         self
     }
 
     /// Replaces exact iteration-source selections established before expression checking.
-    pub fn with_iteration_sources(
-        mut self,
-        sources: impl IntoIterator<Item = SelectedIterationSource>,
-    ) -> Self {
+    pub fn with_iteration_sources(mut self, sources: impl IntoIterator<Item = SelectedIterationSource>) -> Self {
         self.iteration_sources = shared_slice(sources);
 
         self

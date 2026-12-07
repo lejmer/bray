@@ -1,7 +1,9 @@
 use super::model::{State, Target};
 use bray_symbols::DependencyMutationKind;
 
-pub(in crate::analysis::storage_flow) use bray_bound_tree::{StorageCapturedEffects as CapturedEffects, StorageEffect as Effect};
+pub(in crate::analysis::storage_flow) use bray_bound_tree::{
+    StorageCapturedEffects as CapturedEffects, StorageEffect as Effect,
+};
 
 impl State {
     pub(in crate::analysis::storage_flow) fn may_retain_address(&self, effect: &Effect) -> bool {
@@ -13,15 +15,11 @@ impl State {
                     && *kind != DependencyMutationKind::Clear
                     && target.storage_path().is_none_or(|path| {
                         self.owned_storage.binary_search(&path.root).is_err()
-                            || path
-                                .projections
-                                .contains(&bray_bound_tree::StorageProjection::OwnedTarget)
+                            || path.projections.contains(&bray_bound_tree::StorageProjection::OwnedTarget)
                             || self.contents.iter().any(|(target, contents)| {
                                 (contents.escaped || contents.borrowed)
-                                    && self.target_relationship(
-                                        target,
-                                        &Target::storage(path.clone()),
-                                    ) != bray_bound_tree::StorageRelationship::Disjoint
+                                    && self.target_relationship(target, &Target::storage(path.clone()))
+                                        != bray_bound_tree::StorageRelationship::Disjoint
                             })
                     })
             }
@@ -30,5 +28,4 @@ impl State {
             Effect::BorrowedReach(_) | Effect::Ambient | Effect::Atomic | Effect::CapturedCleanup { .. } => false,
         }
     }
-
 }

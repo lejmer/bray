@@ -7,9 +7,9 @@ use bray_target::{NativeTarget, RelocationModel, TargetArchitecture};
 use crate::LldFlavor;
 use crate::SystemLinkerFamily;
 use crate::{
-    DeadStripPolicy, DebugLinkPolicy, LinkInput, LinkInputKind, LinkInputMode, LinkInputSource,
-    LinkModel, LinkPlan, LinkSearchPathKind, LinkSubsystem, LinkTimeOptimizationPolicy,
-    LinkedArtifactKind, LinkedProductKind, PlannedLinkedArtifact, SectionGarbageCollectionPolicy,
+    DeadStripPolicy, DebugLinkPolicy, LinkInput, LinkInputKind, LinkInputMode, LinkInputSource, LinkModel, LinkPlan,
+    LinkSearchPathKind, LinkSubsystem, LinkTimeOptimizationPolicy, LinkedArtifactKind, LinkedProductKind,
+    PlannedLinkedArtifact, SectionGarbageCollectionPolicy,
 };
 
 pub(super) fn system_arguments_for(
@@ -23,9 +23,7 @@ pub(super) fn system_arguments_for(
         }
         SystemLinkerFamily::GnuCompiler => gnu_compiler_arguments(plan, false, current_directory),
         SystemLinkerFamily::WslGnuCompiler => gnu_compiler_arguments(plan, true, current_directory),
-        SystemLinkerFamily::MicrosoftCompiler => {
-            microsoft_compiler_arguments(plan, current_directory)
-        }
+        SystemLinkerFamily::MicrosoftCompiler => microsoft_compiler_arguments(plan, current_directory),
         SystemLinkerFamily::MicrosoftLld => microsoft_lld_arguments(plan, current_directory),
         SystemLinkerFamily::AppleCompiler => apple_compiler_arguments(plan, current_directory),
     }
@@ -46,10 +44,7 @@ fn gnu_compiler_arguments(
 
     arguments.extend(["-pthread".into(), "-static-libgcc".into()]);
 
-    if matches!(
-        plan.policy().optimization(),
-        LinkTimeOptimizationPolicy::ThinLto { .. }
-    ) {
+    if matches!(plan.policy().optimization(), LinkTimeOptimizationPolicy::ThinLto { .. }) {
         arguments.push("-fuse-ld=lld".into());
         arguments.push("-flto=thin".into());
     }
@@ -85,11 +80,7 @@ fn gnu_compiler_arguments(
 pub(crate) fn wsl_path(argument: &str) -> String {
     let bytes = argument.as_bytes();
 
-    if bytes.len() < 3
-        || !bytes[0].is_ascii_alphabetic()
-        || bytes[1] != b':'
-        || !matches!(bytes[2], b'\\' | b'/')
-    {
+    if bytes.len() < 3 || !bytes[0].is_ascii_alphabetic() || bytes[1] != b':' || !matches!(bytes[2], b'\\' | b'/') {
         return argument.replace('\\', "/");
     }
 
@@ -111,10 +102,7 @@ fn microsoft_compiler_arguments(
     arguments.push("-fuse-ld=lld".into());
     arguments.push("-nostdlib".into());
 
-    if matches!(
-        plan.policy().optimization(),
-        LinkTimeOptimizationPolicy::ThinLto { .. }
-    ) {
+    if matches!(plan.policy().optimization(), LinkTimeOptimizationPolicy::ThinLto { .. }) {
         arguments.push("-flto=thin".into());
     }
 
@@ -148,10 +136,7 @@ fn microsoft_compiler_arguments(
 
 /// The `lld-link` command that the Microsoft-compatible compiler driver forms.
 /// The C runtime startup selects the entry point, as it does through the driver.
-fn microsoft_lld_arguments(
-    plan: &LinkPlan,
-    current_directory: Option<&Path>,
-) -> Result<Vec<OsString>, LldPlanError> {
+fn microsoft_lld_arguments(plan: &LinkPlan, current_directory: Option<&Path>) -> Result<Vec<OsString>, LldPlanError> {
     let mut arguments = vec![OsString::from("/nologo")];
 
     arguments.extend(
@@ -176,28 +161,21 @@ fn ordinary_file_input_kinds<'plan>(
     plan.inputs()
         .iter()
         .filter_map(|input| match (input.mode(), input.source()) {
-            (LinkInputMode::Ordinary, LinkInputSource::File(path)) => Some((
-                linker_visible_path(path, current_directory).as_os_str(),
-                input.kind(),
-            )),
+            (LinkInputMode::Ordinary, LinkInputSource::File(path)) => {
+                Some((linker_visible_path(path, current_directory).as_os_str(), input.kind()))
+            }
             _ => None,
         })
         .collect()
 }
 
-fn apple_compiler_arguments(
-    plan: &LinkPlan,
-    current_directory: Option<&Path>,
-) -> Result<Vec<OsString>, LldPlanError> {
+fn apple_compiler_arguments(plan: &LinkPlan, current_directory: Option<&Path>) -> Result<Vec<OsString>, LldPlanError> {
     let raw = arguments_for_with_directory(plan, LldFlavor::MachO, current_directory)?;
     let input_kinds = ordinary_file_input_kinds(plan, current_directory);
     let mut arguments = Vec::with_capacity(raw.len());
     let mut raw = raw.into_iter();
 
-    if matches!(
-        plan.policy().optimization(),
-        LinkTimeOptimizationPolicy::ThinLto { .. }
-    ) {
+    if matches!(plan.policy().optimization(), LinkTimeOptimizationPolicy::ThinLto { .. }) {
         arguments.push("-fuse-ld=lld".into());
         arguments.push("-flto=thin".into());
     }
@@ -235,10 +213,7 @@ fn apple_compiler_arguments(
     Ok(arguments)
 }
 
-pub(super) fn arguments_for(
-    plan: &LinkPlan,
-    flavor: LldFlavor,
-) -> Result<Vec<OsString>, LldPlanError> {
+pub(super) fn arguments_for(plan: &LinkPlan, flavor: LldFlavor) -> Result<Vec<OsString>, LldPlanError> {
     arguments_for_with_directory(plan, flavor, None)
 }
 
@@ -258,8 +233,7 @@ fn arguments_for_with_directory(
 
     let rescan_archives = flavor == LldFlavor::Elf
         && plan.inputs().iter().any(|input| {
-            input.kind() == LinkInputKind::Archive
-                || matches!(input.source(), LinkInputSource::StaticNativeLibrary(_))
+            input.kind() == LinkInputKind::Archive || matches!(input.source(), LinkInputSource::StaticNativeLibrary(_))
         });
 
     if rescan_archives {
@@ -294,9 +268,7 @@ fn push_target_arguments(
 ) -> Result<(), LldPlanError> {
     match plan.product_kind() {
         LinkedProductKind::Executable => {
-            if flavor == LldFlavor::Elf
-                && plan.target().relocation_model() == RelocationModel::PositionIndependent
-            {
+            if flavor == LldFlavor::Elf && plan.target().relocation_model() == RelocationModel::PositionIndependent {
                 arguments.push("--pie".into());
             }
         }
@@ -319,10 +291,7 @@ fn push_target_arguments(
     match flavor {
         LldFlavor::Elf => {}
         LldFlavor::Coff => {
-            arguments.push(prefixed(
-                "/machine:",
-                coff_machine(plan.target().architecture())?,
-            ));
+            arguments.push(prefixed("/machine:", coff_machine(plan.target().architecture())?));
 
             if plan.product_kind() == LinkedProductKind::Executable {
                 arguments.push("/noimplib".into());
@@ -332,8 +301,8 @@ fn push_target_arguments(
             arguments.push("-arch".into());
             arguments.push(macho_architecture(plan.target().architecture())?.into());
 
-            if let Some(version) = NativeTarget::for_identity(plan.target().identity())
-                .and_then(NativeTarget::minimum_system_version)
+            if let Some(version) =
+                NativeTarget::for_identity(plan.target().identity()).and_then(NativeTarget::minimum_system_version)
             {
                 arguments.push("-macos_version_min".into());
                 arguments.push(version.into());
@@ -344,11 +313,7 @@ fn push_target_arguments(
     push_subsystem(arguments, plan, flavor)
 }
 
-fn push_subsystem(
-    arguments: &mut Vec<OsString>,
-    plan: &LinkPlan,
-    flavor: LldFlavor,
-) -> Result<(), LldPlanError> {
+fn push_subsystem(arguments: &mut Vec<OsString>, plan: &LinkPlan, flavor: LldFlavor) -> Result<(), LldPlanError> {
     let Some(subsystem) = plan.policy().subsystem() else {
         return Ok(());
     };
@@ -366,10 +331,7 @@ fn push_subsystem(
         (LldFlavor::Elf | LldFlavor::MachO, LinkSubsystem::Console) => {}
         (
             LldFlavor::Elf | LldFlavor::Coff | LldFlavor::MachO,
-            LinkSubsystem::WasiCommand
-            | LinkSubsystem::WasiReactor
-            | LinkSubsystem::Windowed
-            | LinkSubsystem::Native,
+            LinkSubsystem::WasiCommand | LinkSubsystem::WasiReactor | LinkSubsystem::Windowed | LinkSubsystem::Native,
         ) => return Err(LldPlanError::UnsupportedSubsystem),
     }
 
@@ -453,8 +415,7 @@ fn push_policy_arguments(
     let policy = plan.policy();
 
     let remove_unreachable = policy.dead_strip() == DeadStripPolicy::RemoveUnreachable
-        || policy.section_garbage_collection()
-            == SectionGarbageCollectionPolicy::RemoveUnreferenced;
+        || policy.section_garbage_collection() == SectionGarbageCollectionPolicy::RemoveUnreferenced;
 
     if remove_unreachable {
         arguments.push(match flavor {
@@ -468,8 +429,7 @@ fn push_policy_arguments(
 
     match (flavor, policy.debug()) {
         (LldFlavor::Coff, DebugLinkPolicy::None | DebugLinkPolicy::Companion)
-        | (LldFlavor::Elf | LldFlavor::MachO, DebugLinkPolicy::None | DebugLinkPolicy::Embedded) => {
-        }
+        | (LldFlavor::Elf | LldFlavor::MachO, DebugLinkPolicy::None | DebugLinkPolicy::Embedded) => {}
         (LldFlavor::Elf | LldFlavor::MachO, DebugLinkPolicy::Companion)
         | (LldFlavor::Coff, DebugLinkPolicy::Embedded) => {
             return Err(LldPlanError::UnsupportedDebugPolicy);
@@ -489,12 +449,7 @@ fn push_policy_arguments(
 
 fn push_symbol_arguments(arguments: &mut Vec<OsString>, plan: &LinkPlan, flavor: LldFlavor) {
     if let Some(entry_point) = plan.entry_point() {
-        push_symbol(
-            arguments,
-            flavor,
-            SymbolArgument::Entry,
-            entry_point.as_str(),
-        );
+        push_symbol(arguments, flavor, SymbolArgument::Entry, entry_point.as_str());
     }
 
     for symbol in plan.exported_symbols() {
@@ -506,12 +461,7 @@ fn push_symbol_arguments(arguments: &mut Vec<OsString>, plan: &LinkPlan, flavor:
     }
 }
 
-fn push_symbol(
-    arguments: &mut Vec<OsString>,
-    flavor: LldFlavor,
-    kind: SymbolArgument,
-    symbol: &str,
-) {
+fn push_symbol(arguments: &mut Vec<OsString>, flavor: LldFlavor, kind: SymbolArgument, symbol: &str) {
     match (flavor, kind) {
         (LldFlavor::Elf, SymbolArgument::Entry) => {
             arguments.push(prefixed("--entry=", symbol));
@@ -638,10 +588,7 @@ fn push_input(
     Ok(())
 }
 
-pub(super) fn linker_visible_path<'path>(
-    path: &'path Path,
-    current_directory: Option<&Path>,
-) -> &'path Path {
+pub(super) fn linker_visible_path<'path>(path: &'path Path, current_directory: Option<&Path>) -> &'path Path {
     let Some(current_directory) = current_directory else {
         return path;
     };
@@ -730,18 +677,15 @@ mod tests {
     use std::num::NonZeroUsize;
 
     use bray_runtime_interface::{BinarySymbolName, RuntimeArtifactId};
-    use bray_target::{
-        CodeModel, NativeTarget, ObjectFormat, RelocationModel, TargetArchitecture, TargetIdentity,
-    };
+    use bray_target::{CodeModel, NativeTarget, ObjectFormat, RelocationModel, TargetArchitecture, TargetIdentity};
 
     use super::{LldFlavor, arguments_for, system_arguments_for};
     use crate::test_support::{link_input, link_plan_builder, planned_output, product};
     use crate::{
-        DebugLinkPolicy, LinkInput, LinkInputId, LinkInputKind, LinkInputMode, LinkInputProvenance,
-        LinkInputSource, LinkModel, LinkPlan, LinkPlanBuilder, LinkPolicy, LinkSearchPath,
-        LinkSearchPathKind, LinkTarget, LinkTimeOptimizationPolicy, LinkedArtifactKind,
-        LinkedArtifactRequirement, LinkedProductKind, LinkerDriverIdentity, LinkerDriverKind,
-        SystemLinkerFamily,
+        DebugLinkPolicy, LinkInput, LinkInputId, LinkInputKind, LinkInputMode, LinkInputProvenance, LinkInputSource,
+        LinkModel, LinkPlan, LinkPlanBuilder, LinkPolicy, LinkSearchPath, LinkSearchPathKind, LinkTarget,
+        LinkTimeOptimizationPolicy, LinkedArtifactKind, LinkedArtifactRequirement, LinkedProductKind,
+        LinkerDriverIdentity, LinkerDriverKind, SystemLinkerFamily,
     };
 
     #[test]
@@ -761,12 +705,9 @@ mod tests {
         let mut builder = link_plan_builder();
 
         builder.push_input(
-            crate::LinkInputSpec::try_static_native_library(
-                "fixture",
-                LinkInputProvenance::HostConfiguration,
-            )
-            .expect("static library")
-            .with_id(LinkInputId::new(0)),
+            crate::LinkInputSpec::try_static_native_library("fixture", LinkInputProvenance::HostConfiguration)
+                .expect("static library")
+                .with_id(LinkInputId::new(0)),
         );
 
         for file in [&shared, &archive] {
@@ -777,8 +718,7 @@ mod tests {
                 .expect("relative library search path");
 
             builder.push_search_path(
-                crate::LinkSearchPath::try_new(crate::LinkSearchPathKind::Library, path)
-                    .expect("search path"),
+                crate::LinkSearchPath::try_new(crate::LinkSearchPathKind::Library, path).expect("search path"),
             );
         }
 
@@ -789,40 +729,22 @@ mod tests {
             "application.stage",
         ));
 
-        builder.set_entry_point(
-            crate::test_support::executable_host_contract()
-                .native_entry()
-                .clone(),
-        );
+        builder.set_entry_point(crate::test_support::executable_host_contract().native_entry().clone());
 
         let plan = builder.finish().expect("link plan");
 
         for (name, expected) in [
-            (
-                "fixture",
-                archive
-                    .strip_prefix(directory)
-                    .expect("relative archive"),
-            ),
+            ("fixture", archive.strip_prefix(directory).expect("relative archive")),
             ("missing", std::path::Path::new("libmissing.a")),
         ] {
-            let input = crate::LinkInputSpec::try_static_native_library(
-                name,
-                LinkInputProvenance::HostConfiguration,
-            )
-            .expect("static library")
-            .with_id(LinkInputId::new(0));
+            let input = crate::LinkInputSpec::try_static_native_library(name, LinkInputProvenance::HostConfiguration)
+                .expect("static library")
+                .with_id(LinkInputId::new(0));
 
             let mut arguments = Vec::new();
 
-            super::push_input(
-                &mut arguments,
-                &input,
-                &plan,
-                LldFlavor::MachO,
-                Some(directory),
-            )
-            .expect("archive arguments");
+            super::push_input(&mut arguments, &input, &plan, LldFlavor::MachO, Some(directory))
+                .expect("archive arguments");
 
             assert_eq!(arguments, [expected.as_os_str().to_owned()]);
         }
@@ -833,21 +755,14 @@ mod tests {
         let mut builder = link_plan_builder();
 
         builder.push_input(
-            crate::LinkInputSpec::try_static_native_library(
-                "stdc++",
-                LinkInputProvenance::HostConfiguration,
-            )
-            .expect("static library")
-            .with_id(LinkInputId::new(0)),
+            crate::LinkInputSpec::try_static_native_library("stdc++", LinkInputProvenance::HostConfiguration)
+                .expect("static library")
+                .with_id(LinkInputId::new(0)),
         );
 
         builder.push_input(
-            LinkInput::try_native_library(
-                LinkInputId::new(1),
-                "c",
-                LinkInputProvenance::TargetProfile,
-            )
-            .expect("OS library"),
+            LinkInput::try_native_library(LinkInputId::new(1), "c", LinkInputProvenance::TargetProfile)
+                .expect("OS library"),
         );
 
         builder.push_output(planned_output(
@@ -857,11 +772,7 @@ mod tests {
             "application.stage",
         ));
 
-        builder.set_entry_point(
-            crate::test_support::executable_host_contract()
-                .native_entry()
-                .clone(),
-        );
+        builder.set_entry_point(crate::test_support::executable_host_contract().native_entry().clone());
 
         let plan = builder.finish().expect("link plan");
 
@@ -881,8 +792,7 @@ mod tests {
     #[test]
     #[cfg(target_os = "linux")]
     #[ignore = "requires clang++, readelf and native process execution"]
-    fn linux_static_runtime_link_preserves_exception_cleanup_without_dynamic_runtime_dependencies()
-    {
+    fn linux_static_runtime_link_preserves_exception_cleanup_without_dynamic_runtime_dependencies() {
         use std::process::Command;
 
         let source = bray_testing::TemporaryFile::write(
@@ -935,8 +845,7 @@ mod tests {
 
         assert!(dynamic_dependencies.status.success());
 
-        let dynamic_dependencies =
-            String::from_utf8(dynamic_dependencies.stdout).expect("ELF dependency text");
+        let dynamic_dependencies = String::from_utf8(dynamic_dependencies.stdout).expect("ELF dependency text");
 
         assert!(dynamic_dependencies.contains("libstdc++"));
         assert!(dynamic_dependencies.contains("libgcc_s"));
@@ -957,31 +866,19 @@ mod tests {
 
         let mut builder = link_plan_builder();
 
-        builder.push_input(link_input(
-            0,
-            object.path().to_str().expect("native object path"),
-        ));
+        builder.push_input(link_input(0, object.path().to_str().expect("native object path")));
 
         for (index, library) in ["stdc++", "gcc_eh"].into_iter().enumerate() {
             builder.push_input(
-                crate::LinkInputSpec::try_static_native_library(
-                    library,
-                    LinkInputProvenance::HostConfiguration,
-                )
-                .expect("runtime library")
-                .with_id(LinkInputId::new(
-                    u32::try_from(index + 1).expect("input ordinal"),
-                )),
+                crate::LinkInputSpec::try_static_native_library(library, LinkInputProvenance::HostConfiguration)
+                    .expect("runtime library")
+                    .with_id(LinkInputId::new(u32::try_from(index + 1).expect("input ordinal"))),
             );
         }
 
         builder.push_input(
-            LinkInput::try_native_library(
-                LinkInputId::new(3),
-                "m",
-                LinkInputProvenance::TargetProfile,
-            )
-            .expect("OS library"),
+            LinkInput::try_native_library(LinkInputId::new(3), "m", LinkInputProvenance::TargetProfile)
+                .expect("OS library"),
         );
 
         builder.push_output(planned_output(
@@ -992,14 +889,13 @@ mod tests {
         ));
 
         builder.set_entry_point(
-            bray_runtime_interface::BinarySymbolName::try_new("main")
-                .expect("C compiler-driver entry"),
+            bray_runtime_interface::BinarySymbolName::try_new("main").expect("C compiler-driver entry"),
         );
 
         let plan = builder.finish().expect("link plan");
 
-        let arguments = system_arguments_for(&plan, SystemLinkerFamily::GnuCompiler, None)
-            .expect("production linker arguments");
+        let arguments =
+            system_arguments_for(&plan, SystemLinkerFamily::GnuCompiler, None).expect("production linker arguments");
 
         assert!(
             Command::new("clang")
@@ -1039,12 +935,8 @@ mod tests {
         builder.push_input(link_input(1, "second.o"));
 
         builder.push_input(
-            LinkInput::try_native_library(
-                LinkInputId::new(2),
-                "pthread",
-                LinkInputProvenance::HostConfiguration,
-            )
-            .unwrap_or_else(|| panic!("test native library name must be valid")),
+            LinkInput::try_native_library(LinkInputId::new(2), "pthread", LinkInputProvenance::HostConfiguration)
+                .unwrap_or_else(|| panic!("test native library name must be valid")),
         );
 
         builder.push_output(planned_output(
@@ -1054,11 +946,7 @@ mod tests {
             "application.stage",
         ));
 
-        builder.set_entry_point(
-            crate::test_support::executable_host_contract()
-                .native_entry()
-                .clone(),
-        );
+        builder.set_entry_point(crate::test_support::executable_host_contract().native_entry().clone());
 
         builder.push_exported_symbol(symbol("bray_export"));
         builder.push_retained_symbol(symbol("bray_keep"));
@@ -1101,26 +989,13 @@ mod tests {
         let mut objects = Vec::new();
 
         for (name, source) in [
-            (
-                "main",
-                "int first(void); int main(void) { return first() != 42; }",
-            ),
-            (
-                "first",
-                "int second(void); int first(void) { return second(); }",
-            ),
-            (
-                "second",
-                "int tail(void); int second(void) { return tail(); }",
-            ),
+            ("main", "int first(void); int main(void) { return first() != 42; }"),
+            ("first", "int second(void); int first(void) { return second(); }"),
+            ("second", "int tail(void); int second(void) { return tail(); }"),
             ("tail", "int tail(void) { return 42; }"),
-            (
-                "unused",
-                "int bray_unused_archive_member(void) { return 99; }",
-            ),
+            ("unused", "int bray_unused_archive_member(void) { return 99; }"),
         ] {
-            let source =
-                bray_testing::TemporaryFile::write(&format!("{name}.c"), source.as_bytes());
+            let source = bray_testing::TemporaryFile::write(&format!("{name}.c"), source.as_bytes());
 
             let object = TestOutput::new(&format!("{name}.o"));
 
@@ -1155,18 +1030,14 @@ mod tests {
 
         builder.push_input(link_input(
             0,
-            objects[0]
-                .path()
-                .to_str()
-                .expect("fixture path must contain UTF-8"),
+            objects[0].path().to_str().expect("fixture path must contain UTF-8"),
         ));
 
         for (index, archive) in [&first, &second].into_iter().enumerate() {
             builder.push_input(
                 LinkInput::try_new(
                     LinkInputId::new(
-                        u32::try_from(index + 1)
-                            .expect("fixture value must fit the requested representation"),
+                        u32::try_from(index + 1).expect("fixture value must fit the requested representation"),
                     ),
                     LinkInputKind::Archive,
                     LinkInputSource::file(archive.path()),
@@ -1181,17 +1052,12 @@ mod tests {
             0,
             LinkedArtifactKind::Executable,
             LinkedArtifactRequirement::Required,
-            output
-                .path()
-                .to_str()
-                .expect("fixture path must contain UTF-8"),
+            output.path().to_str().expect("fixture path must contain UTF-8"),
         ));
 
         builder.set_entry_point(symbol("main"));
 
-        let plan = builder
-            .finish()
-            .expect("fixture operation must finish successfully");
+        let plan = builder.finish().expect("fixture operation must finish successfully");
 
         let arguments = system_arguments_for(&plan, SystemLinkerFamily::GnuCompiler, None)
             .expect("fixture `system_arguments_for` call must succeed");
@@ -1227,15 +1093,12 @@ mod tests {
 
     #[test]
     fn runtime_dependency_archives_reach_linker_arguments_after_their_owners() {
-        let runtime = RuntimeArtifactId::try_new("runtime.test")
-            .unwrap_or_else(|| panic!("test runtime identity must be valid"));
+        let runtime =
+            RuntimeArtifactId::try_new("runtime.test").unwrap_or_else(|| panic!("test runtime identity must be valid"));
 
         let mut builder = link_plan_builder();
 
-        for (ordinal, path) in ["runtime-owner.lib", "runtime-support.lib"]
-            .into_iter()
-            .enumerate()
-        {
+        for (ordinal, path) in ["runtime-owner.lib", "runtime-support.lib"].into_iter().enumerate() {
             builder.push_input(
                 LinkInput::try_new(
                     LinkInputId::new(ordinal as u32),
@@ -1301,12 +1164,7 @@ mod tests {
             ),
             (
                 LldFlavor::MachO,
-                shared_library_plan(
-                    TargetArchitecture::Aarch64,
-                    ObjectFormat::MachO,
-                    "library.dylib",
-                    None,
-                ),
+                shared_library_plan(TargetArchitecture::Aarch64, ObjectFormat::MachO, "library.dylib", None),
                 vec![
                     OsString::from("-no_uuid"),
                     OsString::from("-dylib"),
@@ -1331,10 +1189,7 @@ mod tests {
             TargetArchitecture::X86_64,
             ObjectFormat::Coff,
             "staging/application.dll",
-            Some((
-                "staging/application.pdb",
-                LinkedArtifactKind::DebugCompanion,
-            )),
+            Some(("staging/application.pdb", LinkedArtifactKind::DebugCompanion)),
         );
 
         let arguments = arguments_for(&plan, LldFlavor::Coff)
@@ -1377,12 +1232,7 @@ mod tests {
         let cases = [
             (
                 SystemLinkerFamily::MicrosoftCompiler,
-                executable_plan(
-                    TargetArchitecture::X86_64,
-                    ObjectFormat::Coff,
-                    "application.exe",
-                    "main.obj",
-                ),
+                executable_plan(TargetArchitecture::X86_64, ObjectFormat::Coff, "application.exe", "main.obj"),
                 vec![
                     OsString::from("--target=test-target-triple"),
                     OsString::from("-fuse-ld=lld"),
@@ -1402,12 +1252,7 @@ mod tests {
             ),
             (
                 SystemLinkerFamily::MicrosoftLld,
-                executable_plan(
-                    TargetArchitecture::X86_64,
-                    ObjectFormat::Coff,
-                    "application.exe",
-                    "main.obj",
-                ),
+                executable_plan(TargetArchitecture::X86_64, ObjectFormat::Coff, "application.exe", "main.obj"),
                 vec![
                     OsString::from("/nologo"),
                     OsString::from("/brepro"),
@@ -1422,12 +1267,7 @@ mod tests {
             ),
             (
                 SystemLinkerFamily::AppleCompiler,
-                executable_plan(
-                    TargetArchitecture::Aarch64,
-                    ObjectFormat::MachO,
-                    "application",
-                    "main.o",
-                ),
+                executable_plan(TargetArchitecture::Aarch64, ObjectFormat::MachO, "application", "main.o"),
                 vec![
                     OsString::from("-Wl,-no_uuid"),
                     OsString::from("-arch"),
@@ -1446,8 +1286,7 @@ mod tests {
 
     #[test]
     fn thin_lto_uses_each_linker_backend_job_contract() {
-        let jobs =
-            NonZeroUsize::new(3).unwrap_or_else(|| panic!("test worker budget must be nonzero"));
+        let jobs = NonZeroUsize::new(3).unwrap_or_else(|| panic!("test worker budget must be nonzero"));
 
         let cases = [
             (
@@ -1495,28 +1334,19 @@ mod tests {
                 LinkTimeOptimizationPolicy::ThinLto { jobs },
             );
 
-            let raw = arguments_for(&plan, flavor)
-                .unwrap_or_else(|error| panic!("ThinLTO plan must be valid: {error:?}"));
+            let raw =
+                arguments_for(&plan, flavor).unwrap_or_else(|error| panic!("ThinLTO plan must be valid: {error:?}"));
 
             assert!(raw.contains(&OsString::from(raw_job)), "{family:?}");
 
             let compiler = system_arguments_for(&plan, family, None)
                 .unwrap_or_else(|error| panic!("ThinLTO compiler plan must be valid: {error:?}"));
 
-            assert!(
-                compiler.contains(&OsString::from("-flto=thin")),
-                "{family:?}"
-            );
+            assert!(compiler.contains(&OsString::from("-flto=thin")), "{family:?}");
 
-            assert!(
-                compiler.contains(&OsString::from("-fuse-ld=lld")),
-                "{family:?}"
-            );
+            assert!(compiler.contains(&OsString::from("-fuse-ld=lld")), "{family:?}");
 
-            assert!(
-                compiler.contains(&OsString::from(compiler_job)),
-                "{family:?}"
-            );
+            assert!(compiler.contains(&OsString::from(compiler_job)), "{family:?}");
 
             assert!(
                 compiler.windows(2).any(|arguments| arguments
@@ -1613,8 +1443,7 @@ mod tests {
     }
 
     fn symbol(name: &str) -> BinarySymbolName {
-        BinarySymbolName::try_new(name)
-            .unwrap_or_else(|| panic!("test binary symbol name must be valid"))
+        BinarySymbolName::try_new(name).unwrap_or_else(|| panic!("test binary symbol name must be valid"))
     }
 
     fn shared_library_plan(
@@ -1623,8 +1452,8 @@ mod tests {
         output: &str,
         companion: Option<(&str, LinkedArtifactKind)>,
     ) -> LinkPlan {
-        let identity = TargetIdentity::try_new("test-target")
-            .unwrap_or_else(|| panic!("test target identity must be valid"));
+        let identity =
+            TargetIdentity::try_new("test-target").unwrap_or_else(|| panic!("test target identity must be valid"));
 
         let target = LinkTarget::try_new(
             identity,
@@ -1672,12 +1501,7 @@ mod tests {
         ));
 
         if let Some((path, kind)) = companion {
-            builder.push_output(planned_output(
-                1,
-                kind,
-                LinkedArtifactRequirement::Required,
-                path,
-            ));
+            builder.push_output(planned_output(1, kind, LinkedArtifactRequirement::Required, path));
         }
 
         builder
@@ -1711,8 +1535,8 @@ mod tests {
         startup_mode: crate::LinkStartupMode,
         optimization: LinkTimeOptimizationPolicy,
     ) -> LinkPlan {
-        let identity = TargetIdentity::try_new("test-target")
-            .unwrap_or_else(|| panic!("test target identity must be valid"));
+        let identity =
+            TargetIdentity::try_new("test-target").unwrap_or_else(|| panic!("test target identity must be valid"));
 
         let target = LinkTarget::try_new(
             identity,

@@ -8,8 +8,8 @@ use bray_diagnostics::{DiagnosticIoErrorKind, DiagnosticProjectGeneratorFailure 
 use super::planning::{failure, selected_generator, target_profile};
 use crate::generator::execution::{cache_key, validate_outputs};
 use crate::{
-    GeneratedSource, GeneratorHost, GeneratorInput, GeneratorInputIdentity, GeneratorRequest,
-    ProjectBuildNode, ProjectGenerator, ProjectGraph, ProjectLoadError,
+    GeneratedSource, GeneratorHost, GeneratorInput, GeneratorInputIdentity, GeneratorRequest, ProjectBuildNode,
+    ProjectGenerator, ProjectGraph, ProjectLoadError,
 };
 
 pub(in super::super) fn generate_sources(
@@ -47,11 +47,7 @@ pub(in super::super) fn generate_sources(
     }
 
     for node in graph.build_order() {
-        let ProjectBuildNode::Generator {
-            generator: identity,
-            target,
-        } = node
-        else {
+        let ProjectBuildNode::Generator { generator: identity, target } = node else {
             continue;
         };
 
@@ -75,9 +71,7 @@ pub(in super::super) fn generate_sources(
             let source: &GeneratedSource = sources
                 .iter()
                 .find(|source: &&GeneratedSource| {
-                    source.generator() == input_generator
-                        && source.target() == target
-                        && source.output() == output
+                    source.generator() == input_generator && source.target() == target && source.output() == output
                 })
                 .expect("generated dependencies must execute before their consumers");
 
@@ -103,10 +97,7 @@ pub(in super::super) fn generate_sources(
         let generated = match (host.cache.entries.get(&key), host.cache_mode) {
             (Some(cached), crate::GeneratorCacheMode::Reuse) => Arc::clone(cached),
             _ => {
-                let outputs = host
-                    .executor
-                    .execute(&request, host.cancellation)
-                    .map_err(error)?;
+                let outputs = host.executor.execute(&request, host.cancellation).map_err(error)?;
 
                 if host.cancellation.is_cancelled() {
                     return Err(error(Failure::Cancelled));
@@ -153,14 +144,7 @@ fn read_inputs(
     let mut inputs = Vec::with_capacity(generator.inputs().len());
 
     for input in generator.inputs() {
-        let error = |cause| {
-            failure(
-                graph,
-                package.identity(),
-                generator.identity().name(),
-                cause,
-            )
-        };
+        let error = |cause| failure(graph, package.identity(), generator.identity().name(), cause);
 
         let io_error = |cause: std::io::Error| {
             error(Failure::InputIo {

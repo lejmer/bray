@@ -1,9 +1,7 @@
 use crate::compilation::binder::BindingQueryResult;
 use bray_binder::BindingQueryError;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
-use bray_package_interface::{
-    ImportedImplementation, ImportedSemanticRecord, InterfaceSemanticRecordKind,
-};
+use bray_package_interface::{ImportedImplementation, ImportedSemanticRecord, InterfaceSemanticRecordKind};
 use bray_symbols::{
     AnySymbolId, CallableContractTemplate, CallableSignatureTemplate, GenericArgumentTemplate,
     GenericDeclarationTemplate, GenericOwnerId, ImportedSemanticAddress, PredicateDefinitionState,
@@ -18,11 +16,7 @@ pub(super) fn imported_callable_signature(
     context: &CompilationBindingContext<'_>,
     address: ImportedSemanticAddress,
 ) -> BindingQueryResult<DiagnosticResult<CallableSignatureTemplate>> {
-    let result = imported_records(
-        context,
-        address,
-        InterfaceSemanticRecordKind::CallableSignature,
-    )?;
+    let result = imported_records(context, address, InterfaceSemanticRecordKind::CallableSignature)?;
 
     let [ImportedSemanticRecord::CallableSignature(signature)] = result.value().as_ref() else {
         return Err(invalid_imported_record_set(
@@ -43,11 +37,7 @@ pub(super) fn imported_result_dependencies(
     context: &CompilationBindingContext<'_>,
     address: ImportedSemanticAddress,
 ) -> BindingQueryResult<DiagnosticResult<bray_symbols::DependencyContractTemplateId>> {
-    let result = imported_records(
-        context,
-        address,
-        InterfaceSemanticRecordKind::CallableSignature,
-    )?;
+    let result = imported_records(context, address, InterfaceSemanticRecordKind::CallableSignature)?;
 
     let [ImportedSemanticRecord::CallableSignature(signature)] = result.value().as_ref() else {
         return Err(invalid_imported_record_set(
@@ -68,16 +58,10 @@ pub(super) fn imported_generic_declaration(
     owner: GenericOwnerId,
     address: ImportedSemanticAddress,
 ) -> BindingQueryResult<DiagnosticResult<GenericDeclarationTemplate>> {
-    let result = imported_records(
-        context,
-        address,
-        InterfaceSemanticRecordKind::GenericDeclaration,
-    )?;
+    let result = imported_records(context, address, InterfaceSemanticRecordKind::GenericDeclaration)?;
 
     let declaration = match result.value().as_ref() {
-        [ImportedSemanticRecord::GenericDeclaration(declaration)] => {
-            declaration.declaration().clone()
-        }
+        [ImportedSemanticRecord::GenericDeclaration(declaration)] => declaration.declaration().clone(),
         [] => GenericDeclarationTemplate::new(owner, [], []),
         records => {
             return Err(invalid_imported_record_set(
@@ -89,24 +73,16 @@ pub(super) fn imported_generic_declaration(
     };
 
     // The returned result owns immutable declaration data and diagnostics beyond this exact query.
-    Ok(DiagnosticResult::new(
-        declaration,
-        result.diagnostics().clone(),
-    ))
+    Ok(DiagnosticResult::new(declaration, result.diagnostics().clone()))
 }
 
 pub(super) fn imported_callable_parameter_default(
     context: &CompilationBindingContext<'_>,
     address: ImportedSemanticAddress,
 ) -> BindingQueryResult<DiagnosticResult<UnevaluatedDefaultTemplate>> {
-    let result = imported_records(
-        context,
-        address,
-        InterfaceSemanticRecordKind::CallableParameterDefault,
-    )?;
+    let result = imported_records(context, address, InterfaceSemanticRecordKind::CallableParameterDefault)?;
 
-    let [ImportedSemanticRecord::CallableParameterDefault(default)] = result.value().as_ref()
-    else {
+    let [ImportedSemanticRecord::CallableParameterDefault(default)] = result.value().as_ref() else {
         return Err(invalid_imported_record_set(
             address,
             InterfaceSemanticRecordKind::CallableParameterDefault,
@@ -115,23 +91,14 @@ pub(super) fn imported_callable_parameter_default(
     };
 
     // Imported results share immutable diagnostic storage.
-    Ok(DiagnosticResult::new(
-        default.default(),
-        result.diagnostics().clone(),
-    ))
+    Ok(DiagnosticResult::new(default.default(), result.diagnostics().clone()))
 }
 
 pub(super) fn imported_predicate_definition(
     context: &CompilationBindingContext<'_>,
     address: ImportedSemanticAddress,
-) -> BindingQueryResult<
-    DiagnosticResult<PredicateDefinitionState>,
-> {
-    let result = imported_records(
-        context,
-        address,
-        InterfaceSemanticRecordKind::PredicateDefinition,
-    )?;
+) -> BindingQueryResult<DiagnosticResult<PredicateDefinitionState>> {
+    let result = imported_records(context, address, InterfaceSemanticRecordKind::PredicateDefinition)?;
 
     let [ImportedSemanticRecord::PredicateDefinition(definition)] = result.value().as_ref() else {
         return Err(invalid_imported_record_set(
@@ -141,21 +108,14 @@ pub(super) fn imported_predicate_definition(
         ));
     };
 
-    Ok(DiagnosticResult::new(
-        *definition.state(),
-        result.diagnostics().clone(),
-    ))
+    Ok(DiagnosticResult::new(*definition.state(), result.diagnostics().clone()))
 }
 
 pub(super) fn imported_predicate_signature(
     context: &CompilationBindingContext<'_>,
     address: ImportedSemanticAddress,
 ) -> BindingQueryResult<DiagnosticResult<bray_symbols::PredicateSignatureTemplate>> {
-    let result = imported_records(
-        context,
-        address,
-        InterfaceSemanticRecordKind::PredicateDefinition,
-    )?;
+    let result = imported_records(context, address, InterfaceSemanticRecordKind::PredicateDefinition)?;
 
     let [ImportedSemanticRecord::PredicateDefinition(definition)] = result.value().as_ref() else {
         return Err(invalid_imported_record_set(
@@ -196,11 +156,7 @@ pub(super) fn imported_callable_contract(
     context: &CompilationBindingContext<'_>,
     address: ImportedSemanticAddress,
 ) -> BindingQueryResult<DiagnosticResult<CallableContractTemplate>> {
-    let result = imported_records(
-        context,
-        address,
-        InterfaceSemanticRecordKind::CallableContracts,
-    )?;
+    let result = imported_records(context, address, InterfaceSemanticRecordKind::CallableContracts)?;
 
     let [ImportedSemanticRecord::CallableContracts(contracts)] = result.value().as_ref() else {
         return Err(invalid_imported_record_set(
@@ -221,11 +177,7 @@ pub(super) fn imported_callable_contracts(
     context: &CompilationBindingContext<'_>,
     address: ImportedSemanticAddress,
 ) -> BindingQueryResult<DiagnosticResult<bray_symbols::CallableContractSet>> {
-    let result = imported_records(
-        context,
-        address,
-        InterfaceSemanticRecordKind::CallableContracts,
-    )?;
+    let result = imported_records(context, address, InterfaceSemanticRecordKind::CallableContracts)?;
 
     let [ImportedSemanticRecord::CallableContracts(contracts)] = result.value().as_ref() else {
         return Err(invalid_imported_record_set(
@@ -245,8 +197,7 @@ pub(in crate::compilation) fn imported_declaration_template(
     context: &CompilationBindingContext<'_>,
     address: ImportedSemanticAddress,
     kind: bray_bound_tree::CheckedTemplateKind,
-) -> BindingQueryResult<DiagnosticResult<Option<bray_package_interface::ImportedDeclarationTemplate>>>
-{
+) -> BindingQueryResult<DiagnosticResult<Option<bray_package_interface::ImportedDeclarationTemplate>>> {
     imported_declaration_template_at(context, address, kind, bray_symbols::SymbolOrdinal::new(0))
 }
 
@@ -255,13 +206,8 @@ pub(in crate::compilation) fn imported_declaration_template_at(
     address: ImportedSemanticAddress,
     kind: bray_bound_tree::CheckedTemplateKind,
     ordinal: bray_symbols::SymbolOrdinal,
-) -> BindingQueryResult<DiagnosticResult<Option<bray_package_interface::ImportedDeclarationTemplate>>>
-{
-    let result = imported_records(
-        context,
-        address,
-        InterfaceSemanticRecordKind::DeclarationTemplate,
-    )?;
+) -> BindingQueryResult<DiagnosticResult<Option<bray_package_interface::ImportedDeclarationTemplate>>> {
+    let result = imported_records(context, address, InterfaceSemanticRecordKind::DeclarationTemplate)?;
 
     let templates = result
         .value()
@@ -288,21 +234,14 @@ pub(in crate::compilation) fn imported_declaration_template_at(
     let template = templates.first().copied();
 
     // The imported result and this typed view share the same immutable template graph.
-    Ok(DiagnosticResult::new(
-        template.cloned(),
-        result.diagnostics().clone(),
-    ))
+    Ok(DiagnosticResult::new(template.cloned(), result.diagnostics().clone()))
 }
 
 pub(in crate::compilation) fn imported_implementation(
     context: &CompilationBindingContext<'_>,
     address: ImportedSemanticAddress,
 ) -> BindingQueryResult<DiagnosticResult<ImportedImplementation>> {
-    let result = imported_records(
-        context,
-        address,
-        InterfaceSemanticRecordKind::Implementation,
-    )?;
+    let result = imported_records(context, address, InterfaceSemanticRecordKind::Implementation)?;
 
     let [ImportedSemanticRecord::Implementation(implementation)] = result.value().as_ref() else {
         return Err(invalid_imported_record_set(
@@ -313,21 +252,14 @@ pub(in crate::compilation) fn imported_implementation(
     };
 
     // The adapter owns an Arc-backed header independently of the exact query result.
-    Ok(DiagnosticResult::new(
-        implementation.clone(),
-        result.diagnostics().clone(),
-    ))
+    Ok(DiagnosticResult::new(implementation.clone(), result.diagnostics().clone()))
 }
 
 pub(super) fn imported_implemented_trait_application(
     context: &CompilationBindingContext<'_>,
     address: ImportedSemanticAddress,
 ) -> BindingQueryResult<DiagnosticResult<Option<TraitApplicationTemplate>>> {
-    let result = imported_records(
-        context,
-        address,
-        InterfaceSemanticRecordKind::Implementation,
-    )?;
+    let result = imported_records(context, address, InterfaceSemanticRecordKind::Implementation)?;
 
     let [ImportedSemanticRecord::Implementation(implementation)] = result.value().as_ref() else {
         return Err(invalid_imported_record_set(
@@ -343,16 +275,11 @@ pub(super) fn imported_implemented_trait_application(
 
     let application = context.semantic_values.trait_application_data(application);
 
-    let substitution = context
-        .semantic_values
-        .generic_substitution_data(application.substitution());
+    let substitution = context.semantic_values.generic_substitution_data(application.substitution());
 
     let template = TraitApplicationTemplate::new(
         application.definition(),
-        substitution
-            .bindings()
-            .iter()
-            .map(|binding| binding.parameter()),
+        substitution.bindings().iter().map(|binding| binding.parameter()),
         substitution
             .bindings()
             .iter()
@@ -360,10 +287,7 @@ pub(super) fn imported_implemented_trait_application(
     );
 
     // The reconstructed result owns imported diagnostics beyond the shared interface query.
-    Ok(DiagnosticResult::new(
-        Some(template),
-        result.diagnostics().clone(),
-    ))
+    Ok(DiagnosticResult::new(Some(template), result.diagnostics().clone()))
 }
 
 /// Returns the target properties and layouts that an imported record depends on.
@@ -401,8 +325,7 @@ fn imported_records(
     context: &CompilationBindingContext<'_>,
     address: ImportedSemanticAddress,
     kind: InterfaceSemanticRecordKind,
-) -> BindingQueryResult<std::sync::Arc<DiagnosticResult<std::sync::Arc<[ImportedSemanticRecord]>>>>
-{
+) -> BindingQueryResult<std::sync::Arc<DiagnosticResult<std::sync::Arc<[ImportedSemanticRecord]>>>> {
     context
         .compilation
         .imported_semantics_with_cancellation(
@@ -424,10 +347,7 @@ fn invalid_imported_record_set(
     imported_record_contract(
         address,
         kind,
-        SemanticQueryViolation::ImportedRecordKindMismatch {
-            expected: kind,
-            actual: records[0].kind(),
-        },
+        SemanticQueryViolation::ImportedRecordKindMismatch { expected: kind, actual: records[0].kind() },
     )
 }
 
@@ -474,9 +394,7 @@ fn imported_record_contract(
 
 #[cfg(test)]
 mod tests {
-    use bray_package_interface::{
-        InterfaceSemanticRecordKind, test_support::encoded_semantic_test_interface,
-    };
+    use bray_package_interface::{InterfaceSemanticRecordKind, test_support::encoded_semantic_test_interface};
 
     use super::{invalid_imported_record_set, missing_imported_template};
     use crate::compilation::binder::binding_query_error;
@@ -488,8 +406,7 @@ mod tests {
     fn imported_record_failures_retain_exact_artifact_address_and_kinds() {
         let fixture = encoded_semantic_test_interface();
 
-        let compilation =
-            compilation_with_dependencies("module app;", [encoded_semantic_dependency(&fixture)]);
+        let compilation = compilation_with_dependencies("module app;", [encoded_semantic_dependency(&fixture)]);
 
         let skeleton = compilation
             .imported_symbol_skeleton_result()
@@ -540,11 +457,7 @@ mod tests {
         assert!(message.contains("ImportedTemplate"));
 
         let records = compilation
-            .imported_semantics(ImportedSemanticRecordKey::new(
-                address.interface(),
-                address.symbol(),
-                kind,
-            ))
+            .imported_semantics(ImportedSemanticRecordKey::new(address.interface(), address.symbol(), kind))
             .expect("fixture `imported_semantics` call must succeed");
 
         let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {

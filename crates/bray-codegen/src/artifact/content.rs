@@ -52,10 +52,7 @@ pub struct ArtifactSpoolError {
 
 impl ArtifactSpoolError {
     fn from_io(operation: ArtifactSpoolOperation, source: io::Error) -> Self {
-        Self {
-            operation,
-            source: Some(source),
-        }
+        Self { operation, source: Some(source) }
     }
 
     const fn invalid_state() -> Self {
@@ -105,10 +102,7 @@ impl ArtifactSpoolWriter {
                     last_collision = Some(error);
                 }
                 Err(error) => {
-                    return Err(ArtifactSpoolError::from_io(
-                        ArtifactSpoolOperation::Create,
-                        error,
-                    ));
+                    return Err(ArtifactSpoolError::from_io(ArtifactSpoolOperation::Create, error));
                 }
             }
         }
@@ -117,10 +111,7 @@ impl ArtifactSpoolWriter {
             return Err(ArtifactSpoolError::invalid_state());
         };
 
-        Err(ArtifactSpoolError::from_io(
-            ArtifactSpoolOperation::Create,
-            error,
-        ))
+        Err(ArtifactSpoolError::from_io(ArtifactSpoolOperation::Create, error))
     }
 
     /// Flushes pending writes and returns completed artifact content.
@@ -152,10 +143,7 @@ impl ArtifactSpoolWriter {
             Err(error) => {
                 let _ = std::fs::remove_file(&path);
 
-                return Err(ArtifactSpoolError::from_io(
-                    ArtifactSpoolOperation::OpenReader,
-                    error,
-                ));
+                return Err(ArtifactSpoolError::from_io(ArtifactSpoolOperation::OpenReader, error));
             }
         };
 
@@ -335,9 +323,7 @@ impl ArtifactContent {
     pub fn source(&self) -> ArtifactContentSource<'_> {
         match &self.storage {
             ArtifactContentStorage::Memory(bytes) => ArtifactContentSource::Memory(bytes),
-            ArtifactContentStorage::CompilerSpool(spool) => {
-                ArtifactContentSource::CompilerSpool(spool)
-            }
+            ArtifactContentStorage::CompilerSpool(spool) => ArtifactContentSource::CompilerSpool(spool),
         }
     }
 
@@ -349,9 +335,9 @@ impl ArtifactContent {
                 let mut reader = spool.open_reader()?;
                 let mut bytes = Vec::new();
 
-                reader.read_to_end(&mut bytes).map_err(|error| {
-                    ArtifactSpoolError::from_io(ArtifactSpoolOperation::Read, error)
-                })?;
+                reader
+                    .read_to_end(&mut bytes)
+                    .map_err(|error| ArtifactSpoolError::from_io(ArtifactSpoolOperation::Read, error))?;
 
                 Ok(Arc::from(bytes))
             }
@@ -361,12 +347,10 @@ impl ArtifactContent {
     /// Opens an independent read-only stream over the complete immutable content.
     pub fn open_reader(&self) -> Result<ArtifactContentReader<'_>, ArtifactSpoolError> {
         match self.source() {
-            ArtifactContentSource::Memory(bytes) => {
-                Ok(ArtifactContentReader::Memory(Cursor::new(bytes)))
+            ArtifactContentSource::Memory(bytes) => Ok(ArtifactContentReader::Memory(Cursor::new(bytes))),
+            ArtifactContentSource::CompilerSpool(spool) => {
+                spool.open_reader().map(ArtifactContentReader::CompilerSpool)
             }
-            ArtifactContentSource::CompilerSpool(spool) => spool
-                .open_reader()
-                .map(ArtifactContentReader::CompilerSpool),
         }
     }
 }
@@ -449,10 +433,7 @@ impl ArtifactDigest {
 
         digest.copy_from_slice(bytes);
 
-        Some(Self {
-            algorithm,
-            bytes: digest,
-        })
+        Some(Self { algorithm, bytes: digest })
     }
 
     /// Returns the digest algorithm.
@@ -550,21 +531,13 @@ mod tests {
         assert_eq!(hash(&memory), hash(&spooled));
 
         assert_eq!(
-            memory
-                .read_shared()
-                .expect("fixture shared artifact bytes must be readable"),
-            spooled
-                .read_shared()
-                .expect("fixture shared artifact bytes must be readable")
+            memory.read_shared().expect("fixture shared artifact bytes must be readable"),
+            spooled.read_shared().expect("fixture shared artifact bytes must be readable")
         );
 
         assert!(std::sync::Arc::ptr_eq(
-            &memory
-                .read_shared()
-                .expect("fixture artifact bytes must be readable"),
-            &memory
-                .read_shared()
-                .expect("fixture artifact bytes must be readable")
+            &memory.read_shared().expect("fixture artifact bytes must be readable"),
+            &memory.read_shared().expect("fixture artifact bytes must be readable")
         ));
     }
 

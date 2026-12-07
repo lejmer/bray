@@ -11,17 +11,11 @@ impl DiagnosticArg {
 
     /// Creates an actual manifest or interface revision argument.
     pub const fn actual_revision(revision: u64) -> Self {
-        Self::new(
-            DiagnosticArgName::ActualRevision,
-            DiagnosticArgValue::Revision(revision),
-        )
+        Self::new(DiagnosticArgName::ActualRevision, DiagnosticArgValue::Revision(revision))
     }
 
     /// Creates an expected manifest or interface revision argument.
     pub const fn expected_revision(revision: u64) -> Self {
-        Self::new(
-            DiagnosticArgName::ExpectedRevision,
-            DiagnosticArgValue::Revision(revision),
-        )
+        Self::new(DiagnosticArgName::ExpectedRevision, DiagnosticArgValue::Revision(revision))
     }
 }

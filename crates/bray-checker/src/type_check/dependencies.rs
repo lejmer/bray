@@ -5,10 +5,8 @@ use crate::representation::{representation_type, type_representation};
 use crate::{CheckerRequestContext, CheckerUnitView};
 
 pub(super) struct ExpressionTypeDependencies {
-    pub(super) scoped_failures:
-        std::collections::BTreeMap<bray_bound_tree::BoundExpressionId, TypeId>,
-    pub(super) box_storage_policies:
-        std::collections::BTreeMap<bray_bound_tree::BoundExpressionId, TypeId>,
+    pub(super) scoped_failures: std::collections::BTreeMap<bray_bound_tree::BoundExpressionId, TypeId>,
+    pub(super) box_storage_policies: std::collections::BTreeMap<bray_bound_tree::BoundExpressionId, TypeId>,
     pub(super) repeated_array_lengths:
         std::collections::BTreeMap<bray_bound_tree::BoundExpressionId, bray_symbols::ConstantTermId>,
     pub(super) error: TypeId,
@@ -30,9 +28,9 @@ impl ExpressionTypeDependencies {
     where
         C: CheckerRequestContext + ?Sized,
     {
-        let error = request
-            .semantic_values()
-            .intern_type(TypeData::Error).unwrap_or_else(|error| panic!("The canonical semantic value store rejected a construction or lookup operation. in new: {error:?}"));
+        let error = request.semantic_values().intern_type(TypeData::Error).unwrap_or_else(|error| {
+            panic!("The canonical semantic value store rejected a construction or lookup operation. in new: {error:?}")
+        });
 
         let unit = representation_type(request, RepresentationRole::Unit);
         let never = representation_type(request, RepresentationRole::Never);
@@ -47,9 +45,9 @@ impl ExpressionTypeDependencies {
             scoped_failures: selections
                 .iter()
                 .filter_map(|entry| match entry.selection() {
-                    bray_bound_tree::SemanticSelection::ScopedUse(scoped) => scoped
-                        .failure_type()
-                        .map(|failure| (scoped.expression(), failure)),
+                    bray_bound_tree::SemanticSelection::ScopedUse(scoped) => {
+                        scoped.failure_type().map(|failure| (scoped.expression(), failure))
+                    }
                     _ => None,
                 })
                 .collect(),
@@ -68,10 +66,7 @@ impl ExpressionTypeDependencies {
     }
 }
 
-pub(super) fn numeric_kind<C>(
-    request: CheckerUnitView<'_, C>,
-    ty: TypeId,
-) -> Option<NumericRepresentationKind>
+pub(super) fn numeric_kind<C>(request: CheckerUnitView<'_, C>, ty: TypeId) -> Option<NumericRepresentationKind>
 where
     C: CheckerRequestContext + ?Sized,
 {

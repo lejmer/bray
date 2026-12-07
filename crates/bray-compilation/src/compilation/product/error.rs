@@ -4,10 +4,9 @@ use bray_declarations::{ContainerId, DeclarationId};
 use bray_ir::MirOperationId;
 use bray_source::{SourceId, TextSize, TextSizeOverflow};
 use bray_symbols::{
-    AnySymbolId, CallableDefinitionId, CallableInstanceData, ConstantValueId, ConstantValueKind,
-    FunctionSymbolId, GenericSubstitutionId, ImplementationInstanceId,
-    ImplementationRequirementKey, ModuleOwnerId, ModulePathKey, PackageIdentity, ProductIdentity,
-    ProductKind, StaticReferenceSelection, SymbolKey, TypeId,
+    AnySymbolId, CallableDefinitionId, CallableInstanceData, ConstantValueId, ConstantValueKind, FunctionSymbolId,
+    GenericSubstitutionId, ImplementationInstanceId, ImplementationRequirementKey, ModuleOwnerId, ModulePathKey,
+    PackageIdentity, ProductIdentity, ProductKind, StaticReferenceSelection, SymbolKey, TypeId,
 };
 
 /// Exact product-specialization or realization query failure.
@@ -26,11 +25,7 @@ impl ProductQueryError {
 
 impl std::fmt::Display for ProductQueryError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            formatter,
-            "compiler product-query failure: {:?}",
-            self.cause()
-        )
+        write!(formatter, "compiler product-query failure: {:?}", self.cause())
     }
 }
 
@@ -41,17 +36,12 @@ impl From<ProductQueryFailure> for ProductQueryError {
     fn from(cause: ProductQueryFailure) -> Self {
         if let ProductQueryFailure::GenericSubstitution { cause: shape, .. } = &cause {
             assert!(
-                matches!(
-                    shape,
-                    bray_symbols::GenericSubstitutionShapeError::OrdinalOverflow
-                ),
+                matches!(shape, bray_symbols::GenericSubstitutionShapeError::OrdinalOverflow),
                 "product substitution construction failed: {cause:?}"
             );
         }
 
-        Self {
-            cause: Box::new(cause),
-        }
+        Self { cause: Box::new(cause) }
     }
 }
 
@@ -300,9 +290,7 @@ impl ProductQueryFailure {
         expected: ProductValueKind,
         actual: ProductValueKind,
     ) -> Self {
-        panic!(
-            "product unexpected_kind contract failed: context={context:?}, expected={expected:?}, actual={actual:?}"
-        )
+        panic!("product unexpected_kind contract failed: context={context:?}, expected={expected:?}, actual={actual:?}")
     }
 
     /// Creates a count-contract failure for one exact product context.

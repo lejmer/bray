@@ -1,13 +1,12 @@
 use super::contracts::{
-    PlannedBorrowCapability, StorageAccessPlan, StorageAlternative, StorageBinding,
-    StorageBindingTarget,
+    PlannedBorrowCapability, StorageAccessPlan, StorageAlternative, StorageBinding, StorageBindingTarget,
 };
 use super::resolve::resolve_accesses;
 use crate::storage::builder::StoragePlanBuilder;
 use crate::{
     AnyBoundNodeId, BorrowCapabilityId, BoundUnitId, BoundUnitKind, StorageAccess, StorageAccessId,
-    StorageAccessPurpose, StorageAlternativeId, StorageIdentity, StorageIdentityId, StoragePath,
-    StorageProjection, StorageReferencePath, StorageRelationship,
+    StorageAccessPurpose, StorageAlternativeId, StorageIdentity, StorageIdentityId, StoragePath, StorageProjection,
+    StorageReferencePath, StorageRelationship,
 };
 use bray_symbols::{BorrowKind, StaticReferenceSelection, TypeId};
 use std::collections::{BTreeMap, BTreeSet};
@@ -22,7 +21,8 @@ pub struct StoragePlan {
     static_slots: BTreeMap<Arc<StaticReferenceSelection>, StorageIdentityId>,
     temporaries: BTreeMap<crate::BoundExpressionId, StorageIdentityId>,
     value_slots: BTreeMap<crate::BoundExpressionId, StorageIdentityId>,
-    value_consumptions: BTreeMap<(crate::BoundExecutionSite, crate::StorageValueConsumptionPhase), BTreeSet<StoragePath>>,
+    value_consumptions:
+        BTreeMap<(crate::BoundExecutionSite, crate::StorageValueConsumptionPhase), BTreeSet<StoragePath>>,
     identity_types: BTreeMap<StorageIdentityId, TypeId>,
     copyable_types: BTreeSet<TypeId>,
     owned_borrows: BTreeMap<(TypeId, BorrowKind), crate::StorageProtocolCall>,
@@ -31,8 +31,7 @@ pub struct StoragePlan {
     resolved_accesses: Arc<[Option<ResolvedStorageAccess>]>,
     accesses_by_path: Arc<[usize]>,
     borrow_capabilities: Arc<[PlannedBorrowCapability]>,
-    borrows_by_occurrence:
-        BTreeMap<(crate::BoundExecutionSite, BorrowKind, StorageAccessId), BorrowCapabilityId>,
+    borrows_by_occurrence: BTreeMap<(crate::BoundExecutionSite, BorrowKind, StorageAccessId), BorrowCapabilityId>,
     bindings: Arc<[(StorageBindingTarget, StorageBinding)]>,
     bindings_by_storage: Arc<[usize]>,
     plans: Arc<[StorageAccessPlan]>,
@@ -58,8 +57,11 @@ impl StoragePlan {
         for (access, route) in routes {
             assert_eq!(access.unit(), self.unit, "a planned reference route belongs to its access unit");
 
-            let slot = access.storage_index().and_then(|index| accesses.get_mut(index))
-                .and_then(Option::as_mut).expect("a planned reference route belongs to a resolved access");
+            let slot = access
+                .storage_index()
+                .and_then(|index| accesses.get_mut(index))
+                .and_then(Option::as_mut)
+                .expect("a planned reference route belongs to a resolved access");
 
             assert_eq!(route.1.projections(), slot.logical.projections.as_ref());
             assert!(slot.reference.replace(route).is_none(), "one access owns one typed route");
@@ -99,13 +101,7 @@ impl StoragePlan {
             planned_accesses: _,
         } = builder;
 
-        let resolved_accesses = resolve_accesses(
-            unit,
-            &identities,
-            &accesses,
-            &alternatives,
-            &borrow_capabilities,
-        );
+        let resolved_accesses = resolve_accesses(unit, &identities, &accesses, &alternatives, &borrow_capabilities);
 
         let mut accesses_by_path = (0..accesses.len())
             .filter(|index| resolved_accesses[*index].is_some())
@@ -123,17 +119,16 @@ impl StoragePlan {
             )
         };
 
-        accesses_by_path.sort_unstable_by(|left, right| {
-            access_key(*left)
-                .cmp(&access_key(*right))
-                .then_with(|| left.cmp(right))
-        });
+        accesses_by_path
+            .sort_unstable_by(|left, right| access_key(*left).cmp(&access_key(*right)).then_with(|| left.cmp(right)));
 
         let mut plans_by_occurrence = (0..plans.len()).collect::<Vec<_>>();
 
         plans_by_occurrence.sort_unstable_by_key(|index| (plans[*index].occurrence(), *index));
 
-        let assignment_destinations = plans.iter().copied()
+        let assignment_destinations = plans
+            .iter()
+            .copied()
             .filter(|plan| plan.purpose() == StorageAccessPurpose::Write)
             .map(|plan| (plan.expression(), plan))
             .collect();
@@ -149,8 +144,7 @@ impl StoragePlan {
             .filter_map(|(index, capability)| {
                 let occurrence = capability.occurrence()?;
 
-                let slot = u32::try_from(index)
-                    .expect("validated borrow capability index fits its identity");
+                let slot = u32::try_from(index).expect("validated borrow capability index fits its identity");
 
                 Some((
                     (occurrence, capability.kind(), capability.access()),
@@ -198,9 +192,7 @@ impl StoragePlan {
     pub fn is_recovered(&self) -> bool {
         self.identity_entries()
             .any(|(_, identity)| matches!(identity, StorageIdentity::Error(_)))
-            || self
-                .access_entries()
-                .any(|(_, access)| access.is_recovered())
+            || self.access_entries().any(|(_, access)| access.is_recovered())
             || self
                 .borrow_capability_entries()
                 .any(|(_, capability)| capability.is_recovered())
@@ -217,19 +209,13 @@ impl StoragePlan {
     }
 
     /// Returns storage origins with their unit-local identities.
-    pub fn identity_entries(
-        &self,
-    ) -> impl Iterator<Item = (StorageIdentityId, StorageIdentity)> + '_ {
-        self.identities
-            .iter()
-            .cloned()
-            .enumerate()
-            .filter_map(|(index, identity)| {
-                let slot = u32::try_from(index).ok()?;
-                let id = StorageIdentityId::from_storage_slot(self.unit, slot);
+    pub fn identity_entries(&self) -> impl Iterator<Item = (StorageIdentityId, StorageIdentity)> + '_ {
+        self.identities.iter().cloned().enumerate().filter_map(|(index, identity)| {
+            let slot = u32::try_from(index).ok()?;
+            let id = StorageIdentityId::from_storage_slot(self.unit, slot);
 
-                Some((id, identity))
-            })
+            Some((id, identity))
+        })
     }
 
     /// Returns the first temporary slot introduced for one explicit expression result.
@@ -255,20 +241,26 @@ impl StoragePlan {
     ) -> impl Iterator<Item = &StoragePath> {
         use crate::StorageValueConsumptionPhase::{Admission, Completion};
 
-        let private_input = move |path: &&StoragePath| matches!(self.identity(path.root),
-            Some(StorageIdentity::InvocationInput { expression, .. }) if occurrence == expression.into());
+        let private_input = move |path: &&StoragePath| {
+            matches!(self.identity(path.root),
+            Some(StorageIdentity::InvocationInput { expression, .. }) if occurrence == expression.into())
+        };
 
         self.value_consumptions(occurrence, phase)
             .filter(move |path| phase != Admission || !private_input(path))
-            .chain(self.value_consumptions(occurrence, Admission)
-                .filter(move |path| phase == Completion && private_input(path)))
+            .chain(
+                self.value_consumptions(occurrence, Admission)
+                    .filter(move |path| phase == Completion && private_input(path)),
+            )
     }
 
     /// Enumerates evaluated-value destination commits for lifetime analysis.
-    pub fn value_consumption_entries(&self) -> impl Iterator<Item = (crate::BoundExecutionSite, crate::StorageValueConsumptionPhase, &StoragePath)> {
-        self.value_consumptions.iter().flat_map(|((site, phase), paths)| {
-            paths.iter().map(move |path| (*site, *phase, path))
-        })
+    pub fn value_consumption_entries(
+        &self,
+    ) -> impl Iterator<Item = (crate::BoundExecutionSite, crate::StorageValueConsumptionPhase, &StoragePath)> {
+        self.value_consumptions
+            .iter()
+            .flat_map(|((site, phase), paths)| paths.iter().map(move |path| (*site, *phase, path)))
     }
 
     /// Returns the actual materialized result slot, independently of its source access.
@@ -287,21 +279,13 @@ impl StoragePlan {
     }
 
     /// Returns the selected policy call for this owned type and borrow kind.
-    pub fn owned_borrow(
-        &self,
-        owner: TypeId,
-        kind: BorrowKind,
-    ) -> Option<crate::StorageProtocolCall> {
+    pub fn owned_borrow(&self, owner: TypeId, kind: BorrowKind) -> Option<crate::StorageProtocolCall> {
         self.owned_borrows.get(&(owner, kind)).copied()
     }
 
     /// Returns selected policy borrows independently of exit cleanup requirements.
-    pub fn owned_borrows(
-        &self,
-    ) -> impl Iterator<Item = (TypeId, BorrowKind, crate::StorageProtocolCall)> + '_ {
-        self.owned_borrows
-            .iter()
-            .map(|((owner, kind), call)| (*owner, *kind, *call))
+    pub fn owned_borrows(&self) -> impl Iterator<Item = (TypeId, BorrowKind, crate::StorageProtocolCall)> + '_ {
+        self.owned_borrows.iter().map(|((owner, kind), call)| (*owner, *kind, *call))
     }
 
     /// Returns evaluated accesses in deterministic evaluation order.
@@ -311,35 +295,25 @@ impl StoragePlan {
 
     /// Returns evaluated accesses with their unit-local identities.
     pub fn access_entries(&self) -> impl Iterator<Item = (StorageAccessId, &StorageAccess)> {
-        self.accesses
-            .iter()
-            .enumerate()
-            .filter_map(|(index, access)| {
-                let slot = u32::try_from(index).ok()?;
-                let id = StorageAccessId::from_storage_slot(self.unit, slot);
+        self.accesses.iter().enumerate().filter_map(|(index, access)| {
+            let slot = u32::try_from(index).ok()?;
+            let id = StorageAccessId::from_storage_slot(self.unit, slot);
 
-                Some((id, access))
-            })
+            Some((id, access))
+        })
     }
 
     /// Returns the first evaluated access that names one logical storage path.
-    pub fn access_at(
-        &self,
-        identity: StorageIdentityId,
-        projections: &[StorageProjection],
-    ) -> Option<StorageAccessId> {
+    pub fn access_at(&self, identity: StorageIdentityId, projections: &[StorageProjection]) -> Option<StorageAccessId> {
         let compare = |index: usize| {
             let resolved = self.resolved_accesses[index]
                 .as_ref()
                 .expect("indexed storage access retains its logical path");
 
-            (resolved.logical.root, resolved.logical.projections.as_ref())
-                .cmp(&(identity, projections))
+            (resolved.logical.root, resolved.logical.projections.as_ref()).cmp(&(identity, projections))
         };
 
-        let first = self
-            .accesses_by_path
-            .partition_point(|index| compare(*index).is_lt());
+        let first = self.accesses_by_path.partition_point(|index| compare(*index).is_lt());
 
         let index = self.accesses_by_path[first..]
             .iter()
@@ -384,17 +358,10 @@ impl StoragePlan {
                         .iter()
                         .cmp(base_projections.iter().chain(projections.iter()))
                 })
-                .then_with(|| {
-                    self.accesses[index]
-                        .root()
-                        .borrow_capability()
-                        .cmp(&capability)
-                })
+                .then_with(|| self.accesses[index].root().borrow_capability().cmp(&capability))
         };
 
-        let position = self
-            .accesses_by_path
-            .partition_point(|index| compare(*index).is_lt());
+        let position = self.accesses_by_path.partition_point(|index| compare(*index).is_lt());
 
         let index = *self.accesses_by_path.get(position)?;
 
@@ -434,11 +401,13 @@ impl StoragePlan {
 
     /// Classifies transport independently of copyability and the expression naming its input.
     pub fn access_plan_role(&self, plan: StorageAccessPlan) -> crate::StorageAccessPlanRole {
-        use crate::{StorageAccessPlanRole as Role, BoundExecutionSite as Site};
+        use crate::{BoundExecutionSite as Site, StorageAccessPlanRole as Role};
 
         let root = self.root_identity(plan.access());
 
-        if let Some(StorageIdentity::InvocationInput { expression, ordinal }) = root.and_then(|root| self.identity(root)) {
+        if let Some(StorageIdentity::InvocationInput { expression, ordinal }) =
+            root.and_then(|root| self.identity(root))
+        {
             if plan.occurrence() == (Site::CallInput { expression, ordinal })
                 && plan.purpose() == StorageAccessPurpose::Initialize
             {
@@ -452,22 +421,33 @@ impl StoragePlan {
 
         if plan.purpose() == StorageAccessPurpose::Move
             && let Some(path) = self.logical_path(plan.access())
-            && self.value_retirements(plan.occurrence(), crate::StorageValueConsumptionPhase::Admission)
+            && self
+                .value_retirements(plan.occurrence(), crate::StorageValueConsumptionPhase::Admission)
                 .any(|consumed| consumed == path)
         {
             return Role::PrivateInputAdmission;
         }
 
-        if matches!(plan.purpose(), StorageAccessPurpose::Read | StorageAccessPurpose::Copy | StorageAccessPurpose::Move | StorageAccessPurpose::ValueTransfer) {
+        if matches!(
+            plan.purpose(),
+            StorageAccessPurpose::Read
+                | StorageAccessPurpose::Copy
+                | StorageAccessPurpose::Move
+                | StorageAccessPurpose::ValueTransfer
+        ) {
             let complete_root = self.resolved_projections(plan.access()).is_some_and(<[_]>::is_empty);
 
-            if complete_root && self.access_is_produced_at(plan.access(), plan.occurrence())
-                && self.access(plan.access()).is_some_and(|access| matches!(access.root(), crate::StorageAccessRoot::Storage(_)))
+            if complete_root
+                && self.access_is_produced_at(plan.access(), plan.occurrence())
+                && self
+                    .access(plan.access())
+                    .is_some_and(|access| matches!(access.root(), crate::StorageAccessRoot::Storage(_)))
             {
                 return Role::OutputDefinition;
             }
 
-            if root.is_some() && root == self.value_slot(plan.expression())
+            if root.is_some()
+                && root == self.value_slot(plan.expression())
                 && plan.purpose() == StorageAccessPurpose::ValueTransfer
             {
                 return Role::EvaluatedValueTransfer;
@@ -530,8 +510,7 @@ impl StoragePlan {
 
     /// Returns one persistent storage identity.
     pub fn identity(&self, id: StorageIdentityId) -> Option<StorageIdentity> {
-        self.entry(id.unit(), id.storage_index(), &self.identities)
-            .cloned()
+        self.entry(id.unit(), id.storage_index(), &self.identities).cloned()
     }
 
     /// Returns the slot of an exact selection already present in this unit.
@@ -540,11 +519,13 @@ impl StoragePlan {
     }
 
     /// Visits the selected slots that may belong to a declaration-level footprint.
-    pub fn static_slots(&self, declaration: bray_symbols::StaticSymbolId)
-        -> impl Iterator<Item = StorageIdentityId> + '_
-    {
-        self.static_slots.iter().filter_map(move |(selection, id)|
-            (selection.template().declaration() == declaration).then_some(*id))
+    pub fn static_slots(
+        &self,
+        declaration: bray_symbols::StaticSymbolId,
+    ) -> impl Iterator<Item = StorageIdentityId> + '_ {
+        self.static_slots
+            .iter()
+            .filter_map(move |(selection, id)| (selection.template().declaration() == declaration).then_some(*id))
     }
 
     /// Returns one evaluated storage access.
@@ -559,8 +540,7 @@ impl StoragePlan {
 
     /// Returns one planned borrow capability.
     pub fn borrow_capability(&self, id: BorrowCapabilityId) -> Option<PlannedBorrowCapability> {
-        self.entry(id.unit(), id.storage_index(), &self.borrow_capabilities)
-            .copied()
+        self.entry(id.unit(), id.storage_index(), &self.borrow_capabilities).copied()
     }
 
     /// Returns the storage or access named by a semantic identity.
@@ -572,10 +552,7 @@ impl StoragePlan {
     }
 
     /// Returns semantic targets naming one storage binding in canonical target order.
-    pub fn binding_targets(
-        &self,
-        binding: StorageBinding,
-    ) -> impl Iterator<Item = StorageBindingTarget> + '_ {
+    pub fn binding_targets(&self, binding: StorageBinding) -> impl Iterator<Item = StorageBindingTarget> + '_ {
         let first = self
             .bindings_by_storage
             .partition_point(|index| self.bindings[*index].1 < binding);
@@ -614,13 +591,8 @@ impl StoragePlan {
     }
 
     /// Returns the proven overlap relationship between two evaluated accesses.
-    pub fn relationship(
-        &self,
-        left: StorageAccessId,
-        right: StorageAccessId,
-    ) -> StorageRelationship {
-        let (Some(left), Some(right)) = (self.resolved_access(left), self.resolved_access(right))
-        else {
+    pub fn relationship(&self, left: StorageAccessId, right: StorageAccessId) -> StorageRelationship {
+        let (Some(left), Some(right)) = (self.resolved_access(left), self.resolved_access(right)) else {
             return StorageRelationship::Error;
         };
 
@@ -630,10 +602,8 @@ impl StoragePlan {
 
         // A retained borrow can cover broad source storage while its own fields remain disjoint.
         if left.logical.root == right.logical.root
-            && StorageProjection::relationship(
-                &left.logical.projections,
-                &right.logical.projections,
-            ) == StorageRelationship::Disjoint
+            && StorageProjection::relationship(&left.logical.projections, &right.logical.projections)
+                == StorageRelationship::Disjoint
         {
             return StorageRelationship::Disjoint;
         }
@@ -656,18 +626,14 @@ impl StoragePlan {
     }
 
     /// Compares stored values without following the source dependencies of retained borrows.
-    pub fn value_relationship(
-        &self,
-        left: StorageAccessId,
-        right: StorageAccessId,
-    ) -> StorageRelationship {
-        let (Some(left), Some(right)) = (self.resolved_access(left), self.resolved_access(right))
-        else {
+    pub fn value_relationship(&self, left: StorageAccessId, right: StorageAccessId) -> StorageRelationship {
+        let (Some(left), Some(right)) = (self.resolved_access(left), self.resolved_access(right)) else {
             return StorageRelationship::Error;
         };
 
         if matches!(self.identity(left.logical.root), Some(StorageIdentity::Static(_)))
-            && matches!(self.identity(right.logical.root), Some(StorageIdentity::Static(_))) {
+            && matches!(self.identity(right.logical.root), Some(StorageIdentity::Static(_)))
+        {
             self.path_relationship(&left.logical, &right.logical)
         } else {
             left.logical.relationship(&right.logical)
@@ -696,18 +662,26 @@ impl StoragePlan {
     /// Whether the checked origin of this borrow belongs to a caller or static storage.
     pub fn borrow_reaches_external_storage(&self, mut access: StorageAccessId) -> bool {
         loop {
-            if self.projected_borrow_kind(access).is_some() { return true; }
+            if self.projected_borrow_kind(access).is_some() {
+                return true;
+            }
 
             let record = self.access(access).expect("a lifetime anchor names a planned storage access");
 
             let Some(borrow) = record.root().borrow_capability() else {
-                return matches!(self.root_identity(access).and_then(|root| self.identity(root)),
-                    Some(StorageIdentity::Static(_)));
+                return matches!(
+                    self.root_identity(access).and_then(|root| self.identity(root)),
+                    Some(StorageIdentity::Static(_))
+                );
             };
 
-            let capability = self.borrow_capability(borrow).expect("a borrowed access has a checked capability");
+            let capability = self
+                .borrow_capability(borrow)
+                .expect("a borrowed access has a checked capability");
 
-            if capability.entry_binding().is_some() { return true; }
+            if capability.entry_binding().is_some() {
+                return true;
+            }
 
             access = capability.access();
         }
@@ -715,15 +689,11 @@ impl StoragePlan {
 
     /// Returns the persistent storage root reached by one access.
     pub fn root_identity(&self, access: StorageAccessId) -> Option<StorageIdentityId> {
-        self.resolved_access(access)
-            .map(|access| access.logical.root)
+        self.resolved_access(access).map(|access| access.logical.root)
     }
 
     /// Returns the physical storage roots retained through an access's borrow capabilities.
-    pub fn retained_roots(
-        &self,
-        access: StorageAccessId,
-    ) -> impl Iterator<Item = StorageIdentityId> + '_ {
+    pub fn retained_roots(&self, access: StorageAccessId) -> impl Iterator<Item = StorageIdentityId> + '_ {
         self.resolved_access(access)
             .into_iter()
             .flat_map(|access| access.paths.iter().map(|path| path.root))
@@ -731,32 +701,24 @@ impl StoragePlan {
 
     /// Returns the complete resolved projection path reached by one access.
     pub fn resolved_projections(&self, access: StorageAccessId) -> Option<&[StorageProjection]> {
-        self.resolved_access(access)
-            .map(|access| access.logical.projections.as_ref())
+        self.resolved_access(access).map(|access| access.logical.projections.as_ref())
     }
 
     /// Returns whether the first access contains the complete second access.
     pub fn access_contains(&self, container: StorageAccessId, contained: StorageAccessId) -> bool {
-        let (Some(container), Some(contained)) = (
-            self.resolved_access(container),
-            self.resolved_access(contained),
-        ) else {
+        let (Some(container), Some(contained)) = (self.resolved_access(container), self.resolved_access(contained))
+        else {
             return false;
         };
 
         if container.logical.root == contained.logical.root {
-            return contained
-                .logical
-                .projections
-                .starts_with(&container.logical.projections);
+            return contained.logical.projections.starts_with(&container.logical.projections);
         }
 
-        contained.paths.iter().all(|contained| {
-            container
-                .paths
-                .iter()
-                .any(|container| container.contains(contained))
-        })
+        contained
+            .paths
+            .iter()
+            .all(|contained| container.paths.iter().any(|container| container.contains(contained)))
     }
 
     /// Returns whether an access names its complete persistent storage root.
@@ -765,12 +727,7 @@ impl StoragePlan {
             .is_some_and(|access| access.logical.projections.is_empty())
     }
 
-    fn entry<'plan, T>(
-        &self,
-        unit: BoundUnitId,
-        index: Option<usize>,
-        entries: &'plan [T],
-    ) -> Option<&'plan T> {
+    fn entry<'plan, T>(&self, unit: BoundUnitId, index: Option<usize>, entries: &'plan [T]) -> Option<&'plan T> {
         if unit != self.unit {
             return None;
         }
@@ -779,12 +736,8 @@ impl StoragePlan {
     }
 
     fn resolved_access(&self, access: StorageAccessId) -> Option<&ResolvedStorageAccess> {
-        self.entry(
-            access.unit(),
-            access.storage_index(),
-            &self.resolved_accesses,
-        )?
-        .as_ref()
+        self.entry(access.unit(), access.storage_index(), &self.resolved_accesses)?
+            .as_ref()
     }
 
     fn roots_are_proven_disjoint(&self, left: StorageIdentityId, right: StorageIdentityId) -> bool {
@@ -800,20 +753,13 @@ impl StoragePlan {
     }
 
     /// Compares an evaluated access with a separately resolved physical path.
-    pub fn relationship_to_path(
-        &self,
-        access: StorageAccessId,
-        path: &StoragePath,
-    ) -> StorageRelationship {
+    pub fn relationship_to_path(&self, access: StorageAccessId, path: &StoragePath) -> StorageRelationship {
         let Some(resolved) = self.resolved_access(access) else {
             return StorageRelationship::Error;
         };
 
         if resolved.logical.root == path.root {
-            return StorageProjection::relationship(
-                &resolved.logical.projections,
-                &path.projections,
-            );
+            return StorageProjection::relationship(&resolved.logical.projections, &path.projections);
         }
 
         // An unresolved source alias retains its conservative overlap set. This
@@ -822,10 +768,7 @@ impl StoragePlan {
             return self.relationship(access, source);
         }
 
-        let mut relationships = resolved
-            .paths
-            .iter()
-            .map(|candidate| self.path_relationship(candidate, path));
+        let mut relationships = resolved.paths.iter().map(|candidate| self.path_relationship(candidate, path));
 
         let Some(first) = relationships.next() else {
             return StorageRelationship::Error;
@@ -839,11 +782,7 @@ impl StoragePlan {
     }
 
     /// Compares physical paths, retaining possible overlap between external roots.
-    pub fn path_relationship(
-        &self,
-        left: &StoragePath,
-        right: &StoragePath,
-    ) -> StorageRelationship {
+    pub fn path_relationship(&self, left: &StoragePath, right: &StoragePath) -> StorageRelationship {
         if left.root != right.root {
             return if self.roots_are_proven_disjoint(left.root, right.root) {
                 StorageRelationship::Disjoint
@@ -862,9 +801,8 @@ mod tests {
 
     use super::StoragePlan;
     use crate::{
-        BoundExpressionId, BoundUnitId, BoundUnitKind, StorageAccess, StorageAccessId,
-        StorageAccessPurpose, StorageAccessRoot, StorageIdentity, StorageIdentityId,
-        StorageProjection, StorageRelationship,
+        BoundExpressionId, BoundUnitId, BoundUnitKind, StorageAccess, StorageAccessId, StorageAccessPurpose,
+        StorageAccessRoot, StorageIdentity, StorageIdentityId, StorageProjection, StorageRelationship,
     };
 
     #[test]
@@ -876,18 +814,23 @@ mod tests {
         let source = crate::BoundExpressionId::from_slot(unit, 1);
         let mut builder = crate::StoragePlanBuilder::new(unit, crate::BoundUnitKind::CallableBody);
 
-        let input = builder.push_identity(StorageIdentity::InvocationInput {
-            expression: call, ordinal: bray_symbols::SymbolOrdinal::new(0),
-        }).expect("fixture input has its own storage");
+        let input = builder
+            .push_identity(StorageIdentity::InvocationInput {
+                expression: call,
+                ordinal: bray_symbols::SymbolOrdinal::new(0),
+            })
+            .expect("fixture input has its own storage");
 
-        let source = builder.push_identity(StorageIdentity::InvocationResult(source.into()))
+        let source = builder
+            .push_identity(StorageIdentity::InvocationResult(source.into()))
             .expect("fixture source has its own storage");
 
         let input = crate::StoragePath::root(input);
         let source = crate::StoragePath::root(source);
 
         for path in [&input, &source] {
-            builder.consume_value(call.into(), Admission, path.clone())
+            builder
+                .consume_value(call.into(), Admission, path.clone())
                 .expect("fixture consumes its produced operands");
         }
 
@@ -896,7 +839,12 @@ mod tests {
         assert_eq!(plan.value_consumptions(call.into(), Admission).count(), 2);
         assert_eq!(plan.value_retirements(call.into(), Admission).collect::<Vec<_>>(), [&source]);
         assert_eq!(plan.value_retirements(call.into(), Completion).collect::<Vec<_>>(), [&input]);
-        assert_eq!(plan.value_retirements(crate::BoundExpressionId::from_slot(unit, 2).into(), Completion).count(), 0);
+
+        assert_eq!(
+            plan.value_retirements(crate::BoundExpressionId::from_slot(unit, 2).into(), Completion)
+                .count(),
+            0
+        );
     }
 
     #[test]
@@ -920,8 +868,8 @@ mod tests {
             ))
             .expect("fixture access must fit its identity space");
 
-        let targets = [pattern, crate::BoundPatternId::from_slot(unit, 1)]
-            .map(crate::StorageBindingTarget::PatternSubject);
+        let targets =
+            [pattern, crate::BoundPatternId::from_slot(unit, 1)].map(crate::StorageBindingTarget::PatternSubject);
 
         for target in targets.into_iter().rev() {
             builder
@@ -930,31 +878,11 @@ mod tests {
         }
 
         for (node, expression, purpose) in [
-            (
-                expressions[2].into(),
-                expressions[0],
-                crate::StorageAccessPurpose::Read,
-            ),
-            (
-                expressions[0].into(),
-                expressions[2],
-                crate::StorageAccessPurpose::Read,
-            ),
-            (
-                pattern.into(),
-                expressions[0],
-                crate::StorageAccessPurpose::ValueTransfer,
-            ),
-            (
-                expressions[2].into(),
-                expressions[2],
-                crate::StorageAccessPurpose::Copy,
-            ),
-            (
-                expressions[1].into(),
-                expressions[0],
-                crate::StorageAccessPurpose::Move,
-            ),
+            (expressions[2].into(), expressions[0], crate::StorageAccessPurpose::Read),
+            (expressions[0].into(), expressions[2], crate::StorageAccessPurpose::Read),
+            (pattern.into(), expressions[0], crate::StorageAccessPurpose::ValueTransfer),
+            (expressions[2].into(), expressions[2], crate::StorageAccessPurpose::Copy),
+            (expressions[1].into(), expressions[0], crate::StorageAccessPurpose::Move),
         ] {
             builder
                 .plan_access(node, expression, purpose, access)
@@ -964,16 +892,11 @@ mod tests {
         let plan = builder.finish();
 
         assert_eq!(
-            plan.binding_targets(crate::StorageBinding::Access(access))
-                .collect::<Vec<_>>(),
+            plan.binding_targets(crate::StorageBinding::Access(access)).collect::<Vec<_>>(),
             targets
         );
 
-        assert_eq!(
-            plan.binding_targets(crate::StorageBinding::Identity(identity))
-                .count(),
-            0
-        );
+        assert_eq!(plan.binding_targets(crate::StorageBinding::Identity(identity)).count(), 0);
 
         assert_eq!(
             plan.node_plans((expressions[0]).into()).collect::<Vec<_>>(),
@@ -985,22 +908,13 @@ mod tests {
             [plan.access_plans()[0], plan.access_plans()[3]]
         );
 
-        assert_eq!(
-            plan.node_plans(pattern.into()).collect::<Vec<_>>(),
-            [plan.access_plans()[2]]
-        );
+        assert_eq!(plan.node_plans(pattern.into()).collect::<Vec<_>>(), [plan.access_plans()[2]]);
+
+        assert_eq!(plan.node_plans(crate::BoundExpressionId::from_slot(unit, 3).into()).count(), 0);
 
         assert_eq!(
-            plan.node_plans(crate::BoundExpressionId::from_slot(unit, 3).into())
+            plan.node_plans(crate::BoundExpressionId::from_slot(crate::BoundUnitId::new(9), 2).into())
                 .count(),
-            0
-        );
-
-        assert_eq!(
-            plan.node_plans(
-                crate::BoundExpressionId::from_slot(crate::BoundUnitId::new(9), 2).into()
-            )
-            .count(),
             0
         );
     }
@@ -1019,42 +933,70 @@ mod tests {
         let existing = BoundExpressionId::from_slot(unit, 1);
         let pattern = crate::BoundPatternId::from_slot(unit, 0);
         let mut builder = crate::StoragePlanBuilder::new(unit, BoundUnitKind::CallableBody);
-        let fresh = builder.push_identity(StorageIdentity::Temporary(produced)).expect("produced value has storage");
-        let stored = builder.push_identity(StorageIdentity::Temporary(existing)).expect("existing value has storage");
+
+        let fresh = builder
+            .push_identity(StorageIdentity::Temporary(produced))
+            .expect("produced value has storage");
+
+        let stored = builder
+            .push_identity(StorageIdentity::Temporary(existing))
+            .expect("existing value has storage");
 
         builder.set_value_slot(produced, fresh).expect("producer owns its slot");
 
-        for (root, purpose) in [(fresh, StorageAccessPurpose::ValueTransfer),
-            (fresh, StorageAccessPurpose::Copy), (stored, StorageAccessPurpose::ValueTransfer)] {
-            let access = builder.push_access(StorageAccess::new(StorageAccessRoot::Storage(root),
-                [StorageProjection::TupleElement(SymbolOrdinal::new(0))], crate::test_support::error_type(),
-                crate::test_support::source_anchor(), false)).expect("component has storage access");
+        for (root, purpose) in [
+            (fresh, StorageAccessPurpose::ValueTransfer),
+            (fresh, StorageAccessPurpose::Copy),
+            (stored, StorageAccessPurpose::ValueTransfer),
+        ] {
+            let access = builder
+                .push_access(StorageAccess::new(
+                    StorageAccessRoot::Storage(root),
+                    [StorageProjection::TupleElement(SymbolOrdinal::new(0))],
+                    crate::test_support::error_type(),
+                    crate::test_support::source_anchor(),
+                    false,
+                ))
+                .expect("component has storage access");
 
-            builder.plan_access(pattern.into(), produced, purpose, access).expect("component transfer has a plan");
+            builder
+                .plan_access(pattern.into(), produced, purpose, access)
+                .expect("component transfer has a plan");
         }
 
         let consumer = crate::BoundExecutionSite::Node(pattern.into());
 
-        builder.consume_value(consumer, crate::StorageValueConsumptionPhase::Completion,
-            crate::StoragePath::root(fresh)).expect("consumer retires the produced source after publication");
+        builder
+            .consume_value(
+                consumer,
+                crate::StorageValueConsumptionPhase::Completion,
+                crate::StoragePath::root(fresh),
+            )
+            .expect("consumer retires the produced source after publication");
 
         let storage = builder.finish();
         let plans = storage.node_plans(pattern.into()).collect::<Vec<_>>();
 
-        assert_eq!(plans.iter().map(|plan| storage.access_plan_role(*plan)).collect::<Vec<_>>(),
-            [crate::StorageAccessPlanRole::EvaluatedValueTransfer,
-                crate::StorageAccessPlanRole::SourceMaterialization, crate::StorageAccessPlanRole::SourceMaterialization]);
+        assert_eq!(
+            plans.iter().map(|plan| storage.access_plan_role(*plan)).collect::<Vec<_>>(),
+            [
+                crate::StorageAccessPlanRole::EvaluatedValueTransfer,
+                crate::StorageAccessPlanRole::SourceMaterialization,
+                crate::StorageAccessPlanRole::SourceMaterialization
+            ]
+        );
 
-        assert_eq!(storage.value_retirements(consumer, crate::StorageValueConsumptionPhase::Completion)
-            .collect::<Vec<_>>(), [&crate::StoragePath::root(fresh)]);
+        assert_eq!(
+            storage
+                .value_retirements(consumer, crate::StorageValueConsumptionPhase::Completion)
+                .collect::<Vec<_>>(),
+            [&crate::StoragePath::root(fresh)]
+        );
     }
 
     #[test]
     fn value_transfer_accepts_its_checked_copy_or_move_resolution() {
-        assert!(
-            StorageAccessPurpose::ValueTransfer
-                .matches_checked(StorageAccessPurpose::ValueTransfer)
-        );
+        assert!(StorageAccessPurpose::ValueTransfer.matches_checked(StorageAccessPurpose::ValueTransfer));
 
         assert!(StorageAccessPurpose::ValueTransfer.matches_checked(StorageAccessPurpose::Copy));
         assert!(StorageAccessPurpose::ValueTransfer.matches_checked(StorageAccessPurpose::Move));
@@ -1099,9 +1041,7 @@ mod tests {
         let mut builder = crate::StoragePlanBuilder::new(unit, BoundUnitKind::CallableBody);
 
         let root = builder
-            .push_identity(StorageIdentity::Temporary(BoundExpressionId::from_slot(
-                unit, 1,
-            )))
+            .push_identity(StorageIdentity::Temporary(BoundExpressionId::from_slot(unit, 1)))
             .unwrap_or_else(|error| panic!("test storage identity must build: {error:?}"));
 
         assert_eq!(root, StorageIdentityId::from_slot(unit, 0));
@@ -1118,15 +1058,9 @@ mod tests {
         let second = StorageAccessId::from_slot(unit, 1);
         let nested = StorageAccessId::from_slot(unit, 2);
 
-        assert_eq!(
-            plan.relationship(first, second),
-            StorageRelationship::Disjoint
-        );
+        assert_eq!(plan.relationship(first, second), StorageRelationship::Disjoint);
 
-        assert_eq!(
-            plan.relationship(first, nested),
-            StorageRelationship::PotentiallyOverlapping
-        );
+        assert_eq!(plan.relationship(first, nested), StorageRelationship::PotentiallyOverlapping);
 
         assert!(plan.access_contains(first, nested));
         assert!(!plan.access_contains(nested, first));
@@ -1162,19 +1096,11 @@ mod tests {
             .expect("fixture identity must fit its identity space");
 
         let retained = builder
-            .push_identity(StorageIdentity::Temporary(BoundExpressionId::from_slot(
-                unit, 1,
-            )))
+            .push_identity(StorageIdentity::Temporary(BoundExpressionId::from_slot(unit, 1)))
             .expect("fixture identity must fit its identity space");
 
         let owner_access = builder
-            .push_access(StorageAccess::new(
-                StorageAccessRoot::Storage(owner),
-                [],
-                ty,
-                source,
-                false,
-            ))
+            .push_access(StorageAccess::new(StorageAccessRoot::Storage(owner), [], ty, source, false))
             .expect("fixture access must fit its identity space");
 
         let capability = builder
@@ -1188,10 +1114,7 @@ mod tests {
             ))
             .expect("fixture borrow capability must fit its identity space");
 
-        let root = StorageAccessRoot::BorrowedStorage {
-            capability,
-            storage: retained,
-        };
+        let root = StorageAccessRoot::BorrowedStorage { capability, storage: retained };
 
         let retained_root = builder
             .push_access(StorageAccess::new(root, [], ty, source, false))
@@ -1219,9 +1142,7 @@ mod tests {
 
         let child = builder
             .push_borrow_capability(crate::PlannedBorrowCapability::new(
-                crate::BorrowCapabilityOrigin::Operation(
-                    (BoundExpressionId::from_slot(unit, 2)).into(),
-                ),
+                crate::BorrowCapabilityOrigin::Operation((BoundExpressionId::from_slot(unit, 2)).into()),
                 bray_symbols::BorrowKind::Shared,
                 first,
                 Some(capability),
@@ -1231,13 +1152,7 @@ mod tests {
             .expect("fixture borrow capability must fit its identity space");
 
         let child_access = builder
-            .push_access(StorageAccess::new(
-                StorageAccessRoot::Borrow(child),
-                [],
-                ty,
-                source,
-                false,
-            ))
+            .push_access(StorageAccess::new(StorageAccessRoot::Borrow(child), [], ty, source, false))
             .expect("fixture access must fit its identity space");
 
         let plan = builder.finish();
@@ -1251,45 +1166,21 @@ mod tests {
         assert_eq!(plan.root_access(retained), Some(retained_root));
         assert_eq!(plan.access_at(owner, &path), None);
 
-        assert_eq!(
-            plan.retained_roots(child_access).collect::<Vec<_>>(),
-            [owner]
-        );
+        assert_eq!(plan.retained_roots(child_access).collect::<Vec<_>>(), [owner]);
 
-        assert_eq!(
-            plan.relationship(first, second),
-            StorageRelationship::Disjoint
-        );
+        assert_eq!(plan.relationship(first, second), StorageRelationship::Disjoint);
 
-        assert_eq!(
-            plan.relationship(child_access, second),
-            StorageRelationship::Disjoint
-        );
+        assert_eq!(plan.relationship(child_access, second), StorageRelationship::Disjoint);
 
-        assert_ne!(
-            plan.relationship(owner_access, first),
-            StorageRelationship::Disjoint
-        );
+        assert_ne!(plan.relationship(owner_access, first), StorageRelationship::Disjoint);
 
-        assert_eq!(
-            plan.value_relationship(owner_access, first),
-            StorageRelationship::Disjoint
-        );
+        assert_eq!(plan.value_relationship(owner_access, first), StorageRelationship::Disjoint);
 
-        assert_eq!(
-            plan.value_relationship(first, child_access),
-            StorageRelationship::Identical
-        );
+        assert_eq!(plan.value_relationship(first, child_access), StorageRelationship::Identical);
 
-        assert_eq!(
-            plan.value_relationship(first, second),
-            StorageRelationship::Disjoint
-        );
+        assert_eq!(plan.value_relationship(first, second), StorageRelationship::Disjoint);
 
-        assert_ne!(
-            plan.relationship(owner_access, second),
-            StorageRelationship::Disjoint
-        );
+        assert_ne!(plan.relationship(owner_access, second), StorageRelationship::Disjoint);
 
         assert!(!plan.access_contains(first, second));
         assert!(!plan.access_contains(second, child_access));
@@ -1324,9 +1215,7 @@ mod tests {
             StorageIdentity::Parameter(bray_symbols::CallableParameterSymbolId::from_symbol_id(
                 bray_symbols::SymbolId::new(1),
             )),
-            StorageIdentity::Result(crate::AnyBoundNodeId::Expression(
-                BoundExpressionId::from_slot(unit, 0),
-            )),
+            StorageIdentity::Result(crate::AnyBoundNodeId::Expression(BoundExpressionId::from_slot(unit, 0))),
         ] {
             builder
                 .push_identity(identity)
@@ -1342,10 +1231,7 @@ mod tests {
         let plan = builder.finish();
 
         assert_eq!(
-            plan.relationship(
-                StorageAccessId::from_slot(unit, 0),
-                StorageAccessId::from_slot(unit, 1)
-            ),
+            plan.relationship(StorageAccessId::from_slot(unit, 0), StorageAccessId::from_slot(unit, 1)),
             StorageRelationship::Disjoint
         );
     }

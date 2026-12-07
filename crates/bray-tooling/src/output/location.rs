@@ -65,10 +65,7 @@ pub(crate) struct LineColumnOutput {
 
 impl LineColumnOutput {
     pub(crate) const fn from_position(position: LineColumn) -> Self {
-        Self {
-            line: position.line(),
-            column: position.column(),
-        }
+        Self { line: position.line(), column: position.column() }
     }
 
     #[cfg(feature = "analysis")]

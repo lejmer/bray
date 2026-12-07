@@ -29,9 +29,10 @@ impl ReportCandidates {
     }
 
     pub(crate) fn admitted(&self, accepts: impl Fn(usize) -> bool) -> Option<Arc<ReportDependencies>> {
-        let mut selected = self.0.iter().filter_map(|(row, report)| {
-            row.is_none_or(&accepts).then_some(report)
-        });
+        let mut selected = self
+            .0
+            .iter()
+            .filter_map(|(row, report)| row.is_none_or(&accepts).then_some(report));
 
         let mut report = Arc::clone(selected.next()?);
 
@@ -46,21 +47,15 @@ impl ReportCandidates {
 /// Possible retained dependencies travel with the same control-flow state as storage.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct State {
-    pub(super) values:
-        BTreeMap<bray_bound_tree::BoundExecutionSite, BTreeSet<DependencyRequirement>>,
+    pub(super) values: BTreeMap<bray_bound_tree::BoundExecutionSite, BTreeSet<DependencyRequirement>>,
     pub(super) locals: BTreeMap<LocalBindingSymbolId, BTreeSet<DependencyRequirement>>,
     pub(super) local_sources: BTreeMap<LocalBindingSymbolId, BTreeSet<super::sources::SourcePath>>,
     pub(super) borrowed_bindings: BTreeMap<LocalBindingSymbolId, BoundExpressionId>,
     pub(super) sources: BTreeMap<BoundExpressionId, BTreeSet<super::sources::SourcePath>>,
     pub(super) call_definitions: BTreeMap<u32, BTreeSet<DependencyRequirement>>,
     pub(super) returned: BTreeSet<DependencyRequirement>,
-    report_candidates: BTreeMap<
-        (
-            bray_bound_tree::BoundExecutionSite,
-            bray_bound_tree::CallReportOutput,
-        ),
-        ReportCandidates,
-    >,
+    report_candidates:
+        BTreeMap<(bray_bound_tree::BoundExecutionSite, bray_bound_tree::CallReportOutput), ReportCandidates>,
 }
 
 impl State {
@@ -85,10 +80,7 @@ impl State {
 
         for (binding, expression) in &incoming.borrowed_bindings {
             if let Some(previous) = self.borrowed_bindings.insert(*binding, *expression) {
-                assert_eq!(
-                    previous, *expression,
-                    "one pattern binding has one source expression"
-                );
+                assert_eq!(previous, *expression, "one pattern binding has one source expression");
             } else {
                 changed = true;
             }
@@ -109,7 +101,10 @@ impl State {
         row: Option<usize>,
         dependencies: Arc<ReportDependencies>,
     ) {
-        self.report_candidates.entry((occurrence, output)).or_default().insert(row, dependencies);
+        self.report_candidates
+            .entry((occurrence, output))
+            .or_default()
+            .insert(row, dependencies);
     }
 
     pub(crate) fn take_report_candidates(
@@ -128,7 +123,8 @@ impl State {
         }
 
         for failure in bray_symbols::DependencyFailureKind::ALL.map(Some).into_iter().chain([None]) {
-            self.report_candidates.remove(&(occurrence, CallReportOutput::Abnormal(failure)));
+            self.report_candidates
+                .remove(&(occurrence, CallReportOutput::Abnormal(failure)));
         }
 
         self.report_candidates.remove(&(occurrence, CallReportOutput::Completed));
@@ -162,33 +158,31 @@ impl State {
         }
 
         match storage.identity(root) {
-            Some(bray_bound_tree::StorageIdentity::InvocationInput {
-                expression,
-                ordinal,
-            }) => {
+            Some(bray_bound_tree::StorageIdentity::InvocationInput { expression, ordinal }) => {
                 values.extend(
-                    self.value_requirements(bray_bound_tree::BoundExecutionSite::CallInput {
-                        expression,
-                        ordinal,
-                    })
-                    .cloned(),
+                    self.value_requirements(bray_bound_tree::BoundExecutionSite::CallInput { expression, ordinal })
+                        .cloned(),
                 );
             }
             Some(bray_bound_tree::StorageIdentity::InvocationResult(invocation)) => {
                 values.extend(self.value_requirements(invocation).cloned());
             }
             Some(bray_bound_tree::StorageIdentity::ScopedCapability { expression, .. }) => {
-                values.extend(self.value_requirements(bray_bound_tree::BoundExecutionSite::ScopedEnter(expression)).cloned());
+                values.extend(
+                    self.value_requirements(bray_bound_tree::BoundExecutionSite::ScopedEnter(expression))
+                        .cloned(),
+                );
             }
             Some(bray_bound_tree::StorageIdentity::ScopedResultReplacement(expression)) => {
-                values.extend(self.value_requirements(bray_bound_tree::BoundExecutionSite::Cleanup(expression.into())).cloned());
+                values.extend(
+                    self.value_requirements(bray_bound_tree::BoundExecutionSite::Cleanup(expression.into()))
+                        .cloned(),
+                );
             }
             Some(
                 bray_bound_tree::StorageIdentity::Temporary(expression)
                 | bray_bound_tree::StorageIdentity::Evaluated(expression)
-                | bray_bound_tree::StorageIdentity::Result(
-                    bray_bound_tree::AnyBoundNodeId::Expression(expression),
-                ),
+                | bray_bound_tree::StorageIdentity::Result(bray_bound_tree::AnyBoundNodeId::Expression(expression)),
             ) => {
                 values.extend(self.value_requirements(expression).cloned());
             }
@@ -214,7 +208,9 @@ impl State {
         storage: &bray_bound_tree::StoragePlan,
         value: bray_bound_tree::StorageIdentityId,
     ) {
-        if storage.binding(bray_bound_tree::StorageBindingTarget::Result) == Some(bray_bound_tree::StorageBinding::Identity(value)) {
+        if storage.binding(bray_bound_tree::StorageBindingTarget::Result)
+            == Some(bray_bound_tree::StorageBinding::Identity(value))
+        {
             self.returned.clear();
         } else if let Some(bray_bound_tree::AnyBoundNodeId::Expression(expression)) =
             storage.identity(value).and_then(|identity| identity.definition_node())
@@ -230,14 +226,27 @@ impl State {
             return;
         };
 
-        let expression = transfer.invocation.expression().expect("scoped region retains its source expression");
+        let expression = transfer
+            .invocation
+            .expression()
+            .expect("scoped region retains its source expression");
+
         let site = expression.into();
-        let requirements = if transfer.source.is_some() { self.take_value(transfer.invocation) } else { BTreeSet::new() };
+
+        let requirements = if transfer.source.is_some() {
+            self.take_value(transfer.invocation)
+        } else {
+            BTreeSet::new()
+        };
 
         if displaced.is_some() {
             let previous = self.take_value(site);
 
-            assign(&mut self.values, bray_bound_tree::BoundExecutionSite::Cleanup(expression.into()), previous);
+            assign(
+                &mut self.values,
+                bray_bound_tree::BoundExecutionSite::Cleanup(expression.into()),
+                previous,
+            );
         }
 
         assign(&mut self.values, site, requirements);
@@ -267,19 +276,11 @@ impl State {
             return requirements;
         }
 
-        let maximum = self
-            .call_definitions
-            .keys()
-            .next_back()
-            .copied()
-            .unwrap_or(0);
+        let maximum = self.call_definitions.keys().next_back().copied().unwrap_or(0);
 
         let definitions = (0..=maximum).map(|ordinal| {
             // Each output owns its equation group while immutable subjects remain shared.
-            self.call_definitions
-                .get(&ordinal)
-                .cloned()
-                .unwrap_or_default()
+            self.call_definitions.get(&ordinal).cloned().unwrap_or_default()
         });
 
         vec![DependencyRequirement::fixed_point(

@@ -1,6 +1,4 @@
-use crate::encoding::{
-    SourceUtf8Error, decode_source_bytes, leading_utf8_bom_len, normalize_source_text,
-};
+use crate::encoding::{SourceUtf8Error, decode_source_bytes, leading_utf8_bom_len, normalize_source_text};
 use crate::id::SourceId;
 use crate::identity::SourceIdentity;
 use crate::input::{SourceInput, SourceInputContent};
@@ -14,7 +12,9 @@ use crate::version::SourceVersion;
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum SourceLoadError {
     /// The loader cannot assign another compact source ID.
-    TooManySources { count: u64 },
+    TooManySources {
+        count: u64,
+    },
     /// Source bytes are not valid UTF-8.
     InvalidUtf8(SourceUtf8Error),
     /// The source text is too large for compact byte offsets.
@@ -142,22 +142,15 @@ impl SourceLoader {
         let raw = match u32::try_from(self.loaded_count) {
             Ok(raw) => raw,
             Err(_) => {
-                return Err(SourceLoadError::TooManySources {
-                    count: self.loaded_count,
-                });
+                return Err(SourceLoadError::TooManySources { count: self.loaded_count });
             }
         };
 
-        SourceId::stored(raw).ok_or(SourceLoadError::TooManySources {
-            count: self.loaded_count,
-        })
+        SourceId::stored(raw).ok_or(SourceLoadError::TooManySources { count: self.loaded_count })
     }
 }
 
-fn validate_source_byte_count(
-    byte_count: usize,
-    leading_bom_len: usize,
-) -> Result<(), TextSizeOverflow> {
+fn validate_source_byte_count(byte_count: usize, leading_bom_len: usize) -> Result<(), TextSizeOverflow> {
     let content_byte_count = byte_count
         .checked_sub(leading_bom_len)
         .ok_or_else(|| TextSizeOverflow::new(byte_count))?;
@@ -169,8 +162,7 @@ fn validate_source_byte_count(
 mod tests {
     use super::{SourceLoadError, SourceLoader, validate_source_byte_count};
     use crate::{
-        SourceId, SourceIdentity, SourceInput, SourceOrigin, SourceOriginKind, SourceUtf8Error,
-        SourceVersion, TextSize,
+        SourceId, SourceIdentity, SourceInput, SourceOrigin, SourceOriginKind, SourceUtf8Error, SourceVersion, TextSize,
     };
 
     #[test]
@@ -201,19 +193,9 @@ mod tests {
     fn source_loader_assigns_snapshot_ids_in_load_order() {
         let mut loader = SourceLoader::new();
 
-        let first = load_virtual(
-            &mut loader,
-            SourceIdentity::new(10),
-            SourceVersion::new(0),
-            "a",
-        );
+        let first = load_virtual(&mut loader, SourceIdentity::new(10), SourceVersion::new(0), "a");
 
-        let second = load_virtual(
-            &mut loader,
-            SourceIdentity::new(10),
-            SourceVersion::new(1),
-            "b",
-        );
+        let second = load_virtual(&mut loader, SourceIdentity::new(10), SourceVersion::new(1), "b");
 
         assert_eq!(first.source_id(), SourceId::new(0));
         assert_eq!(second.source_id(), SourceId::new(1));
@@ -279,12 +261,7 @@ mod tests {
     fn source_loader_preserves_newline_spelling() {
         let mut loader = SourceLoader::new();
 
-        let snapshot = load_virtual(
-            &mut loader,
-            SourceIdentity::new(16),
-            SourceVersion::new(0),
-            "a\r\nb\rc\n",
-        );
+        let snapshot = load_virtual(&mut loader, SourceIdentity::new(16), SourceVersion::new(0), "a\r\nb\rc\n");
 
         assert_eq!(snapshot.text(), "a\r\nb\rc\n");
     }
@@ -312,12 +289,7 @@ mod tests {
 
         assert_eq!(loader.loaded_count(), 0);
 
-        let snapshot = load_virtual(
-            &mut loader,
-            SourceIdentity::new(15),
-            SourceVersion::new(0),
-            "valid",
-        );
+        let snapshot = load_virtual(&mut loader, SourceIdentity::new(15), SourceVersion::new(0), "valid");
 
         assert_eq!(snapshot.source_id(), SourceId::new(0));
         assert_eq!(loader.loaded_count(), 1);

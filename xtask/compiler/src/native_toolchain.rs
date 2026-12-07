@@ -5,15 +5,9 @@ use std::process::Command;
 use bray_runtime_interface::RuntimeArtifactMetadata;
 use bray_target::NativeTarget;
 
-pub(crate) fn retain_failed_artifacts<E>(
-    directory: tempfile::TempDir,
-    result: Result<(), E>,
-) -> Result<(), E> {
+pub(crate) fn retain_failed_artifacts<E>(directory: tempfile::TempDir, result: Result<(), E>) -> Result<(), E> {
     if result.is_err() {
-        eprintln!(
-            "failed native artifacts retained at {}",
-            directory.keep().display()
-        );
+        eprintln!("failed native artifacts retained at {}", directory.keep().display());
     }
 
     result
@@ -37,10 +31,7 @@ pub(crate) fn build_compiler(root: &Path) -> Result<(), String> {
             if tool.is_file() {
                 Ok(())
             } else {
-                Err(format!(
-                    "{PREBUILT_COMPILER_TOOLS} is set, but {} is missing",
-                    tool.display()
-                ))
+                Err(format!("{PREBUILT_COMPILER_TOOLS} is set, but {} is missing", tool.display()))
             }
         });
     }
@@ -86,7 +77,10 @@ pub(crate) fn prepare_bundles(
     })?;
 
     let runtime = xtask::progress::run("Preparing the native runtime artifacts", || {
-        crate::runtime_artifact::build_for_readiness(target, &crate::runtime_artifact::readiness_directory(root, target))
+        crate::runtime_artifact::build_for_readiness(
+            target,
+            &crate::runtime_artifact::readiness_directory(root, target),
+        )
     })?;
 
     Ok((runtime, standard_library))
@@ -105,11 +99,7 @@ pub(crate) fn assemble_from_bundles(
     install_runtime(runtime, target, &library_root)
 }
 
-fn install_runtime(
-    runtime: &Path,
-    target: NativeTarget,
-    library_root: &Path,
-) -> Result<(), String> {
+fn install_runtime(runtime: &Path, target: NativeTarget, library_root: &Path) -> Result<(), String> {
     let metadata = runtime_artifact_metadata(runtime)?;
 
     let source_directory = runtime
@@ -130,51 +120,33 @@ fn install_runtime(
         )?;
     }
 
-    copy_directory(
-        &source_directory.join("native"),
-        &runtime_directory.join("native"),
-    )
+    copy_directory(&source_directory.join("native"), &runtime_directory.join("native"))
 }
 
 pub(crate) fn runtime_artifact_metadata(runtime: &Path) -> Result<RuntimeArtifactMetadata, String> {
-    let runtime_bytes = fs::read(runtime)
-        .map_err(|error| format!("could not read runtime artifact metadata: {error}"))?;
+    let runtime_bytes =
+        fs::read(runtime).map_err(|error| format!("could not read runtime artifact metadata: {error}"))?;
 
     RuntimeArtifactMetadata::decode_json(&runtime_bytes)
         .map_err(|error| format!("could not decode runtime artifact metadata: {error:?}"))
 }
 
 pub(crate) fn copy_file(source: &Path, destination: &Path) -> Result<(), String> {
-    fs::copy(source, destination).map(|_| ()).map_err(|error| {
-        format!(
-            "could not copy {} to {}: {error}",
-            source.display(),
-            destination.display()
-        )
-    })
+    fs::copy(source, destination)
+        .map(|_| ())
+        .map_err(|error| format!("could not copy {} to {}: {error}", source.display(), destination.display()))
 }
 
 pub(crate) fn copy_directory(source: &Path, destination: &Path) -> Result<(), String> {
-    fs::create_dir_all(destination).map_err(|error| {
-        format!(
-            "could not create toolchain directory {}: {error}",
-            destination.display()
-        )
-    })?;
+    fs::create_dir_all(destination)
+        .map_err(|error| format!("could not create toolchain directory {}: {error}", destination.display()))?;
 
-    let entries = fs::read_dir(source).map_err(|error| {
-        format!(
-            "could not read toolchain directory {}: {error}",
-            source.display()
-        )
-    })?;
+    let entries = fs::read_dir(source)
+        .map_err(|error| format!("could not read toolchain directory {}: {error}", source.display()))?;
 
     for entry in entries {
         let entry = entry.map_err(|error| {
-            format!(
-                "could not read an entry from toolchain directory {}: {error}",
-                source.display()
-            )
+            format!("could not read an entry from toolchain directory {}: {error}", source.display())
         })?;
 
         let source = entry.path();

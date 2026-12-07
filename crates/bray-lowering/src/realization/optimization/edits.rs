@@ -1,17 +1,15 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 
 use bray_ir::{
-    MirBinaryOperator, MirBlockId, MirOperand, MirOperationId, MirOperationKind, MirTerminatorKind,
-    MirValueId, MirValueOrigin,
+    MirBinaryOperator, MirBlockId, MirOperand, MirOperationId, MirOperationKind, MirTerminatorKind, MirValueId,
+    MirValueOrigin,
 };
 
 use super::super::ConcreteMirContext;
 use super::analysis::{ScalarAnalysis, slot};
 
 impl<C: ConcreteMirContext> ScalarAnalysis<'_, C> {
-    pub(super) fn local_value_aliases(
-        &self,
-    ) -> Result<BTreeMap<MirValueId, MirValueId>, C::Error> {
+    pub(super) fn local_value_aliases(&self) -> Result<BTreeMap<MirValueId, MirValueId>, C::Error> {
         let mut aliases = BTreeMap::new();
         let mut concrete_types = BTreeMap::new();
 
@@ -23,10 +21,7 @@ impl<C: ConcreteMirContext> ScalarAnalysis<'_, C> {
             let mut seen = HashMap::new();
 
             for operation_id in block.operations() {
-                let operation = self
-                    .unit
-                    .operation(*operation_id)
-                    .expect("valid MIR operation");
+                let operation = self.unit.operation(*operation_id).expect("valid MIR operation");
 
                 let Some(result) = operation.result() else {
                     continue;
@@ -72,8 +67,7 @@ impl<C: ConcreteMirContext> ScalarAnalysis<'_, C> {
         let mut omitted = aliases
             .keys()
             .map(|value| {
-                let MirValueOrigin::Operation(operation) =
-                    self.unit.value(*value).expect("valid MIR alias").origin()
+                let MirValueOrigin::Operation(operation) = self.unit.value(*value).expect("valid MIR alias").origin()
                 else {
                     panic!("numbered MIR value must be an operation result");
                 };
@@ -99,10 +93,7 @@ impl<C: ConcreteMirContext> ScalarAnalysis<'_, C> {
                     .for_each_operand(|operand| count_use(operand, &mut uses, aliases));
             }
 
-            let mut terminator = terminators
-                .get(&block_id)
-                .unwrap_or_else(|| block.terminator().kind())
-                .clone();
+            let mut terminator = terminators.get(&block_id).unwrap_or_else(|| block.terminator().kind()).clone();
 
             terminator.for_each_input(|operand| count_use(operand, &mut uses, aliases));
 
@@ -125,11 +116,7 @@ impl<C: ConcreteMirContext> ScalarAnalysis<'_, C> {
                     continue;
                 }
 
-                if let Some(result) = self
-                    .unit
-                    .operation(*operation_id)
-                    .expect("valid MIR operation")
-                    .result()
+                if let Some(result) = self.unit.operation(*operation_id).expect("valid MIR operation").result()
                     && uses[slot(result.slot())] == 0
                 {
                     pending.push_back(*operation_id);
@@ -138,18 +125,13 @@ impl<C: ConcreteMirContext> ScalarAnalysis<'_, C> {
         }
 
         while let Some(operation_id) = pending.pop_front() {
-            let operation = self
-                .unit
-                .operation(operation_id)
-                .expect("valid MIR operation");
+            let operation = self.unit.operation(operation_id).expect("valid MIR operation");
 
             let Some(result) = operation.result() else {
                 continue;
             };
 
-            if uses[slot(result.slot())] != 0
-                || !dead_scalar_is_pure(operation.kind())
-                || !omitted.insert(operation_id)
+            if uses[slot(result.slot())] != 0 || !dead_scalar_is_pure(operation.kind()) || !omitted.insert(operation_id)
             {
                 continue;
             }
@@ -195,11 +177,10 @@ fn numberable_scalar_expression(kind: &MirOperationKind) -> bool {
     };
 
     match kind {
-        MirOperationKind::Unary { operand, .. }
-        | MirOperationKind::NumericConversion { operand, .. } => scalar_operand(operand),
-        MirOperationKind::Binary { left, right, .. } => {
-            scalar_operand(left) && scalar_operand(right)
+        MirOperationKind::Unary { operand, .. } | MirOperationKind::NumericConversion { operand, .. } => {
+            scalar_operand(operand)
         }
+        MirOperationKind::Binary { left, right, .. } => scalar_operand(left) && scalar_operand(right),
         MirOperationKind::NullableQuery(query) => scalar_operand(query.operand()),
         _ => false,
     }

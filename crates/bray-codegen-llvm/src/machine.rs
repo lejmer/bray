@@ -2,19 +2,15 @@ use std::num::NonZeroU32;
 use std::sync::Arc;
 
 use bray_codegen::{
-    CodegenFailure, CodegenTarget, OptimizationLevel as BrayOptimizationLevel, TargetScalarKind,
-    TargetScalarLayout,
+    CodegenFailure, CodegenTarget, OptimizationLevel as BrayOptimizationLevel, TargetScalarKind, TargetScalarLayout,
 };
 use bray_target::{
-    CodeModel as BrayCodeModel, Endianness as BrayEndianness, ObjectFormat, RelocationModel,
-    TargetArchitecture,
+    CodeModel as BrayCodeModel, Endianness as BrayEndianness, ObjectFormat, RelocationModel, TargetArchitecture,
 };
 use inkwell::OptimizationLevel;
 use inkwell::context::Context;
 use inkwell::module::Module;
-use inkwell::targets::{
-    ByteOrdering, CodeModel, FileType, RelocMode, Target, TargetMachine, TargetTriple,
-};
+use inkwell::targets::{ByteOrdering, CodeModel, FileType, RelocMode, Target, TargetMachine, TargetTriple};
 use inkwell::types::BasicTypeEnum;
 use target_lexicon::{Architecture, BinaryFormat, Endianness, Triple};
 
@@ -40,8 +36,7 @@ impl LlvmTargetMachine {
 
         let triple = TargetTriple::create(target.triple());
 
-        let llvm_target =
-            Target::from_triple(&triple).map_err(CodegenFailure::unsupported_target_report)?;
+        let llvm_target = Target::from_triple(&triple).map_err(CodegenFailure::unsupported_target_report)?;
 
         let relocation = relocation_model(target.relocation_model());
         let code_model = code_model(target.code_model())?;
@@ -60,11 +55,7 @@ impl LlvmTargetMachine {
         Ok(Self { machine, triple })
     }
 
-    pub(crate) fn validate_contract(
-        &self,
-        target: &CodegenTarget,
-        context: &Context,
-    ) -> Result<(), CodegenFailure> {
+    pub(crate) fn validate_contract(&self, target: &CodegenTarget, context: &Context) -> Result<(), CodegenFailure> {
         let data = self.machine.get_target_data();
         let machine = target.machine();
 
@@ -105,11 +96,7 @@ impl LlvmTargetMachine {
             .map_err(CodegenFailure::backend_library)
     }
 
-    pub(crate) fn run_passes(
-        &self,
-        module: &Module<'_>,
-        pipeline: &str,
-    ) -> Result<(), CodegenFailure> {
+    pub(crate) fn run_passes(&self, module: &Module<'_>, pipeline: &str) -> Result<(), CodegenFailure> {
         let options = inkwell::passes::PassBuilderOptions::create();
 
         module
@@ -117,11 +104,7 @@ impl LlvmTargetMachine {
             .map_err(CodegenFailure::backend_library)
     }
 
-    pub(crate) fn serialize(
-        &self,
-        module: &Module<'_>,
-        file_type: FileType,
-    ) -> Result<Vec<u8>, CodegenFailure> {
+    pub(crate) fn serialize(&self, module: &Module<'_>, file_type: FileType) -> Result<Vec<u8>, CodegenFailure> {
         self.machine
             .write_to_memory_buffer(module, file_type)
             .map(|buffer| buffer.as_slice().to_vec())
@@ -138,17 +121,13 @@ const fn llvm_optimization_level(level: BrayOptimizationLevel) -> OptimizationLe
 }
 
 pub(crate) fn validate_target_configuration(target: &CodegenTarget) -> Result<(), CodegenFailure> {
-    let triple: Triple = target
-        .triple()
-        .parse()
-        .map_err(CodegenFailure::unsupported_target_report)?;
+    let triple: Triple = target.triple().parse().map_err(CodegenFailure::unsupported_target_report)?;
 
     let machine = target.machine();
 
     if architecture(triple.architecture) != Some(machine.architecture())
         || object_format(triple.binary_format) != Some(machine.object_format())
-        || triple.pointer_width().map(|width| u16::from(width.bits()))
-            != Ok(machine.pointer_width_bits().get())
+        || triple.pointer_width().map(|width| u16::from(width.bits())) != Ok(machine.pointer_width_bits().get())
         || triple.endianness().map(endianness) != Ok(machine.endianness())
     {
         return Err(CodegenFailure::UnsupportedTarget);
@@ -197,11 +176,7 @@ const fn byte_ordering(ordering: ByteOrdering) -> BrayEndianness {
     }
 }
 
-fn scalar_layout_matches(
-    data: &inkwell::targets::TargetData,
-    context: &Context,
-    layout: TargetScalarLayout,
-) -> bool {
+fn scalar_layout_matches(data: &inkwell::targets::TargetData, context: &Context, layout: TargetScalarLayout) -> bool {
     let ty: BasicTypeEnum<'_> = match layout.kind() {
         TargetScalarKind::Boolean => context.bool_type().into(),
         TargetScalarKind::Integer(width) => {

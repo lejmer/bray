@@ -1,6 +1,6 @@
-use bray_diagnostics::{DiagnosticKind};
-use crate::test_support::{source_function_body_key};
 use super::fixtures::{assert_lowers_without_errors, body_belongs_to, production_sync_compilation};
+use crate::test_support::source_function_body_key;
+use bray_diagnostics::DiagnosticKind;
 
 #[test]
 #[ignore = "tier:proof"]
@@ -10,10 +10,7 @@ fn production_mutex_requires_acquisition_authority() {
             "let mut guard: std.sync.MutexGuard<u32> = { mutex = &lock, acquisition = internal std.sync.mutex.Marker {} }; let value = guard.get();",
             false,
         ),
-        (
-            "let mut guard = lock.lock(); let value = guard.get();",
-            true,
-        ),
+        ("let mut guard = lock.lock(); let value = guard.get();", true),
         (
             "let candidate = lock.try_lock(); match consume candidate { case ?guard { let mut held = guard; let value = held.get(); } case none {} }",
             true,
@@ -93,21 +90,13 @@ using core.target;
             .execution_properties(key.clone())
             .expect("fixture callable must resolve its execution properties");
 
-        assert!(
-            !certified.diagnostics().has_errors(),
-            "{key:?}: {:?}",
-            certified.diagnostics()
-        );
+        assert!(!certified.diagnostics().has_errors(), "{key:?}: {:?}", certified.diagnostics());
 
         let checked = compilation
             .lowered_unit(key.clone())
             .expect("fixture callable must lower successfully");
 
-        assert!(
-            !checked.diagnostics().has_errors(),
-            "{key:?}: {:?}",
-            checked.diagnostics()
-        );
+        assert!(!checked.diagnostics().has_errors(), "{key:?}: {:?}", checked.diagnostics());
     }
 
     assert!(selected > 0, "production synchronization must supply callable bodies");
@@ -140,19 +129,32 @@ fn barrier_preserves_its_nested_mutex_authority() {
 
     assert_lowers_without_errors(&compilation, "caller");
 
-    let symbols = compilation.symbol_graph().expect("production synchronization has a symbol graph");
+    let symbols = compilation
+        .symbol_graph()
+        .expect("production synchronization has a symbol graph");
 
-    let member = symbols.type_callable_members().iter().find(|member| {
-        let symbol = member.id().into();
+    let member = symbols
+        .type_callable_members()
+        .iter()
+        .find(|member| {
+            let symbol = member.id().into();
 
-        symbols.member_name(symbol).is_some_and(|name| name.as_str() == "result_marker")
-            && symbols.containing_symbol(symbol).and_then(|owner| symbols.member_name(owner))
-                .is_some_and(|name| name.as_str() == "Barrier")
-            && symbols.containing_module(symbol).is_some_and(|module| module.path().segments().eq(["std", "sync"]))
-    }).expect("production Barrier declares its result marker constructor");
+            symbols.member_name(symbol).is_some_and(|name| name.as_str() == "result_marker")
+                && symbols
+                    .containing_symbol(symbol)
+                    .and_then(|owner| symbols.member_name(owner))
+                    .is_some_and(|name| name.as_str() == "Barrier")
+                && symbols
+                    .containing_module(symbol)
+                    .is_some_and(|module| module.path().segments().eq(["std", "sync"]))
+        })
+        .expect("production Barrier declares its result marker constructor");
 
     let key = crate::test_support::source_symbol_body_key(&compilation, symbols, member.id().into());
-    let checked = compilation.execution_properties(key).expect("Barrier result marker must resolve its execution properties");
+
+    let checked = compilation
+        .execution_properties(key)
+        .expect("Barrier result marker must resolve its execution properties");
 
     assert!(!checked.diagnostics().has_errors(), "{:?}", checked.diagnostics());
 }
@@ -166,17 +168,10 @@ fn production_standard_input_keeps_buffer_authority() {
     );
 
     let checked = application
-        .lowered_unit(source_function_body_key(
-            &application,
-            "read_standard_input",
-        ))
+        .lowered_unit(source_function_body_key(&application, "read_standard_input"))
         .expect("fixture callable must lower successfully");
 
-    assert!(
-        !checked.diagnostics().has_errors(),
-        "{:?}",
-        checked.diagnostics()
-    );
+    assert!(!checked.diagnostics().has_errors(), "{:?}", checked.diagnostics());
 }
 
 #[test]
@@ -276,10 +271,7 @@ fn production_owner_transport_and_async_observations_preserve_authority() {
     );
 
     for name in ["assert_ok", "assert_error", "assert_present"] {
-        let summary = crate::compilation::result_dependencies::source_function_dependencies(
-            &application,
-            name,
-        );
+        let summary = crate::compilation::result_dependencies::source_function_dependencies(&application, name);
 
         assert!(!summary.owned_result().is_empty(), "{name}: {summary:?}");
     }
@@ -302,10 +294,7 @@ fn production_owner_transport_and_async_observations_preserve_authority() {
             format!(
                 "{name}: {:?}. Source: {:?}",
                 checked.diagnostics(),
-                crate::test_support::diagnostic_source_fragments(
-                    &application,
-                    checked.diagnostics()
-                )
+                crate::test_support::diagnostic_source_fragments(&application, checked.diagnostics())
             )
         })
     })
@@ -322,8 +311,7 @@ fn production_synchronization_api_cleanup_checks() {
         "concurrency_model_reader_writer_lock_admits_a_pending_writer_before_later_readers",
     ];
 
-    let mut source = include_str!("../../../../../../standard-library/std/tests/api/sync.bray")
-        .replace("@test", "");
+    let mut source = include_str!("../../../../../../standard-library/std/tests/api/sync.bray").replace("@test", "");
 
     for name in names {
         source = source.replace(

@@ -1,8 +1,6 @@
 use std::path::PathBuf;
 
-use bray_compilation::{
-    CompilationOptions, CompilationProfileConfiguration, PackageSourceAuthority, WorkerBudget,
-};
+use bray_compilation::{CompilationOptions, CompilationProfileConfiguration, PackageSourceAuthority, WorkerBudget};
 use bray_standard_library::StandardLibraryRoot;
 use bray_tooling::{InspectionTarget, OutputFormat};
 
@@ -46,11 +44,7 @@ impl DriverOptions {
     }
 
     /// Enables compiler profiling and optionally selects a machine-report destination.
-    pub fn with_profile(
-        mut self,
-        profile: CompilationProfileConfiguration,
-        output: Option<PathBuf>,
-    ) -> Self {
+    pub fn with_profile(mut self, profile: CompilationProfileConfiguration, output: Option<PathBuf>) -> Self {
         self.profile = Some(profile);
         self.profile_output = output;
 
@@ -232,18 +226,12 @@ macro_rules! with_command_files {
 impl DriverCommand {
     /// Creates a product build command.
     pub fn build(configuration: DriverProductConfiguration, files: Vec<PathBuf>) -> Self {
-        Self::Build {
-            configuration: Box::new(configuration),
-            files,
-        }
+        Self::Build { configuration: Box::new(configuration), files }
     }
 
     /// Creates a check command.
     pub fn check(files: Vec<PathBuf>, interface_output: Option<PathBuf>) -> Self {
-        Self::Check {
-            files,
-            interface_output,
-        }
+        Self::Check { files, interface_output }
     }
 
     /// Creates an inspect-source command.
@@ -283,11 +271,7 @@ impl DriverCommand {
 
     /// Creates an inspect-MIR command.
     pub fn inspect_mir(target: InspectionTarget, files: Vec<PathBuf>, source: bool) -> Self {
-        Self::InspectMir {
-            target,
-            files,
-            source,
-        }
+        Self::InspectMir { target, files, source }
     }
 
     /// Returns this command's stable category.
@@ -344,9 +328,7 @@ impl DriverCommand {
     /// Returns the package-interface destination requested by a check command.
     pub fn interface_output(&self) -> Option<&std::path::Path> {
         match self {
-            Self::Check {
-                interface_output, ..
-            } => interface_output.as_deref(),
+            Self::Check { interface_output, .. } => interface_output.as_deref(),
             _ => None,
         }
     }
@@ -362,16 +344,8 @@ pub struct DriverInvocation {
 
 impl DriverInvocation {
     /// Creates a parsed driver invocation from options and a command.
-    pub const fn new(
-        options: DriverOptions,
-        command: DriverCommand,
-        output_file: Option<PathBuf>,
-    ) -> Self {
-        Self {
-            options,
-            command,
-            output_file,
-        }
+    pub const fn new(options: DriverOptions, command: DriverCommand, output_file: Option<PathBuf>) -> Self {
+        Self { options, command, output_file }
     }
 
     /// Returns shared driver options.

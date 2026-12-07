@@ -13,11 +13,7 @@ pub struct DiagnosticRelatedLocation {
 impl DiagnosticRelatedLocation {
     /// Creates a related location with no message arguments.
     pub fn new(kind: DiagnosticRelatedLocationKind, span: SourceSpan) -> Self {
-        Self {
-            kind,
-            span,
-            args: Vec::new(),
-        }
+        Self { kind, span, args: Vec::new() }
     }
 
     /// Adds one typed message argument.

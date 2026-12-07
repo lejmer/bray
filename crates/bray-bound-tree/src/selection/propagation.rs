@@ -58,9 +58,7 @@ impl SelectedPropagation {
     /// Returns the retained payload on normal continuation.
     pub fn success_projection(&self) -> crate::StorageProjection {
         match self.success() {
-            Some((variant, field)) => {
-                crate::StorageProjection::ActiveUnionPayloadField { variant, field }
-            }
+            Some((variant, field)) => crate::StorageProjection::ActiveUnionPayloadField { variant, field },
             None => crate::StorageProjection::NullableValue,
         }
     }
@@ -76,9 +74,7 @@ impl SelectedPropagation {
     /// Returns the complete type accepted by the selected result boundary.
     pub const fn result_type(&self) -> Option<TypeId> {
         match self {
-            Self::Nullable { result_type, .. } | Self::Result { result_type, .. } => {
-                Some(*result_type)
-            }
+            Self::Nullable { result_type, .. } | Self::Result { result_type, .. } => Some(*result_type),
             Self::CurrentRun { .. } => None,
         }
     }
@@ -86,9 +82,7 @@ impl SelectedPropagation {
     /// Returns the checked propagated-error conversion, when required.
     pub const fn error_conversion(&self) -> Option<&SelectedConversion> {
         match self {
-            Self::Result {
-                error_conversion, ..
-            } => Some(error_conversion),
+            Self::Result { error_conversion, .. } => Some(error_conversion),
             Self::Nullable { .. } | Self::CurrentRun { .. } => None,
         }
     }

@@ -2,8 +2,8 @@ use super::encoding::OrderKey;
 use super::encoding::sequence;
 use crate::compilation::{CodegenPreparationError, Compilation, binder::CompilationBindingContext};
 use bray_symbols::{
-    ConstantTermId, ConstantValueId, GenericSubstitutionId, ImplementationInstanceId,
-    TraitApplicationId, TypeData, TypeId,
+    ConstantTermId, ConstantValueId, GenericSubstitutionId, ImplementationInstanceId, TraitApplicationId, TypeData,
+    TypeId,
 };
 
 pub(super) struct OrderEncoder<'context, 'compilation> {
@@ -12,10 +12,7 @@ pub(super) struct OrderEncoder<'context, 'compilation> {
 }
 
 impl OrderEncoder<'_, '_> {
-    pub(super) fn substitution(
-        &self,
-        id: GenericSubstitutionId,
-    ) -> Result<OrderKey, CodegenPreparationError> {
+    pub(super) fn substitution(&self, id: GenericSubstitutionId) -> Result<OrderKey, CodegenPreparationError> {
         let values = self.compilation.semantic_value_store()?;
         let substitution = values.generic_substitution_data(id);
 
@@ -28,19 +25,13 @@ impl OrderEncoder<'_, '_> {
         Ok(sequence(arguments))
     }
 
-    pub(super) fn implementation(
-        &self,
-        id: ImplementationInstanceId,
-    ) -> Result<OrderKey, CodegenPreparationError> {
+    pub(super) fn implementation(&self, id: ImplementationInstanceId) -> Result<OrderKey, CodegenPreparationError> {
         let values = self.compilation.semantic_value_store()?;
 
         self.value(values.implementation_instance_data(id))
     }
 
-    pub(super) fn trait_application(
-        &self,
-        id: TraitApplicationId,
-    ) -> Result<OrderKey, CodegenPreparationError> {
+    pub(super) fn trait_application(&self, id: TraitApplicationId) -> Result<OrderKey, CodegenPreparationError> {
         let values = self.compilation.semantic_value_store()?;
 
         self.value(values.trait_application_data(id))
@@ -85,8 +76,7 @@ mod tests {
     use super::OrderEncoder;
     use crate::fact::CancellationToken;
     use bray_symbols::{
-        ConstantBinaryOperation, ConstantProjection, ConstantProjectionKind, ConstantTermData,
-        SymbolOrdinal,
+        ConstantBinaryOperation, ConstantProjection, ConstantProjectionKind, ConstantTermData, SymbolOrdinal,
     };
 
     fn symbolic_key(padding: bool, ordinal: u32, upper: bool) -> std::sync::Arc<[u8]> {
@@ -108,9 +98,7 @@ mod tests {
         }
 
         let argument = values
-            .intern_constant_term(ConstantTermData::CallableArgument(SymbolOrdinal::new(
-                ordinal,
-            )))
+            .intern_constant_term(ConstantTermData::CallableArgument(SymbolOrdinal::new(ordinal)))
             .expect("fixture constant term must be interned");
 
         let sum = values
@@ -124,20 +112,14 @@ mod tests {
         let projection = values
             .intern_constant_term(ConstantTermData::Projection(ConstantProjection::new(
                 argument,
-                ConstantProjectionKind::ArraySlice {
-                    lower: Some(sum),
-                    upper: upper.then_some(sum),
-                },
+                ConstantProjectionKind::ArraySlice { lower: Some(sum), upper: upper.then_some(sum) },
             )))
             .expect("fixture constant term must be interned");
 
-        OrderEncoder {
-            compilation: &compilation,
-            context: &context,
-        }
-        .constant(projection)
-        .expect("fixture `constant` call must succeed")
-        .into_bytes()
+        OrderEncoder { compilation: &compilation, context: &context }
+            .constant(projection)
+            .expect("fixture `constant` call must succeed")
+            .into_bytes()
     }
 
     #[test]

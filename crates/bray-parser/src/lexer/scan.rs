@@ -9,10 +9,7 @@ pub(super) struct TokenScan {
 
 impl TokenScan {
     pub(super) fn clean(token: SyntaxToken) -> Self {
-        Self {
-            token,
-            diagnostics: DiagnosticBag::new(),
-        }
+        Self { token, diagnostics: DiagnosticBag::new() }
     }
 
     pub(super) fn with_diagnostic(token: SyntaxToken, diagnostic: Diagnostic) -> Self {

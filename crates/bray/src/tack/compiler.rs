@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use bray_diagnostics::{
-    DiagnosticBag, DiagnosticIoErrorKind, DiagnosticProjectCommandFailure,
-    DiagnosticProjectOperation, DiagnosticProjectSelectionProblem,
+    DiagnosticBag, DiagnosticIoErrorKind, DiagnosticProjectCommandFailure, DiagnosticProjectOperation,
+    DiagnosticProjectSelectionProblem,
 };
 use bray_project::{ProjectGraph, ProjectPackage, ProjectProduct};
 use bray_symbols::{PackageIdentity, ProductIdentity, ProductKind};
@@ -14,9 +14,7 @@ use bray_tooling::OutputFormat;
 
 use crate::tack::error::{operation_diagnostics, selection_diagnostics, tool_execution_failure};
 use crate::tack::model::{TackBuildConfiguration, TackInspection, TackProfileConfiguration};
-use crate::tack::progress::{
-    BuildProgressAction, BuildProgressPackage, BuildProgressPlan, BuildProgressSession,
-};
+use crate::tack::progress::{BuildProgressAction, BuildProgressPackage, BuildProgressPlan, BuildProgressSession};
 use crate::tack::project::PlannedProduct;
 use crate::tack::tool::{Tool, ToolExecutor, ToolOutput, ToolRequest};
 use crate::tack::toolchain::Toolchain;
@@ -100,10 +98,7 @@ impl<'project> ProjectCompiler<'project> {
     /// Checks planned products. Their dependencies are prepared in plan order,
     /// then the products' own compiler processes run concurrently. Outputs and
     /// the reported failure follow the same order as checking one at a time.
-    pub(crate) fn check(
-        &mut self,
-        planned: &[PlannedProduct],
-    ) -> Result<Vec<ToolOutput>, DiagnosticBag> {
+    pub(crate) fn check(&mut self, planned: &[PlannedProduct]) -> Result<Vec<ToolOutput>, DiagnosticBag> {
         let mut prepared = Vec::with_capacity(planned.len());
         let mut dependency_failure = None;
 
@@ -128,10 +123,7 @@ impl<'project> ProjectCompiler<'project> {
 
         let compiler = &*self;
 
-        let ready = prepared
-            .iter()
-            .filter(|(_, _, _, ready)| *ready)
-            .collect::<Vec<_>>();
+        let ready = prepared.iter().filter(|(_, _, _, ready)| *ready).collect::<Vec<_>>();
 
         let next = std::sync::atomic::AtomicUsize::new(0);
 
@@ -153,10 +145,7 @@ impl<'project> ProjectCompiler<'project> {
                             let check = compiler.run_compiler(
                                 product,
                                 target,
-                                CompilerAction::Check {
-                                    interface: None,
-                                    expected_source_digest: None,
-                                },
+                                CompilerAction::Check { interface: None, expected_source_digest: None },
                                 None,
                             );
 
@@ -168,11 +157,7 @@ impl<'project> ProjectCompiler<'project> {
 
             workers
                 .into_iter()
-                .flat_map(|worker| {
-                    worker
-                        .join()
-                        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
-                })
+                .flat_map(|worker| worker.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
                 .collect::<Vec<_>>()
         });
 
@@ -238,19 +223,13 @@ impl<'project> ProjectCompiler<'project> {
             evidence,
             Some(configuration),
         )? {
-            return Ok(ProductBuild {
-                outputs,
-                executable: None,
-            });
+            return Ok(ProductBuild { outputs, executable: None });
         }
 
         let output_root = self.graph.output_root().beneath(self.workspace_root);
 
-        let relative_output_directory = self.relative_output_directory(
-            product.identity(),
-            planned.target_name(),
-            configuration,
-        );
+        let relative_output_directory =
+            self.relative_output_directory(product.identity(), planned.target_name(), configuration);
 
         let output_directory = output_root.join(&relative_output_directory);
 
@@ -273,8 +252,7 @@ impl<'project> ProjectCompiler<'project> {
                 configuration,
                 test_catalog,
                 build_identity: evidence.map(|evidence| evidence.identity().clone()),
-                expected_source_digest: evidence
-                    .and_then(|evidence| evidence.source_inputs(product.identity())),
+                expected_source_digest: evidence.and_then(|evidence| evidence.source_inputs(product.identity())),
                 inspections: self.inspections.clone(),
             },
             progress,
@@ -290,10 +268,7 @@ impl<'project> ProjectCompiler<'project> {
             None
         };
 
-        Ok(ProductBuild {
-            outputs,
-            executable,
-        })
+        Ok(ProductBuild { outputs, executable })
     }
 
     pub(crate) fn build_progress_plan(
@@ -308,13 +283,7 @@ impl<'project> ProjectCompiler<'project> {
         &self,
         planned: &PlannedProduct,
         configuration: TackBuildConfiguration,
-    ) -> Result<
-        (
-            BuildProgressPlan,
-            crate::tack::identity::TestProductBuildEvidence,
-        ),
-        DiagnosticBag,
-    > {
+    ) -> Result<(BuildProgressPlan, crate::tack::identity::TestProductBuildEvidence), DiagnosticBag> {
         let product = self.project_product(planned)?;
         let products = self.reusable_test_products(product, planned.target())?;
 
@@ -329,8 +298,7 @@ impl<'project> ProjectCompiler<'project> {
             self.executor,
         )?;
 
-        let plan =
-            self.build_progress_plan_with_evidence(planned, configuration, Some(&evidence))?;
+        let plan = self.build_progress_plan_with_evidence(planned, configuration, Some(&evidence))?;
 
         Ok((plan, evidence))
     }
@@ -344,8 +312,7 @@ impl<'project> ProjectCompiler<'project> {
         let product = self.project_product(planned)?;
         let dependencies = self.transitive_dependencies(product, planned.target())?;
 
-        let output_directory =
-            self.output_directory(product.identity(), planned.target_name(), configuration);
+        let output_directory = self.output_directory(product.identity(), planned.target_name(), configuration);
 
         let executable = self.executable_path(&output_directory, product, planned.target())?;
 
@@ -355,19 +322,9 @@ impl<'project> ProjectCompiler<'project> {
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_else(|| product.identity().name().to_owned());
 
-        let packages = self.progress_packages(
-            product,
-            planned.target(),
-            &dependencies,
-            evidence,
-            configuration,
-        )?;
+        let packages = self.progress_packages(product, planned.target(), &dependencies, evidence, configuration)?;
 
-        let product_identity = format!(
-            "{}/{}",
-            product.identity().package().as_str(),
-            product.identity().name()
-        );
+        let product_identity = format!("{}/{}", product.identity().package().as_str(), product.identity().name());
 
         Ok(BuildProgressPlan::new(
             product_identity,
@@ -426,12 +383,7 @@ impl<'project> ProjectCompiler<'project> {
         let output = self.run_compiler(
             &product,
             planned.target(),
-            CompilerAction::Inspect {
-                inspection,
-                source_id,
-                offset,
-                source,
-            },
+            CompilerAction::Inspect { inspection, source_id, offset, source },
             None,
         )?;
 
@@ -452,14 +404,7 @@ impl<'project> ProjectCompiler<'project> {
         let dependencies = self.direct_dependencies(product, target)?;
 
         for dependency in dependencies {
-            if !self.ensure_dependency(
-                &dependency,
-                target,
-                outputs,
-                progress,
-                evidence,
-                configuration,
-            )? {
+            if !self.ensure_dependency(&dependency, target, outputs, progress, evidence, configuration)? {
                 return Ok(false);
             }
         }
@@ -510,8 +455,7 @@ impl<'project> ProjectCompiler<'project> {
                 .expect("selected dependency target must belong to the workspace")
                 .name();
 
-            let relative_output_directory =
-                self.relative_output_directory(identity, target_name, configuration);
+            let relative_output_directory = self.relative_output_directory(identity, target_name, configuration);
 
             let output_directory = output_root.join(&relative_output_directory);
 
@@ -537,13 +481,10 @@ impl<'project> ProjectCompiler<'project> {
 
             (interface, None, action)
         } else {
-            let operation =
-                bray_emitter::ManagedOperation::begin(&output_root, identity, target, &|| false)
-                    .map_err(storage_diagnostics)?;
+            let operation = bray_emitter::ManagedOperation::begin(&output_root, identity, target, &|| false)
+                .map_err(storage_diagnostics)?;
 
-            let interface = operation
-                .directory()
-                .join(format!("{}.brayi", identity.name()));
+            let interface = operation.directory().join(format!("{}.brayi", identity.name()));
 
             let action = CompilerAction::Check {
                 interface: Some(interface.clone()),
@@ -605,11 +546,7 @@ impl<'project> ProjectCompiler<'project> {
             .arg("--source-package")
             .arg(source_package(product).as_str())
             .arg("--package-version")
-            .arg(
-                self.project_package(product.identity().package())?
-                    .version()
-                    .to_string(),
-            )
+            .arg(self.project_package(product.identity().package())?.version().to_string())
             .arg("--product")
             .arg(product.identity().name())
             .arg("--product-kind")
@@ -621,9 +558,7 @@ impl<'project> ProjectCompiler<'project> {
             let root = self.toolchain.standard_library_root().into_os_string();
 
             let root_argument = if uses_standard_library_source {
-                action
-                    .requires_runtime(product)
-                    .then_some("--standard-library-root")
+                action.requires_runtime(product).then_some("--standard-library-root")
             } else {
                 Some("--standard-library-root")
             };
@@ -638,11 +573,9 @@ impl<'project> ProjectCompiler<'project> {
         }
 
         for binding in product.platform_services() {
-            request.arg("--platform-service").arg(format!(
-                "{}={}",
-                binding.role().as_str(),
-                binding.dotted_path()
-            ));
+            request
+                .arg("--platform-service")
+                .arg(format!("{}={}", binding.role().as_str(), binding.dotted_path()));
         }
 
         for input in &self.native_link_inputs {
@@ -653,9 +586,12 @@ impl<'project> ProjectCompiler<'project> {
             request.arg("--profile").arg(profile.mode().as_str());
 
             if let Some(output_directory) = profile.output_directory() {
-                request
-                    .arg("--profile-output")
-                    .arg(self.profile_report_path(output_directory, product, target, &action)?);
+                request.arg("--profile-output").arg(self.profile_report_path(
+                    output_directory,
+                    product,
+                    target,
+                    &action,
+                )?);
             }
         }
 
@@ -696,22 +632,13 @@ impl<'project> ProjectCompiler<'project> {
         let output = self
             .executor
             .capture(request)
-            .map(|output| {
-                output.with_subject(product.identity().clone())
-            })
+            .map(|output| output.with_subject(product.identity().clone()))
             .map_err(|error| {
-                operation_diagnostics(tool_execution_failure(
-                    DiagnosticProjectOperation::CompilerProcess,
-                    error,
-                ))
+                operation_diagnostics(tool_execution_failure(DiagnosticProjectOperation::CompilerProcess, error))
             });
 
         if let Some(progress) = progress {
-            progress.finish_package_work(
-                package,
-                1,
-                output.as_ref().is_ok_and(ToolOutput::success),
-            );
+            progress.finish_package_work(package, 1, output.as_ref().is_ok_and(ToolOutput::success));
         }
 
         output
@@ -812,12 +739,7 @@ impl<'project> ProjectCompiler<'project> {
                 let is_root = candidate.identity() == product.identity();
 
                 let is_pending_dependency = dependencies.contains(candidate.identity())
-                    && !self.interface_matches(
-                        candidate.identity(),
-                        target,
-                        evidence,
-                        Some(configuration),
-                    );
+                    && !self.interface_matches(candidate.identity(), target, evidence, Some(configuration));
 
                 if !is_root && !is_pending_dependency {
                     continue;
@@ -860,8 +782,7 @@ impl<'project> ProjectCompiler<'project> {
         let source_input_digest = evidence.and_then(|evidence| evidence.source_inputs(identity));
 
         self.interfaces.get(&key).is_some_and(|interface| {
-            interface.source_input_digest == source_input_digest
-                && interface.configuration == configuration
+            interface.source_input_digest == source_input_digest && interface.configuration == configuration
         })
     }
 
@@ -941,9 +862,7 @@ impl<'project> ProjectCompiler<'project> {
         dependencies.extend(
             product
                 .tested_library()
-                .filter(|library| {
-                    uses_standard_library_source || !is_public_standard_library(library)
-                })
+                .filter(|library| uses_standard_library_source || !is_public_standard_library(library))
                 .cloned(),
         );
 
@@ -964,10 +883,7 @@ impl<'project> ProjectCompiler<'project> {
             })
     }
 
-    fn project_product_by_identity(
-        &self,
-        identity: &ProductIdentity,
-    ) -> Result<&ProjectProduct, DiagnosticBag> {
+    fn project_product_by_identity(&self, identity: &ProductIdentity) -> Result<&ProjectProduct, DiagnosticBag> {
         let package = self.project_package(identity.package())?;
 
         package
@@ -981,10 +897,7 @@ impl<'project> ProjectCompiler<'project> {
             })
     }
 
-    fn project_package(
-        &self,
-        identity: &PackageIdentity,
-    ) -> Result<&ProjectPackage, DiagnosticBag> {
+    fn project_package(&self, identity: &PackageIdentity) -> Result<&ProjectPackage, DiagnosticBag> {
         self.graph.package(identity).ok_or_else(|| {
             selection_diagnostics(DiagnosticProjectSelectionProblem::UnknownPackage(
                 bray_diagnostics::DiagnosticSnippet::of(identity),
@@ -1013,9 +926,8 @@ impl<'project> ProjectCompiler<'project> {
 
         let (destination, relative) = self.managed_destination(product, planned, configuration)?;
 
-        bray_emitter::lock_published_product(destination, product.identity()).map_err(|error| {
-            storage_diagnostics(error.into_storage_error(&PathBuf::from(relative)))
-        })
+        bray_emitter::lock_published_product(destination, product.identity())
+            .map_err(|error| storage_diagnostics(error.into_storage_error(&PathBuf::from(relative))))
     }
 
     pub(crate) fn retain_test_product(
@@ -1028,9 +940,7 @@ impl<'project> ProjectCompiler<'project> {
         let (destination, relative) = self.managed_destination(product, planned, configuration)?;
 
         bray_emitter::retain_published_generation(destination, product.identity(), &|| false)
-            .map_err(|error| {
-                storage_diagnostics(error.into_storage_error(&PathBuf::from(relative)))
-            })
+            .map_err(|error| storage_diagnostics(error.into_storage_error(&PathBuf::from(relative))))
     }
 
     /// Begins private managed storage for running the planned test product's host.
@@ -1041,13 +951,8 @@ impl<'project> ProjectCompiler<'project> {
         let product = self.project_product(planned)?;
         let output_root = self.graph.output_root().beneath(self.workspace_root);
 
-        bray_emitter::ManagedOperation::begin(
-            &output_root,
-            product.identity(),
-            planned.target(),
-            &|| false,
-        )
-        .map_err(storage_diagnostics)
+        bray_emitter::ManagedOperation::begin(&output_root, product.identity(), planned.target(), &|| false)
+            .map_err(storage_diagnostics)
     }
 
     fn managed_destination(
@@ -1058,14 +963,10 @@ impl<'project> ProjectCompiler<'project> {
     ) -> Result<(bray_emitter::ManagedFilesystemDestination, String), DiagnosticBag> {
         let output_root = self.graph.output_root().beneath(self.workspace_root);
 
-        let relative = self.relative_output_directory(
-            product.identity(),
-            planned.target_name(),
-            configuration,
-        );
+        let relative = self.relative_output_directory(product.identity(), planned.target_name(), configuration);
 
-        let directory = bray_emitter::ManagedOutputDirectory::try_new(relative.replace('\\', "/"))
-            .ok_or_else(|| {
+        let directory =
+            bray_emitter::ManagedOutputDirectory::try_new(relative.replace('\\', "/")).ok_or_else(|| {
                 operation_diagnostics(DiagnosticProjectCommandFailure::Io {
                     operation: DiagnosticProjectOperation::ProductOutputDirectory,
                     path: PathBuf::from(&relative),
@@ -1109,15 +1010,14 @@ impl<'project> ProjectCompiler<'project> {
             ))
         })?;
 
-        let name =
-            TargetOutputName::for_native(native.object_format(), TargetOutputKind::Executable)
-                .file_name(product.identity().name())
-                .unwrap_or_else(|| {
-                    panic!(
-                        "validated project MissingResult contract failed: {:?}",
-                        DiagnosticProjectOperation::ExecutableOutputName
-                    )
-                });
+        let name = TargetOutputName::for_native(native.object_format(), TargetOutputKind::Executable)
+            .file_name(product.identity().name())
+            .unwrap_or_else(|| {
+                panic!(
+                    "validated project MissingResult contract failed: {:?}",
+                    DiagnosticProjectOperation::ExecutableOutputName
+                )
+            });
 
         Ok(Some(output_directory.join(name)))
     }
@@ -1212,14 +1112,9 @@ impl CompilerAction {
 
     const fn expected_source_digest(&self) -> Option<[u8; 32]> {
         match self {
-            Self::Check {
-                expected_source_digest,
-                ..
+            Self::Check { expected_source_digest, .. } | Self::Build { expected_source_digest, .. } => {
+                *expected_source_digest
             }
-            | Self::Build {
-                expected_source_digest,
-                ..
-            } => *expected_source_digest,
             Self::Inspect { .. } => None,
         }
     }
@@ -1236,9 +1131,7 @@ impl CompilerAction {
                 request.arg("check");
 
                 if let Some(interface) = interface {
-                    request
-                        .arg("--emit-interface")
-                        .arg(interface.into_os_string());
+                    request.arg("--emit-interface").arg(interface.into_os_string());
                 }
             }
             Self::Build {
@@ -1253,12 +1146,10 @@ impl CompilerAction {
                 request.arg("build");
 
                 if linker_map
-                    && product.outputs().iter().any(|kind| {
-                        matches!(
-                            kind,
-                            TargetOutputKind::Executable | TargetOutputKind::SharedLibrary
-                        )
-                    })
+                    && product
+                        .outputs()
+                        .iter()
+                        .any(|kind| matches!(kind, TargetOutputKind::Executable | TargetOutputKind::SharedLibrary))
                 {
                     request.arg("--linker-map-output").arg(
                         output_root
@@ -1278,9 +1169,7 @@ impl CompilerAction {
                 }
 
                 if let Some(runtime) = runtime {
-                    request
-                        .arg("--runtime-artifact")
-                        .arg(runtime.into_os_string());
+                    request.arg("--runtime-artifact").arg(runtime.into_os_string());
                 }
 
                 if test_catalog {
@@ -1288,9 +1177,8 @@ impl CompilerAction {
                 }
 
                 if let Some(identity) = build_identity {
-                    let identity = serde_json::to_string(&identity).unwrap_or_else(|error| {
-                        panic!("reusable build identity must serialize: {error:?}")
-                    });
+                    let identity = serde_json::to_string(&identity)
+                        .unwrap_or_else(|error| panic!("reusable build identity must serialize: {error:?}"));
 
                     request.arg("--build-identity").arg(identity);
                 }
@@ -1303,12 +1191,7 @@ impl CompilerAction {
                     request.arg("--inspect").arg(artifact_text(kind));
                 }
             }
-            Self::Inspect {
-                inspection,
-                source_id,
-                offset,
-                source,
-            } => {
+            Self::Inspect { inspection, source_id, offset, source } => {
                 request.arg("inspect").arg(inspection.command_text());
 
                 if matches!(
@@ -1360,10 +1243,9 @@ fn artifact_text(kind: TargetOutputKind) -> &'static str {
 }
 
 fn storage_diagnostics(error: bray_emitter::StorageError) -> DiagnosticBag {
-    DiagnosticBag::single(error.into_diagnostic(
-        bray_diagnostics::DiagnosticId::new(0),
-        bray_diagnostics::SeverityKind::Error,
-    ))
+    DiagnosticBag::single(
+        error.into_diagnostic(bray_diagnostics::DiagnosticId::new(0), bray_diagnostics::SeverityKind::Error),
+    )
 }
 
 #[cfg(test)]

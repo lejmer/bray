@@ -2,8 +2,8 @@ use bray_symbols::SemanticValue;
 
 use super::mapping::RecordMaps;
 use super::model::{RecordSet, SelectedRecords};
-use crate::{InterfaceIds, InterfaceValidationError};
 use crate::semantic::model::{InterfaceSemantics, Renumber};
+use crate::{InterfaceIds, InterfaceValidationError};
 
 /// Remaps a template's selected values and keeps the slot maps its decoder reads through.
 pub(super) fn remap_selected_template_values(
@@ -14,9 +14,7 @@ pub(super) fn remap_selected_template_values(
     Ok((remap_selected_records(records)?, slots))
 }
 
-pub(super) fn remap_selected_records(
-    records: SelectedRecords,
-) -> Result<InterfaceSemantics, InterfaceValidationError> {
+pub(super) fn remap_selected_records(records: SelectedRecords) -> Result<InterfaceSemantics, InterfaceValidationError> {
     let maps = RecordMaps::new(&records)?;
 
     let substitutions = renumber(records.substitutions, &maps)?;
@@ -44,20 +42,10 @@ pub(super) fn remap_selected_records(
 
     Ok(InterfaceSemantics::new()
         .with_templates(declaration_templates)
-        .with_applications(
-            substitutions,
-            trait_applications,
-            callable_instances,
-            implementation_instances,
-        )
+        .with_applications(substitutions, trait_applications, callable_instances, implementation_instances)
         .with_values(dependency_contracts, types, constant_values, constant_terms)
         .with_contracts(constraints, callable_contracts)
-        .with_declarations(
-            callable_signatures,
-            generic_declarations,
-            callable_parameter_defaults,
-            [],
-        )
+        .with_declarations(callable_signatures, generic_declarations, callable_parameter_defaults, [])
         .with_declared_types(declared_types)
         .with_type_representations(type_representations)
         .with_implementations(implementations, coherence)

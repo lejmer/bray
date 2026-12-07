@@ -1,7 +1,6 @@
 use bray_compiler_known::RepresentationRole;
 use bray_symbols::{
-    ConstantTermData, ConstantValueKind, NamedTypeSymbolId, SemanticValueStore, StructSymbolId,
-    TypeId,
+    ConstantTermData, ConstantValueKind, NamedTypeSymbolId, SemanticValueStore, StructSymbolId, TypeId,
 };
 
 use crate::compilation::substitution::named_type;
@@ -25,10 +24,7 @@ impl Compilation {
                 )
             })?;
 
-        named_type(
-            self.semantic_value_store()?,
-            NamedTypeSymbolId::Struct(definition),
-        )
+        named_type(self.semantic_value_store()?, NamedTypeSymbolId::Struct(definition))
     }
 
     pub(in crate::compilation::product::realization) fn codegen_opaque_pointer_type(
@@ -37,11 +33,7 @@ impl Compilation {
         let element = self.codegen_representation_type(RepresentationRole::ScalarU8)?;
 
         self.available_compiler_known_symbols()
-            .unary_representation_type(
-                self.semantic_value_store()?,
-                RepresentationRole::RawPointer,
-                element,
-            )
+            .unary_representation_type(self.semantic_value_store()?, RepresentationRole::RawPointer, element)
             .map_err(FactQueryError::SemanticValueStore)?
             .ok_or_else(|| {
                 ProductQueryFailure::missing(
@@ -68,29 +60,17 @@ pub(in crate::compilation::product) fn closed_array_length(
             let data = values.constant_value_data(*value);
 
             let ConstantValueKind::Integer(value) = data.kind() else {
-                panic!(
-                    "checked native InvalidArrayLength contract failed: {:?}",
-                    term_id
-                );
+                panic!("checked native InvalidArrayLength contract failed: {:?}", term_id);
             };
 
-            value.to_u64().ok_or_else(|| {
-                panic!(
-                    "checked native InvalidArrayLength contract failed: {:?}",
-                    term_id
-                )
-            })
+            value
+                .to_u64()
+                .ok_or_else(|| panic!("checked native InvalidArrayLength contract failed: {:?}", term_id))
         }
-        ConstantTermData::IntegerLiteral { value, .. } => value.to_u64().ok_or_else(|| {
-            panic!(
-                "checked native InvalidArrayLength contract failed: {:?}",
-                term_id
-            )
-        }),
-        _ => panic!(
-            "checked native OpenConstantTerm contract failed: {:?}",
-            term_id
-        ),
+        ConstantTermData::IntegerLiteral { value, .. } => value
+            .to_u64()
+            .ok_or_else(|| panic!("checked native InvalidArrayLength contract failed: {:?}", term_id)),
+        _ => panic!("checked native OpenConstantTerm contract failed: {:?}", term_id),
     }
 }
 

@@ -14,9 +14,7 @@ pub(super) fn encode_contracts(semantics: &InterfaceSemantics) -> EncodedSemanti
 
     section(
         InterfaceSectionTag::Contracts,
-        semantics.dependency_contracts.len()
-            + semantics.constraints.len()
-            + semantics.callable_contracts.len(),
+        semantics.dependency_contracts.len() + semantics.constraints.len() + semantics.callable_contracts.len(),
         encoder,
     )
 }

@@ -32,19 +32,26 @@ impl Lowerer<'_> {
     ) -> Result<(LoweredExpression, TypeId), LoweringError> {
         let (lowered, ty) = self.lower_call_receiver(receiver, current)?;
 
-        let Some(current) = lowered.block else { return Ok((lowered, ty)); };
+        let Some(current) = lowered.block else {
+            return Ok((lowered, ty));
+        };
 
         let operand = lowered.value.expect("selected receiver produces its evaluated value");
 
         let input = bray_bound_tree::BoundExecutionSite::CallInput {
-            expression: call, ordinal: bray_symbols::SymbolOrdinal::new(0),
+            expression: call,
+            ordinal: bray_symbols::SymbolOrdinal::new(0),
         };
 
-        let (current, operand) = self.consume_staged_input(input, receiver.expression(), current, source, operand, true)?;
+        let (current, operand) =
+            self.consume_staged_input(input, receiver.expression(), current, source, operand, true)?;
 
         let operand = self.materialize_call_input(input, current, source, operand, ty)?;
 
-        Ok((LoweredExpression::continuing(current, Some(operand), Self::retained_source(source)), ty))
+        Ok((
+            LoweredExpression::continuing(current, Some(operand), Self::retained_source(source)),
+            ty,
+        ))
     }
 
     pub(in crate::lowering::expression) fn lower_selected_argument_input(
@@ -54,30 +61,43 @@ impl Lowerer<'_> {
         current: MirBlockId,
         source: &MirSourceAnchor,
     ) -> Result<LoweredExpression, LoweringError> {
-        let bray_bound_tree::SelectedArgument::Explicit { expression, ordinal, conversion, reborrow, .. } = argument else {
+        let bray_bound_tree::SelectedArgument::Explicit { expression, ordinal, conversion, reborrow, .. } = argument
+        else {
             panic!("explicit input lowering retains its selected source and conversion");
         };
 
-        let ordinal = self.input.semantic_selections().expression(call)
+        let ordinal = self
+            .input
+            .semantic_selections()
+            .expression(call)
             .expect("selected call input retains its checked selection")
-            .input_ordinal(bray_symbols::DependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(*ordinal)))
+            .input_ordinal(bray_symbols::DependencySubjectRoot::Parameter(
+                bray_symbols::SymbolOrdinal::new(*ordinal),
+            ))
             .expect("selected argument retains its receiver-first input ordinal");
 
         let input = bray_bound_tree::BoundExecutionSite::CallInput { expression: call, ordinal };
         let lowered = self.lower_call_argument(*expression, *reborrow, current)?;
 
-        let Some(current) = lowered.block else { return Ok(lowered); };
+        let Some(current) = lowered.block else {
+            return Ok(lowered);
+        };
 
         let operand = lowered.value.expect("selected argument produces its evaluated value");
 
         let (current, operand) = self.consume_staged_input(input, *expression, current, source, operand, true)?;
 
-        let (current, operand) = self.convert_operand(call, current, Self::retained_source(source), operand, conversion)?;
+        let (current, operand) =
+            self.convert_operand(call, current, Self::retained_source(source), operand, conversion)?;
 
         let ty = self.builder.operand_type(&operand);
         let operand = self.materialize_call_input(input, current, source, operand, ty)?;
 
-        Ok(LoweredExpression::continuing(current, Some(operand), Self::retained_source(source)))
+        Ok(LoweredExpression::continuing(
+            current,
+            Some(operand),
+            Self::retained_source(source),
+        ))
     }
 
     pub(in crate::lowering::expression) fn lower_call_argument(
@@ -99,15 +119,7 @@ impl Lowerer<'_> {
 
         let source = self.expression_source(expression);
 
-        self.lower_storage_borrow(
-            expression,
-            expression,
-            current,
-            kind,
-            *target,
-            result_type,
-            source,
-        )
+        self.lower_storage_borrow(expression, expression, current, kind, *target, result_type, source)
     }
 
     pub(in crate::lowering::expression) fn lower_borrow(
@@ -116,65 +128,39 @@ impl Lowerer<'_> {
         expression: &bray_bound_tree::BoundStructuredExpression,
         current: MirBlockId,
     ) -> Result<LoweredExpression, LoweringError> {
-        let kind = expression.borrow_kind().unwrap_or_else(|| {
-            panic!(
-                "lowering contract violation: UnsupportedExpression {value:?}",
-                value = id
-            )
-        });
+        let kind = expression
+            .borrow_kind()
+            .unwrap_or_else(|| panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id));
 
         let source = self.source(expression.origin());
         let result_type = self.expression_type(id);
 
         let result_data = self.input.semantic_values().type_data(result_type);
 
-        let TypeData::Borrow {
-            kind: result_kind,
-            target,
-        } = result_data
-        else {
-            panic!(
-                "lowering contract violation: UnsupportedExpression {value:?}",
-                value = id
-            );
+        let TypeData::Borrow { kind: result_kind, target } = result_data else {
+            panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
         };
 
         if *result_kind != kind {
-            panic!(
-                "lowering contract violation: UnsupportedExpression {value:?}",
-                value = id
-            );
+            panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
         }
 
         let [operand] = expression.operands() else {
-            panic!(
-                "lowering contract violation: UnsupportedExpression {value:?}",
-                value = id
-            );
+            panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
         };
 
-        if let Some(bray_bound_tree::SemanticSelection::Operation(
-            bray_bound_tree::SelectedOperation::TraitView {
-                requirement,
-                methods,
-                defaults,
-                ..
-            },
-        )) = self.input.semantic_selections().expression(id)
+        if let Some(bray_bound_tree::SemanticSelection::Operation(bray_bound_tree::SelectedOperation::TraitView {
+            requirement,
+            methods,
+            defaults,
+            ..
+        })) = self.input.semantic_selections().expression(id)
         {
             let requirement = *requirement;
             let methods = methods.clone();
             let defaults = defaults.clone();
 
-            return self.lower_trait_view(
-                id,
-                current,
-                kind,
-                source,
-                requirement,
-                &methods,
-                &defaults,
-            );
+            return self.lower_trait_view(id, current, kind, source, requirement, &methods, &defaults);
         }
 
         if let Some(value) = self.static_string_literal_borrow(*operand, kind, result_type) {
@@ -260,8 +246,7 @@ impl Lowerer<'_> {
 
                 let mut projections = place.projections().to_vec();
 
-                let place_type =
-                    lowerer.append_reached_dereference(place.ty(), target, &mut projections);
+                let place_type = lowerer.append_reached_dereference(place.ty(), target, &mut projections);
 
                 let place = MirPlace::new(place.storage(), projections, place_type);
 
@@ -302,10 +287,7 @@ impl Lowerer<'_> {
     ) -> Result<LoweredExpression, LoweringError> {
         let target = self.expression_type(operand);
 
-        let result_type = self
-            .input
-            .semantic_values()
-            .intern_type(TypeData::Borrow { kind, target })?;
+        let result_type = self.input.semantic_values().intern_type(TypeData::Borrow { kind, target })?;
 
         let source = self.expression_source(operand);
 
@@ -344,9 +326,6 @@ impl Lowerer<'_> {
             return None;
         }
 
-        Some(MirOperand::Constant {
-            value,
-            ty: result_type,
-        })
+        Some(MirOperand::Constant { value, ty: result_type })
     }
 }

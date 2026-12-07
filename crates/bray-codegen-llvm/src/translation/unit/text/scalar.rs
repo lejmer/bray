@@ -161,8 +161,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         helper: MirStandardLibraryHelper,
         arguments: &[BasicValueEnum<'context>],
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        let (value, source_type) =
-            self.invoke_text_helper_result(operation_id, helper, arguments)?;
+        let (value, source_type) = self.invoke_text_helper_result(operation_id, helper, arguments)?;
 
         let result_type = operation
             .result_type()
@@ -178,12 +177,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let zero = self.types.map(result_type)?.const_zero();
         let absent_value = self.initialize_value(zero, result_type, "text.nullable.absent")?;
 
-        llvm(self.builder.build_select(
-            present,
-            present_value,
-            absent_value,
-            "text.nullable.result",
-        ))
+        llvm(
+            self.builder
+                .build_select(present, present_value, absent_value, "text.nullable.result"),
+        )
     }
 
     pub(super) fn owned_text(
@@ -195,9 +192,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let data = self.aggregate_field_value(text, text_type, 0)?;
         let data = pointer_value(data).expect("text aggregates must contain a data pointer");
 
-        let length = self
-            .aggregate_field_value(text, text_type, 1)?
-            .into_int_value();
+        let length = self.aggregate_field_value(text, text_type, 1)?.into_int_value();
 
         let owner = self.aggregate_field_value(text, text_type, 2)?;
         let owner = pointer_value(owner).expect("text aggregates must contain an owner pointer");

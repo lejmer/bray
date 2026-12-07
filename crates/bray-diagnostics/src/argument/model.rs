@@ -12,27 +12,42 @@ pub struct DiagnosticArg {
 impl DiagnosticArg {
     /// Creates a precise contract-certification cause argument.
     pub const fn execution_proof_failure(cause: crate::DiagnosticExecutionProofFailure) -> Self {
-        Self::new(DiagnosticArgName::ExecutionProofFailure, DiagnosticArgValue::ExecutionProofFailure(cause))
+        Self::new(
+            DiagnosticArgName::ExecutionProofFailure,
+            DiagnosticArgValue::ExecutionProofFailure(cause),
+        )
     }
 
     /// Creates an argument saying whether a body changes or moves an owned input.
     pub const fn owned_input_change(change: crate::DiagnosticOwnedInputChange) -> Self {
-        Self::new(DiagnosticArgName::OwnedInputChange, DiagnosticArgValue::OwnedInputChange(change))
+        Self::new(
+            DiagnosticArgName::OwnedInputChange,
+            DiagnosticArgValue::OwnedInputChange(change),
+        )
     }
 
     /// Creates an argument naming the kind of condition that a contract assertion can't check.
     pub const fn uncheckable_condition(condition: crate::DiagnosticUncheckableCondition) -> Self {
-        Self::new(DiagnosticArgName::UncheckableCondition, DiagnosticArgValue::UncheckableCondition(condition))
+        Self::new(
+            DiagnosticArgName::UncheckableCondition,
+            DiagnosticArgValue::UncheckableCondition(condition),
+        )
     }
 
     /// Creates an argument naming the condition of a contract assertion without a message.
     pub fn asserted_condition(condition: crate::DiagnosticCondition) -> Self {
-        Self::new(DiagnosticArgName::AssertedCondition, DiagnosticArgValue::AssertedCondition(condition))
+        Self::new(
+            DiagnosticArgName::AssertedCondition,
+            DiagnosticArgValue::AssertedCondition(condition),
+        )
     }
 
     /// Creates a condition-proof failure argument.
     pub fn contract_obligation(obligation: crate::DiagnosticContractObligation) -> Self {
-        Self::new(DiagnosticArgName::ContractObligation, DiagnosticArgValue::ContractObligation(obligation))
+        Self::new(
+            DiagnosticArgName::ContractObligation,
+            DiagnosticArgValue::ContractObligation(obligation),
+        )
     }
 
     /// Creates a failed witness transfer argument.
@@ -57,26 +72,17 @@ impl DiagnosticArg {
 
     /// Creates a file-path argument.
     pub fn file_path(path: impl Into<PathBuf>) -> Self {
-        Self::new(
-            DiagnosticArgName::FilePath,
-            DiagnosticArgValue::FilePath(path.into()),
-        )
+        Self::new(DiagnosticArgName::FilePath, DiagnosticArgValue::FilePath(path.into()))
     }
 
     /// Creates an external package-interface artifact-path argument.
     pub fn artifact_path(path: impl Into<PathBuf>) -> Self {
-        Self::new(
-            DiagnosticArgName::ArtifactPath,
-            DiagnosticArgValue::FilePath(path.into()),
-        )
+        Self::new(DiagnosticArgName::ArtifactPath, DiagnosticArgValue::FilePath(path.into()))
     }
 
     /// Creates a path selected by a Bray project manifest.
     pub fn project_path(path: impl Into<PathBuf>) -> Self {
-        Self::new(
-            DiagnosticArgName::ProjectPath,
-            DiagnosticArgValue::FilePath(path.into()),
-        )
+        Self::new(DiagnosticArgName::ProjectPath, DiagnosticArgValue::FilePath(path.into()))
     }
 }
 

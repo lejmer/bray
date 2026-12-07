@@ -1,7 +1,6 @@
 use crate::{
-    BoundBlock, BoundBlockId, BoundCallableBody, BoundCallableBodyId, BoundExpression,
-    BoundExpressionId, BoundNodeKind, BoundPattern, BoundPatternId, BoundTree, BoundUnitId,
-    BoundUnitKey, BoundUnitView,
+    BoundBlock, BoundBlockId, BoundCallableBody, BoundCallableBodyId, BoundExpression, BoundExpressionId,
+    BoundNodeKind, BoundPattern, BoundPatternId, BoundTree, BoundUnitId, BoundUnitKey, BoundUnitView,
 };
 
 /// A typed failure while committing a node to a per-unit bound-tree builder.
@@ -49,10 +48,7 @@ impl BoundTreeBuilder {
     }
 
     /// Commits an expression and returns its deterministic category-specific ID.
-    pub fn push_expression(
-        &mut self,
-        expression: BoundExpression,
-    ) -> Result<BoundExpressionId, BoundTreeBuildError> {
+    pub fn push_expression(&mut self, expression: BoundExpression) -> Result<BoundExpressionId, BoundTreeBuildError> {
         for child in expression.child_expressions() {
             assert!(
                 self.expression(child).is_some(),
@@ -88,10 +84,7 @@ impl BoundTreeBuilder {
     }
 
     /// Commits a pattern and returns its deterministic category-specific ID.
-    pub fn push_pattern(
-        &mut self,
-        pattern: BoundPattern,
-    ) -> Result<BoundPatternId, BoundTreeBuildError> {
+    pub fn push_pattern(&mut self, pattern: BoundPattern) -> Result<BoundPatternId, BoundTreeBuildError> {
         for child in pattern.children() {
             assert!(
                 self.pattern(*child).is_some(),
@@ -149,10 +142,7 @@ impl BoundTreeBuilder {
     }
 
     /// Commits a callable body after validating its block relationship.
-    pub fn push_callable_body(
-        &mut self,
-        body: BoundCallableBody,
-    ) -> Result<BoundCallableBodyId, BoundTreeBuildError> {
+    pub fn push_callable_body(&mut self, body: BoundCallableBody) -> Result<BoundCallableBodyId, BoundTreeBuildError> {
         if let Some(block) = body.block_id() {
             assert!(
                 self.block(block).is_some(),
@@ -210,13 +200,7 @@ impl BoundTreeBuilder {
 
     /// Completes and returns the bound tree.
     pub fn finish(self) -> BoundTree {
-        BoundTree::new(
-            self.unit,
-            self.expressions,
-            self.patterns,
-            self.blocks,
-            self.callable_bodies,
-        )
+        BoundTree::new(self.unit, self.expressions, self.patterns, self.blocks, self.callable_bodies)
     }
 
     pub(crate) fn expression(&self, id: BoundExpressionId) -> Option<&BoundExpression> {
@@ -228,11 +212,7 @@ impl BoundTreeBuilder {
             .expressions
             .iter()
             .enumerate()
-            .find(|(_, expression)| {
-                expression
-                    .child_expressions()
-                    .any(|candidate| candidate == child)
-            })?;
+            .find(|(_, expression)| expression.child_expressions().any(|candidate| candidate == child))?;
 
         u32::try_from(slot)
             .ok()
@@ -256,12 +236,7 @@ fn next_slot(length: usize, kind: BoundNodeKind) -> Result<u32, BoundTreeBuildEr
     u32::try_from(length).map_err(|_| BoundTreeBuildError::ArenaCapacityExceeded(kind))
 }
 
-fn entry<T>(
-    expected_unit: BoundUnitId,
-    actual_unit: BoundUnitId,
-    index: Option<usize>,
-    entries: &[T],
-) -> Option<&T> {
+fn entry<T>(expected_unit: BoundUnitId, actual_unit: BoundUnitId, index: Option<usize>, entries: &[T]) -> Option<&T> {
     if actual_unit != expected_unit {
         return None;
     }
@@ -274,9 +249,8 @@ mod tests {
     use super::BoundTreeBuilder;
     use crate::test_support::{error_expression, source_anchor};
     use crate::{
-        BoundBlock, BoundBlockItem, BoundExpressionId, BoundNodeOrigin, BoundPattern,
-        BoundPatternEntry, BoundPatternEntryKind, BoundPatternId, BoundPatternKind,
-        BoundPatternMode, BoundUnitId,
+        BoundBlock, BoundBlockItem, BoundExpressionId, BoundNodeOrigin, BoundPattern, BoundPatternEntry,
+        BoundPatternEntryKind, BoundPatternId, BoundPatternKind, BoundPatternMode, BoundUnitId,
     };
 
     #[test]
@@ -306,10 +280,7 @@ mod tests {
             true,
         );
 
-        assert!(
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| builder.push_block(foreign)))
-                .is_err()
-        );
+        assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| builder.push_block(foreign))).is_err());
 
         let missing = BoundBlock::new(
             origin,
@@ -319,10 +290,7 @@ mod tests {
             true,
         );
 
-        assert!(
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| builder.push_block(missing)))
-                .is_err()
-        );
+        assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| builder.push_block(missing))).is_err());
     }
 
     #[test]
@@ -343,12 +311,7 @@ mod tests {
             BoundPatternEntryKind::Pattern(BoundPatternId::from_slot(BoundUnitId::new(4), 0)),
         )]);
 
-        assert!(
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(
-                || builder.push_pattern(pattern)
-            ))
-            .is_err()
-        );
+        assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| builder.push_pattern(pattern))).is_err());
     }
 
     #[test]
@@ -361,10 +324,7 @@ mod tests {
 
         assert!(tree.expression(expression).is_some());
 
-        assert_eq!(
-            tree.expression(BoundExpressionId::from_slot(BoundUnitId::new(6), 0)),
-            None
-        );
+        assert_eq!(tree.expression(BoundExpressionId::from_slot(BoundUnitId::new(6), 0)), None);
 
         assert_eq!(tree.expression(BoundExpressionId::from_slot(unit, 1)), None);
     }

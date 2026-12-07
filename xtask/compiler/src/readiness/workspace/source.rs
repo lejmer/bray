@@ -57,12 +57,10 @@ pub(super) fn collect_parser_sources(
     tests: &mut Vec<RustTest>,
     functions: &mut Vec<String>,
 ) -> Result<(), String> {
-    for target in targets.iter().filter(|target| {
-        target
-            .kind
-            .iter()
-            .any(|kind| matches!(kind.as_str(), "lib" | "bin" | "test"))
-    }) {
+    for target in targets
+        .iter()
+        .filter(|target| target.kind.iter().any(|kind| matches!(kind.as_str(), "lib" | "bin" | "test")))
+    {
         let relative = target
             .src_path
             .strip_prefix(root)
@@ -121,10 +119,7 @@ impl<'input, 'output> SourceCollector<'input, 'output> {
         }
     }
 
-    fn module_file(
-        &self,
-        module: &syn::ItemMod,
-    ) -> Result<(&'input str, &'input syn::File), String> {
+    fn module_file(&self, module: &syn::ItemMod) -> Result<(&'input str, &'input syn::File), String> {
         let path = Path::new(self.path);
         let parent = path.parent().expect("Rust source has a parent directory");
         let mut directory = parent.to_path_buf();
@@ -137,28 +132,15 @@ impl<'input, 'output> SourceCollector<'input, 'output> {
 
         directory.extend(inline);
 
-        let explicit_path = module
-            .attrs
-            .iter()
-            .find(|attribute| attribute.path().is_ident("path"));
+        let explicit_path = module.attrs.iter().find(|attribute| attribute.path().is_ident("path"));
 
         let candidates = if let Some(attribute) = explicit_path {
             let syn::Meta::NameValue(value) = &attribute.meta else {
-                return Err(format!(
-                    "invalid Rust module path attribute in {}",
-                    self.path
-                ));
+                return Err(format!("invalid Rust module path attribute in {}", self.path));
             };
 
-            let syn::Expr::Lit(syn::ExprLit {
-                lit: syn::Lit::Str(value),
-                ..
-            }) = &value.value
-            else {
-                return Err(format!(
-                    "Rust module path must be a string in {}",
-                    self.path
-                ));
+            let syn::Expr::Lit(syn::ExprLit { lit: syn::Lit::Str(value), .. }) = &value.value else {
+                return Err(format!("Rust module path must be a string in {}", self.path));
             };
 
             if inline.is_empty() {
@@ -175,9 +157,7 @@ impl<'input, 'output> SourceCollector<'input, 'output> {
             ]
         };
 
-        let sources = self
-            .sources
-            .expect("parser module traversal retains parsed files");
+        let sources = self.sources.expect("parser module traversal retains parsed files");
 
         let matches = candidates
             .into_iter()
@@ -208,10 +188,7 @@ impl<'input, 'output> SourceCollector<'input, 'output> {
         };
 
         if self.active_files.contains(&path.as_str()) {
-            return Err(format!(
-                "cyclic parser Rust module {} in {}",
-                module.ident, self.path
-            ));
+            return Err(format!("cyclic parser Rust module {} in {}", module.ident, self.path));
         }
 
         Ok((path.as_str(), file))
@@ -273,8 +250,7 @@ impl<'syntax, 'input: 'syntax> Visit<'syntax> for SourceCollector<'input, '_> {
         self.production_enabled = production_enabled;
         self.tests_enabled = tests_enabled;
 
-        self.modules
-            .push(module.ident.to_string().trim_start_matches("r#").to_owned());
+        self.modules.push(module.ident.to_string().trim_start_matches("r#").to_owned());
 
         if let Some((path, file)) = external {
             let previous_path = self.path;
@@ -300,11 +276,7 @@ impl<'syntax, 'input: 'syntax> Visit<'syntax> for SourceCollector<'input, '_> {
     }
 
     fn visit_item_fn(&mut self, function: &'syntax syn::ItemFn) {
-        if function
-            .attrs
-            .iter()
-            .any(|attribute| attribute.path().is_ident("test"))
-        {
+        if function.attrs.iter().any(|attribute| attribute.path().is_ident("test")) {
             if !self.tests_enabled || !cfg_allows(&function.attrs, true) {
                 return;
             }
@@ -322,10 +294,8 @@ impl<'syntax, 'input: 'syntax> Visit<'syntax> for SourceCollector<'input, '_> {
             && self.production_enabled
             && cfg_allows(&function.attrs, false)
         {
-            self.parser_functions.push(qualified_name(
-                &self.modules,
-                &function.sig.ident.to_string(),
-            ));
+            self.parser_functions
+                .push(qualified_name(&self.modules, &function.sig.ident.to_string()));
         }
     }
 
@@ -349,10 +319,8 @@ impl<'syntax, 'input: 'syntax> Visit<'syntax> for SourceCollector<'input, '_> {
             if let syn::ImplItem::Fn(function) = item
                 && cfg_allows(&function.attrs, false)
             {
-                self.parser_functions.push(qualified_name(
-                    &self.modules,
-                    &format!("Parser::{}", function.sig.ident),
-                ));
+                self.parser_functions
+                    .push(qualified_name(&self.modules, &format!("Parser::{}", function.sig.ident)));
             }
         }
     }
@@ -373,12 +341,7 @@ pub(super) fn source_module_path(path: &str) -> Vec<String> {
 }
 
 fn qualified_name(modules: &[String], name: &str) -> String {
-    modules
-        .iter()
-        .map(String::as_str)
-        .chain([name])
-        .collect::<Vec<_>>()
-        .join("::")
+    modules.iter().map(String::as_str).chain([name]).collect::<Vec<_>>().join("::")
 }
 
 fn cfg_allows(attributes: &[syn::Attribute], test: bool) -> bool {
@@ -401,10 +364,9 @@ fn cfg_value(condition: &syn::Meta, test: bool) -> Option<bool> {
     match condition {
         syn::Meta::Path(path) if path.is_ident("test") => Some(test),
         syn::Meta::List(list) => {
-            let conditions =
-                syn::punctuated::Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated
-                    .parse2(list.tokens.clone())
-                    .ok()?;
+            let conditions = syn::punctuated::Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated
+                .parse2(list.tokens.clone())
+                .ok()?;
 
             let values = conditions
                 .iter()
@@ -445,11 +407,7 @@ pub(super) fn asserted_diagnostic_kinds(block: &syn::Block) -> BTreeSet<String> 
 
     collector.visit_block(block);
 
-    collector
-        .asserted
-        .difference(&collector.fabricated)
-        .cloned()
-        .collect()
+    collector.asserted.difference(&collector.fabricated).cloned().collect()
 }
 
 #[derive(Default)]
@@ -649,10 +607,7 @@ pub(super) mod tests {
             "#,
         );
 
-        assert_eq!(
-            functions,
-            ["parser::state::Parser::source", "parser::state::helper"]
-        );
+        assert_eq!(functions, ["parser::state::Parser::source", "parser::state::helper"]);
 
         assert_eq!(
             tests,
@@ -669,24 +624,18 @@ pub(super) mod tests {
         let mut tests = Vec::new();
         let mut functions = Vec::new();
 
-        SourceCollector::new(path, source_module_path(path), &mut tests, &mut functions)
-            .visit_file(&file);
+        SourceCollector::new(path, source_module_path(path), &mut tests, &mut functions).visit_file(&file);
 
         (
             functions,
-            tests
-                .into_iter()
-                .map(|test| test.qualified_name().to_owned())
-                .collect(),
+            tests.into_iter().map(|test| test.qualified_name().to_owned()).collect(),
         )
     }
 
     #[test]
     fn diagnostic_assertions_follow_exact_structured_calls() {
         assert_eq!(
-            assertions(
-                "fn test() { assert_goal_state_diagnostic_kind(&bag, DiagnosticKind::Exact); }"
-            ),
+            assertions("fn test() { assert_goal_state_diagnostic_kind(&bag, DiagnosticKind::Exact); }"),
             BTreeSet::from(["Exact".to_owned()]),
         );
 
@@ -814,15 +763,13 @@ pub(super) mod tests {
 
     #[test]
     fn diagnostic_assertions_reject_mentions_wrong_kinds_and_fabricated_records() {
-        assert!(assertions(
-            r#"fn test() { let mention = "assert_goal_state_diagnostic_kind(DiagnosticKind::Mention)"; }"#
-        )
-        .is_empty());
+        assert!(
+            assertions(r#"fn test() { let mention = "assert_goal_state_diagnostic_kind(DiagnosticKind::Mention)"; }"#)
+                .is_empty()
+        );
 
         assert_eq!(
-            assertions(
-                "fn test() { assert_goal_state_diagnostic_kind(&bag, DiagnosticKind::Actual); }"
-            ),
+            assertions("fn test() { assert_goal_state_diagnostic_kind(&bag, DiagnosticKind::Actual); }"),
             BTreeSet::from(["Actual".to_owned()]),
         );
 
@@ -844,8 +791,8 @@ pub(super) mod tests {
     }
 
     fn assertions(source: &str) -> BTreeSet<String> {
-        let function = syn::parse_str::<syn::ItemFn>(source)
-            .unwrap_or_else(|error| panic!("test function must parse: {error}"));
+        let function =
+            syn::parse_str::<syn::ItemFn>(source).unwrap_or_else(|error| panic!("test function must parse: {error}"));
 
         asserted_diagnostic_kinds(&function.block)
     }

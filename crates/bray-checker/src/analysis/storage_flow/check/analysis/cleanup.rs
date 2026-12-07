@@ -1,8 +1,8 @@
 use crate::analysis::guarantee::CleanupMutation;
 use crate::analysis::storage_flow::memory::Effect;
 use bray_bound_tree::{
-    StorageAccessId, StorageAccessPlan, StorageAccessPurpose, StorageCleanupAction,
-    StorageCleanupActionKind, StorageCleanupRemainder, StorageMutation, StorageReplacementState,
+    StorageAccessId, StorageAccessPlan, StorageAccessPurpose, StorageCleanupAction, StorageCleanupActionKind,
+    StorageCleanupRemainder, StorageMutation, StorageReplacementState,
 };
 use bray_symbols::DependencyFailureKind;
 use std::sync::Arc;
@@ -39,28 +39,41 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let domain = self.execution;
 
         let scope_exit = match operation {
-            AnalysisOperationKind::ScopeExit { scope, exit, phase: AnalysisScopeExitPhase::LifecycleResolution, .. } => {
-                Some(bray_bound_tree::StorageExitPoint::new(scope, exit))
-            }
+            AnalysisOperationKind::ScopeExit {
+                scope,
+                exit,
+                phase: AnalysisScopeExitPhase::LifecycleResolution,
+                ..
+            } => Some(bray_bound_tree::StorageExitPoint::new(scope, exit)),
             _ => None,
         };
 
         let replacement = match operation {
             AnalysisOperationKind::Bound(bray_bound_tree::AnyBoundNodeId::Expression(expression))
-            | AnalysisOperationKind::AssignmentInstall(expression) => self.storage.node_plans(expression.into())
+            | AnalysisOperationKind::AssignmentInstall(expression) => self
+                .storage
+                .node_plans(expression.into())
                 .find(|plan| plan.purpose() == StorageAccessPurpose::Assignment)
                 .map(|plan| (expression, plan)),
             _ => None,
         };
 
         let destination = replacement.and_then(|(expression, plan)| {
-            self.assignment_destination(&state.memory, expression, plan.access())?.address.single_location().cloned()
+            self.assignment_destination(&state.memory, expression, plan.access())?
+                .address
+                .single_location()
+                .cloned()
         });
 
         let pending = CleanupProgress::resume(&mut state.cleanup, scope_exit, point.id());
 
         let selected = if let Some(remainder) = pending {
-            Some(CleanupSelection { accesses: Some(remainder.accesses), after: Some(remainder.after), recoveries: Vec::new(), replacement: None })
+            Some(CleanupSelection {
+                accesses: Some(remainder.accesses),
+                after: Some(remainder.after),
+                recoveries: Vec::new(),
+                replacement: None,
+            })
         } else if let AnalysisOperationKind::ScopeExit { scope, phase, .. } = operation {
             Some(domain.select_scope_cleanup(state, self.dependencies, scope, phase))
         } else {
@@ -71,7 +84,11 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             return Default::default();
         };
 
-        let displaced = destination.as_ref().into_iter().flat_map(|owner| state.held_value_loans(owner)).collect();
+        let displaced = destination
+            .as_ref()
+            .into_iter()
+            .flat_map(|owner| state.held_value_loans(owner))
+            .collect();
 
         let mut trusted = std::mem::take(&mut self.trusted);
 
@@ -93,89 +110,87 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         let mut skipped = None;
 
-        let mut mutate =
-            |transition: CleanupTransition<'_>| {
-                let (execution, identity, mutation, completion) = match transition {
-                    CleanupTransition::PartAbsent { access, part, phase, owner } => {
-                        let absent = owner.is_some_and(|owner| state.is_path_absent(owner));
+        let mut mutate = |transition: CleanupTransition<'_>| {
+            let (execution, identity, mutation, completion) = match transition {
+                CleanupTransition::PartAbsent { access, part, phase, owner } => {
+                    let absent = owner.is_some_and(|owner| state.is_path_absent(owner));
 
-                        if publish {
-                            self.exits.record_part_absence(point.id(), selected.after, (access, part, phase), absent);
-                        }
-
-                        return absent;
+                    if publish {
+                        self.exits
+                            .record_part_absence(point.id(), selected.after, (access, part, phase), absent);
                     }
-                    CleanupTransition::BeginConditional(payloads) => {
-                        let mut inactive = state.clone();
 
-                        for payload in payloads {
-                            inactive.initialization.mark_no_payload(payload);
-                        }
-
-                        assert!(skipped.replace(inactive).is_none(), "cleanup parts cannot nest a selection");
-
-                        return true;
-                    }
-                    CleanupTransition::EndConditional { completes } => {
-                        let inactive = skipped.take().expect("a conditional cleanup part retains its inactive state");
-
-                        if completes {
-                            state.merge(&inactive, crate::analysis::guarantee::ExecutionJoin::Boundary);
-                        } else {
-                            *state = inactive;
-                        }
-
-                        return true;
-                    }
-                    CleanupTransition::Defer(execution, remaining) => {
-                        let mut continued = state.clone();
-
-                        continued.execution = Some(execution.clone());
-                        continued.cleanup = Some(CleanupProgress::defer(state.cleanup.as_ref(), remaining));
-                        self.cleanup_continuations.push(continued);
-
-                        return true;
-                    }
-                    CleanupTransition::Action(execution, identity, mutation, completion) => {
-                        (execution, identity, mutation, completion)
-                    }
-                };
-
-                let mut operands = self.cleanup_operands(&state.memory, execution, &mutation, replacement);
-
-                if let CleanupMutation::Lifecycle(call) = &mutation {
-                    operands.lifecycle_effects = Some(self.lifecycle_effects(&state.memory, operands.receiver.as_ref(), call));
+                    return absent;
                 }
+                CleanupTransition::BeginConditional(payloads) => {
+                    let mut inactive = state.clone();
 
-                if (lifecycle.is_some() || replacement.is_some())
-                    && let (StorageMutation::Cleanup(action), Some(order)) = (identity, &selected.accesses)
-                    && action.kind != StorageCleanupActionKind::Broadcast
-                {
-                    self.capture_cleanup_faults(state, execution, operation, lifecycle, order, action, &mutation, &operands);
-
-                    if let CleanupMutation::Lifecycle(call) = &mutation
-                        && (!call.contract.normal_completion()
-                            || (!call.contract.captured_values().is_empty() && call.outcomes.is_empty()))
-                    {
-                        return false;
+                    for payload in payloads {
+                        inactive.initialization.mark_no_payload(payload);
                     }
+
+                    assert!(skipped.replace(inactive).is_none(), "cleanup parts cannot nest a selection");
+
+                    return true;
                 }
+                CleanupTransition::EndConditional { completes } => {
+                    let inactive = skipped.take().expect("a conditional cleanup part retains its inactive state");
 
-                let Some(reached) = self.apply_cleanup_outcomes(
-                    state,
-                    execution,
-                    operation,
-                    identity,
-                    &mutation,
-                    &operands,
-                ) else {
-                    return false;
-                };
+                    if completes {
+                        state.merge(&inactive, crate::analysis::guarantee::ExecutionJoin::Boundary);
+                    } else {
+                        *state = inactive;
+                    }
 
-                *completion = Some(reached);
+                    return true;
+                }
+                CleanupTransition::Defer(execution, remaining) => {
+                    let mut continued = state.clone();
 
-                true
+                    continued.execution = Some(execution.clone());
+                    continued.cleanup = Some(CleanupProgress::defer(state.cleanup.as_ref(), remaining));
+                    self.cleanup_continuations.push(continued);
+
+                    return true;
+                }
+                CleanupTransition::Action(execution, identity, mutation, completion) => {
+                    (execution, identity, mutation, completion)
+                }
             };
+
+            let mut operands = self.cleanup_operands(&state.memory, execution, &mutation, replacement);
+
+            if let CleanupMutation::Lifecycle(call) = &mutation {
+                operands.lifecycle_effects =
+                    Some(self.lifecycle_effects(&state.memory, operands.receiver.as_ref(), call));
+            }
+
+            if (lifecycle.is_some() || replacement.is_some())
+                && let (StorageMutation::Cleanup(action), Some(order)) = (identity, &selected.accesses)
+                && action.kind != StorageCleanupActionKind::Broadcast
+            {
+                self.capture_cleanup_faults(
+                    state, execution, operation, lifecycle, order, action, &mutation, &operands,
+                );
+
+                if let CleanupMutation::Lifecycle(call) = &mutation
+                    && (!call.contract.normal_completion()
+                        || (!call.contract.captured_values().is_empty() && call.outcomes.is_empty()))
+                {
+                    return false;
+                }
+            }
+
+            let Some(reached) =
+                self.apply_cleanup_outcomes(state, execution, operation, identity, &mutation, &operands)
+            else {
+                return false;
+            };
+
+            *completion = Some(reached);
+
+            true
+        };
 
         let completes = domain.transition_storage_cleanup(
             execution,
@@ -215,7 +230,12 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             self.record_replacement(plan, reached);
         }
 
-        selected.then(|| CleanupSelection { accesses: Some([plan.access()].into()), recoveries: Vec::new(), after: None, replacement: None })
+        selected.then(|| CleanupSelection {
+            accesses: Some([plan.access()].into()),
+            recoveries: Vec::new(),
+            after: None,
+            replacement: None,
+        })
     }
 
     fn cleanup_operands<'a>(
@@ -230,21 +250,35 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 let receiver = self.cleanup_receiver(memory, *access, *route, replacement);
 
                 let task_path = if replacement.is_some_and(|(_, destination)| destination == *access) {
-                    receiver.as_ref().filter(|target| target.is_exact())
-                        .and_then(Target::value_observation_path).map(std::borrow::Cow::Owned)
+                    receiver
+                        .as_ref()
+                        .filter(|target| target.is_exact())
+                        .and_then(Target::value_observation_path)
+                        .map(std::borrow::Cow::Owned)
                 } else {
                     path.map(std::borrow::Cow::Borrowed)
                 };
 
-                let frame = task_path.as_deref().and_then(|path| self.execution.deferred_cleanup_frame(execution, *ty, path));
+                let frame = task_path
+                    .as_deref()
+                    .and_then(|path| self.execution.deferred_cleanup_frame(execution, *ty, path));
 
                 let inactive = crate::representation::type_representation(self.request, *ty)
                     == Some(bray_compiler_known::RepresentationRole::Future);
 
-                let inactive_captures = frame.as_ref().filter(|_| inactive)
+                let inactive_captures = frame
+                    .as_ref()
+                    .filter(|_| inactive)
                     .and_then(|frame| self.execution.inactive_frame_capture_types(execution, frame));
 
-                CleanupOperands { receiver, task_path, frame, inactive, inactive_captures, lifecycle_effects: None }
+                CleanupOperands {
+                    receiver,
+                    task_path,
+                    frame,
+                    inactive,
+                    inactive_captures,
+                    lifecycle_effects: None,
+                }
             }
             CleanupMutation::Lifecycle(call) => CleanupOperands {
                 receiver: self.cleanup_receiver(memory, call.access, call.route, replacement),
@@ -275,9 +309,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         operands: &CleanupOperands<'_>,
     ) -> Option<bray_bound_tree::StorageCompletion> {
         let CleanupMutation::Lifecycle(call) = mutation else {
-            return Some(self.apply_cleanup_action(
-                state, execution, operation, identity, mutation, operands,
-            ));
+            return Some(self.apply_cleanup_action(state, execution, operation, identity, mutation, operands));
         };
 
         let StorageMutation::Cleanup(action) = identity else {
@@ -285,9 +317,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         };
 
         if call.contract.captured_values().is_empty() {
-            return Some(self.apply_cleanup_action(
-                state, execution, operation, identity, mutation, operands,
-            ));
+            return Some(self.apply_cleanup_action(state, execution, operation, identity, mutation, operands));
         }
 
         let domain = self.execution;
@@ -295,12 +325,20 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         let first = rows.next()?;
 
-        let apply = |collector: &mut Self, state: &mut StorageFlowState, execution: &mut ExecutionState,
-            (row, guard): (usize, crate::ExecutionCondition)| {
+        let apply = |collector: &mut Self,
+                     state: &mut StorageFlowState,
+                     execution: &mut ExecutionState,
+                     (row, guard): (usize, crate::ExecutionCondition)| {
             domain.assume_cleanup_guard(execution, guard);
 
-            collector.apply_cleanup_action(state, execution, operation,
-                    StorageMutation::CleanupOutcome { action, row }, mutation, operands)
+            collector.apply_cleanup_action(
+                state,
+                execution,
+                operation,
+                StorageMutation::CleanupOutcome { action, row },
+                mutation,
+                operands,
+            )
         };
 
         let Some(last) = rows.next_back() else {
@@ -333,13 +371,20 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         merged.merge(state, crate::analysis::guarantee::ExecutionJoin::Boundary);
 
-        *execution = merged.execution.take().expect("joined lifecycle outcomes retain their execution state");
+        *execution = merged
+            .execution
+            .take()
+            .expect("joined lifecycle outcomes retain their execution state");
+
         *state = merged;
 
         Some(completion)
     }
 
-    #[expect(clippy::too_many_arguments, reason = "a cleanup fault retains the reached action, schedule, and admitted state")]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "a cleanup fault retains the reached action, schedule, and admitted state"
+    )]
     fn capture_cleanup_faults(
         &mut self,
         state: &StorageFlowState,
@@ -363,13 +408,25 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         for &kind in failures {
             let bound = call.and_then(|call| call.contract.failure_outcomes());
 
-            let rows = bound.into_iter().flatten().enumerate().filter_map(|(index, row)| {
-                (row.covers(kind) && call.is_some_and(|call| call.entry.admits_failure(index))).then_some(Some(index))
-            }).chain((bound.is_none() && !call.is_some_and(|call| {
-                kind == DependencyFailureKind::Panic && self.request.target_cannot_unwind(
-                    bray_bound_tree::BoundCallableTarget::Declaration(call.lifecycle.call.callable),
-                )
-            })).then_some(None));
+            let rows =
+                bound
+                    .into_iter()
+                    .flatten()
+                    .enumerate()
+                    .filter_map(|(index, row)| {
+                        (row.covers(kind) && call.is_some_and(|call| call.entry.admits_failure(index)))
+                            .then_some(Some(index))
+                    })
+                    .chain(
+                        (bound.is_none()
+                            && !call.is_some_and(|call| {
+                                kind == DependencyFailureKind::Panic
+                                    && self.request.target_cannot_unwind(
+                                        bray_bound_tree::BoundCallableTarget::Declaration(call.lifecycle.call.callable),
+                                    )
+                            }))
+                        .then_some(None),
+                    );
 
             for row in rows {
                 let mut execution = execution.clone();
@@ -394,7 +451,6 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 self.cleanup_continuations.push(failure);
             }
         }
-
     }
 
     pub(super) fn collect_callable_cleanup(
@@ -408,36 +464,39 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             matches!(request.view().expression(parent), Some(bray_bound_tree::BoundExpression::Call(call)) if call.callee() == expression)
         });
 
-        let (instance, template, plain) =
-            if let Some(bray_bound_tree::BoundExpression::AnonymousCallable(body)) =
-                request.view().expression(expression)
-            {
-                (None, request.anonymous_result_dependencies(body.unit()), false)
-            } else if let Some(bray_bound_tree::SemanticSelection::CallableReference(instance)) =
-                self.execution.semantics.selections().expression(expression)
-            {
-                let plain = request
-                    .semantic_values()
-                    .generic_substitution_data(instance.substitution())
-                    .bindings()
-                    .is_empty();
+        let (instance, template, plain) = if let Some(bray_bound_tree::BoundExpression::AnonymousCallable(body)) =
+            request.view().expression(expression)
+        {
+            (None, request.anonymous_result_dependencies(body.unit()), false)
+        } else if let Some(bray_bound_tree::SemanticSelection::CallableReference(instance)) =
+            self.execution.semantics.selections().expression(expression)
+        {
+            let plain = request
+                .semantic_values()
+                .generic_substitution_data(instance.substitution())
+                .bindings()
+                .is_empty();
 
-                if plain && callee {
-                    return Ok(());
-                }
-
-                (
-                    Some(*instance),
-                    request.callable_result_dependencies(instance.definition().callable_symbol()),
-                    plain,
-                )
-            } else {
+            if plain && callee {
                 return Ok(());
-            };
+            }
+
+            (
+                Some(*instance),
+                request.callable_result_dependencies(instance.definition().callable_symbol()),
+                plain,
+            )
+        } else {
+            return Ok(());
+        };
 
         let template = crate::dependency::resolved_result_template(request, instance, template?, None)?;
 
-        let parameters = match self.execution.semantics.types().expression(expression)
+        let parameters = match self
+            .execution
+            .semantics
+            .types()
+            .expression(expression)
             .map(|ty| request.semantic_values().type_data(ty.ty()))
         {
             Some(bray_symbols::TypeData::Callable(callable)) => callable.parameters().to_vec(),
@@ -464,25 +523,31 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                         _ => None,
                     };
 
-                    let visible = future && match parameter {
-                        Some((index, parameter)) => {
-                            if !checked.contains_key(&index) {
-                                let parts = shapes.input_parts(parameter.ty())?.into_iter().map(|(projections, _)| projections);
+                    let visible = future
+                        && match parameter {
+                            Some((index, parameter)) => {
+                                if !checked.contains_key(&index) {
+                                    let parts = shapes
+                                        .input_parts(parameter.ty())?
+                                        .into_iter()
+                                        .map(|(projections, _)| projections);
 
-                                checked.insert(index, parts.collect::<std::collections::BTreeSet<_>>());
+                                    checked.insert(index, parts.collect::<std::collections::BTreeSet<_>>());
+                                }
+
+                                checked[&index].contains(&subject.projections()[..])
                             }
-
-                            checked[&index].contains(&subject.projections()[..])
-                        }
-                        None => false,
-                    };
+                            None => false,
+                        };
 
                     if !callee && !visible {
                         self.synchronous_cleanup.insert(item.clone().without_input());
                     }
                 }
                 _ if plain => {}
-                item => { self.synchronous_cleanup.insert(item.clone()); }
+                item => {
+                    self.synchronous_cleanup.insert(item.clone());
+                }
             }
         }
 
@@ -498,7 +563,6 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         input: Option<&bray_symbols::DependencyRequirement>,
         effects: Option<&[Effect]>,
     ) -> bool {
-
         let (ty, access) = match mutation {
             CleanupMutation::Opaque { ty, access, .. } => (*ty, *access),
             CleanupMutation::Lifecycle(call) => (call.ty, call.access),
@@ -519,8 +583,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         if self.publish {
             if let CleanupMutation::Lifecycle(call) = mutation {
-                let contract =
-                    &self.dependencies.lifecycle_dependencies()[&call.lifecycle.call.callable];
+                let contract = &self.dependencies.lifecycle_dependencies()[&call.lifecycle.call.callable];
 
                 // The receiver's own value supplies the lifecycle body's input cleanup.
                 let receiver = operands
@@ -543,31 +606,34 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     }
                 }
 
-                if call
-                    .lifecycle
-                    .call
-                    .callable
-                    .definition()
-                    .callable_symbol()
-                    .kind()
+                if call.lifecycle.call.callable.definition().callable_symbol().kind()
                     == bray_symbols::SymbolKind::Finalizer
                 {
                     if !contract.synchronous_cleanup().is_empty() {
-                        self.synchronous_cleanup.insert(
-                            bray_symbols::DependencyRequirement::FinalizerBodyCleanup(call.ty),
-                        );
+                        self.synchronous_cleanup
+                            .insert(bray_symbols::DependencyRequirement::FinalizerBodyCleanup(call.ty));
                     }
                 } else {
-                    self.synchronous_cleanup.extend(contract.synchronous_cleanup().iter().filter(|item| {
-                        !matches!(item, bray_symbols::DependencyRequirement::SynchronousInputCleanup { .. })
-                    }).cloned());
+                    self.synchronous_cleanup.extend(
+                        contract
+                            .synchronous_cleanup()
+                            .iter()
+                            .filter(|item| {
+                                !matches!(item, bray_symbols::DependencyRequirement::SynchronousInputCleanup { .. })
+                            })
+                            .cloned(),
+                    );
                 }
             }
 
             if inherited_tail {
-                if !matches!(operation, AnalysisOperationKind::ScopeExit {
-                    phase: AnalysisScopeExitPhase::TaskCancellationBroadcast, ..
-                }) {
+                if !matches!(
+                    operation,
+                    AnalysisOperationKind::ScopeExit {
+                        phase: AnalysisScopeExitPhase::TaskCancellationBroadcast,
+                        ..
+                    }
+                ) {
                     self.receiver_cleanup.insert(ty);
                 }
             } else if synchronous {
@@ -582,7 +648,8 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                         == Some(bray_compiler_known::RepresentationRole::Task)
                         || input.is_none() && operands.inactive && operands.inactive_captures.is_none())
                 {
-                    self.synchronous_cleanup.insert(bray_symbols::DependencyRequirement::SynchronousCleanup(*ty));
+                    self.synchronous_cleanup
+                        .insert(bray_symbols::DependencyRequirement::SynchronousCleanup(*ty));
                 }
 
                 let received = match input {
@@ -593,7 +660,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 self.synchronous_cleanup
                     .extend(effects.into_iter().flatten().filter_map(|effect| {
                         let ty = match effect {
-                            Effect::Mutation { kind, .. } | Effect::UnboundedMutation { kind, .. } => kind.cleanup_type(),
+                            Effect::Mutation { kind, .. } | Effect::UnboundedMutation { kind, .. } => {
+                                kind.cleanup_type()
+                            }
                             Effect::CapturedCleanup { ty, .. } => Some(ty),
                             _ => None,
                         };
@@ -646,8 +715,8 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         for (index, projection) in projections.iter().enumerate() {
             // A part that the value cannot select, such as any element of an array of generic
             // length, stays with the input that supplied the value. Otherwise its type is checked.
-            let Some(component) = crate::storage::storage_projection(values, *projection)
-                .filter(|component| component.names_component())
+            let Some(component) =
+                crate::storage::storage_projection(values, *projection).filter(|component| component.names_component())
             else {
                 return Ok(match value.as_ref().and_then(|value| self.input_subject(value)) {
                     Some(subject) => vec![DependencyRequirement::SynchronousInputCleanup {
@@ -676,7 +745,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             == Some(bray_compiler_known::RepresentationRole::Future);
 
         if future
-            && let Some(frame) = value.as_ref().and_then(|value| value.deferred_value())
+            && let Some(frame) = value
+                .as_ref()
+                .and_then(|value| value.deferred_value())
                 .filter(|frame| !frame.unknown_possible(&execution.ordinary_proof()))
             && let Some(captures) = self.execution.inactive_frame_capture_types(execution, frame)
         {
@@ -700,11 +771,16 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             value = match value.kind() {
                 crate::ExecutionConditionKind::Input(name) => break name.clone(),
                 // An observation without an owner, such as one after a failed cleanup, keeps its contents.
-                crate::ExecutionConditionKind::Observation { owner, contents, .. } =>
-                    if owner.is_unknown() { contents } else { owner }.without_captured_storage(),
+                crate::ExecutionConditionKind::Observation { owner, contents, .. } => if owner.is_unknown() {
+                    contents
+                } else {
+                    owner
+                }
+                .without_captured_storage(),
                 crate::ExecutionConditionKind::DeferredValue { value, .. } => value.without_captured_storage(),
                 crate::ExecutionConditionKind::PostState(
-                    bray_bound_tree::StorageMutation::Cleanup(_) | bray_bound_tree::StorageMutation::CleanupFailure { .. },
+                    bray_bound_tree::StorageMutation::Cleanup(_)
+                    | bray_bound_tree::StorageMutation::CleanupFailure { .. },
                     owner,
                 ) => owner.without_captured_storage(),
                 crate::ExecutionConditionKind::Projection(projection, owner) => {
@@ -718,7 +794,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         let root = crate::dependency::parameter_root(self.request, place.reference()?)?;
 
-        let projections = place.projections.iter().chain(components.iter().rev())
+        let projections = place
+            .projections
+            .iter()
+            .chain(components.iter().rev())
             .map(|projection| crate::storage::dependency_projection(self.request, *projection))
             .collect::<Option<Vec<_>>>()?;
 
@@ -757,15 +836,23 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         // A part whose own value is no longer tracked, such as a nullable payload after its
         // presence test or an enum payload after its variant test, is still the matching part of an
         // owned root that holds its entry value. An observation of nothing is not tracked either.
-        let untracked = value.is_unknown() || matches!(value.kind(),
+        let untracked = value.is_unknown()
+            || matches!(value.kind(),
             crate::ExecutionConditionKind::Observation { owner, contents, .. } if owner.is_unknown() && contents.is_unknown());
 
         let subject = if untracked && self.owned_input(path.root) {
-            let entry = bray_bound_tree::StoragePath { root: path.root, projections: std::sync::Arc::new([]) };
+            let entry = bray_bound_tree::StoragePath {
+                root: path.root,
+                projections: std::sync::Arc::new([]),
+            };
+
             let root = self.input_subject(&self.execution.storage_path_value(execution, &entry))?;
             let projections = crate::storage::dependency_projections(self.request, &path.projections)?;
 
-            bray_symbols::DependencySubject::new(root.subject_root(), root.projections().iter().copied().chain(projections))
+            bray_symbols::DependencySubject::new(
+                root.subject_root(),
+                root.projections().iter().copied().chain(projections),
+            )
         } else {
             self.input_subject(&value)?
         };
@@ -784,7 +871,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     /// Whether the callable owns this input rather than borrowing it from its caller.
     fn owned_input(&self, identity: bray_bound_tree::StorageIdentityId) -> bool {
         self.storage.identity_type(identity).is_some_and(|input| {
-            !matches!(self.request.semantic_values().type_data(input), bray_symbols::TypeData::Borrow { .. })
+            !matches!(
+                self.request.semantic_values().type_data(input),
+                bray_symbols::TypeData::Borrow { .. }
+            )
         })
     }
 }

@@ -25,10 +25,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let version = command_output(&config, "--version")?;
 
     if version != LLVM_REVISION {
-        return Err(io::Error::other(format!(
-            "LLVM {LLVM_REVISION} is required, but {version} was selected"
-        ))
-        .into());
+        return Err(io::Error::other(format!("LLVM {LLVM_REVISION} is required, but {version} was selected")).into());
     }
 
     let targets = command_output(&config, "--targets-built")?;
@@ -55,10 +52,7 @@ fn toolchain_identity(prefix: &Path, version: &str) -> Result<String, Box<dyn Er
     println!("cargo:rerun-if-changed={}", path.display());
 
     if marker.version != version || marker.identity.is_empty() {
-        return Err(io::Error::other(
-            "the LLVM toolchain marker does not match the selected LLVM revision",
-        )
-        .into());
+        return Err(io::Error::other("the LLVM toolchain marker does not match the selected LLVM revision").into());
     }
 
     Ok(marker.identity)
@@ -84,10 +78,7 @@ fn command_output(config: &Path, argument: &str) -> io::Result<String> {
     let output = Command::new(config).arg(argument).output()?;
 
     if !output.status.success() {
-        return Err(io::Error::other(format!(
-            "{} {argument} failed",
-            config.display()
-        )));
+        return Err(io::Error::other(format!("{} {argument} failed", config.display())));
     }
 
     Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
@@ -103,10 +94,7 @@ fn configure_linkage(prefix: &Path) -> io::Result<()> {
     let library_directory = prefix.join("lib");
     let dynamic_library = prefix.join("bin").join("LLVM-C.dll");
 
-    println!(
-        "cargo:rustc-link-search=native={}",
-        library_directory.display()
-    );
+    println!("cargo:rustc-link-search=native={}", library_directory.display());
 
     println!("cargo:rustc-link-lib=dylib=LLVM-C");
     println!("cargo:rerun-if-changed={}", dynamic_library.display());

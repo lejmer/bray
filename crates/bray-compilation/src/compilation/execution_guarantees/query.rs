@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
-use bray_checker::semantic_unit_context;
 use bray_bound_tree::BoundUnitKey;
+use bray_checker::semantic_unit_context;
 use bray_checker::{
-    ExecutionCertification, ExecutionDeclaration, ExecutionProperty, with_execution_candidate_checker,
-    declared_execution_properties,
+    ExecutionCertification, ExecutionDeclaration, ExecutionProperty, declared_execution_properties,
+    with_execution_candidate_checker,
 };
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
@@ -12,8 +12,7 @@ use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use crate::compilation::checker::checker_result;
 
 use crate::compilation::{
-    Compilation, SemanticDataKind, SemanticQueryContext, SemanticQueryFailure,
-    SemanticQueryViolation,
+    Compilation, SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation,
 };
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, PublishedUnitResult};
 
@@ -52,14 +51,10 @@ impl Compilation {
         key: &BoundUnitKey,
     ) -> Result<DiagnosticResult<ExecutionDeclaration>, FactQueryError> {
         match key.kind() {
-            bray_bound_tree::BoundUnitKind::CallableBody
-            | bray_bound_tree::BoundUnitKind::AnonymousCallable => {
+            bray_bound_tree::BoundUnitKind::CallableBody | bray_bound_tree::BoundUnitKind::AnonymousCallable => {
                 self.execution_declaration(key.source().syntax())
             }
-            _ => Ok(DiagnosticResult::new(
-                ExecutionDeclaration::default(),
-                DiagnosticBag::new(),
-            )),
+            _ => Ok(DiagnosticResult::new(ExecutionDeclaration::default(), DiagnosticBag::new())),
         }
     }
 
@@ -67,9 +62,7 @@ impl Compilation {
         &self,
         anchor: SyntaxAnchor,
     ) -> Result<DiagnosticResult<ExecutionDeclaration>, FactQueryError> {
-        Ok(declared_execution_properties(
-            self.execution_declaration_node(anchor)?,
-        ))
+        Ok(declared_execution_properties(self.execution_declaration_node(anchor)?))
     }
 
     pub(in crate::compilation) fn execution_declaration_node(
@@ -97,8 +90,7 @@ impl Compilation {
         &self,
         key: BoundUnitKey,
     ) -> Result<Arc<DiagnosticResult<ExecutionCertification>>, FactQueryError> {
-        let published =
-            self.certified_execution_with_cancellation(key, &self.state.cancellation)?;
+        let published = self.certified_execution_with_cancellation(key, &self.state.cancellation)?;
 
         Ok(Arc::clone(published.result()))
     }
@@ -136,12 +128,7 @@ impl Compilation {
             CompilationFactKey::ExecutionCandidates(key.clone()),
             key.clone(),
             cancellation,
-            |cancellation| {
-                Ok((
-                    self.collect_execution_candidates(&key, predicate, cancellation)?,
-                    Box::new([]),
-                ))
-            },
+            |cancellation| Ok((self.collect_execution_candidates(&key, predicate, cancellation)?, Box::new([]))),
         )
     }
 
@@ -166,12 +153,8 @@ impl Compilation {
 
         let semantic_context = semantic_unit_context(context.symbols(), bound.result().value());
 
-        let trusted = self.trusted_contract_inputs(
-            key,
-            bound.result().value(),
-            expressions.result().value(),
-            cancellation,
-        )?;
+        let trusted =
+            self.trusted_contract_inputs(key, bound.result().value(), expressions.result().value(), cancellation)?;
 
         let behavior = self.selected_body_behavior_with_cancellation(key.clone(), cancellation)?;
 
@@ -179,18 +162,14 @@ impl Compilation {
 
         let recursive = Default::default();
 
-        let static_dependencies = self.static_dependency_roots(
-            key,
-            expressions.result().value().selections(),
-            cancellation,
-        )?;
+        let static_dependencies =
+            self.static_dependency_roots(key, expressions.result().value().selections(), cancellation)?;
 
-        let unit =
-            bray_checker::CheckerUnitView::new(bound.result().value(), &semantic_context, &context)
-                .with_trusted_contracts(trusted.value())
-                .with_result_dependencies(&defaults, &recursive)
-                .with_unwind(body.result().value().unwind())
-                .with_static_dependencies(&static_dependencies);
+        let unit = bray_checker::CheckerUnitView::new(bound.result().value(), &semantic_context, &context)
+            .with_trusted_contracts(trusted.value())
+            .with_result_dependencies(&defaults, &recursive)
+            .with_unwind(body.result().value().unwind())
+            .with_static_dependencies(&static_dependencies);
 
         let mut diagnostics = DiagnosticBag::merged_all([
             bound.result().diagnostics(),
@@ -205,8 +184,7 @@ impl Compilation {
 
         let declaration = self.execution_unit_declaration(key)?;
 
-        let requirements =
-            self.execution_condition_inputs(key, declaration.value().requirements(), cancellation)?;
+        let requirements = self.execution_condition_inputs(key, declaration.value().requirements(), cancellation)?;
 
         diagnostics.add_range(requirements.diagnostics().iter().cloned());
 
@@ -224,11 +202,8 @@ impl Compilation {
             requirements.extend(entry.into_parts().0);
         }
 
-        let contracts = self.execution_call_contracts(
-            bound.result().value(),
-            expressions.result().value(),
-            cancellation,
-        )?;
+        let contracts =
+            self.execution_call_contracts(bound.result().value(), expressions.result().value(), cancellation)?;
 
         diagnostics.add_range(contracts.diagnostics().iter().cloned());
 
@@ -248,8 +223,7 @@ impl Compilation {
                      postconditions: &[(bray_checker::ExecutionCondition, bray_source::SourceSpan)],
                      references: &[bray_checker::PostconditionInputReference],
                      diagnostics: &mut DiagnosticBag| {
-                        let candidate =
-                            checker_result(check(property, assumptions, postconditions, references))?;
+                        let candidate = checker_result(check(property, assumptions, postconditions, references))?;
 
                         diagnostics.add_range(candidate.diagnostics().iter().cloned());
 
@@ -277,15 +251,12 @@ impl Compilation {
                         &mut diagnostics,
                     )?;
 
-                    candidates.insert(
-                        bray_checker::ExecutionObligation::Property(property, None),
-                        candidate,
-                    );
+                    candidates.insert(bray_checker::ExecutionObligation::Property(property, None), candidate);
                 }
 
                 {
-                    let total = &candidates
-                        [&bray_checker::ExecutionObligation::Property(ExecutionProperty::Total, None)];
+                    let total =
+                        &candidates[&bray_checker::ExecutionObligation::Property(ExecutionProperty::Total, None)];
 
                     let candidate = if total_covers_termination(
                         predicate,
@@ -314,8 +285,7 @@ impl Compilation {
                 let mut asserted = Vec::new();
 
                 for domain in declaration.value().domains() {
-                    let (guards, posts) =
-                        self.domain_condition_inputs(key, domain, &mut diagnostics, cancellation)?;
+                    let (guards, posts) = self.domain_condition_inputs(key, domain, &mut diagnostics, cancellation)?;
 
                     let assumptions = requirements.iter().chain(&guards).cloned().collect::<Vec<_>>();
 
@@ -328,10 +298,7 @@ impl Compilation {
                     if !domain.guards.is_empty() {
                         for property in &domain.properties {
                             let candidate = evaluate(
-                                Some(bray_checker::ExecutionObligation::Property(
-                                    property.property,
-                                    None,
-                                )),
+                                Some(bray_checker::ExecutionObligation::Property(property.property, None)),
                                 &assumptions,
                                 &[],
                                 &[],
@@ -348,16 +315,9 @@ impl Compilation {
                         }
                     }
 
-                    for clause in
-                        self.postcondition_clauses(key, &domain.postconditions, &posts, cancellation)?
-                    {
-                        let candidate = evaluate(
-                            None,
-                            &assumptions,
-                            &clause.conditions,
-                            &clause.references,
-                            &mut diagnostics,
-                        )?;
+                    for clause in self.postcondition_clauses(key, &domain.postconditions, &posts, cancellation)? {
+                        let candidate =
+                            evaluate(None, &assumptions, &clause.conditions, &clause.references, &mut diagnostics)?;
 
                         candidates.insert(
                             bray_checker::ExecutionObligation::Postcondition(clause.source.into()),
@@ -376,13 +336,7 @@ impl Compilation {
                     &asserted,
                     &mut candidates,
                     |assumptions, clause| {
-                        evaluate(
-                            None,
-                            assumptions,
-                            &clause.conditions,
-                            &clause.references,
-                            &mut diagnostics,
-                        )
+                        evaluate(None, assumptions, &clause.conditions, &clause.references, &mut diagnostics)
                     },
                 )?;
 
@@ -447,7 +401,11 @@ impl Compilation {
 
             // Each clause proof owns shared immutable condition terms from this normalized domain.
             let group = |span: bray_source::SourceSpan| {
-                posts.iter().filter(move |(_, entry)| *entry == span).cloned().collect::<Vec<_>>()
+                posts
+                    .iter()
+                    .filter(move |(_, entry)| *entry == span)
+                    .cloned()
+                    .collect::<Vec<_>>()
             };
 
             // The clause stays certifiable when all of its entries are asserted.
@@ -513,12 +471,10 @@ fn insert_total_entry_candidates(
                 .collect::<Vec<_>>();
 
             candidates.insert(
-                bray_checker::ExecutionObligation::Postcondition(
-                    bray_checker::ExecutionClauseId::TotalEntry {
-                        property: *property,
-                        entry: clause.source,
-                    },
-                ),
+                bray_checker::ExecutionObligation::Postcondition(bray_checker::ExecutionClauseId::TotalEntry {
+                    property: *property,
+                    entry: clause.source,
+                }),
                 evaluate(&assumptions, clause)?,
             );
         }
@@ -545,34 +501,24 @@ fn total_covers_termination(
     storage: &bray_bound_tree::StoragePlan,
     values: &bray_symbols::SemanticValueStore,
 ) -> bool {
-    let optional_step = types.callable_result_type().is_some_and(|ty| {
-        matches!(
-            values.type_data(ty),
-            bray_symbols::TypeData::Nullable(_)
-        )
-    }) && storage.identity_entries().any(|(root, identity)| {
-        matches!(identity, bray_bound_tree::StorageIdentity::Receiver(_))
-            && storage.storage_type(root).is_some_and(|ty| {
-                matches!(
-                    values.type_data(ty),
-                    bray_symbols::TypeData::Borrow {
-                        kind: bray_symbols::BorrowKind::Mutable,
-                        ..
-                    }
-                )
-            })
-    });
+    let optional_step = types
+        .callable_result_type()
+        .is_some_and(|ty| matches!(values.type_data(ty), bray_symbols::TypeData::Nullable(_)))
+        && storage.identity_entries().any(|(root, identity)| {
+            matches!(identity, bray_bound_tree::StorageIdentity::Receiver(_))
+                && storage.storage_type(root).is_some_and(|ty| {
+                    matches!(
+                        values.type_data(ty),
+                        bray_symbols::TypeData::Borrow { kind: bray_symbols::BorrowKind::Mutable, .. }
+                    )
+                })
+        });
 
     // Runtime checks make admission and normal-completion evidence distinct.
-    let same_entry = !trusted
-        .calls
-        .values()
-        .any(|contract| contract.checks_preconditions);
+    let same_entry = !trusted.calls.values().any(|contract| contract.checks_preconditions);
 
     // A total call never fails, but a call that only terminates can fail into the catch.
-    same_entry
-        && !catches
-        && (predicate || total.failure().is_none() && (!optional_step || total.finite_iteration()))
+    same_entry && !catches && (predicate || total.failure().is_none() && (!optional_step || total.finite_iteration()))
 }
 
 #[cfg(test)]
@@ -693,25 +639,13 @@ mod tests {
                 .semantic_value_store()
                 .expect("fixture compilation must provide its semantic value store");
 
-            assert!(
-                proof
-                    .value()
-                    .dependencies
-                    .iter()
-                    .any(|(_, _, target, obligation)| {
-                        let Some(bray_bound_tree::BoundCallableTarget::Declaration(instance)) =
-                            target.callable()
-                        else {
-                            return false;
-                        };
-                        *obligation == bray_checker::ExecutionObligation::Property(Total, None)
-                            && values
-                                .generic_substitution_data(instance.substitution())
-                                .bindings()
-                                .len()
-                                == 1
-                    })
-            );
+            assert!(proof.value().dependencies.iter().any(|(_, _, target, obligation)| {
+                let Some(bray_bound_tree::BoundCallableTarget::Declaration(instance)) = target.callable() else {
+                    return false;
+                };
+                *obligation == bray_checker::ExecutionObligation::Property(Total, None)
+                    && values.generic_substitution_data(instance.substitution()).bindings().len() == 1
+            }));
         }
     }
 
@@ -746,10 +680,7 @@ mod tests {
                 .execution_properties(source_function_body_key(&compilation, name))
                 .expect("fixture callable must resolve its execution properties");
 
-            assert_eq!(
-                &proof.value().properties,
-                &std::collections::BTreeSet::from([Pure, Total])
-            );
+            assert_eq!(&proof.value().properties, &std::collections::BTreeSet::from([Pure, Total]));
         }
     }
 
@@ -849,10 +780,7 @@ mod tests {
                 .execution_properties(source_function_body_key(&compilation, "first"))
                 .expect("fixture callable must resolve its execution properties");
 
-            assert_eq!(
-                &proof.value().properties,
-                &std::collections::BTreeSet::from([Pure])
-            );
+            assert_eq!(&proof.value().properties, &std::collections::BTreeSet::from([Pure]));
         }
     }
 
@@ -1134,11 +1062,7 @@ mod tests {
                     .execution_properties(source_function_body_key(&compilation, "relay"))
                     .expect("fixture callable must resolve its execution properties");
 
-                assert_eq!(
-                    proof.value().properties.contains(&Pure),
-                    pure,
-                    "{source}: {proof:?}"
-                );
+                assert_eq!(proof.value().properties.contains(&Pure), pure, "{source}: {proof:?}");
             }
         }
     }
@@ -1259,8 +1183,7 @@ mod tests {
                 crate::SelectedTarget::baseline(),
             )
             .with_native_link_inputs([bray_symbols::NativeLinkRequirement::new(
-                bray_base::NonEmptySharedStr::try_new("c")
-                    .expect("fixture non empty shared str must be valid"),
+                bray_base::NonEmptySharedStr::try_new("c").expect("fixture non empty shared str must be valid"),
                 bray_symbols::NativeLinkKind::Dynamic,
             )]);
 
@@ -1297,10 +1220,7 @@ mod tests {
                 .execution_properties(source_function_body_key(&compilation, "wrapper"))
                 .expect("fixture callable must resolve its execution properties");
 
-            assert_eq!(
-                evidence.value().properties,
-                std::collections::BTreeSet::from([Total])
-            );
+            assert_eq!(evidence.value().properties, std::collections::BTreeSet::from([Total]));
 
             assert_eq!(evidence.value().foreign_assertions.len(), 1);
         }
@@ -1350,9 +1270,7 @@ mod tests {
             for request in requests {
                 assert!(std::sync::Arc::ptr_eq(
                     &first,
-                    &request
-                        .join()
-                        .expect("fixture query worker must join successfully")
+                    &request.join().expect("fixture query worker must join successfully")
                 ));
             }
         });
@@ -1378,10 +1296,7 @@ mod tests {
 
         assert!(proof.value().properties.is_empty());
 
-        assert_eq!(
-            first.value().properties,
-            std::collections::BTreeSet::from([Total])
-        );
+        assert_eq!(first.value().properties, std::collections::BTreeSet::from([Total]));
     }
     #[test]
     fn callee_requirements_are_not_unconditional_caller_evidence() {
@@ -1410,10 +1325,7 @@ mod tests {
             .execution_properties(source_function_body_key(&compilation, "guarded"))
             .expect("fixture callable must resolve its execution properties");
 
-        assert_eq!(
-            proof.value().properties,
-            std::collections::BTreeSet::from([Total])
-        );
+        assert_eq!(proof.value().properties, std::collections::BTreeSet::from([Total]));
     }
     #[test]
     fn nullable_match_execution_proofs_respect_payload_conditions() {
@@ -1472,19 +1384,13 @@ mod tests {
     #[test]
     fn local_callable_targets_keep_checked_termination_dependencies() {
         for (setup, valid) in [
-            (
-                "let action = lambda() executes(pure, total) {}; action();",
-                true,
-            ),
+            ("let action = lambda() executes(pure, total) {}; action();", true),
             (
                 "let action = lambda() executes(pure, total) {}; let forwarded = action; forwarded();",
                 true,
             ),
             ("let action = lambda() { while true {} }; action();", false),
-            (
-                "let action = lambda() executes(total) { root(flag); }; action();",
-                false,
-            ),
+            ("let action = lambda() executes(total) { root(flag); }; action();", false),
             (
                 "let mut action: func() -> unit = lambda() executes(total) {}; action = lambda() { while true {} }; action();",
                 false,
@@ -1494,8 +1400,7 @@ mod tests {
                 false,
             ),
         ] {
-            let source =
-                format!("module app; func root(pos flag: bool) executes(total) {{ {setup} }}");
+            let source = format!("module app; func root(pos flag: bool) executes(total) {{ {setup} }}");
 
             let application = compilation(&source);
 
@@ -1515,7 +1420,8 @@ mod tests {
                 ("lease.active = false; checked(lease);", false),
                 ("authorize(other);", false),
             ] {
-                let source = format!(r#"
+                let source = format!(
+                    r#"
                     module app;
 
                     struct Lease
@@ -1541,7 +1447,8 @@ mod tests {
 
                         {body}
                     }}
-                "#);
+                "#
+                );
 
                 assert_execution_guarantee_outcome(&source, valid);
             }
@@ -1556,15 +1463,21 @@ mod tests {
                 (0, "index < 32 && flag", "index += 1;", true),
                 (32, "index > 0", "index -= 1;", true),
                 (0, "index <= 255", "index += 1;", false),
-                (0, "index < 32", r#"if flag
+                (
+                    0,
+                    "index < 32",
+                    r#"if flag
                         {
                             continue;
                         }
 
-                        index += 1;"#, false),
+                        index += 1;"#,
+                    false,
+                ),
                 (0, "index < 32", "index = 0;", false),
             ] {
-                let source = format!(r#"
+                let source = format!(
+                    r#"
                     module app;
 
                     {asynchronous}func progress(pos flag: bool) -> u8
@@ -1579,7 +1492,8 @@ mod tests {
 
                         return index;
                     }}
-                "#);
+                "#
+                );
 
                 assert_execution_guarantee_outcome(&source, valid);
             }
@@ -1652,7 +1566,8 @@ mod tests {
 
             let [a, b] = ["a", "b"].map(|name| requirement.replace("value", name));
 
-            let source = format!(r#"
+            let source = format!(
+                r#"
                 module app;
 
                 func accept(pos value: u32)
@@ -1677,7 +1592,8 @@ mod tests {
 
                     {calls}
                 }}
-            "#);
+            "#
+            );
 
             let application = compilation(&source);
             let diagnostics = application.check_diagnostics();
@@ -1701,7 +1617,8 @@ mod tests {
              while index < 9 { index += 1; if valid { if index < 4 { valid = known; continue; } valid = false; } }
              accept(valid);",
         ] {
-            let source = format!(r#"
+            let source = format!(
+                r#"
                 module app;
 
                 struct Pair {{ mut left: u32; mut right: u32; }}
@@ -1718,14 +1635,18 @@ mod tests {
                 {{
                     {body}
                 }}
-            "#);
+            "#
+            );
 
             let application = compilation(&source);
             let diagnostics = application.check_diagnostics();
 
-            assert!(diagnostics.iter().any(|diagnostic| {
-                diagnostic.kind() == bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven
-            }), "{body}: {diagnostics:#?}");
+            assert!(
+                diagnostics.iter().any(|diagnostic| {
+                    diagnostic.kind() == bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven
+                }),
+                "{body}: {diagnostics:#?}"
+            );
         }
     }
 
@@ -1733,16 +1654,36 @@ mod tests {
     fn produced_copyable_components_transfer_witnesses_without_permitting_stored_copies() {
         use bray_diagnostics::DiagnosticKind;
 
-        for (asynchronous, call) in [("", "produce(context)"), ("async ", "await produce(context)")] {
+        for (asynchronous, call) in [
+            ("", "produce(context)"),
+            ("async ", "await produce(context)"),
+        ] {
             for (body, failure) in [
-                (format!("let (value, outgoing) = {call};\n                        initialize(&value, context, outgoing);"), None),
-                (format!("let pair = {call};\n                        initialize(&pair.0, context, pair.1);"), None),
-                (format!("let pair = {call};\n                        let (value, outgoing) = pair;\n                        initialize(&value, context, outgoing);"),
-                    Some(DiagnosticKind::CheckingTrustedWitnessTransferNotProven)),
-                (format!("let (value, outgoing) = {call};\n                        initialize(&value, context + 1, outgoing);"),
-                    Some(DiagnosticKind::CheckingTrustedObligationNotProven)),
+                (
+                    format!(
+                        "let (value, outgoing) = {call};\n                        initialize(&value, context, outgoing);"
+                    ),
+                    None,
+                ),
+                (
+                    format!("let pair = {call};\n                        initialize(&pair.0, context, pair.1);"),
+                    None,
+                ),
+                (
+                    format!(
+                        "let pair = {call};\n                        let (value, outgoing) = pair;\n                        initialize(&value, context, outgoing);"
+                    ),
+                    Some(DiagnosticKind::CheckingTrustedWitnessTransferNotProven),
+                ),
+                (
+                    format!(
+                        "let (value, outgoing) = {call};\n                        initialize(&value, context + 1, outgoing);"
+                    ),
+                    Some(DiagnosticKind::CheckingTrustedObligationNotProven),
+                ),
             ] {
-                let source = format!(r#"
+                let source = format!(
+                    r#"
                     trusted module app;
 
                     @copy
@@ -1782,7 +1723,8 @@ mod tests {
                     {{
                         {body}
                     }}
-                "#);
+                "#
+                );
 
                 let application = compilation(&source);
                 let diagnostics = application.check_diagnostics();
@@ -1790,7 +1732,10 @@ mod tests {
                 assert_eq!(diagnostics.has_errors(), failure.is_some(), "{source}: {diagnostics:#?}");
 
                 if let Some(kind) = failure {
-                    assert!(diagnostics.iter().any(|diagnostic| diagnostic.kind() == kind), "{diagnostics:#?}");
+                    assert!(
+                        diagnostics.iter().any(|diagnostic| diagnostic.kind() == kind),
+                        "{diagnostics:#?}"
+                    );
                 }
             }
         }
@@ -1802,9 +1747,13 @@ mod tests {
             for (body, valid) in [
                 ("assert(selected(container, &fallback).active);", true),
                 ("assert(selected(container, other).active);", false),
-                ("fallback.active = false;\n                        assert(selected(container, &fallback).active);", false),
+                (
+                    "fallback.active = false;\n                        assert(selected(container, &fallback).active);",
+                    false,
+                ),
             ] {
-                let source = format!(r#"
+                let source = format!(
+                    r#"
                     module app;
 
                     struct Owner
@@ -1834,7 +1783,8 @@ mod tests {
                     {{
                         {body}
                     }}
-                "#);
+                "#
+                );
 
                 assert_execution_guarantee_outcome(&source, valid);
             }
@@ -1848,19 +1798,26 @@ mod tests {
         for (asynchronous, outside_origin) in [("", false), ("async ", false), ("", true), ("async ", true)] {
             for (body, valid) in [
                 ("observe(selected(container, other, bypass));", true),
-                (r#"match container
+                (
+                    r#"match container
                         {
                             case Container.Left(value) { observe(&value); }
                             case Container.Right(value) { observe(&value); }
-                        }"#, !outside_origin),
+                        }"#,
+                    !outside_origin,
+                ),
                 ("observe(other);", false),
-                (r#"match container
+                (
+                    r#"match container
                         {
                             case Container.Left(_) { observe(other); }
                             case Container.Right(_) { observe(other); }
-                        }"#, false),
+                        }"#,
+                    false,
+                ),
             ] {
-                let source = format!(r#"
+                let source = format!(
+                    r#"
                     trusted module app;
 
                     struct Marker
@@ -1901,7 +1858,13 @@ mod tests {
                     {{
                         {body}
                     }}
-                "#, outside = if outside_origin { "if bypass\n                        {\n                            return other;\n                        }" } else { "" });
+                "#,
+                    outside = if outside_origin {
+                        "if bypass\n                        {\n                            return other;\n                        }"
+                    } else {
+                        ""
+                    }
+                );
 
                 let application = compilation(&source);
                 let diagnostics = application.check_diagnostics();
@@ -1911,8 +1874,11 @@ mod tests {
                 }
 
                 if !valid {
-                    assert!(diagnostics.iter().any(|diagnostic| diagnostic.kind()
-                        == bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven), "{diagnostics:#?}");
+                    assert!(
+                        diagnostics.iter().any(|diagnostic| diagnostic.kind()
+                            == bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
+                        "{diagnostics:#?}"
+                    );
                 }
             }
         }
@@ -1926,7 +1892,8 @@ mod tests {
             let mut source = include_str!("fixtures/guarded-union-carrier.bray").replace("\r\n", "\n");
 
             if asynchronous {
-                source = source.replace("callable Close = trusted func", "callable Close = trusted async func")
+                source = source
+                    .replace("callable Close = trusted func", "callable Close = trusted async func")
                     .replace("func close_binding", "async func close_binding")
                     .replace("yield close(value);", "yield await close(value);");
             }
@@ -1936,21 +1903,37 @@ mod tests {
             let fabricated = source.replace("ownership = Ownership.Cleanup(execution_pin),",
                 "ownership = Ownership.Cleanup(\n            {\n                marker = {},\n            }\n        ),");
 
-            for (variant, valid) in [(&source, true), (&missing_entry, false), (&fabricated, false)] {
+            for (variant, valid) in [
+                (&source, true),
+                (&missing_entry, false),
+                (&fabricated, false),
+            ] {
                 let application = compilation(variant);
                 let diagnostics = application.check_diagnostics();
 
                 bray_testing::assert_error_free(diagnostics, valid, format_args!("async={asynchronous}, {variant}"));
 
                 if valid {
-                    for name in ["reference", "open_owner", "close_binding", "release_binding"] {
+                    for name in [
+                        "reference",
+                        "open_owner",
+                        "close_binding",
+                        "release_binding",
+                    ] {
                         let lowered = crate::test_support::source_function_lowering(&application, name);
 
-                        assert!(!lowered.diagnostics().has_errors(), "async={asynchronous}, {name}: {:?}", lowered.diagnostics());
+                        assert!(
+                            !lowered.diagnostics().has_errors(),
+                            "async={asynchronous}, {name}: {:?}",
+                            lowered.diagnostics()
+                        );
                     }
                 } else {
-                    assert!(diagnostics.iter().any(|diagnostic| diagnostic.kind()
-                        == bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven), "{diagnostics:#?}");
+                    assert!(
+                        diagnostics.iter().any(|diagnostic| diagnostic.kind()
+                            == bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
+                        "{diagnostics:#?}"
+                    );
                 }
             }
         }
@@ -1962,7 +1945,8 @@ mod tests {
             let mut source = include_str!("fixtures/retired-components.bray").to_owned();
 
             if asynchronous {
-                source = source.replace("trusted func release_pin", "trusted async func release_pin")
+                source = source
+                    .replace("trusted func release_pin", "trusted async func release_pin")
                     .replace("func dispose", "async func dispose")
                     .replace("func produced", "async func produced")
                     .replace("let status = release_pin", "let status = await release_pin");
@@ -1980,11 +1964,18 @@ mod tests {
                     for name in ["dispose", "produced"] {
                         let lowered = crate::test_support::source_function_lowering(&application, name);
 
-                        assert!(!lowered.diagnostics().has_errors(), "async={asynchronous}, {name}: {:?}", lowered.diagnostics());
+                        assert!(
+                            !lowered.diagnostics().has_errors(),
+                            "async={asynchronous}, {name}: {:?}",
+                            lowered.diagnostics()
+                        );
                     }
                 } else {
-                    assert!(diagnostics.iter().any(|diagnostic| diagnostic.kind()
-                        == bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven), "{diagnostics:#?}");
+                    assert!(
+                        diagnostics.iter().any(|diagnostic| diagnostic.kind()
+                            == bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
+                        "{diagnostics:#?}"
+                    );
                 }
             }
         }
@@ -1996,7 +1987,8 @@ mod tests {
             let mut source = include_str!("fixtures/fresh-allocation-returns.bray").to_owned();
 
             if asynchronous {
-                source = source.replace("trusted func", "trusted async func")
+                source = source
+                    .replace("trusted func", "trusted async func")
                     .replace("return fresh();", "return await fresh();")
                     .replace("let pointer = forward();", "let pointer = await forward();");
             }
@@ -2008,7 +2000,11 @@ mod tests {
 
             let lowered = crate::test_support::source_function_lowering(&application, "caller");
 
-            assert!(!lowered.diagnostics().has_errors(), "async={asynchronous}: {:?}", lowered.diagnostics());
+            assert!(
+                !lowered.diagnostics().has_errors(),
+                "async={asynchronous}: {:?}",
+                lowered.diagnostics()
+            );
         }
 
         let independent = include_str!("fixtures/fresh-allocation-returns.bray")
@@ -2018,8 +2014,13 @@ mod tests {
         let application = compilation(&independent);
         let diagnostics = application.check_diagnostics();
 
-        assert!(diagnostics.iter().any(|diagnostic| diagnostic.kind()
-            == bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven), "independent return is not fresh: {diagnostics:#?}");
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.kind()
+                    == bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
+            "independent return is not fresh: {diagnostics:#?}"
+        );
     }
 
     #[test]
@@ -2027,11 +2028,17 @@ mod tests {
         // No deallocation may end storage that an active shared borrow reaches, so the
         // pointer needs no freshness.
         let source = include_str!("fixtures/fresh-allocation-returns.bray")
-            .replace("trusted func caller(pos owner: &mut Owner)", "trusted func caller(pos owner: &Owner)")
+            .replace(
+                "trusted func caller(pos owner: &mut Owner)",
+                "trusted func caller(pos owner: &Owner)",
+            )
             .replace("observe(&owner);", "observe(owner);")
-            .replace("return core.memory.allocate(bytes = 8, align = 8);", "let temporary = core.memory.allocate(bytes = 8, align = 8);
+            .replace(
+                "return core.memory.allocate(bytes = 8, align = 8);",
+                "let temporary = core.memory.allocate(bytes = 8, align = 8);
     trusted core.memory.deallocate(temporary, bytes = 8, align = 8);
-    return trusted existing();")
+    return trusted existing();",
+            )
             + "
 extern trusted func existing() -> DataPointer<u8>
     ensures(trusted core.memory.owned_allocation(pointer = result, bytes = 8, align = 8));
@@ -2045,8 +2052,13 @@ extern trusted func existing() -> DataPointer<u8>
 
     #[test]
     fn produced_owner_receivers_use_the_same_value_as_explicit_borrows() {
-        for call in ["owner.access();", "observe(&owner);", "let anchor_value = &owner;\n                            anchor_value.access();"] {
-            let source = format!(r#"
+        for call in [
+            "owner.access();",
+            "observe(&owner);",
+            "let anchor_value = &owner;\n                            anchor_value.access();",
+        ] {
+            let source = format!(
+                r#"
                 trusted module app;
 
                 struct Marker
@@ -2118,7 +2130,8 @@ extern trusted func existing() -> DataPointer<u8>
                     _ = first;
                     _ = last;
                 }}
-            "#);
+            "#
+            );
 
             let application = compilation(&source);
             let diagnostics = application.check_diagnostics();
@@ -2131,19 +2144,33 @@ extern trusted func existing() -> DataPointer<u8>
     fn whole_owner_guarantees_follow_mutating_calls_and_loop_carried_results() {
         for (asynchronous, wait) in [("", ""), ("async ", "await ")] {
             for (body, valid) in [
-                (format!("{wait}owner.advance();\n                        observe(&owner);"), true),
-                (format!("{wait}owner.advance();\n                        {wait}owner.advance();\n                        observe(&owner);"), true),
-                (format!(r#"let mut index: u32 = 0;
+                (
+                    format!("{wait}owner.advance();\n                        observe(&owner);"),
+                    true,
+                ),
+                (
+                    format!(
+                        "{wait}owner.advance();\n                        {wait}owner.advance();\n                        observe(&owner);"
+                    ),
+                    true,
+                ),
+                (
+                    format!(
+                        r#"let mut index: u32 = 0;
 
                         while index != 2
                         {{
                             {wait}owner.advance();
                             observe(&owner);
                             index += 1;
-                        }}"#), true),
+                        }}"#
+                    ),
+                    true,
+                ),
                 ("owner.visits += 1;\n                        observe(&owner);".to_owned(), false),
             ] {
-                let source = format!(r#"
+                let source = format!(
+                    r#"
                     trusted module app;
 
                     trusted predicate coherent(owner: &Owner);
@@ -2173,7 +2200,8 @@ extern trusted func existing() -> DataPointer<u8>
 
                         return owner;
                     }}
-                "#);
+                "#
+                );
 
                 let application = compilation(&source);
                 let diagnostics = application.check_diagnostics();
@@ -2181,8 +2209,11 @@ extern trusted func existing() -> DataPointer<u8>
                 bray_testing::assert_error_free(diagnostics, valid, &source);
 
                 if !valid {
-                    assert!(diagnostics.iter().any(|diagnostic| diagnostic.kind()
-                        == bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven), "{diagnostics:#?}");
+                    assert!(
+                        diagnostics.iter().any(|diagnostic| diagnostic.kind()
+                            == bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
+                        "{diagnostics:#?}"
+                    );
                 }
             }
         }
@@ -2195,11 +2226,19 @@ extern trusted func existing() -> DataPointer<u8>
         for asynchronous in ["", "async "] {
             for (requirement, body, valid) in [
                 (weaker, "invoke(cursor, operation, argument);", true),
-                ("operation < 4 || (operation == 5 && trusted retiring(cursor.pointer))",
-                    "invoke(cursor, operation, argument);", false),
-                (weaker, "cursor.pointer = 1;\n                        invoke(cursor, operation, argument);", false),
+                (
+                    "operation < 4 || (operation == 5 && trusted retiring(cursor.pointer))",
+                    "invoke(cursor, operation, argument);",
+                    false,
+                ),
+                (
+                    weaker,
+                    "cursor.pointer = 1;\n                        invoke(cursor, operation, argument);",
+                    false,
+                ),
             ] {
-                let source = format!(r#"
+                let source = format!(
+                    r#"
                     trusted module app;
 
                     struct Cursor
@@ -2220,7 +2259,8 @@ extern trusted func existing() -> DataPointer<u8>
                     {{
                         {body}
                     }}
-                "#);
+                "#
+                );
 
                 let application = compilation(&source);
                 let diagnostics = application.check_diagnostics();
@@ -2228,8 +2268,11 @@ extern trusted func existing() -> DataPointer<u8>
                 bray_testing::assert_error_free(diagnostics, valid, &source);
 
                 if !valid {
-                    assert!(diagnostics.iter().any(|diagnostic| diagnostic.kind()
-                        == bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven), "{diagnostics:#?}");
+                    assert!(
+                        diagnostics.iter().any(|diagnostic| diagnostic.kind()
+                            == bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
+                        "{diagnostics:#?}"
+                    );
                 }
             }
         }
@@ -2339,10 +2382,7 @@ extern trusted func existing() -> DataPointer<u8>
         );
 
         let proof = compilation
-            .execution_properties(crate::test_support::source_trait_callable_member_body_key(
-                &compilation,
-                "read",
-            ))
+            .execution_properties(crate::test_support::source_trait_callable_member_body_key(&compilation, "read"))
             .expect("fixture callable must resolve its execution properties");
 
         assert!(proof.value().properties.is_empty());

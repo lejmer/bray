@@ -10,9 +10,7 @@ impl DiagnosticArg {
     }
 
     /// Creates an exact fixed-array generator cardinality failure argument.
-    pub fn array_generator_cardinality_problem(
-        problem: crate::DiagnosticArrayGeneratorCardinalityProblem,
-    ) -> Self {
+    pub fn array_generator_cardinality_problem(problem: crate::DiagnosticArrayGeneratorCardinalityProblem) -> Self {
         Self::new(
             DiagnosticArgName::ArrayGeneratorCardinalityProblem,
             DiagnosticArgValue::ArrayGeneratorCardinalityProblem(problem),
@@ -45,10 +43,7 @@ impl DiagnosticArg {
 
     /// Creates an exact source-semantic storage access argument.
     pub fn storage_access(access: crate::DiagnosticStorageAccess) -> Self {
-        Self::new(
-            DiagnosticArgName::StorageAccess,
-            DiagnosticArgValue::StorageAccess(access),
-        )
+        Self::new(DiagnosticArgName::StorageAccess, DiagnosticArgValue::StorageAccess(access))
     }
 
     /// Creates exact missing pattern-coverage context.

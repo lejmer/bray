@@ -2,8 +2,7 @@ use bray_bound_tree::CheckedTemplateKind;
 use bray_compiler_known::{IntegerRepresentation, RepresentationRole};
 use bray_diagnostics::DiagnosticConstantOperation;
 use bray_symbols::{
-    AnyConstantDefinitionId, AnySymbolId, ConstantValueId, ConstantValueKind, SemanticValueStore,
-    TypeId,
+    AnyConstantDefinitionId, AnySymbolId, ConstantValueId, ConstantValueKind, SemanticValueStore, TypeId,
 };
 
 use super::super::diagnostic::ConstantDiagnostic;
@@ -30,9 +29,7 @@ pub(super) fn check_definition_materialization<C: CheckerRequestContext + ?Sized
     );
 
     if let Some(ty) = result.map_err(|error| evaluator.record_query_failure(error))? {
-        return Err(TemplateEvaluationFailure::Diagnostic(
-            ConstantDiagnostic::NonMaterializable(ty),
-        ));
+        return Err(TemplateEvaluationFailure::Diagnostic(ConstantDiagnostic::NonMaterializable(ty)));
     }
 
     Ok(())
@@ -46,9 +43,7 @@ pub(super) enum TemplateEvaluationFailure {
 }
 
 impl TemplateEvaluationFailure {
-    pub(super) const fn invalid_expression(
-        category: bray_diagnostics::DiagnosticExpressionCategory,
-    ) -> Self {
+    pub(super) const fn invalid_expression(category: bray_diagnostics::DiagnosticExpressionCategory) -> Self {
         Self::Diagnostic(ConstantDiagnostic::InvalidExpression(Some(category)))
     }
 }
@@ -89,9 +84,7 @@ pub(super) fn target_integer_width(
 pub(super) fn recovery_value(values: &SemanticValueStore, ty: TypeId) -> ConstantValueId {
     values
         .intern_error_constant_value(ty)
-        .unwrap_or_else(|error| {
-            panic!("recovery_value must satisfy its checked construction contract: {error:?}")
-        })
+        .unwrap_or_else(|error| panic!("recovery_value must satisfy its checked construction contract: {error:?}"))
 }
 
 pub(super) fn integer_index(value: &ConstantValueKind) -> Option<usize> {
@@ -103,7 +96,6 @@ pub(super) fn integer_index(value: &ConstantValueKind) -> Option<usize> {
 }
 
 pub(super) fn template_index(raw: u32) -> usize {
-    usize::try_from(raw).unwrap_or_else(|error| {
-        panic!("template_index must satisfy its checked construction contract: {error:?}")
-    })
+    usize::try_from(raw)
+        .unwrap_or_else(|error| panic!("template_index must satisfy its checked construction contract: {error:?}"))
 }

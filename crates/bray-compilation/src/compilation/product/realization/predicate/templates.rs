@@ -28,27 +28,21 @@ impl Compilation {
             }
             MirPredicateReference::Predicate(predicate) => {
                 let signature = context
-                    .resolve_symbol_query(
-                        SymbolQueryRequest::<PredicateSignatureTemplateQuery>::new(
-                            predicate.definition(),
-                        ),
-                    )
+                    .resolve_symbol_query(SymbolQueryRequest::<PredicateSignatureTemplateQuery>::new(
+                        predicate.definition(),
+                    ))
                     .map_err(binding_query_error)?;
 
                 if signature.diagnostics().has_errors() {
-                    return Err(CodegenPreparationError::Diagnostics(
-                        signature.diagnostics().clone(),
-                    ));
+                    return Err(CodegenPreparationError::Diagnostics(signature.diagnostics().clone()));
                 }
 
-                Ok(crate::compilation::template::predicate_template_inputs(
-                    self,
-                    signature.value(),
-                    Vec::new(),
-                )?
-                .into_iter()
-                .map(|input| input.ty)
-                .collect())
+                Ok(
+                    crate::compilation::template::predicate_template_inputs(self, signature.value(), Vec::new())?
+                        .into_iter()
+                        .map(|input| input.ty)
+                        .collect(),
+                )
             }
         }
     }
@@ -74,8 +68,11 @@ impl Compilation {
             return Err(CodegenPreparationError::Diagnostics(checked.into_parts().1));
         }
 
-        Ok(Arc::new(checked.into_parts().0.expect(
-            "admitted runtime predicate retains its complete checked graph",
-        )))
+        Ok(Arc::new(
+            checked
+                .into_parts()
+                .0
+                .expect("admitted runtime predicate retains its complete checked graph"),
+        ))
     }
 }

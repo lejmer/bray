@@ -1,14 +1,10 @@
 use std::sync::Arc;
 
-use bray_bound_tree::{
-    BoundExpressionId, StorageIdentityId, StoragePlan,
-};
+use bray_bound_tree::{BoundExpressionId, StorageIdentityId, StoragePlan};
 
 use super::LoweringInput;
 
-pub(super) fn temporary_storage_indices(
-    storage: &StoragePlan,
-) -> Arc<[(BoundExpressionId, StorageIdentityId)]> {
+pub(super) fn temporary_storage_indices(storage: &StoragePlan) -> Arc<[(BoundExpressionId, StorageIdentityId)]> {
     storage.value_slots().collect::<Vec<_>>().into()
 }
 
@@ -18,9 +14,7 @@ impl LoweringInput<'_> {
         expression: BoundExpressionId,
         ty: bray_symbols::TypeId,
     ) -> Option<StorageIdentityId> {
-        let start = self
-            .temporary_storage
-            .partition_point(|(candidate, _)| *candidate < expression);
+        let start = self.temporary_storage.partition_point(|(candidate, _)| *candidate < expression);
 
         self.temporary_storage[start..]
             .iter()

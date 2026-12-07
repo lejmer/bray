@@ -6,12 +6,11 @@ use bray_source::{SourceSnapshot, TextRange, TextSize};
 
 use super::recovery::{SkippedSyntax, skipped_syntax_nodes};
 use super::{
-    BlockModuleDeclarationSyntax, CallableContractDeclarationSyntax,
-    CallableOverloadDeclarationSyntax, ConstantDeclarationSyntax, ExportDeclarationSyntax,
-    FunctionDeclarationSyntax, IdentifierListSyntax, ImplementationOverloadDeclarationSyntax,
-    InherentImplementationDeclarationSyntax, NamedTraitImplementationDeclarationSyntax,
-    PredicateDeclarationSyntax, SourceUnitModuleDeclarationSyntax, StaticDeclarationSyntax,
-    StructDeclarationSyntax, TraitDeclarationSyntax, UnionDeclarationSyntax,
+    BlockModuleDeclarationSyntax, CallableContractDeclarationSyntax, CallableOverloadDeclarationSyntax,
+    ConstantDeclarationSyntax, ExportDeclarationSyntax, FunctionDeclarationSyntax, IdentifierListSyntax,
+    ImplementationOverloadDeclarationSyntax, InherentImplementationDeclarationSyntax,
+    NamedTraitImplementationDeclarationSyntax, PredicateDeclarationSyntax, SourceUnitModuleDeclarationSyntax,
+    StaticDeclarationSyntax, StructDeclarationSyntax, TraitDeclarationSyntax, UnionDeclarationSyntax,
     UnnamedTraitImplementationDeclarationSyntax, UsingDeclarationSyntax,
 };
 use crate::builder::{GreenNodeBuilder, RequiredSyntaxSlot, SyntaxListSlot, require_token_kind};
@@ -70,9 +69,7 @@ pub struct CompilationUnitSyntaxBuilder {
 impl CompilationUnitSyntaxBuilder {
     /// Creates an empty compilation-unit builder.
     pub const fn new() -> Self {
-        Self {
-            source_units: SyntaxListSlot::new(),
-        }
+        Self { source_units: SyntaxListSlot::new() }
     }
 
     /// Appends a source-unit child to the compilation-unit child list.
@@ -81,10 +78,7 @@ impl CompilationUnitSyntaxBuilder {
     }
 
     /// Appends source-unit children to the compilation-unit child list.
-    pub fn source_units(
-        mut self,
-        source_units: impl IntoIterator<Item = SourceUnitSyntax>,
-    ) -> Self {
+    pub fn source_units(mut self, source_units: impl IntoIterator<Item = SourceUnitSyntax>) -> Self {
         self.source_units.extend(source_units);
 
         self
@@ -211,9 +205,7 @@ impl SourceUnitSyntax {
     }
 
     /// Returns direct block module declaration children in source order.
-    pub fn block_module_declarations(
-        &self,
-    ) -> impl Iterator<Item = BlockModuleDeclarationSyntax> + '_ {
+    pub fn block_module_declarations(&self) -> impl Iterator<Item = BlockModuleDeclarationSyntax> + '_ {
         child_nodes(
             &self.source,
             &self.node,
@@ -290,9 +282,7 @@ impl SourceUnitSyntax {
     }
 
     /// Returns direct callable contract declaration children in source order.
-    pub fn callable_contract_declarations(
-        &self,
-    ) -> impl Iterator<Item = CallableContractDeclarationSyntax> + '_ {
+    pub fn callable_contract_declarations(&self) -> impl Iterator<Item = CallableContractDeclarationSyntax> + '_ {
         child_nodes(
             &self.source,
             &self.node,
@@ -303,9 +293,7 @@ impl SourceUnitSyntax {
     }
 
     /// Returns direct callable overload declaration children in source order.
-    pub fn callable_overload_declarations(
-        &self,
-    ) -> impl Iterator<Item = CallableOverloadDeclarationSyntax> + '_ {
+    pub fn callable_overload_declarations(&self) -> impl Iterator<Item = CallableOverloadDeclarationSyntax> + '_ {
         child_nodes(
             &self.source,
             &self.node,
@@ -433,10 +421,7 @@ impl SourceUnitSyntaxBuilder {
 
         source_slot.set(source);
 
-        Self {
-            source: source_slot,
-            node: GreenNodeBuilder::new(),
-        }
+        Self { source: source_slot, node: GreenNodeBuilder::new() }
     }
 
     /// Appends a token to the source-unit token list.
@@ -459,10 +444,7 @@ impl SourceUnitSyntaxBuilder {
     }
 
     /// Appends a source-unit module declaration child in source order.
-    pub fn push_source_unit_module_declaration(
-        &mut self,
-        declaration: SourceUnitModuleDeclarationSyntax,
-    ) {
+    pub fn push_source_unit_module_declaration(&mut self, declaration: SourceUnitModuleDeclarationSyntax) {
         self.node.push_node(declaration.into_green());
     }
 
@@ -502,26 +484,17 @@ impl SourceUnitSyntaxBuilder {
     }
 
     /// Appends a callable contract declaration child in source order.
-    pub fn push_callable_contract_declaration(
-        &mut self,
-        declaration: CallableContractDeclarationSyntax,
-    ) {
+    pub fn push_callable_contract_declaration(&mut self, declaration: CallableContractDeclarationSyntax) {
         self.node.push_node(declaration.into_green());
     }
 
     /// Appends a callable overload declaration child in source order.
-    pub fn push_callable_overload_declaration(
-        &mut self,
-        declaration: CallableOverloadDeclarationSyntax,
-    ) {
+    pub fn push_callable_overload_declaration(&mut self, declaration: CallableOverloadDeclarationSyntax) {
         self.node.push_node(declaration.into_green());
     }
 
     /// Appends an implementation overload declaration child in source order.
-    pub fn push_implementation_overload_declaration(
-        &mut self,
-        declaration: ImplementationOverloadDeclarationSyntax,
-    ) {
+    pub fn push_implementation_overload_declaration(&mut self, declaration: ImplementationOverloadDeclarationSyntax) {
         self.node.push_node(declaration.into_green());
     }
 
@@ -541,10 +514,7 @@ impl SourceUnitSyntaxBuilder {
     }
 
     /// Appends an inherent implementation declaration child in source order.
-    pub fn push_inherent_implementation_declaration(
-        &mut self,
-        declaration: InherentImplementationDeclarationSyntax,
-    ) {
+    pub fn push_inherent_implementation_declaration(&mut self, declaration: InherentImplementationDeclarationSyntax) {
         self.node.push_node(declaration.into_green());
     }
 
@@ -590,10 +560,7 @@ impl SourceUnitSyntaxBuilder {
     }
 
     /// Appends a source-unit module declaration child in source order.
-    pub fn source_unit_module_declaration(
-        mut self,
-        declaration: SourceUnitModuleDeclarationSyntax,
-    ) -> Self {
+    pub fn source_unit_module_declaration(mut self, declaration: SourceUnitModuleDeclarationSyntax) -> Self {
         self.push_source_unit_module_declaration(declaration);
 
         self
@@ -649,30 +616,21 @@ impl SourceUnitSyntaxBuilder {
     }
 
     /// Appends a callable contract declaration child in source order.
-    pub fn callable_contract_declaration(
-        mut self,
-        declaration: CallableContractDeclarationSyntax,
-    ) -> Self {
+    pub fn callable_contract_declaration(mut self, declaration: CallableContractDeclarationSyntax) -> Self {
         self.push_callable_contract_declaration(declaration);
 
         self
     }
 
     /// Appends a callable overload declaration child in source order.
-    pub fn callable_overload_declaration(
-        mut self,
-        declaration: CallableOverloadDeclarationSyntax,
-    ) -> Self {
+    pub fn callable_overload_declaration(mut self, declaration: CallableOverloadDeclarationSyntax) -> Self {
         self.push_callable_overload_declaration(declaration);
 
         self
     }
 
     /// Appends an implementation overload declaration child in source order.
-    pub fn implementation_overload_declaration(
-        mut self,
-        declaration: ImplementationOverloadDeclarationSyntax,
-    ) -> Self {
+    pub fn implementation_overload_declaration(mut self, declaration: ImplementationOverloadDeclarationSyntax) -> Self {
         self.push_implementation_overload_declaration(declaration);
 
         self
@@ -700,10 +658,7 @@ impl SourceUnitSyntaxBuilder {
     }
 
     /// Appends an inherent implementation declaration child in source order.
-    pub fn inherent_implementation_declaration(
-        mut self,
-        declaration: InherentImplementationDeclarationSyntax,
-    ) -> Self {
+    pub fn inherent_implementation_declaration(mut self, declaration: InherentImplementationDeclarationSyntax) -> Self {
         self.push_inherent_implementation_declaration(declaration);
 
         self
@@ -739,9 +694,7 @@ impl SourceUnitSyntaxBuilder {
 
 impl fmt::Debug for SourceUnitSyntaxBuilder {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("SourceUnitSyntaxBuilder")
-            .finish_non_exhaustive()
+        formatter.debug_struct("SourceUnitSyntaxBuilder").finish_non_exhaustive()
     }
 }
 
@@ -783,56 +736,47 @@ mod tests {
 
     use super::{CompilationUnitSyntax, SourceUnitSyntax};
     use crate::test_support::{
-        callable_body_block_expression, func_keyword, func_keyword_with_trailing_space,
-        identifier_path, identifier_path_with_trailing_space, implementation_body,
-        implementation_subject, keyword, snapshot as test_snapshot, token, trait_application,
-        typed_identifier,
+        callable_body_block_expression, func_keyword, func_keyword_with_trailing_space, identifier_path,
+        identifier_path_with_trailing_space, implementation_body, implementation_subject, keyword,
+        snapshot as test_snapshot, token, trait_application, typed_identifier,
     };
     use crate::{
-        AbsenceExpressionSyntax, AccessExpressionSyntax, ArgumentListSyntax, ArgumentSyntax,
-        ArrayExpressionSyntax, AssertionExpressionSyntax,
-        AsyncCapableLifecycleMemberModifiersSyntax, AwaitExpressionSyntax, BlockExpressionSyntax,
-        BlockItemSyntax, BlockModuleDeclarationSyntax, BooleanFoldExpressionSyntax,
-        BorrowExpressionSyntax, BreakExpressionSyntax, CallOperationSyntax,
-        CallableBodyBlockExpressionSyntax, CallableContractDeclarationSyntax,
-        CallableOverloadDeclarationSyntax, CallableResultClauseSyntax, CasePatternEntrySyntax,
-        CasePatternSyntax, CatchExpressionSyntax, ConditionalElseSyntax,
+        AbsenceExpressionSyntax, AccessExpressionSyntax, ArgumentListSyntax, ArgumentSyntax, ArrayExpressionSyntax,
+        AssertionExpressionSyntax, AsyncCapableLifecycleMemberModifiersSyntax, AwaitExpressionSyntax,
+        BlockExpressionSyntax, BlockItemSyntax, BlockModuleDeclarationSyntax, BooleanFoldExpressionSyntax,
+        BorrowExpressionSyntax, BreakExpressionSyntax, CallOperationSyntax, CallableBodyBlockExpressionSyntax,
+        CallableContractDeclarationSyntax, CallableOverloadDeclarationSyntax, CallableResultClauseSyntax,
+        CasePatternEntrySyntax, CasePatternSyntax, CatchExpressionSyntax, ConditionalElseSyntax,
         ConditionalExpressionSyntax, ConstantDeclarationSyntax, ConstantModifiersSyntax,
         ConstructorMemberModifiersSyntax, ContinueExpressionSyntax, ConversionOperationSyntax,
         DestructorMemberDeclarationSyntax, DirectiveArgumentListSyntax, DirectiveArgumentSyntax,
-        ElementIndexOperationSyntax, ExportDeclarationSyntax, ExpressionSyntax,
-        FinalizerMemberDeclarationSyntax, ForExpressionSyntax, FunctionDeclarationSyntax,
-        FunctionDirectivesSyntax, FunctionModifiersSyntax, GeneralGeneratorExpressionSyntax,
-        GeneratorIterationExpressionSyntax, GenericArgumentListSyntax, GenericArgumentSyntax,
-        GenericConstParameterSyntax, GenericParameterListSyntax, GenericTypeParameterSyntax,
-        GroupedExpressionSyntax, IdentifierListItemSyntax, IdentifierListSyntax,
-        ImplementationBodySyntax, ImplementationOverloadDeclarationSyntax,
-        ImplementationOverloadSubjectSyntax, ImplementationSubjectSyntax,
-        ImplementationTypeMemberBindingSyntax, InherentImplementationDeclarationSyntax,
-        IrrefutablePatternEntrySyntax, IrrefutablePatternSyntax, IterationSourceSyntax,
-        LambdaExpressionSyntax, LeadingDotVariantExpressionSyntax, LiteralExpressionSyntax,
-        LocalBindingDeclarationSyntax, LoopExpressionSyntax, MatchArmSyntax, MatchBodySyntax,
+        ElementIndexOperationSyntax, ExportDeclarationSyntax, ExpressionSyntax, FinalizerMemberDeclarationSyntax,
+        ForExpressionSyntax, FunctionDeclarationSyntax, FunctionDirectivesSyntax, FunctionModifiersSyntax,
+        GeneralGeneratorExpressionSyntax, GeneratorIterationExpressionSyntax, GenericArgumentListSyntax,
+        GenericArgumentSyntax, GenericConstParameterSyntax, GenericParameterListSyntax, GenericTypeParameterSyntax,
+        GroupedExpressionSyntax, IdentifierListItemSyntax, IdentifierListSyntax, ImplementationBodySyntax,
+        ImplementationOverloadDeclarationSyntax, ImplementationOverloadSubjectSyntax, ImplementationSubjectSyntax,
+        ImplementationTypeMemberBindingSyntax, InherentImplementationDeclarationSyntax, IrrefutablePatternEntrySyntax,
+        IrrefutablePatternSyntax, IterationSourceSyntax, LambdaExpressionSyntax, LeadingDotVariantExpressionSyntax,
+        LiteralExpressionSyntax, LocalBindingDeclarationSyntax, LoopExpressionSyntax, MatchArmSyntax, MatchBodySyntax,
         MatchExpressionSyntax, MatchSubjectSyntax, MemberAccessOperationSyntax, ModuleBodySyntax,
         ModuleDirectivesSyntax, ModuleModifiersSyntax, NamedTraitImplementationDeclarationSyntax,
-        NullablePropagationOperationSyntax, OverloadArmListSyntax, OverloadArmSyntax,
-        OverloadModifiersSyntax, PanicExpressionSyntax, ParameterListSyntax,
-        ParameterModifiersSyntax, ParameterSyntax, PathSyntax, PredicateDeclarationSyntax,
-        PrimaryExpressionSyntax, ResultPropagationExpressionSyntax, ReturnExpressionSyntax,
-        ScopeEnterMemberDeclarationSyntax, ScopeEnterMemberModifiersSyntax,
-        ScopeExitMemberDeclarationSyntax, SequencedExpressionSyntax, SliceIndexOperationSyntax,
-        SourceSyntaxNode, SourceUnitModuleDeclarationSyntax, StructConstructionBodySyntax,
-        StructDeclarationSyntax, StructFieldInitializerSyntax, SyncLifecycleMemberModifiersSyntax,
-        SyntaxKind, SyntaxNode, SyntaxText, SyntaxToken, SyntaxTrivia, TraitApplicationSyntax,
-        TraitBodySyntax, TraitConstantMemberDeclarationSyntax, TraitDeclarationSyntax,
-        TraitDestructorRequirementDeclarationSyntax, TraitFinalizerRequirementDeclarationSyntax,
-        TraitModifiersSyntax, TraitPredicateMemberDeclarationSyntax,
-        TraitPredicateMemberModifiersSyntax, TraitScopeEnterRequirementDeclarationSyntax,
-        TraitScopeExitRequirementDeclarationSyntax, TraitTypeMemberDeclarationSyntax,
-        TrustBoundaryExpressionSyntax, TupleExpressionSyntax, TypeAnnotationSyntax,
+        NullablePropagationOperationSyntax, OverloadArmListSyntax, OverloadArmSyntax, OverloadModifiersSyntax,
+        PanicExpressionSyntax, ParameterListSyntax, ParameterModifiersSyntax, ParameterSyntax, PathSyntax,
+        PredicateDeclarationSyntax, PrimaryExpressionSyntax, ResultPropagationExpressionSyntax, ReturnExpressionSyntax,
+        ScopeEnterMemberDeclarationSyntax, ScopeEnterMemberModifiersSyntax, ScopeExitMemberDeclarationSyntax,
+        SequencedExpressionSyntax, SliceIndexOperationSyntax, SourceSyntaxNode, SourceUnitModuleDeclarationSyntax,
+        StructConstructionBodySyntax, StructDeclarationSyntax, StructFieldInitializerSyntax,
+        SyncLifecycleMemberModifiersSyntax, SyntaxKind, SyntaxNode, SyntaxText, SyntaxToken, SyntaxTrivia,
+        TraitApplicationSyntax, TraitBodySyntax, TraitConstantMemberDeclarationSyntax, TraitDeclarationSyntax,
+        TraitDestructorRequirementDeclarationSyntax, TraitFinalizerRequirementDeclarationSyntax, TraitModifiersSyntax,
+        TraitPredicateMemberDeclarationSyntax, TraitPredicateMemberModifiersSyntax,
+        TraitScopeEnterRequirementDeclarationSyntax, TraitScopeExitRequirementDeclarationSyntax,
+        TraitTypeMemberDeclarationSyntax, TrustBoundaryExpressionSyntax, TupleExpressionSyntax, TypeAnnotationSyntax,
         TypeConstructorMemberDeclarationSyntax, TypeExpressionSyntax, TypeFormArgumentListSyntax,
-        TypeFormArgumentSyntax, TypeFormConstructionExpressionSyntax, TypedIdentifierSyntax,
-        UnionDeclarationSyntax, UnitExpressionSyntax, UnnamedTraitImplementationDeclarationSyntax,
-        UsingDeclarationSyntax, WhileExpressionSyntax, WithExpressionSyntax, YieldExpressionSyntax,
+        TypeFormArgumentSyntax, TypeFormConstructionExpressionSyntax, TypedIdentifierSyntax, UnionDeclarationSyntax,
+        UnitExpressionSyntax, UnnamedTraitImplementationDeclarationSyntax, UsingDeclarationSyntax,
+        WhileExpressionSyntax, WithExpressionSyntax, YieldExpressionSyntax,
     };
 
     #[test]
@@ -843,23 +787,15 @@ mod tests {
 
         let eof = SyntaxToken::end_of_file(TextSize::new(4));
 
-        let source_unit = SourceUnitSyntax::builder(snapshot)
-            .tokens([first.clone(), eof.clone()])
-            .build();
+        let source_unit = SourceUnitSyntax::builder(snapshot).tokens([first.clone(), eof.clone()]).build();
 
         assert_eq!(source_unit.kind(), SyntaxKind::SourceUnit);
 
-        assert_eq!(
-            source_unit.full_range(),
-            TextRange::new(TextSize::ZERO, TextSize::new(4))
-        );
+        assert_eq!(source_unit.full_range(), TextRange::new(TextSize::ZERO, TextSize::new(4)));
 
         assert!(!source_unit.is_recovered());
 
-        assert_eq!(
-            source_unit.tokens().collect::<Vec<_>>(),
-            [first, eof.clone()]
-        );
+        assert_eq!(source_unit.tokens().collect::<Vec<_>>(), [first, eof.clone()]);
 
         assert_eq!(source_unit.eof_token(), eof);
     }
@@ -870,9 +806,7 @@ mod tests {
             .tokens([SyntaxToken::end_of_file(TextSize::ZERO)])
             .build();
 
-        let compilation_unit = CompilationUnitSyntax::builder()
-            .source_units([source_unit.clone()])
-            .build();
+        let compilation_unit = CompilationUnitSyntax::builder().source_units([source_unit.clone()]).build();
 
         assert_eq!(compilation_unit.kind(), SyntaxKind::CompilationUnit);
         assert_eq!(compilation_unit.source_units(), &[source_unit]);
@@ -885,9 +819,7 @@ mod tests {
             .tokens([SyntaxToken::end_of_file(TextSize::ZERO)])
             .build();
 
-        let compilation_unit = CompilationUnitSyntax::builder()
-            .source_units([source_unit.clone()])
-            .build();
+        let compilation_unit = CompilationUnitSyntax::builder().source_units([source_unit.clone()]).build();
 
         assert_node_kind(&source_unit, SyntaxKind::SourceUnit);
         assert_node_kind(&compilation_unit, SyntaxKind::CompilationUnit);
@@ -898,28 +830,19 @@ mod tests {
         let snapshot = test_snapshot("syntax-test", "  func// tail");
         let leading = SyntaxTrivia::whitespace(TextRange::new(TextSize::ZERO, TextSize::new(2)));
 
-        let trailing =
-            SyntaxTrivia::line_comment(TextRange::new(TextSize::new(6), TextSize::new(13)));
+        let trailing = SyntaxTrivia::line_comment(TextRange::new(TextSize::new(6), TextSize::new(13)));
 
-        let token = SyntaxToken::new(
-            SyntaxKind::FuncKeyword,
-            TextRange::new(TextSize::new(2), TextSize::new(6)),
-        )
-        .with_leading_trivia([leading])
-        .with_trailing_trivia([trailing]);
+        let token = SyntaxToken::new(SyntaxKind::FuncKeyword, TextRange::new(TextSize::new(2), TextSize::new(6)))
+            .with_leading_trivia([leading])
+            .with_trailing_trivia([trailing]);
 
         let source_unit = SourceUnitSyntax::builder(snapshot)
             .tokens([token, SyntaxToken::end_of_file(TextSize::new(13))])
             .build();
 
-        assert_eq!(
-            source_unit.full_text_from(source_unit.source().text()),
-            "  func// tail"
-        );
+        assert_eq!(source_unit.full_text_from(source_unit.source().text()), "  func// tail");
 
-        let compilation_unit = CompilationUnitSyntax::builder()
-            .source_units([source_unit])
-            .build();
+        let compilation_unit = CompilationUnitSyntax::builder().source_units([source_unit]).build();
 
         assert_eq!(compilation_unit.full_text(), "  func// tail");
     }
@@ -951,16 +874,11 @@ mod tests {
         let func = func_keyword_with_trailing_space();
 
         let skipped_token =
-            SyntaxToken::invalid(TextRange::new(TextSize::new(5), TextSize::new(6)))
-                .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(
-                    TextSize::new(6),
-                    TextSize::new(7),
-                ))]);
+            SyntaxToken::invalid(TextRange::new(TextSize::new(5), TextSize::new(6))).with_trailing_trivia([
+                SyntaxTrivia::whitespace(TextRange::new(TextSize::new(6), TextSize::new(7))),
+            ]);
 
-        let main = SyntaxToken::new(
-            SyntaxKind::IdentifierToken,
-            TextRange::new(TextSize::new(7), TextSize::new(11)),
-        );
+        let main = SyntaxToken::new(SyntaxKind::IdentifierToken, TextRange::new(TextSize::new(7), TextSize::new(11)));
 
         let eof = SyntaxToken::end_of_file(TextSize::new(11));
         let mut builder = SourceUnitSyntax::builder(snapshot);
@@ -988,10 +906,7 @@ mod tests {
         assert_eq!(skipped.kind(), SyntaxKind::SkippedSyntax);
         assert!(skipped.is_recovered());
 
-        assert_eq!(
-            skipped.full_range(),
-            TextRange::new(TextSize::new(5), TextSize::new(7))
-        );
+        assert_eq!(skipped.full_range(), TextRange::new(TextSize::new(5), TextSize::new(7)));
 
         assert_eq!(skipped.tokens().collect::<Vec<_>>(), [skipped_token]);
         assert_eq!(skipped.full_text(), "@ ");
@@ -1008,10 +923,7 @@ mod tests {
             ))
             .build();
 
-        let comma = SyntaxToken::new(
-            SyntaxKind::CommaToken,
-            TextRange::new(TextSize::new(1), TextSize::new(2)),
-        );
+        let comma = SyntaxToken::new(SyntaxKind::CommaToken, TextRange::new(TextSize::new(1), TextSize::new(2)));
 
         let second = IdentifierListItemSyntax::builder(snapshot.clone())
             .identifier_token(SyntaxToken::new(
@@ -1061,15 +973,9 @@ mod tests {
         assert_eq!(source_unit.full_text(), "module main;");
         assert_eq!(declaration.full_text(), "module main;");
 
-        assert_eq!(
-            declaration.module_keyword().kind(),
-            SyntaxKind::ModuleKeyword
-        );
+        assert_eq!(declaration.module_keyword().kind(), SyntaxKind::ModuleKeyword);
 
-        assert_eq!(
-            declaration.semicolon_token().kind(),
-            SyntaxKind::SemicolonToken
-        );
+        assert_eq!(declaration.semicolon_token().kind(), SyntaxKind::SemicolonToken);
 
         assert_eq!(declaration.module_path().full_text(), "main");
         assert!(source_unit.block_module_declarations().next().is_none());
@@ -1095,10 +1001,7 @@ mod tests {
         assert_eq!(source_unit.full_text(), "module main {}");
         assert!(source_unit.source_unit_module_declaration().is_none());
 
-        assert_eq!(
-            declaration.module_keyword().kind(),
-            SyntaxKind::ModuleKeyword
-        );
+        assert_eq!(declaration.module_keyword().kind(), SyntaxKind::ModuleKeyword);
 
         assert_eq!(declaration.module_path().full_text(), "main ");
         assert_eq!(declaration.module_body().full_text(), "{}");
@@ -1184,17 +1087,9 @@ mod tests {
         assert_eq!(source_unit.full_text(), "const Answer: Int = 42;");
         assert_eq!(declaration.full_text(), "const Answer: Int = 42;");
 
-        assert!(
-            declaration
-                .constant_modifiers()
-                .visibility_token()
-                .is_none()
-        );
+        assert!(declaration.constant_modifiers().visibility_token().is_none());
 
-        assert_eq!(
-            declaration.identifier_token().kind(),
-            SyntaxKind::IdentifierToken
-        );
+        assert_eq!(declaration.identifier_token().kind(), SyntaxKind::IdentifierToken);
     }
 
     #[test]
@@ -1217,10 +1112,7 @@ mod tests {
         assert_eq!(source_unit.full_text(), "func main() {}");
         assert_eq!(declaration.full_text(), "func main() {}");
 
-        assert_eq!(
-            declaration.identifier_token().kind(),
-            SyntaxKind::IdentifierToken
-        );
+        assert_eq!(declaration.identifier_token().kind(), SyntaxKind::IdentifierToken);
 
         assert_eq!(declaration.parameter_list().full_text(), "() ");
         assert!(declaration.callable_body_block_expression().is_some());
@@ -1246,10 +1138,7 @@ mod tests {
         assert_eq!(source_unit.full_text(), "trait Display {}");
         assert_eq!(declaration.full_text(), "trait Display {}");
 
-        assert_eq!(
-            declaration.identifier_token().kind(),
-            SyntaxKind::IdentifierToken
-        );
+        assert_eq!(declaration.identifier_token().kind(), SyntaxKind::IdentifierToken);
 
         assert_eq!(declaration.trait_body().full_text(), "{}");
     }
@@ -1273,26 +1162,18 @@ mod tests {
             .tokens([eof])
             .build();
 
-        let inherent_declarations = source_unit
-            .inherent_implementation_declarations()
-            .collect::<Vec<_>>();
+        let inherent_declarations = source_unit.inherent_implementation_declarations().collect::<Vec<_>>();
 
-        let unnamed_declarations = source_unit
-            .unnamed_trait_implementation_declarations()
-            .collect::<Vec<_>>();
+        let unnamed_declarations = source_unit.unnamed_trait_implementation_declarations().collect::<Vec<_>>();
 
-        let named_declarations = source_unit
-            .named_trait_implementation_declarations()
-            .collect::<Vec<_>>();
+        let named_declarations = source_unit.named_trait_implementation_declarations().collect::<Vec<_>>();
 
         let [inherent] = inherent_declarations.as_slice() else {
             panic!("expected one inherent implementation declaration: {inherent_declarations:?}");
         };
 
         let [unnamed] = unnamed_declarations.as_slice() else {
-            panic!(
-                "expected one unnamed trait implementation declaration: {unnamed_declarations:?}"
-            );
+            panic!("expected one unnamed trait implementation declaration: {unnamed_declarations:?}");
         };
 
         let [named] = named_declarations.as_slice() else {
@@ -1304,10 +1185,7 @@ mod tests {
             "impl Point {} impl Point(Equatable) {} impl PointEq = Point(Equatable) {}"
         );
 
-        assert_eq!(
-            inherent.implementation_subject().path().full_text(),
-            "Point "
-        );
+        assert_eq!(inherent.implementation_subject().path().full_text(), "Point ");
 
         assert_eq!(unnamed.trait_application().path().full_text(), "Equatable");
         assert_eq!(named.identifier_token().kind(), SyntaxKind::IdentifierToken);
@@ -1468,19 +1346,12 @@ mod tests {
 
     fn assert_send_sync<T: Send + Sync>() {}
 
-    fn source_unit_module_declaration(
-        snapshot: SourceSnapshot,
-    ) -> SourceUnitModuleDeclarationSyntax {
-        let mut builder =
-            SourceUnitModuleDeclarationSyntax::builder(snapshot.clone(), TextSize::ZERO);
+    fn source_unit_module_declaration(snapshot: SourceSnapshot) -> SourceUnitModuleDeclarationSyntax {
+        let mut builder = SourceUnitModuleDeclarationSyntax::builder(snapshot.clone(), TextSize::ZERO);
 
-        builder.push_module_directives(
-            ModuleDirectivesSyntax::builder(snapshot.clone(), TextSize::ZERO).build(),
-        );
+        builder.push_module_directives(ModuleDirectivesSyntax::builder(snapshot.clone(), TextSize::ZERO).build());
 
-        builder.push_module_modifiers(
-            ModuleModifiersSyntax::builder(snapshot.clone(), TextSize::ZERO).build(),
-        );
+        builder.push_module_modifiers(ModuleModifiersSyntax::builder(snapshot.clone(), TextSize::ZERO).build());
 
         builder.push_module_keyword(module_keyword());
         builder.push_module_path(identifier_path(snapshot.clone(), 7, 11));
@@ -1497,28 +1368,16 @@ mod tests {
         block_module_declaration_at(snapshot, 0)
     }
 
-    fn block_module_declaration_at(
-        snapshot: SourceSnapshot,
-        start: u32,
-    ) -> BlockModuleDeclarationSyntax {
-        let mut builder =
-            BlockModuleDeclarationSyntax::builder(snapshot.clone(), TextSize::new(start));
+    fn block_module_declaration_at(snapshot: SourceSnapshot, start: u32) -> BlockModuleDeclarationSyntax {
+        let mut builder = BlockModuleDeclarationSyntax::builder(snapshot.clone(), TextSize::new(start));
 
-        builder.push_module_directives(
-            ModuleDirectivesSyntax::builder(snapshot.clone(), TextSize::new(start)).build(),
-        );
+        builder.push_module_directives(ModuleDirectivesSyntax::builder(snapshot.clone(), TextSize::new(start)).build());
 
-        builder.push_module_modifiers(
-            ModuleModifiersSyntax::builder(snapshot.clone(), TextSize::new(start)).build(),
-        );
+        builder.push_module_modifiers(ModuleModifiersSyntax::builder(snapshot.clone(), TextSize::new(start)).build());
 
         builder.push_module_keyword(module_keyword_at(start));
 
-        builder.push_module_path(identifier_path_with_trailing_space(
-            snapshot.clone(),
-            start + 7,
-            start + 11,
-        ));
+        builder.push_module_path(identifier_path_with_trailing_space(snapshot.clone(), start + 7, start + 11));
 
         builder.push_module_body(module_body_at(snapshot, start + 12));
 
@@ -1583,9 +1442,7 @@ mod tests {
         let typed_source = snapshot.clone();
         let mut builder = ConstantDeclarationSyntax::builder(snapshot.clone(), TextSize::ZERO);
 
-        builder.push_constant_modifiers(
-            ConstantModifiersSyntax::builder(snapshot, TextSize::ZERO).build(),
-        );
+        builder.push_constant_modifiers(ConstantModifiersSyntax::builder(snapshot, TextSize::ZERO).build());
 
         builder.push_const_keyword(keyword(SyntaxKind::ConstKeyword, 0, 5, true));
         builder.push_typed_identifier(typed_identifier(typed_source, 6, 12, 14, 17, true));
@@ -1599,13 +1456,9 @@ mod tests {
     fn function_declaration(snapshot: SourceSnapshot) -> FunctionDeclarationSyntax {
         let mut builder = FunctionDeclarationSyntax::builder(snapshot.clone(), TextSize::ZERO);
 
-        builder.push_function_directives(
-            FunctionDirectivesSyntax::builder(snapshot.clone(), TextSize::ZERO).build(),
-        );
+        builder.push_function_directives(FunctionDirectivesSyntax::builder(snapshot.clone(), TextSize::ZERO).build());
 
-        builder.push_function_modifiers(
-            FunctionModifiersSyntax::builder(snapshot.clone(), TextSize::ZERO).build(),
-        );
+        builder.push_function_modifiers(FunctionModifiersSyntax::builder(snapshot.clone(), TextSize::ZERO).build());
 
         builder.push_func_keyword(func_keyword_with_trailing_space());
 
@@ -1616,9 +1469,7 @@ mod tests {
 
         builder.push_parameter_list(parameter_list(snapshot.clone()));
 
-        builder.push_callable_body_block_expression(callable_body_block_expression(
-            snapshot, 12, false,
-        ));
+        builder.push_callable_body_block_expression(callable_body_block_expression(snapshot, 12, false));
 
         builder.build()
     }
@@ -1626,30 +1477,22 @@ mod tests {
     fn trait_declaration(snapshot: SourceSnapshot) -> TraitDeclarationSyntax {
         let mut builder = TraitDeclarationSyntax::builder(snapshot.clone(), TextSize::ZERO);
 
-        builder.push_trait_modifiers(
-            TraitModifiersSyntax::builder(snapshot.clone(), TextSize::ZERO).build(),
-        );
+        builder.push_trait_modifiers(TraitModifiersSyntax::builder(snapshot.clone(), TextSize::ZERO).build());
 
         builder.push_trait_keyword(
-            SyntaxToken::new(
-                SyntaxKind::TraitKeyword,
-                TextRange::new(TextSize::ZERO, TextSize::new(5)),
-            )
-            .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(
-                TextSize::new(5),
-                TextSize::new(6),
-            ))]),
+            SyntaxToken::new(SyntaxKind::TraitKeyword, TextRange::new(TextSize::ZERO, TextSize::new(5)))
+                .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(
+                    TextSize::new(5),
+                    TextSize::new(6),
+                ))]),
         );
 
         builder.push_identifier_token(
-            SyntaxToken::new(
-                SyntaxKind::IdentifierToken,
-                TextRange::new(TextSize::new(6), TextSize::new(13)),
-            )
-            .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(
-                TextSize::new(13),
-                TextSize::new(14),
-            ))]),
+            SyntaxToken::new(SyntaxKind::IdentifierToken, TextRange::new(TextSize::new(6), TextSize::new(13)))
+                .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(
+                    TextSize::new(13),
+                    TextSize::new(14),
+                ))]),
         );
 
         builder.push_trait_body(trait_body(snapshot));
@@ -1662,25 +1505,13 @@ mod tests {
         start: u32,
         has_trailing_space: bool,
     ) -> InherentImplementationDeclarationSyntax {
-        let mut builder = InherentImplementationDeclarationSyntax::builder(
-            snapshot.clone(),
-            TextSize::new(start),
-        );
+        let mut builder = InherentImplementationDeclarationSyntax::builder(snapshot.clone(), TextSize::new(start));
 
         builder.push_impl_keyword(keyword(SyntaxKind::ImplKeyword, start, start + 4, true));
 
-        builder.push_implementation_subject(implementation_subject(
-            snapshot.clone(),
-            start + 5,
-            start + 10,
-            true,
-        ));
+        builder.push_implementation_subject(implementation_subject(snapshot.clone(), start + 5, start + 10, true));
 
-        builder.push_implementation_body(implementation_body(
-            snapshot,
-            start + 11,
-            has_trailing_space,
-        ));
+        builder.push_implementation_body(implementation_body(snapshot, start + 11, has_trailing_space));
 
         builder.build()
     }
@@ -1690,35 +1521,18 @@ mod tests {
         start: u32,
         has_trailing_space: bool,
     ) -> UnnamedTraitImplementationDeclarationSyntax {
-        let mut builder = UnnamedTraitImplementationDeclarationSyntax::builder(
-            snapshot.clone(),
-            TextSize::new(start),
-        );
+        let mut builder = UnnamedTraitImplementationDeclarationSyntax::builder(snapshot.clone(), TextSize::new(start));
 
         builder.push_impl_keyword(keyword(SyntaxKind::ImplKeyword, start, start + 4, true));
 
-        builder.push_implementation_subject(implementation_subject(
-            snapshot.clone(),
-            start + 5,
-            start + 10,
-            false,
-        ));
+        builder.push_implementation_subject(implementation_subject(snapshot.clone(), start + 5, start + 10, false));
 
         builder.push_open_paren_token(token(SyntaxKind::OpenParenToken, start + 10, start + 11));
         builder.push_trait_application(trait_application(snapshot.clone(), start + 11, start + 20));
 
-        builder.push_close_paren_token(keyword(
-            SyntaxKind::CloseParenToken,
-            start + 20,
-            start + 21,
-            true,
-        ));
+        builder.push_close_paren_token(keyword(SyntaxKind::CloseParenToken, start + 20, start + 21, true));
 
-        builder.push_implementation_body(implementation_body(
-            snapshot,
-            start + 22,
-            has_trailing_space,
-        ));
+        builder.push_implementation_body(implementation_body(snapshot, start + 22, has_trailing_space));
 
         builder.build()
     }
@@ -1727,43 +1541,20 @@ mod tests {
         snapshot: SourceSnapshot,
         start: u32,
     ) -> NamedTraitImplementationDeclarationSyntax {
-        let mut builder = NamedTraitImplementationDeclarationSyntax::builder(
-            snapshot.clone(),
-            TextSize::new(start),
-        );
+        let mut builder = NamedTraitImplementationDeclarationSyntax::builder(snapshot.clone(), TextSize::new(start));
 
         builder.push_impl_keyword(keyword(SyntaxKind::ImplKeyword, start, start + 4, true));
 
-        builder.push_identifier_token(keyword(
-            SyntaxKind::IdentifierToken,
-            start + 5,
-            start + 12,
-            true,
-        ));
+        builder.push_identifier_token(keyword(SyntaxKind::IdentifierToken, start + 5, start + 12, true));
 
-        builder.push_equals_token(keyword(
-            SyntaxKind::EqualsToken,
-            start + 13,
-            start + 14,
-            true,
-        ));
+        builder.push_equals_token(keyword(SyntaxKind::EqualsToken, start + 13, start + 14, true));
 
-        builder.push_implementation_subject(implementation_subject(
-            snapshot.clone(),
-            start + 15,
-            start + 20,
-            false,
-        ));
+        builder.push_implementation_subject(implementation_subject(snapshot.clone(), start + 15, start + 20, false));
 
         builder.push_open_paren_token(token(SyntaxKind::OpenParenToken, start + 20, start + 21));
         builder.push_trait_application(trait_application(snapshot.clone(), start + 21, start + 30));
 
-        builder.push_close_paren_token(keyword(
-            SyntaxKind::CloseParenToken,
-            start + 30,
-            start + 31,
-            true,
-        ));
+        builder.push_close_paren_token(keyword(SyntaxKind::CloseParenToken, start + 30, start + 31, true));
 
         builder.push_implementation_body(implementation_body(snapshot, start + 32, false));
 

@@ -46,8 +46,7 @@ fn main() {
     println!("cargo:rerun-if-env-changed=BRAY_NATIVE_TOOLCHAIN_IDENTITY");
 
     let manifest = PathBuf::from(
-        env::var_os("CARGO_MANIFEST_DIR")
-            .unwrap_or_else(|| panic!("Cargo must provide CARGO_MANIFEST_DIR")),
+        env::var_os("CARGO_MANIFEST_DIR").unwrap_or_else(|| panic!("Cargo must provide CARGO_MANIFEST_DIR")),
     );
 
     if env::var_os("CARGO_FEATURE_TEMPORAL").is_some() {
@@ -71,9 +70,7 @@ fn build_temporal(manifest: &Path) {
     verify_files(&tzdata, TZDATA_FILES, TZDATA_DIGEST, "timezone database");
     verify_provider(&provider, &provenance.provider);
 
-    let out = PathBuf::from(
-        env::var_os("OUT_DIR").unwrap_or_else(|| panic!("Cargo must provide OUT_DIR")),
-    );
+    let out = PathBuf::from(env::var_os("OUT_DIR").unwrap_or_else(|| panic!("Cargo must provide OUT_DIR")));
 
     let embedded = out.join("bray_tzdata.inc");
 
@@ -134,19 +131,11 @@ struct ProviderPartition {
 }
 
 fn read_provenance(path: &Path) -> TemporalProvenance {
-    let bytes = fs::read(path).unwrap_or_else(|error| {
-        panic!(
-            "could not read temporal provenance {}: {error}",
-            path.display()
-        )
-    });
+    let bytes =
+        fs::read(path).unwrap_or_else(|error| panic!("could not read temporal provenance {}: {error}", path.display()));
 
-    serde_json::from_slice(&bytes).unwrap_or_else(|error| {
-        panic!(
-            "could not decode temporal provenance {}: {error}",
-            path.display()
-        )
-    })
+    serde_json::from_slice(&bytes)
+        .unwrap_or_else(|error| panic!("could not decode temporal provenance {}: {error}", path.display()))
 }
 
 fn verify_provider(root: &Path, provenance: &ProviderProvenance) {
@@ -161,11 +150,7 @@ fn verify_provider(root: &Path, provenance: &ProviderProvenance) {
         "temporal provider partition provenance is incomplete"
     );
 
-    for (actual, expected) in provenance
-        .capability_partitions
-        .iter()
-        .zip(PROVIDER_PARTITIONS)
-    {
+    for (actual, expected) in provenance.capability_partitions.iter().zip(PROVIDER_PARTITIONS) {
         assert_eq!(
             (actual.capability.as_str(), actual.translation_unit.as_str()),
             *expected,
@@ -185,12 +170,7 @@ fn verify_provider(root: &Path, provenance: &ProviderProvenance) {
         .map(String::as_str)
         .collect::<Vec<_>>();
 
-    verify_files(
-        root,
-        &files,
-        &provenance.source_files_sha256,
-        "temporal provider",
-    );
+    verify_files(root, &files, &provenance.source_files_sha256, "temporal provider");
 }
 
 fn configure_discardable_sections(native: &mut cc::Build) {
@@ -207,9 +187,8 @@ fn verify_files(root: &Path, files: &[&str], expected: &str, name: &str) {
     for file in files {
         let path = root.join(file);
 
-        let bytes = fs::read(&path).unwrap_or_else(|error| {
-            panic!("could not read pinned {name} {}: {error}", path.display())
-        });
+        let bytes =
+            fs::read(&path).unwrap_or_else(|error| panic!("could not read pinned {name} {}: {error}", path.display()));
 
         let bytes = canonical_text(&bytes);
 
@@ -227,10 +206,7 @@ fn verify_files(root: &Path, files: &[&str], expected: &str, name: &str) {
 
     let actual = format!("{:x}", hasher.finalize());
 
-    assert_eq!(
-        actual, expected,
-        "pinned {name} content does not match provenance"
-    );
+    assert_eq!(actual, expected, "pinned {name} content does not match provenance");
 }
 
 fn write_embedded_tzdata(root: &Path, destination: &Path) {
@@ -239,20 +215,16 @@ fn write_embedded_tzdata(root: &Path, destination: &Path) {
     );
 
     for (index, file) in TZDATA_FILES.iter().enumerate() {
-        let bytes = fs::read(root.join(file))
-            .unwrap_or_else(|error| panic!("could not embed timezone data {file}: {error}"));
+        let bytes =
+            fs::read(root.join(file)).unwrap_or_else(|error| panic!("could not embed timezone data {file}: {error}"));
 
         let bytes = canonical_text(&bytes);
 
-        write!(
-            source,
-            "static constexpr unsigned char BRAY_TZDATA_{index}[] = {{"
-        )
-        .unwrap_or_else(|_| panic!("generated timezone source must be writable"));
+        write!(source, "static constexpr unsigned char BRAY_TZDATA_{index}[] = {{")
+            .unwrap_or_else(|_| panic!("generated timezone source must be writable"));
 
         for &byte in bytes.iter() {
-            write!(source, "{byte},")
-                .unwrap_or_else(|_| panic!("generated timezone source must be writable"));
+            write!(source, "{byte},").unwrap_or_else(|_| panic!("generated timezone source must be writable"));
         }
 
         source.push_str("};\n");
@@ -261,17 +233,13 @@ fn write_embedded_tzdata(root: &Path, destination: &Path) {
     source.push_str("static constexpr BrayEmbeddedFile BRAY_TZDATA_FILES[] = {\n");
 
     for (index, file) in TZDATA_FILES.iter().enumerate() {
-        writeln!(
-            source,
-            "    {{\"{file}\", BRAY_TZDATA_{index}, sizeof(BRAY_TZDATA_{index})}},"
-        )
-        .unwrap_or_else(|_| panic!("generated timezone source must be writable"));
+        writeln!(source, "    {{\"{file}\", BRAY_TZDATA_{index}, sizeof(BRAY_TZDATA_{index})}},")
+            .unwrap_or_else(|_| panic!("generated timezone source must be writable"));
     }
 
     source.push_str("};\n");
 
-    fs::write(destination, source)
-        .unwrap_or_else(|error| panic!("could not write embedded timezone source: {error}"));
+    fs::write(destination, source).unwrap_or_else(|error| panic!("could not write embedded timezone source: {error}"));
 }
 
 fn canonical_text(bytes: &[u8]) -> Cow<'_, [u8]> {

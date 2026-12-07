@@ -1,8 +1,8 @@
 use bray_symbols_derive::SemanticValue;
 
 use crate::{
-    AnySymbolId, CallableSymbolId, ImplementationSymbolId, PredicateDefinitionSymbolId,
-    SemanticIds, SymbolIds, TraitSymbolId,
+    AnySymbolId, CallableSymbolId, ImplementationSymbolId, PredicateDefinitionSymbolId, SemanticIds, SymbolIds,
+    TraitSymbolId,
 };
 
 /// A validated symbol definition that can produce a callable value.
@@ -46,10 +46,7 @@ pub struct TraitApplicationData<I: SemanticIds = SymbolIds> {
 impl<I: SemanticIds> TraitApplicationData<I> {
     /// Creates a trait application from its definition and ordered substitution.
     pub const fn new(definition: I::Symbol<TraitSymbolId>, substitution: I::Substitution) -> Self {
-        Self {
-            definition,
-            substitution,
-        }
+        Self { definition, substitution }
     }
 
     /// Returns the applied trait definition.
@@ -73,10 +70,7 @@ pub struct CallableInstanceData<I: SemanticIds = SymbolIds> {
 impl<I: SemanticIds> CallableInstanceData<I> {
     /// Creates a callable instance from its definition and ordered substitution.
     pub const fn new(definition: I::Symbol<CallableDefinitionId>, substitution: I::Substitution) -> Self {
-        Self {
-            definition,
-            substitution,
-        }
+        Self { definition, substitution }
     }
 
     /// Returns the exact callable definition.
@@ -100,10 +94,7 @@ pub struct PredicateInstanceData<I: SemanticIds = SymbolIds> {
 impl<I: SemanticIds> PredicateInstanceData<I> {
     /// Creates one predicate instance from its definition and ordered substitution.
     pub const fn new(definition: I::Symbol<PredicateDefinitionSymbolId>, substitution: I::Substitution) -> Self {
-        Self {
-            definition,
-            substitution,
-        }
+        Self { definition, substitution }
     }
 
     /// Returns the exact predicate definition.
@@ -127,10 +118,7 @@ pub struct ImplementationInstanceData<I: SemanticIds = SymbolIds> {
 impl<I: SemanticIds> ImplementationInstanceData<I> {
     /// Creates an implementation instance from its definition and ordered substitution.
     pub const fn new(definition: I::Symbol<ImplementationSymbolId>, substitution: I::Substitution) -> Self {
-        Self {
-            definition,
-            substitution,
-        }
+        Self { definition, substitution }
     }
 
     /// Returns the selected implementation definition.

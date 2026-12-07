@@ -1,6 +1,6 @@
 use crate::test_support::{
-    AWAIT_IN_SYNCHRONOUS_CALLABLE_SOURCE,
-    assert_expression_representation, compilation, only_call_selection, source_callable_body_key,
+    AWAIT_IN_SYNCHRONOUS_CALLABLE_SOURCE, assert_expression_representation, compilation, only_call_selection,
+    source_callable_body_key,
 };
 use bray_bound_tree::{BoundCallResult, SemanticSelection};
 use bray_compiler_known::RepresentationRole;
@@ -9,7 +9,8 @@ use bray_testing::assert_goal_state_diagnostic_kind;
 
 #[test]
 fn unresolved_async_inputs_retain_name_resolution_diagnostics() {
-    let checked = compilation(r#"
+    let checked = compilation(
+        r#"
         module app;
 
         async func pass<T>(pos value: T) -> T
@@ -22,11 +23,17 @@ fn unresolved_async_inputs_retain_name_resolution_diagnostics() {
             let value = await pass<MissingType<(u32, u32)>>(input);
             return value.value.0;
         }
-    "#);
+    "#,
+    );
 
-    assert!(checked.check_diagnostics().iter().any(|diagnostic|
-        diagnostic.kind() == DiagnosticKind::BindingUnresolvedName),
-        "{:?}", checked.check_diagnostics());
+    assert!(
+        checked
+            .check_diagnostics()
+            .iter()
+            .any(|diagnostic| diagnostic.kind() == DiagnosticKind::BindingUnresolvedName),
+        "{:?}",
+        checked.check_diagnostics()
+    );
 }
 
 #[test]
@@ -42,10 +49,7 @@ fn async_analysis_reports_awaits_in_synchronous_callables() {
 
     assert_eq!(analysis.value().suspensions().len(), 1);
 
-    assert_goal_state_diagnostic_kind(
-        analysis.diagnostics(),
-        DiagnosticKind::CheckingAwaitOutsideAsyncCallable,
-    );
+    assert_goal_state_diagnostic_kind(analysis.diagnostics(), DiagnosticKind::CheckingAwaitOutsideAsyncCallable);
 
     assert!(
         analysis
@@ -135,12 +139,7 @@ fn a_future_parameter_can_suspend_without_a_local_producer() {
         .value()
         .suspensions()
         .iter()
-        .filter(|point| {
-            matches!(
-                point.kind(),
-                bray_bound_tree::AsyncSuspensionKind::Await { .. }
-            )
-        })
+        .filter(|point| matches!(point.kind(), bray_bound_tree::AsyncSuspensionKind::Await { .. }))
         .collect::<Vec<_>>();
 
     let [suspension] = awaits.as_slice() else {
@@ -153,7 +152,8 @@ fn a_future_parameter_can_suspend_without_a_local_producer() {
 
 #[test]
 fn asynchronous_calls_publish_target_specific_future_types() {
-    let compilation = compilation(r#"
+    let compilation = compilation(
+        r#"
         module app;
 
         func main()
@@ -165,7 +165,8 @@ fn asynchronous_calls_publish_target_specific_future_types() {
         {
             return 1;
         }
-    "#);
+    "#,
+    );
 
     let key = source_callable_body_key(&compilation);
 
@@ -195,12 +196,7 @@ fn asynchronous_calls_publish_target_specific_future_types() {
 
     assert_eq!(result.ty(), future.future_type());
 
-    assert_expression_representation(
-        &compilation,
-        types.value(),
-        selection.expression(),
-        RepresentationRole::Future,
-    );
+    assert_expression_representation(&compilation, types.value(), selection.expression(), RepresentationRole::Future);
 }
 
 #[test]
@@ -243,24 +239,35 @@ fn await_result_owns_cleanup_until_the_local_binding_commits() {
 
     assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
 
-    let awaits = bound.value().tree().expressions().filter_map(|(id, expression)| {
-        matches!(expression, bray_bound_tree::BoundExpression::Await(_)).then_some(id)
-    }).collect::<Vec<_>>();
+    let awaits = bound
+        .value()
+        .tree()
+        .expressions()
+        .filter_map(|(id, expression)| matches!(expression, bray_bound_tree::BoundExpression::Await(_)).then_some(id))
+        .collect::<Vec<_>>();
 
     assert_eq!(awaits.len(), 2);
 
-    let local = storage.value().identity_entries().find_map(|(id, identity)| {
-        matches!(identity, bray_bound_tree::StorageIdentity::LocalOwned(_)).then_some(id)
-    }).expect("guard has local storage");
+    let local = storage
+        .value()
+        .identity_entries()
+        .find_map(|(id, identity)| matches!(identity, bray_bound_tree::StorageIdentity::LocalOwned(_)).then_some(id))
+        .expect("guard has local storage");
 
-    let result = storage.value().identity_entries().find_map(|(id, identity)| {
-        (identity == bray_bound_tree::StorageIdentity::Temporary(awaits[0])).then_some(id)
-    }).expect("await has result storage");
+    let result = storage
+        .value()
+        .identity_entries()
+        .find_map(|(id, identity)| (identity == bray_bound_tree::StorageIdentity::Temporary(awaits[0])).then_some(id))
+        .expect("await has result storage");
 
     let mut completed = false;
 
     for exit in flow.value().exits().iter().filter(|exit| exit.exit() == awaits[0].into()) {
-        assert!(!exit.initialization().is_live(local), "uncommitted local cannot own cleanup: {exit:?}");
+        assert!(
+            !exit.initialization().is_live(local),
+            "uncommitted local cannot own cleanup: {exit:?}"
+        );
+
         completed |= exit.initialization().is_live(result);
     }
 
@@ -303,11 +310,7 @@ fn suspension_retains_unused_cleanup_owners_and_their_dependencies() {
             .async_analysis(key)
             .expect("fixture callable must complete async analysis");
 
-        assert!(
-            !analysis.diagnostics().has_errors(),
-            "{:?}",
-            analysis.diagnostics()
-        );
+        assert!(!analysis.diagnostics().has_errors(), "{:?}", analysis.diagnostics());
 
         let suspension = analysis
             .value()
@@ -334,9 +337,7 @@ fn suspension_retains_unused_cleanup_owners_and_their_dependencies() {
                         Some(bray_bound_tree::StorageIdentity::LocalOwned(_))
                     )
             })
-            .map(|requirement| {
-                bray_bound_tree::BoundDependencySubject::Storage(requirement.identity())
-            })
+            .map(|requirement| bray_bound_tree::BoundDependencySubject::Storage(requirement.identity()))
             .collect::<Vec<_>>();
 
         assert_eq!(
@@ -353,10 +354,10 @@ fn suspension_retains_unused_cleanup_owners_and_their_dependencies() {
         }
 
         assert_eq!(
-            snapshot.cleanup_retention().iter().any(|subject| matches!(
-                subject,
-                bray_bound_tree::BoundDependencySubject::BorrowCapability(_)
-            )),
+            snapshot
+                .cleanup_retention()
+                .iter()
+                .any(|subject| matches!(subject, bray_bound_tree::BoundDependencySubject::BorrowCapability(_))),
             pending,
             "cleanup keeps the loan until consumption, even without an ordinary read"
         );
@@ -395,19 +396,13 @@ fn implicit_cleanup_retains_the_pending_return_dependency() {
 
     let key = crate::test_support::source_function_body_key(&application, "main");
 
-    let liveness = application
-        .liveness(key.clone())
-        .expect("fixture `liveness` call must succeed");
+    let liveness = application.liveness(key.clone()).expect("fixture `liveness` call must succeed");
 
     let analysis = application
         .async_analysis(key)
         .expect("fixture callable must complete async analysis");
 
-    assert!(
-        !analysis.diagnostics().has_errors(),
-        "{:?}",
-        analysis.diagnostics()
-    );
+    assert!(!analysis.diagnostics().has_errors(), "{:?}", analysis.diagnostics());
 
     let point = analysis
         .value()
@@ -464,26 +459,18 @@ fn iteration_cleanup_retains_the_pending_expression_result() {
 
     let key = crate::test_support::source_function_body_key(&application, "main");
 
-    let unit = application
-        .bound_unit(key.clone())
-        .expect("iteration result binds");
+    let unit = application.bound_unit(key.clone()).expect("iteration result binds");
 
     let iteration = unit
         .value()
         .tree()
         .expressions()
-        .find_map(|(id, expression)| {
-            matches!(expression, bray_bound_tree::BoundExpression::For(_)).then_some(id)
-        })
+        .find_map(|(id, expression)| matches!(expression, bray_bound_tree::BoundExpression::For(_)).then_some(id))
         .expect("fixture has a result-producing iteration");
 
-    let liveness = application
-        .liveness(key.clone())
-        .expect("iteration result liveness publishes");
+    let liveness = application.liveness(key.clone()).expect("iteration result liveness publishes");
 
-    let analysis = application
-        .async_analysis(key.clone())
-        .expect("iteration cleanup publishes");
+    let analysis = application.async_analysis(key.clone()).expect("iteration cleanup publishes");
 
     let point = analysis
         .value()
@@ -500,16 +487,14 @@ fn iteration_cleanup_retains_the_pending_expression_result() {
         .live_across_scopes()
         .iter()
         .filter(|entry| {
-            entry.scope() == bray_bound_tree::StorageScope::Iteration(iteration)
-                && entry.exit() == iteration.into()
+            entry.scope() == bray_bound_tree::StorageScope::Iteration(iteration) && entry.exit() == iteration.into()
         })
         .collect::<Vec<_>>();
 
     assert!(
-        retained.iter().any(|entry| matches!(
-            entry.subject(),
-            bray_bound_tree::BoundDependencySubject::BorrowCapability(_)
-        )),
+        retained
+            .iter()
+            .any(|entry| matches!(entry.subject(), bray_bound_tree::BoundDependencySubject::BorrowCapability(_))),
         "{retained:?}"
     );
 
@@ -520,9 +505,7 @@ fn iteration_cleanup_retains_the_pending_expression_result() {
         );
     }
 
-    let lowered = application
-        .lowered_unit(key)
-        .expect("pending iteration result lowers");
+    let lowered = application.lowered_unit(key).expect("pending iteration result lowers");
 
     assert!(
         lowered
@@ -563,11 +546,7 @@ fn moving_the_finalizer_owner_out_does_not_schedule_cleanup() {
         .async_analysis(key)
         .expect("fixture callable must complete async analysis");
 
-    assert!(
-        !analysis.diagnostics().has_errors(),
-        "{:?}",
-        analysis.diagnostics()
-    );
+    assert!(!analysis.diagnostics().has_errors(), "{:?}", analysis.diagnostics());
 
     assert!(analysis.value().suspensions().is_empty());
 }
@@ -647,19 +626,18 @@ fn replacement_cleanup_retains_the_old_and_incoming_dependencies() {
 
     // The old value is still in storage. The evaluated incoming value has moved
     // into the assignment's pending inputs, whose dependencies liveness retains.
-    assert!(state.cleanup_retention().iter().any(|subject| matches!(
-        subject,
-        bray_bound_tree::BoundDependencySubject::BorrowCapability(_)
-    )));
+    assert!(
+        state
+            .cleanup_retention()
+            .iter()
+            .any(|subject| matches!(subject, bray_bound_tree::BoundDependencySubject::BorrowCapability(_)))
+    );
 
     assert!(
         point
             .retained_subjects()
             .iter()
-            .filter(|subject| matches!(
-                subject,
-                bray_bound_tree::BoundDependencySubject::BorrowCapability(_)
-            ))
+            .filter(|subject| matches!(subject, bray_bound_tree::BoundDependencySubject::BorrowCapability(_)))
             .count()
             >= 2,
         "old and incoming owners both retain their loans during replacement: {point:?}"
@@ -708,12 +686,10 @@ fn input_cleanup_retains_borrowed_dependencies_before_acceptance() {
         assert!(
             analysis.value().suspensions().iter().any(|point| {
                 point.kind() == bray_bound_tree::AsyncSuspensionKind::Cleanup
-                    && point.retained_subjects().iter().any(|subject| {
-                        matches!(
-                            subject,
-                            bray_bound_tree::BoundDependencySubject::BorrowCapability(_)
-                        )
-                    })
+                    && point
+                        .retained_subjects()
+                        .iter()
+                        .any(|subject| matches!(subject, bray_bound_tree::BoundDependencySubject::BorrowCapability(_)))
             }),
             "pending input cleanup must retain its borrowed provider: {:?}",
             analysis.value()

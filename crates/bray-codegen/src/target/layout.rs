@@ -33,9 +33,7 @@ impl TargetScalarLayout {
 
         let value_width_bits = match kind {
             TargetScalarKind::Boolean => 1,
-            TargetScalarKind::Integer(width) | TargetScalarKind::Float(width) => {
-                u32::from(width.get())
-            }
+            TargetScalarKind::Integer(width) | TargetScalarKind::Float(width) => u32::from(width.get()),
         };
 
         let storage_width_bits = u32::from(size_bytes.get()) * 8;
@@ -44,11 +42,7 @@ impl TargetScalarLayout {
             return Err(TargetScalarLayoutBuildError::ValueWidthExceedsStorage);
         }
 
-        Ok(Self {
-            kind,
-            size_bytes,
-            alignment_bytes,
-        })
+        Ok(Self { kind, size_bytes, alignment_bytes })
     }
 
     /// Returns the represented scalar category.
@@ -204,15 +198,11 @@ pub enum TargetDataLayoutBuildError {
 }
 
 fn has_duplicate_scalar_kinds(scalars: &[TargetScalarLayout]) -> bool {
-    scalars
-        .windows(2)
-        .any(|pair| pair[0].kind() == pair[1].kind())
+    scalars.windows(2).any(|pair| pair[0].kind() == pair[1].kind())
 }
 
 fn has_duplicate_address_space_kinds(address_spaces: &[TargetAddressSpace]) -> bool {
-    address_spaces
-        .windows(2)
-        .any(|pair| pair[0].kind() == pair[1].kind())
+    address_spaces.windows(2).any(|pair| pair[0].kind() == pair[1].kind())
 }
 
 #[cfg(test)]
@@ -220,8 +210,8 @@ mod tests {
     use std::num::{NonZeroU16, NonZeroU32};
 
     use super::{
-        TargetAddressSpace, TargetAddressSpaceKind, TargetDataLayout, TargetDataLayoutBuildError,
-        TargetScalarKind, TargetScalarLayout,
+        TargetAddressSpace, TargetAddressSpaceKind, TargetDataLayout, TargetDataLayoutBuildError, TargetScalarKind,
+        TargetScalarLayout,
     };
 
     #[test]

@@ -1,8 +1,7 @@
 use std::collections::BTreeSet;
 
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, CheckedExpressionTypes, ConstructionTarget,
-    SelectedConstructionInput,
+    BoundExpression, BoundExpressionId, CheckedExpressionTypes, ConstructionTarget, SelectedConstructionInput,
 };
 use bray_symbols::CallablePosition;
 
@@ -61,65 +60,54 @@ where
                 saw_named = true;
 
                 let Some(index) = surfaces.iter().position(|surface| surface.name() == name) else {
-                    return ConstructionInputMapping::Rejected(
-                        SelectionConstructionInputRejection::UnknownName {
-                            provided: bray_diagnostics::DiagnosticName::of(name),
-                            accepted: surfaces
-                                .iter()
-                                .map(|surface| bray_diagnostics::DiagnosticName::of(surface.name()))
-                                .collect(),
-                        },
-                    );
+                    return ConstructionInputMapping::Rejected(SelectionConstructionInputRejection::UnknownName {
+                        provided: bray_diagnostics::DiagnosticName::of(name),
+                        accepted: surfaces
+                            .iter()
+                            .map(|surface| bray_diagnostics::DiagnosticName::of(surface.name()))
+                            .collect(),
+                    });
                 };
 
                 Some(index)
             }
             None if saw_named => {
-                return ConstructionInputMapping::Rejected(
-                    SelectionConstructionInputRejection::PositionalAfterNamed,
-                );
+                return ConstructionInputMapping::Rejected(SelectionConstructionInputRejection::PositionalAfterNamed);
             }
             None => {
                 let index = positional_index;
 
                 positional_index += 1;
 
-                surfaces.get(index).and_then(|surface| {
-                    (surface.position() == CallablePosition::PositionalOrNamed).then_some(index)
-                })
+                surfaces
+                    .get(index)
+                    .and_then(|surface| (surface.position() == CallablePosition::PositionalOrNamed).then_some(index))
             }
         };
 
         let Some(surface_index) = surface_index else {
-            return ConstructionInputMapping::Rejected(
-                SelectionConstructionInputRejection::PositionalUnavailable {
-                    ordinal: source_ordinal,
-                },
-            );
+            return ConstructionInputMapping::Rejected(SelectionConstructionInputRejection::PositionalUnavailable {
+                ordinal: source_ordinal,
+            });
         };
 
         if supplied[surface_index] {
-            return ConstructionInputMapping::Rejected(
-                SelectionConstructionInputRejection::Duplicate {
-                    name: input.name.map(|name| bray_diagnostics::DiagnosticName::of(name)),
-                    ordinal: source_ordinal,
-                },
-            );
+            return ConstructionInputMapping::Rejected(SelectionConstructionInputRejection::Duplicate {
+                name: input.name.map(|name| bray_diagnostics::DiagnosticName::of(name)),
+                ordinal: source_ordinal,
+            });
         }
 
-        let actual = types
-            .expression(input.expression).unwrap_or_else(|| panic!("map_construction_inputs requires checked expression type or node, expression: {expression:?}"));
+        let actual = types.expression(input.expression).unwrap_or_else(|| {
+            panic!("map_construction_inputs requires checked expression type or node, expression: {expression:?}")
+        });
 
         recovered |= input.is_recovered;
 
         let surface = surfaces[surface_index];
 
-        let conversion = super::conversion::implicit_input_conversion(
-            request,
-            input.expression,
-            actual.ty(),
-            surface.ty(),
-        );
+        let conversion =
+            super::conversion::implicit_input_conversion(request, input.expression, actual.ty(), surface.ty());
 
         if !actual.is_recovered() && conversion.is_none() {
             return ConstructionInputMapping::Rejected(SelectionConstructionInputRejection::Type {
@@ -154,13 +142,11 @@ where
         let Some(provider) = surface.default() else {
             let ordinal = super::super::capacity::selection_ordinal_u64(index);
 
-            return ConstructionInputMapping::Rejected(
-                SelectionConstructionInputRejection::Missing {
-                    name: bray_diagnostics::DiagnosticName::of(surface.name()),
-                    ordinal,
-                    expected: surface.ty(),
-                },
-            );
+            return ConstructionInputMapping::Rejected(SelectionConstructionInputRejection::Missing {
+                name: bray_diagnostics::DiagnosticName::of(surface.name()),
+                ordinal,
+                expected: surface.ty(),
+            });
         };
 
         values.push(SelectedConstructionInput::Default {
@@ -224,10 +210,7 @@ where
     }
 }
 
-fn construction_surface_is_valid(
-    target: ConstructionTarget,
-    surfaces: &[&ConstructionInputSurface],
-) -> bool {
+fn construction_surface_is_valid(target: ConstructionTarget, surfaces: &[&ConstructionInputSurface]) -> bool {
     let mut identities = BTreeSet::new();
     let mut names = BTreeSet::new();
     let mut ordinals = BTreeSet::new();

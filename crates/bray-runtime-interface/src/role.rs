@@ -1,9 +1,6 @@
 use std::sync::Arc;
 
-use crate::{
-    BinarySymbolName, RuntimeAbiType, RuntimeCapability, RuntimeNativeSignature,
-    RuntimeRoleArtifact,
-};
+use crate::{BinarySymbolName, RuntimeAbiType, RuntimeCapability, RuntimeNativeSignature, RuntimeRoleArtifact};
 
 macro_rules! define_runtime_roles {
     ($( $role:ident {
@@ -358,11 +355,7 @@ impl RuntimeRoleBinding {
         symbol_name: BinarySymbolName,
         implementation: RuntimeRoleImplementation,
     ) -> Self {
-        Self {
-            role,
-            symbol_name,
-            implementation,
-        }
+        Self { role, symbol_name, implementation }
     }
 
     /// Returns the closed semantic ABI role.
@@ -388,10 +381,7 @@ pub(crate) fn canonical_role_bindings(
 
     bindings.sort_unstable_by_key(RuntimeRoleBinding::role);
 
-    if let Some(pair) = bindings
-        .windows(2)
-        .find(|pair| pair[0].role() == pair[1].role())
-    {
+    if let Some(pair) = bindings.windows(2).find(|pair| pair[0].role() == pair[1].role()) {
         return Err(pair[0].role());
     }
 
@@ -412,10 +402,7 @@ mod tests {
             assert_eq!(RuntimeAbiRole::from_name(role.as_str()), Some(role));
             assert_eq!(role.contract().role(), role);
 
-            assert_eq!(
-                role.native_symbol().is_some(),
-                role.native_signature().is_some()
-            );
+            assert_eq!(role.native_symbol().is_some(), role.native_signature().is_some());
 
             if let Some(symbol) = role.native_symbol() {
                 assert!(symbols.insert(symbol), "{role:?}");
@@ -448,10 +435,7 @@ mod tests {
 
         assert_eq!(binding.role(), RuntimeAbiRole::RuntimeInitialization);
 
-        assert_eq!(
-            binding.dotted_path(),
-            "bray.runtime.bootstrap.runtime_initialization"
-        );
+        assert_eq!(binding.dotted_path(), "bray.runtime.bootstrap.runtime_initialization");
 
         assert_eq!(
             RuntimeAbiRole::SynchronousRootExecution.service_class(),

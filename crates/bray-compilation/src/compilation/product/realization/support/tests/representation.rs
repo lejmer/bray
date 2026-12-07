@@ -32,9 +32,7 @@ fn nullable_and_union_codegen_use_checked_payload_layouts() {
     let target = codegen_target(&compilation);
     let union = source_union_type(&compilation);
 
-    let values = compilation
-        .semantic_value_store()
-        .expect("semantic values must resolve");
+    let values = compilation.semantic_value_store().expect("semantic values must resolve");
 
     let nullable = values
         .intern_type(TypeData::Nullable(union))
@@ -44,18 +42,10 @@ fn nullable_and_union_codegen_use_checked_payload_layouts() {
     let mut pending = BTreeSet::new();
 
     compilation
-        .codegen_type(
-            nullable,
-            &target,
-            &CancellationToken::new(),
-            &mut mappings,
-            &mut pending,
-        )
+        .codegen_type(nullable, &target, &CancellationToken::new(), &mut mappings, &mut pending)
         .expect("nullable union must realize");
 
-    let nullable = mappings
-        .get(&nullable)
-        .expect("nullable mapping must be present");
+    let nullable = mappings.get(&nullable).expect("nullable mapping must be present");
 
     assert!(matches!(
         nullable.kind(),
@@ -80,9 +70,7 @@ fn compiler_known_pointers_retain_their_semantic_pointee_and_address_space() {
     let compilation = compilation("module app; func main() {}");
     let target = codegen_target(&compilation);
 
-    let values = compilation
-        .semantic_value_store()
-        .expect("semantic values must resolve");
+    let values = compilation.semantic_value_store().expect("semantic values must resolve");
 
     let element = compilation
         .compiler_known_type(RepresentationRole::ScalarU8)
@@ -137,14 +125,9 @@ fn panic_report_semantic_layout_matches_the_native_report() {
 
     let mappings = realized_types(&compilation, &target, [report]);
 
-    let layout = mappings[&report]
-        .layout()
-        .expect("panic report must be sized");
+    let layout = mappings[&report].layout().expect("panic report must be sized");
 
-    assert_eq!(
-        layout.size(),
-        std::mem::size_of::<bray_runtime_abi::NativePanicReport>() as u64
-    );
+    assert_eq!(layout.size(), std::mem::size_of::<bray_runtime_abi::NativePanicReport>() as u64);
 
     assert_eq!(
         layout.alignment().get(),
@@ -167,25 +150,13 @@ fn sized_boxes_preserve_the_storage_policy_representation() {
 
     let policy = intern_type(values, TypeData::tuple([scalar, scalar, scalar]));
 
-    let owned = intern_type(
-        values,
-        TypeData::OwnedIndirection {
-            storage: policy,
-            target: scalar,
-        },
-    );
+    let owned = intern_type(values, TypeData::OwnedIndirection { storage: policy, target: scalar });
 
     let mappings = realized_types(&compilation, &target, [owned]);
 
-    assert_eq!(
-        mappings[&owned],
-        mappings[&policy].representation_for(owned)
-    );
+    assert_eq!(mappings[&owned], mappings[&policy].representation_for(owned));
 
-    assert_eq!(
-        mappings[&owned].layout().map(TargetValueLayout::size),
-        Some(24)
-    );
+    assert_eq!(mappings[&owned].layout().map(TargetValueLayout::size), Some(24));
 }
 
 #[test]
@@ -203,21 +174,9 @@ fn unsized_subjects_receive_layout_only_at_indirection_boundaries() {
 
     let slice = intern_type(values, TypeData::Slice(scalar));
 
-    let borrowed_slice = intern_type(
-        values,
-        TypeData::Borrow {
-            kind: BorrowKind::Shared,
-            target: slice,
-        },
-    );
+    let borrowed_slice = intern_type(values, TypeData::Borrow { kind: BorrowKind::Shared, target: slice });
 
-    let owned_slice = intern_type(
-        values,
-        TypeData::OwnedIndirection {
-            storage: scalar,
-            target: slice,
-        },
-    );
+    let owned_slice = intern_type(values, TypeData::OwnedIndirection { storage: scalar, target: slice });
 
     let symbols = compilation
         .symbol_graph()
@@ -238,27 +197,11 @@ fn unsized_subjects_receive_layout_only_at_indirection_boundaries() {
 
     let view = intern_type(values, TypeData::TraitView(application));
 
-    let borrowed_view = intern_type(
-        values,
-        TypeData::Borrow {
-            kind: BorrowKind::Shared,
-            target: view,
-        },
-    );
+    let borrowed_view = intern_type(values, TypeData::Borrow { kind: BorrowKind::Shared, target: view });
 
-    let owned_view = intern_type(
-        values,
-        TypeData::OwnedIndirection {
-            storage: scalar,
-            target: view,
-        },
-    );
+    let owned_view = intern_type(values, TypeData::OwnedIndirection { storage: scalar, target: view });
 
-    let mappings = realized_types(
-        &compilation,
-        &target,
-        [borrowed_slice, owned_slice, borrowed_view, owned_view],
-    );
+    let mappings = realized_types(&compilation, &target, [borrowed_slice, owned_slice, borrowed_view, owned_view]);
 
     assert!(mappings[&slice].layout().is_none());
 
@@ -269,10 +212,7 @@ fn unsized_subjects_receive_layout_only_at_indirection_boundaries() {
 
     assert!(mappings[&view].layout().is_none());
 
-    assert!(matches!(
-        mappings[&view].kind(),
-        CodegenTypeKind::UnsizedTraitView
-    ));
+    assert!(matches!(mappings[&view].kind(), CodegenTypeKind::UnsizedTraitView));
 
     for boundary in [borrowed_slice, owned_slice, borrowed_view, owned_view] {
         let mapping = &mappings[&boundary];
@@ -327,27 +267,18 @@ fn special_values_use_component_and_metadata_layouts() {
         [(real, 0), (real, 8)]
     );
 
-    assert_eq!(
-        mappings[&complex].layout().map(TargetValueLayout::size),
-        Some(16)
-    );
+    assert_eq!(mappings[&complex].layout().map(TargetValueLayout::size), Some(16));
 
     let CodegenTypeKind::Aggregate(nullable_fields) = mappings[&nullable].kind() else {
         panic!("nullable values must map to state and payload");
     };
 
     assert_eq!(
-        nullable_fields
-            .iter()
-            .map(CodegenFieldLayout::offset_bytes)
-            .collect::<Vec<_>>(),
+        nullable_fields.iter().map(CodegenFieldLayout::offset_bytes).collect::<Vec<_>>(),
         [0, 4]
     );
 
-    assert_eq!(
-        mappings[&nullable].layout().map(TargetValueLayout::size),
-        Some(8)
-    );
+    assert_eq!(mappings[&nullable].layout().map(TargetValueLayout::size), Some(8));
 
     assert_eq!(
         mappings[&generator].layout().map(TargetValueLayout::size),
@@ -417,10 +348,7 @@ fn union_realization_uses_checked_tags_and_payload_layouts() {
 
     let tag = tag.unwrap_or_else(|| panic!("Choice must include tag storage"));
 
-    assert_eq!(
-        mappings[&tag].layout().map(TargetValueLayout::size),
-        Some(1)
-    );
+    assert_eq!(mappings[&tag].layout().map(TargetValueLayout::size), Some(1));
 
     assert_eq!(mapping.layout().map(TargetValueLayout::size), Some(24));
 }
@@ -458,8 +386,7 @@ fn empty_acquisition_permit_does_not_enlarge_guard_layout() {
             })
             .expect("fixture declares named type");
 
-        named_type(values, NamedTypeSymbolId::Struct(symbol.id()))
-            .expect("fixture `named_type` call must succeed")
+        named_type(values, NamedTypeSymbolId::Struct(symbol.id())).expect("fixture `named_type` call must succeed")
     };
 
     let permit = source_type("Permit");
@@ -467,17 +394,11 @@ fn empty_acquisition_permit_does_not_enlarge_guard_layout() {
     let guard = source_type("Guard");
     let mappings = realized_types(&compilation, &target, [permit, baseline, guard]);
 
-    let permit_layout = mappings[&permit]
-        .layout()
-        .expect("fixture `layout` call must succeed");
+    let permit_layout = mappings[&permit].layout().expect("fixture `layout` call must succeed");
 
-    let baseline_layout = mappings[&baseline]
-        .layout()
-        .expect("fixture `layout` call must succeed");
+    let baseline_layout = mappings[&baseline].layout().expect("fixture `layout` call must succeed");
 
-    let guard_layout = mappings[&guard]
-        .layout()
-        .expect("fixture `layout` call must succeed");
+    let guard_layout = mappings[&guard].layout().expect("fixture `layout` call must succeed");
 
     assert_eq!(permit_layout.size(), 0);
     assert_eq!(permit_layout.alignment().get(), 1);
@@ -507,17 +428,13 @@ fn exact_integer_storage_layout_excludes_allocation_padding() {
             (257, 33),
         ] {
             for signed in [false, true] {
-                let bits =
-                    std::num::NonZeroU16::new(width).expect("fixture non zero u16 must be valid");
+                let bits = std::num::NonZeroU16::new(width).expect("fixture non zero u16 must be valid");
 
                 let ty = intern_type(values, TypeData::ExactInteger { bits, signed });
                 let mappings = realized_types(&compilation, &target, [ty]);
 
                 assert_eq!(
-                    mappings[&ty]
-                        .layout()
-                        .expect("fixture `layout` call must succeed")
-                        .size(),
+                    mappings[&ty].layout().expect("fixture `layout` call must succeed").size(),
                     bytes,
                     "{native:?}, {width}, {signed}"
                 );

@@ -2,10 +2,7 @@ use std::sync::Arc;
 
 use bray_base::sorted_unique_shared_slice;
 
-use crate::{
-    AnyBoundNodeId, BoundDependencySubject, BoundUnitId, BoundUnitKind, StorageIdentityId,
-    StorageScope,
-};
+use crate::{AnyBoundNodeId, BoundDependencySubject, BoundUnitId, BoundUnitKind, StorageIdentityId, StorageScope};
 
 /// A subject's final ordinary use on every continuation from that operation.
 ///
@@ -19,14 +16,8 @@ pub struct LastUse {
 
 impl LastUse {
     /// Creates one last-use decision.
-    pub fn new(
-        subject: BoundDependencySubject,
-        occurrence: impl Into<crate::BoundExecutionSite>,
-    ) -> Self {
-        Self {
-            subject,
-            occurrence: occurrence.into(),
-        }
+    pub fn new(subject: BoundDependencySubject, occurrence: impl Into<crate::BoundExecutionSite>) -> Self {
+        Self { subject, occurrence: occurrence.into() }
     }
 
     /// Returns the subject whose ordinary uses end after the operation.
@@ -55,16 +46,8 @@ pub struct LiveAcrossScope {
 
 impl LiveAcrossScope {
     /// Creates one scope-boundary liveness decision.
-    pub const fn new(
-        scope: StorageScope,
-        exit: AnyBoundNodeId,
-        subject: BoundDependencySubject,
-    ) -> Self {
-        Self {
-            scope,
-            exit,
-            subject,
-        }
+    pub const fn new(scope: StorageScope, exit: AnyBoundNodeId, subject: BoundDependencySubject) -> Self {
+        Self { scope, exit, subject }
     }
 
     /// Returns the exact operation that exits the scope.
@@ -99,14 +82,8 @@ pub struct OwnerRetention {
 
 impl OwnerRetention {
     /// Creates one owning-call retention decision.
-    pub fn new(
-        occurrence: impl Into<crate::BoundExecutionSite>,
-        subject: BoundDependencySubject,
-    ) -> Self {
-        Self {
-            occurrence: occurrence.into(),
-            subject,
-        }
+    pub fn new(occurrence: impl Into<crate::BoundExecutionSite>, subject: BoundDependencySubject) -> Self {
+        Self { occurrence: occurrence.into(), subject }
     }
 
     /// Returns the actual invocation that transfers ownership.
@@ -122,14 +99,8 @@ impl OwnerRetention {
 
 impl LiveAcrossSuspension {
     /// Creates one suspension-boundary liveness decision.
-    pub fn new(
-        occurrence: impl Into<crate::BoundExecutionSite>,
-        subject: BoundDependencySubject,
-    ) -> Self {
-        Self {
-            occurrence: occurrence.into(),
-            subject,
-        }
+    pub fn new(occurrence: impl Into<crate::BoundExecutionSite>, subject: BoundDependencySubject) -> Self {
+        Self { occurrence: occurrence.into(), subject }
     }
 
     /// Returns the exact suspension phase.
@@ -188,27 +159,21 @@ impl Liveness {
         let live_across_suspensions = sorted_unique_shared_slice(live_across_suspensions);
         let owner_retentions = sorted_unique_shared_slice(owner_retentions);
 
-        let owner_retained_subjects = sorted_unique_shared_slice(
-            owner_retentions.iter().map(|retention| retention.subject()),
-        );
+        let owner_retained_subjects =
+            sorted_unique_shared_slice(owner_retentions.iter().map(|retention| retention.subject()));
 
         if last_uses
             .iter()
             .any(|entry| entry.operation().unit() != unit || !entry.subject().is_valid_for(unit))
-            || storage_live_at_entry
-                .iter()
-                .any(|identity| identity.unit() != unit)
+            || storage_live_at_entry.iter().any(|identity| identity.unit() != unit)
             || live_across_scopes.iter().any(|entry| {
-                entry.scope().unit() != unit
-                    || entry.exit().unit() != unit
-                    || !entry.subject().is_valid_for(unit)
+                entry.scope().unit() != unit || entry.exit().unit() != unit || !entry.subject().is_valid_for(unit)
             })
-            || live_across_suspensions.iter().any(|entry| {
-                entry.occurrence().node().unit() != unit || !entry.subject().is_valid_for(unit)
-            })
+            || live_across_suspensions
+                .iter()
+                .any(|entry| entry.occurrence().node().unit() != unit || !entry.subject().is_valid_for(unit))
             || owner_retentions.iter().any(|retention| {
-                retention.occurrence().node().unit() != unit
-                    || !retention.subject().is_valid_for(unit)
+                retention.occurrence().node().unit() != unit || !retention.subject().is_valid_for(unit)
             })
         {
             return Err(LivenessBuildError::ForeignUnit);
@@ -318,9 +283,7 @@ impl Liveness {
         occurrence: impl Into<crate::BoundExecutionSite>,
         subject: BoundDependencySubject,
     ) -> bool {
-        self.last_uses
-            .binary_search(&LastUse::new(subject, occurrence))
-            .is_ok()
+        self.last_uses.binary_search(&LastUse::new(subject, occurrence)).is_ok()
     }
 
     /// Returns whether the subject is required after the lexical scope exits.
@@ -354,15 +317,11 @@ impl Liveness {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        LastUse, LiveAcrossScope, LiveAcrossSuspension, Liveness, LivenessBuildError,
-        OwnerRetention,
-    };
+    use super::{LastUse, LiveAcrossScope, LiveAcrossSuspension, Liveness, LivenessBuildError, OwnerRetention};
     use crate::test_support::semantic_values;
     use crate::{
-        BorrowCapabilityId, BoundBlockId, BoundDependencySubject, BoundExpressionId, BoundUnitId,
-        BoundUnitKind, LifecycleObligationId, ScopedCapabilityId, StorageAccessId,
-        StorageIdentityId,
+        BorrowCapabilityId, BoundBlockId, BoundDependencySubject, BoundExpressionId, BoundUnitId, BoundUnitKind,
+        LifecycleObligationId, ScopedCapabilityId, StorageAccessId, StorageIdentityId,
     };
 
     #[test]
@@ -377,8 +336,7 @@ mod tests {
         let live_across_scope = LiveAcrossScope::new(scope.into(), expression.into(), subject);
         let live_across_suspension = LiveAcrossSuspension::new(expression, subject);
 
-        let cleanup =
-            LiveAcrossSuspension::new(crate::BoundExecutionSite::Cleanup(scope.into()), subject);
+        let cleanup = LiveAcrossSuspension::new(crate::BoundExecutionSite::Cleanup(scope.into()), subject);
 
         let Ok(liveness) = Liveness::try_new(
             unit,
@@ -404,19 +362,12 @@ mod tests {
         assert_eq!(liveness.last_uses(), &[last_use]);
         assert_eq!(liveness.live_across_scopes(), &[live_across_scope]);
 
-        assert_eq!(
-            liveness.live_across_suspensions(),
-            &[live_across_suspension, cleanup]
-        );
+        assert_eq!(liveness.live_across_suspensions(), &[live_across_suspension, cleanup]);
 
         assert!(liveness.is_last_use(expression, subject));
         assert!(liveness.is_live_across_scope(scope.into(), expression.into(), subject));
 
-        assert!(!liveness.is_live_across_scope(
-            scope.into(),
-            BoundExpressionId::from_slot(unit, 2).into(),
-            subject
-        ));
+        assert!(!liveness.is_live_across_scope(scope.into(), BoundExpressionId::from_slot(unit, 2).into(), subject));
 
         assert!(liveness.is_live_across_suspension(expression, subject));
         assert!(liveness.is_live_across_suspension(cleanup.occurrence(), subject));
@@ -431,8 +382,7 @@ mod tests {
         let unit = BoundUnitId::new(4);
         let expression = BoundExpressionId::from_slot(unit, 0);
 
-        let foreign =
-            BoundDependencySubject::Storage(StorageIdentityId::from_slot(BoundUnitId::new(5), 0));
+        let foreign = BoundDependencySubject::Storage(StorageIdentityId::from_slot(BoundUnitId::new(5), 0));
 
         assert_eq!(
             Liveness::try_new(
@@ -468,9 +418,10 @@ mod tests {
             Err(LivenessBuildError::ForeignUnit)
         );
 
-        let witness = BoundDependencySubject::ImplementationWitness(
-            bray_symbols::testing::implementation_instance(&semantic_values(), 17),
-        );
+        let witness = BoundDependencySubject::ImplementationWitness(bray_symbols::testing::implementation_instance(
+            &semantic_values(),
+            17,
+        ));
 
         assert_eq!(
             Liveness::try_new(
@@ -500,20 +451,10 @@ mod tests {
             BoundDependencySubject::LifecycleObligation(LifecycleObligationId::from_slot(unit, 0)),
         ];
 
-        let last_uses = subjects
-            .into_iter()
-            .map(|subject| LastUse::new(subject, expression));
+        let last_uses = subjects.into_iter().map(|subject| LastUse::new(subject, expression));
 
-        let Ok(liveness) = Liveness::try_new(
-            unit,
-            BoundUnitKind::CallableBody,
-            last_uses,
-            [],
-            [],
-            [],
-            [],
-            false,
-        ) else {
+        let Ok(liveness) = Liveness::try_new(unit, BoundUnitKind::CallableBody, last_uses, [], [], [], [], false)
+        else {
             panic!("every flow-sensitive subject must support liveness decisions");
         };
 
@@ -532,17 +473,9 @@ mod tests {
         let unit = BoundUnitId::new(9);
         let identity = StorageIdentityId::from_slot(unit, 1);
 
-        let liveness = Liveness::try_new(
-            unit,
-            BoundUnitKind::CallableBody,
-            [],
-            [identity, identity],
-            [],
-            [],
-            [],
-            false,
-        )
-        .expect("unit-local entry storage must validate");
+        let liveness =
+            Liveness::try_new(unit, BoundUnitKind::CallableBody, [], [identity, identity], [], [], [], false)
+                .expect("unit-local entry storage must validate");
 
         assert_eq!(liveness.storage_live_at_entry(), &[identity]);
 

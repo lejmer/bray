@@ -18,27 +18,38 @@ pub(crate) struct Footprint {
     pub(crate) whole_sources: Vec<(StoragePath, TypeId)>,
     pub(crate) complete_reference_types: std::sync::Arc<BTreeMap<TypeId, bool>>,
     pub(crate) owned_observations: BTreeMap<bray_bound_tree::StorageIdentityId, Vec<(StoragePath, Observation)>>,
-    pub(crate) borrowed_observations: BTreeMap<StoragePath, (bray_symbols::BorrowKind, TypeId, Vec<(StoragePath, Observation)>)>,
+    pub(crate) borrowed_observations:
+        BTreeMap<StoragePath, (bray_symbols::BorrowKind, TypeId, Vec<(StoragePath, Observation)>)>,
     pub(crate) empty_markers: BTreeMap<StoragePath, TypeId>,
     pub(crate) discriminants: BTreeMap<bray_bound_tree::StorageIdentityId, BTreeSet<StoragePath>>,
     shapes: BTreeMap<TypeId, Shape>,
 }
 
 impl Footprint {
-    pub(crate) fn references_below<'a>(&'a self, path: &'a StoragePath) -> impl Iterator<Item = (&'a StoragePath, TypeId)> {
+    pub(crate) fn references_below<'a>(
+        &'a self,
+        path: &'a StoragePath,
+    ) -> impl Iterator<Item = (&'a StoragePath, TypeId)> {
         let first = self.references.partition_point(|(candidate, _)| candidate < path);
 
-        self.references[first..].iter().take_while(move |(candidate, _)| path.contains(candidate))
+        self.references[first..]
+            .iter()
+            .take_while(move |(candidate, _)| path.contains(candidate))
             .map(|(candidate, ty)| (candidate, *ty))
     }
 
     pub(crate) fn typed_observations(&self, ty: TypeId) -> impl Iterator<Item = (&[StorageProjection], Observation)> {
-        self.shapes.get(&ty).into_iter().flat_map(|shape| shape.observations.iter())
+        self.shapes
+            .get(&ty)
+            .into_iter()
+            .flat_map(|shape| shape.observations.iter())
             .map(|(path, kind)| (path.as_slice(), *kind))
     }
 
     pub(crate) fn prepare_inline_whole_sources<C: CheckerRequestContext + ?Sized>(
-        &mut self, request: CheckerUnitView<'_, C>, ty: TypeId,
+        &mut self,
+        request: CheckerUnitView<'_, C>,
+        ty: TypeId,
     ) -> Result<Vec<std::sync::Arc<[StorageProjection]>>, CheckerQueryError<C::UpstreamError>> {
         let complete = std::sync::Arc::get_mut(&mut self.complete_reference_types)
             .expect("entry type preparation precedes storage-state initialization");
@@ -46,12 +57,15 @@ impl Footprint {
         let shape = cached_shape(request, ty, &mut self.shapes, complete)?;
         let mut sources = Vec::new();
 
-        for (path, reached) in shape.whole_sources.iter()
+        for (path, reached) in shape
+            .whole_sources
+            .iter()
             .filter(|(path, _)| !path.is_empty() && StoragePath::inline_projections(path))
         {
             let projections = std::sync::Arc::from(path.as_slice());
 
-            if let Some((_, route)) = super::super::reference_path(request, ty, std::sync::Arc::clone(&projections), Some(*reached))?
+            if let Some((_, route)) =
+                super::super::reference_path(request, ty, std::sync::Arc::clone(&projections), Some(*reached))?
                 && route.steps().is_empty()
             {
                 sources.push(projections);
@@ -68,7 +82,11 @@ impl Footprint {
     pub(crate) fn reference_shape(&self, ty: TypeId) -> (bool, Vec<&[StorageProjection]>) {
         let shape = self.shapes.get(&ty).expect("assignment target shape is prepared");
 
-        let candidates = shape.references.iter().map(|(path, _)| path.as_slice()).collect::<BTreeSet<_>>();
+        let candidates = shape
+            .references
+            .iter()
+            .map(|(path, _)| path.as_slice())
+            .collect::<BTreeSet<_>>();
 
         let mut slots = Vec::<&[StorageProjection]>::new();
 
@@ -97,7 +115,9 @@ impl Footprint {
             referents: BTreeSet::new(),
             stable_descriptors: BTreeSet::new(),
             stable_values: BTreeMap::new(),
-            stable_reference_slots: Default::default(), normal_snapshots: Default::default(), stable_pointees: Default::default(),
+            stable_reference_slots: Default::default(),
+            normal_snapshots: Default::default(),
+            stable_pointees: Default::default(),
         });
 
         let mut static_types = BTreeMap::<_, BTreeSet<_>>::new();
@@ -105,8 +125,11 @@ impl Footprint {
         let entry_owners = request
             .trusted_contracts()
             .into_iter()
-            .flat_map(|contracts| contracts.required_witnesses.iter().flat_map(|(_, owner, containing_value)|
-                owner.carrier_inputs(request.semantic_values(), dependencies, *containing_value)))
+            .flat_map(|contracts| {
+                contracts.required_witnesses.iter().flat_map(|(_, owner, containing_value)| {
+                    owner.carrier_inputs(request.semantic_values(), dependencies, *containing_value)
+                })
+            })
             .collect::<BTreeSet<_>>();
 
         for (access_id, access) in storage.access_entries() {
@@ -125,20 +148,17 @@ impl Footprint {
             {
                 // This owned slot is a protocol witness for the current entry.
                 // Keeping its address value grants no unowned pointee permission.
-                self.owned_observations.entry(root).or_default().push((StoragePath::root(root), Observation::Identity));
+                self.owned_observations
+                    .entry(root)
+                    .or_default()
+                    .push((StoragePath::root(root), Observation::Identity));
             }
 
-            let ty = request
-                .semantic_values()
-                .unborrowed_type(access.reached_type());
+            let ty = request.semantic_values().unborrowed_type(access.reached_type());
 
             if matches!(
                 request.semantic_values().type_data(ty),
-                TypeData::Nullable(_)
-                    | TypeData::Named {
-                        definition: NamedTypeSymbolId::Union(_),
-                        ..
-                    }
+                TypeData::Nullable(_) | TypeData::Named { definition: NamedTypeSymbolId::Union(_), .. }
             ) && let Some(path) = storage.logical_path(access_id)
             {
                 self.discriminants
@@ -149,15 +169,9 @@ impl Footprint {
 
             if let bray_bound_tree::StorageAccessRoot::Storage(root) = access.root()
                 && access.projections().is_empty()
-                && matches!(
-                    storage.identity(root),
-                    Some(bray_bound_tree::StorageIdentity::Static(_))
-                )
+                && matches!(storage.identity(root), Some(bray_bound_tree::StorageIdentity::Static(_)))
             {
-                static_types
-                    .entry(root)
-                    .or_default()
-                    .insert(access.reached_type());
+                static_types.entry(root).or_default().insert(access.reached_type());
             }
         }
 
@@ -175,14 +189,21 @@ impl Footprint {
         let complete_reference_types = std::sync::Arc::get_mut(&mut self.complete_reference_types)
             .expect("a new footprint owns its type cache before publication");
 
-        let pointees = self.references.iter().filter(|_| !matches!(storage.kind(),
-            bray_bound_tree::BoundUnitKind::ContractClause | bray_bound_tree::BoundUnitKind::PredicateDefinition))
-            .filter_map(|(_, ty)| {
-            match request.semantic_values().type_data(*ty) {
+        let pointees = self
+            .references
+            .iter()
+            .filter(|_| {
+                !matches!(
+                    storage.kind(),
+                    bray_bound_tree::BoundUnitKind::ContractClause
+                        | bray_bound_tree::BoundUnitKind::PredicateDefinition
+                )
+            })
+            .filter_map(|(_, ty)| match request.semantic_values().type_data(*ty) {
                 TypeData::Borrow { target, .. } => Some(*target),
                 _ => None,
-            }
-        }).collect::<BTreeSet<_>>();
+            })
+            .collect::<BTreeSet<_>>();
 
         for ty in pointees {
             cached_shape(request, ty, &mut self.shapes, complete_reference_types)?;
@@ -204,7 +225,6 @@ impl Footprint {
         // Extend the existing closed-operation preparation. Each concrete pointee
         // shares the same cached shape used by ordinary assignment observations.
         for operation in memory.operations() {
-
             atomic |= matches!(
                 operation.kind(),
                 Operation::AtomicStore { .. }
@@ -251,7 +271,10 @@ impl Footprint {
     }
 
     /// Borrows the original classification from the nearest owning or loan context.
-    pub(crate) fn observations<'a>(&'a self, path: &'a StoragePath) -> impl Iterator<Item = (&'a StoragePath, Observation)> {
+    pub(crate) fn observations<'a>(
+        &'a self,
+        path: &'a StoragePath,
+    ) -> impl Iterator<Item = (&'a StoragePath, Observation)> {
         let borrowed = (0..=path.projections.len()).rev().find_map(|length| {
             self.borrowed_observations.get(&StoragePath {
                 root: path.root,
@@ -259,10 +282,13 @@ impl Footprint {
             })
         });
 
-        let values = borrowed.map(|(_, _, values)| values)
+        let values = borrowed
+            .map(|(_, _, values)| values)
             .or_else(|| self.owned_observations.get(&path.root));
 
-        values.into_iter().flatten()
+        values
+            .into_iter()
+            .flatten()
             .filter(|(observed, _)| path.contains(observed))
             .map(|(path, kind)| (path, *kind))
     }
@@ -278,9 +304,10 @@ impl Footprint {
                 .any(|(_, observation)| *observation == Observation::Discriminant))
         .then_some(
             shape.complete_value
-                && shape.observations.iter().all(|(_, observation)| {
-                    matches!(observation, Observation::Value | Observation::Address)
-                }),
+                && shape
+                    .observations
+                    .iter()
+                    .all(|(_, observation)| matches!(observation, Observation::Value | Observation::Address)),
         )
     }
 
@@ -289,7 +316,6 @@ impl Footprint {
     pub(crate) fn inline_carriers(&self, ty: TypeId) -> Option<&BTreeSet<TypeId>> {
         self.shapes.get(&ty)?.inline_carriers.as_ref()
     }
-
 }
 
 /// Observations that may include protected atomic payloads, including unknown raw reachability.
@@ -305,8 +331,10 @@ pub(crate) fn prepare<C: CheckerRequestContext + ?Sized>(
 
     // Logical clauses observe only fields actually projected by the expression.
     // Expanding unrelated pointees would demand unrelated callable contracts.
-    let clause = matches!(storage.kind(), bray_bound_tree::BoundUnitKind::ContractClause
-        | bray_bound_tree::BoundUnitKind::PredicateDefinition);
+    let clause = matches!(
+        storage.kind(),
+        bray_bound_tree::BoundUnitKind::ContractClause | bray_bound_tree::BoundUnitKind::PredicateDefinition
+    );
 
     for (root, identity) in storage.identity_entries() {
         let access = storage.root_access(root);
@@ -331,16 +359,14 @@ pub(crate) fn prepare<C: CheckerRequestContext + ?Sized>(
         let ty = ty.expect("a represented root retains its storage type");
 
         let shared = match request.semantic_values().type_data(ty) {
-            TypeData::Borrow {
-                kind: bray_symbols::BorrowKind::Shared,
-                target,
-            } => Some(*target),
+            TypeData::Borrow { kind: bray_symbols::BorrowKind::Shared, target } => Some(*target),
             _ => None,
         };
 
         let ty = shared.unwrap_or(ty);
 
-        let (observations, complete_value) = footprint.root_shape(request, root, &identity, ty, static_types.get(&root))?;
+        let (observations, complete_value) =
+            footprint.root_shape(request, root, &identity, ty, static_types.get(&root))?;
 
         if complete_value {
             let path = StoragePath::root(root);
@@ -352,9 +378,14 @@ pub(crate) fn prepare<C: CheckerRequestContext + ?Sized>(
                     .borrowed_observations
                     .entry(path.clone())
                     .or_insert_with(|| (bray_symbols::BorrowKind::Shared, ty, Vec::new()))
-                    .2.push((path, Observation::Mutable));
+                    .2
+                    .push((path, Observation::Mutable));
             } else if identity.is_invocation_owned(storage.kind()) {
-                footprint.owned_observations.entry(root).or_default().push((path, Observation::Mutable));
+                footprint
+                    .owned_observations
+                    .entry(root)
+                    .or_default()
+                    .push((path, Observation::Mutable));
             }
         }
 
@@ -364,7 +395,14 @@ pub(crate) fn prepare<C: CheckerRequestContext + ?Sized>(
         let paths: Vec<_> = observations
             .iter()
             .filter_map(|(projections, observation)| {
-                footprint.record_root_observation(root, &identity, (owned, shared.is_some()), &borrowed_paths, projections, observation)
+                footprint.record_root_observation(
+                    root,
+                    &identity,
+                    (owned, shared.is_some()),
+                    &borrowed_paths,
+                    projections,
+                    observation,
+                )
             })
             .collect();
 
@@ -421,12 +459,7 @@ impl Footprint {
         &mut BTreeSet<StoragePath>,
         &mut BTreeMap<StoragePath, Observation>,
     ) {
-        let Some(StorageInvalidation::Observed {
-            accesses,
-            stable_descriptors,
-            stable_values,
-            ..
-        }) = &mut self.atomic
+        let Some(StorageInvalidation::Observed { accesses, stable_descriptors, stable_values, .. }) = &mut self.atomic
         else {
             unreachable!("footprint construction starts with its complete observation domain");
         };
@@ -445,19 +478,25 @@ impl Footprint {
         ty: TypeId,
         static_types: Option<&BTreeSet<TypeId>>,
     ) -> Result<(BTreeSet<(Vec<StorageProjection>, Observation)>, bool), CheckerQueryError<C::UpstreamError>> {
-            let complete_reference_types = std::sync::Arc::get_mut(&mut self.complete_reference_types)
-                .expect("a new footprint owns its type cache before publication");
+        let complete_reference_types = std::sync::Arc::get_mut(&mut self.complete_reference_types)
+            .expect("a new footprint owns its type cache before publication");
 
         let shape = cached_shape(request, ty, &mut self.shapes, complete_reference_types)?;
 
-        self.references.extend(shape.references.iter().map(|(projections, ty)| {
-            (StoragePath { root, projections: projections.clone().into() }, *ty)
-        }));
+        self.references.extend(
+            shape
+                .references
+                .iter()
+                .map(|(projections, ty)| (StoragePath { root, projections: projections.clone().into() }, *ty)),
+        );
 
         if identity.is_initialized_at_entry() {
-            self.whole_sources.extend(shape.whole_sources.iter().map(|(projections, ty)| {
-                (StoragePath { root, projections: projections.clone().into() }, *ty)
-            }));
+            self.whole_sources.extend(
+                shape
+                    .whole_sources
+                    .iter()
+                    .map(|(projections, ty)| (StoragePath { root, projections: projections.clone().into() }, *ty)),
+            );
         }
 
         let mut observations = shape.observations.iter().cloned().collect::<BTreeSet<_>>();
@@ -467,18 +506,16 @@ impl Footprint {
         // Aliasing groups static specializations by declaration. Preserve a marker
         // only when every selected storage shape proves that same observation.
         for ty in static_types.into_iter().flatten() {
-            let shape = cached_shape(
-                request,
-                *ty,
-                &mut self.shapes,
-                complete_reference_types,
-            )?;
+            let shape = cached_shape(request, *ty, &mut self.shapes, complete_reference_types)?;
 
             complete_value &= shape.complete_value;
 
-            self.references.extend(shape.references.iter().map(|(projections, ty)| {
-                (StoragePath { root, projections: projections.clone().into() }, *ty)
-            }));
+            self.references.extend(
+                shape
+                    .references
+                    .iter()
+                    .map(|(projections, ty)| (StoragePath { root, projections: projections.clone().into() }, *ty)),
+            );
 
             shape.merge_observations(&mut observations);
         }
@@ -498,21 +535,20 @@ impl Footprint {
         projections: &[StorageProjection],
         observation: &Observation,
     ) -> Option<StoragePath> {
-        let path = StoragePath {
-            root,
-            projections: projections.into(),
-        };
+        let path = StoragePath { root, projections: projections.into() };
 
         let borrowed = match observation {
-            Observation::Value | Observation::InlineBits | Observation::Address | Observation::Identity | Observation::Marker(_) | Observation::Discriminant | Observation::Initialization =>
-                (0..=projections.len()).rev().find_map(|length| {
-                    borrowed_paths.get(&projections[..length]).map(|(kind, ty)| {
-                        (StoragePath {
-                            root,
-                            projections: projections[..length].into(),
-                        }, *kind, *ty)
-                    })
-                }),
+            Observation::Value
+            | Observation::InlineBits
+            | Observation::Address
+            | Observation::Identity
+            | Observation::Marker(_)
+            | Observation::Discriminant
+            | Observation::Initialization => (0..=projections.len()).rev().find_map(|length| {
+                borrowed_paths
+                    .get(&projections[..length])
+                    .map(|(kind, ty)| (StoragePath { root, projections: projections[..length].into() }, *kind, *ty))
+            }),
             _ => None,
         };
 
@@ -524,16 +560,16 @@ impl Footprint {
                 {
                     // A write to a sibling can reach the containing value without
                     // changing this inline slot or the loan stored in it.
-                    self.owned_observations.entry(root).or_default().push((path, Observation::Identity));
+                    self.owned_observations
+                        .entry(root)
+                        .or_default()
+                        .push((path, Observation::Identity));
                 }
 
                 None
             }
             Observation::Identity | Observation::Marker(_) | Observation::Initialization => {
-                if shared
-                    || owned
-                    || matches!(identity, bray_bound_tree::StorageIdentity::Static(_))
-                {
+                if shared || owned || matches!(identity, bray_bound_tree::StorageIdentity::Static(_)) {
                     if let Observation::Marker(ty) = observation
                         && borrowed.is_none()
                     {
@@ -543,11 +579,11 @@ impl Footprint {
                     }
 
                     if let Some((reference, kind, ty)) = borrowed {
-                        self
-                            .borrowed_observations
+                        self.borrowed_observations
                             .entry(reference)
                             .or_insert_with(|| (kind, ty, Vec::new()))
-                            .2.push((path, *observation));
+                            .2
+                            .push((path, *observation));
                     } else {
                         self.owned_observations.entry(root).or_default().push((path, *observation));
                     }
@@ -557,22 +593,22 @@ impl Footprint {
             }
             Observation::Discriminant => {
                 if borrowed.is_none() && owned {
-                    self.owned_observations.entry(root).or_default()
+                    self.owned_observations
+                        .entry(root)
+                        .or_default()
                         .push((path.clone(), Observation::Discriminant));
                 }
 
                 if let Some((reference, kind, ty)) = borrowed {
-                    self.borrowed_observations.entry(reference)
+                    self.borrowed_observations
+                        .entry(reference)
                         .or_insert_with(|| (kind, ty, Vec::new()))
-                        .2.push((path.clone(), Observation::Discriminant));
+                        .2
+                        .push((path.clone(), Observation::Discriminant));
                 }
 
                 if shared || owned {
-                    self
-                        .discriminants
-                        .entry(root)
-                        .or_default()
-                        .insert(path);
+                    self.discriminants.entry(root).or_default().insert(path);
                 }
 
                 None
@@ -585,11 +621,16 @@ impl Footprint {
                 }
 
                 if let Some((reference, kind, ty)) = borrowed {
-                    self.borrowed_observations.entry(reference)
+                    self.borrowed_observations
+                        .entry(reference)
                         .or_insert_with(|| (kind, ty, Vec::new()))
-                        .2.push((path.clone(), *observation));
+                        .2
+                        .push((path.clone(), *observation));
                 } else if owned {
-                    self.owned_observations.entry(root).or_default().push((path.clone(), *observation));
+                    self.owned_observations
+                        .entry(root)
+                        .or_default()
+                        .push((path.clone(), *observation));
                 }
 
                 // Atomic operations cannot change ordinary inline values
@@ -609,12 +650,12 @@ fn prepare_effects<'a, C: CheckerRequestContext + ?Sized>(
     complete_reference_types: &mut BTreeMap<TypeId, bool>,
     reference_type: impl Fn(&bray_symbols::DependencySubject) -> Option<TypeId>,
 ) -> Result<bool, CheckerQueryError<C::UpstreamError>> {
-
     let mut atomic = false;
 
     'effects: for effect in effects {
         let (mut ty, projections, reads) = match effect {
-            Effect::Atomic | Effect::Direct { kind: Mutation::Atomic, .. }
+            Effect::Atomic
+            | Effect::Direct { kind: Mutation::Atomic, .. }
             | Effect::Indirect { kind: Mutation::Atomic, .. }
             | Effect::UnboundedMutation { kind: Mutation::Atomic, .. } => {
                 atomic = true;
@@ -623,24 +664,57 @@ fn prepare_effects<'a, C: CheckerRequestContext + ?Sized>(
             Effect::Direct { kind: Mutation::Replace(ty), .. }
             | Effect::Indirect { kind: Mutation::Replace(ty), .. }
             | Effect::UnboundedMutation { kind: Mutation::Replace(ty), .. } => (*ty, &[][..], &[][..]),
-            Effect::Direct { access_type: Some(ty), kind: Mutation::Write | Mutation::Consume | Mutation::Clear, .. }
-            | Effect::Indirect { access_type: Some(ty), kind: Mutation::Write | Mutation::Consume | Mutation::Clear, .. }
-            | Effect::UnboundedMutation { access_type: Some(ty), kind: Mutation::Write | Mutation::Consume | Mutation::Clear, .. }
-                if crate::representation::reference_kind(request, *ty) == Some(bray_symbols::DependencyReferenceKind::Address) => {
-                let Some(ty) = crate::representation::reference_target_type(request, *ty) else { continue; };
+            Effect::Direct {
+                access_type: Some(ty),
+                kind: Mutation::Write | Mutation::Consume | Mutation::Clear,
+                ..
+            }
+            | Effect::Indirect {
+                access_type: Some(ty),
+                kind: Mutation::Write | Mutation::Consume | Mutation::Clear,
+                ..
+            }
+            | Effect::UnboundedMutation {
+                access_type: Some(ty),
+                kind: Mutation::Write | Mutation::Consume | Mutation::Clear,
+                ..
+            } if crate::representation::reference_kind(request, *ty)
+                == Some(bray_symbols::DependencyReferenceKind::Address) =>
+            {
+                let Some(ty) = crate::representation::reference_target_type(request, *ty) else {
+                    continue;
+                };
 
                 (ty, &[][..], &[][..])
             }
-            Effect::Direct { subject, kind: Mutation::Write | Mutation::Consume | Mutation::Clear, .. } => {
-                let Some(ty) = reference_type(subject) else { continue; };
+            Effect::Direct {
+                subject,
+                kind: Mutation::Write | Mutation::Consume | Mutation::Clear,
+                ..
+            } => {
+                let Some(ty) = reference_type(subject) else {
+                    continue;
+                };
 
                 (ty, &[][..], &[][..])
             }
-            Effect::Indirect { reference, projections, reads, kind: Mutation::Write | Mutation::Consume | Mutation::Clear, .. } => {
-                let Some(ty) = reference_type(reference) else { continue; };
+            Effect::Indirect {
+                reference,
+                projections,
+                reads,
+                kind: Mutation::Write | Mutation::Consume | Mutation::Clear,
+                ..
+            } => {
+                let Some(ty) = reference_type(reference) else {
+                    continue;
+                };
 
                 // A lifecycle root already denotes its physical receiver.
-                (crate::representation::reference_target_type(request, ty).unwrap_or(ty), projections.as_ref(), reads.as_ref())
+                (
+                    crate::representation::reference_target_type(request, ty).unwrap_or(ty),
+                    projections.as_ref(),
+                    reads.as_ref(),
+                )
             }
             _ => continue,
         };
@@ -649,23 +723,30 @@ fn prepare_effects<'a, C: CheckerRequestContext + ?Sized>(
 
         for index in 0..=projections.len() {
             while reads.next_if(|read| *read as usize == index).is_some() {
-                let Some(target) = crate::representation::reference_target_type(request, ty) else { continue 'effects; };
+                let Some(target) = crate::representation::reference_target_type(request, ty) else {
+                    continue 'effects;
+                };
 
                 ty = target;
             }
 
-            let Some(projection) = projections.get(index) else { break; };
+            let Some(projection) = projections.get(index) else {
+                break;
+            };
 
             let projected = crate::storage::projected_value_type(request, ty, *projection)?;
 
-            let Some(projected) = *projected.value() else { continue 'effects; };
+            let Some(projected) = *projected.value() else {
+                continue 'effects;
+            };
 
             ty = projected;
         }
 
         // A backing region's mutation type is its element, independently of extent.
         if projections.last() == Some(&bray_symbols::DependencyProjection::OwnedTarget)
-            && let TypeData::Slice(element) = request.semantic_values().type_data(ty) {
+            && let TypeData::Slice(element) = request.semantic_values().type_data(ty)
+        {
             ty = *element;
         }
 
@@ -676,10 +757,7 @@ fn prepare_effects<'a, C: CheckerRequestContext + ?Sized>(
 }
 
 /// Intersects physical may-alias observations with the atomic operation's closed write domain.
-pub(crate) fn restrict(
-    invalidation: StorageInvalidation,
-    frame: &StorageInvalidation,
-) -> StorageInvalidation {
+pub(crate) fn restrict(invalidation: StorageInvalidation, frame: &StorageInvalidation) -> StorageInvalidation {
     let StorageInvalidation::Observed {
         transition,
         accesses: frame_paths,
@@ -690,64 +768,77 @@ pub(crate) fn restrict(
         unreachable!("prepared atomic frame contains resolved observations");
     };
 
-    let (mut accesses, mut referents, mut snapshots, affected_pointees, mut stable_descriptors, stable_values, stable_reference_slots, normal_snapshots, stable_pointees) =
-        match invalidation {
-            StorageInvalidation::Observed {
-                accesses,
-                referents,
-                snapshots,
-                affected_pointees,
-                stable_descriptors,
-                stable_values,
-                stable_reference_slots,
-                normal_snapshots,
-                stable_pointees,
-                ..
-            } => (
-                accesses,
-                referents,
-                snapshots,
-                affected_pointees,
-                stable_descriptors,
-                stable_values,
-                stable_reference_slots,
-                normal_snapshots,
-                stable_pointees,
-            ),
-            StorageInvalidation::All {
-                stable_values,
-                mut stable_descriptors,
-                stable_reference_slots,
-                normal_snapshots,
-                stable_pointees,
-                ..
-            } => {
-                let mut accesses = frame_paths.clone();
+    let (
+        mut accesses,
+        mut referents,
+        mut snapshots,
+        affected_pointees,
+        mut stable_descriptors,
+        stable_values,
+        stable_reference_slots,
+        normal_snapshots,
+        stable_pointees,
+    ) = match invalidation {
+        StorageInvalidation::Observed {
+            accesses,
+            referents,
+            snapshots,
+            affected_pointees,
+            stable_descriptors,
+            stable_values,
+            stable_reference_slots,
+            normal_snapshots,
+            stable_pointees,
+            ..
+        } => (
+            accesses,
+            referents,
+            snapshots,
+            affected_pointees,
+            stable_descriptors,
+            stable_values,
+            stable_reference_slots,
+            normal_snapshots,
+            stable_pointees,
+        ),
+        StorageInvalidation::All {
+            stable_values,
+            mut stable_descriptors,
+            stable_reference_slots,
+            normal_snapshots,
+            stable_pointees,
+            ..
+        } => {
+            let mut accesses = frame_paths.clone();
 
-                accesses.retain(|_, paths| {
-                    paths.retain(|path| !stable_values.iter().any(|(stable, kind)| kind.is_immutable_inline() && stable.contains(path)));
-
-                    !paths.is_empty()
+            accesses.retain(|_, paths| {
+                paths.retain(|path| {
+                    !stable_values
+                        .iter()
+                        .any(|(stable, kind)| kind.is_immutable_inline() && stable.contains(path))
                 });
 
-                stable_descriptors.extend(descriptors.iter().cloned());
+                !paths.is_empty()
+            });
 
-                return StorageInvalidation::Observed {
-                    transition: *transition,
-                    scope: bray_bound_tree::StorageMutationScope::Unbounded,
-                    accesses,
-                    referents: BTreeSet::new(),
-                    snapshots: BTreeMap::new(),
-                    affected_pointees: None,
-                    stable_descriptors,
-                    stable_values,
-                    stable_reference_slots,
-                    normal_snapshots,
-                    stable_pointees,
-                };
-            }
-            StorageInvalidation::Unchanged => return StorageInvalidation::Unchanged,
-        };
+            stable_descriptors.extend(descriptors.iter().cloned());
+
+            return StorageInvalidation::Observed {
+                transition: *transition,
+                scope: bray_bound_tree::StorageMutationScope::Unbounded,
+                accesses,
+                referents: BTreeSet::new(),
+                snapshots: BTreeMap::new(),
+                affected_pointees: None,
+                stable_descriptors,
+                stable_values,
+                stable_reference_slots,
+                normal_snapshots,
+                stable_pointees,
+            };
+        }
+        StorageInvalidation::Unchanged => return StorageInvalidation::Unchanged,
+    };
 
     let intersect = |path: &StoragePath| {
         frame_paths
@@ -766,12 +857,7 @@ pub(crate) fn restrict(
     };
 
     accesses.retain(|_, paths| {
-        *paths = paths
-            .iter()
-            .flat_map(&intersect)
-            .collect::<BTreeSet<_>>()
-            .into_iter()
-            .collect();
+        *paths = paths.iter().flat_map(&intersect).collect::<BTreeSet<_>>().into_iter().collect();
 
         !paths.is_empty()
     });

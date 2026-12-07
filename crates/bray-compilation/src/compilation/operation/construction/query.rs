@@ -24,14 +24,10 @@ impl Compilation {
         let types = semantics.types();
 
         let expression = unit.view().expression(key.expression()).ok_or_else(|| {
-            operation_contract_failure(
-                key,
-                SemanticQueryViolation::Missing(SemanticDataKind::BoundExpression),
-            )
+            operation_contract_failure(key, SemanticQueryViolation::Missing(SemanticDataKind::BoundExpression))
         })?;
 
-        let Some(result_type) =
-            self.construction_result_type(binding_context, unit, semantics, key.expression())?
+        let Some(result_type) = self.construction_result_type(binding_context, unit, semantics, key.expression())?
         else {
             if let Some(variant) = self.unqualified_variant_reference(unit, key.expression()) {
                 diagnostics.add(super::union::unqualified_variant_diagnostic(
@@ -86,13 +82,9 @@ impl Compilation {
 
                 Some(candidate)
             }
-            BoundExpression::BoxConstruction(_) => self.type_form_construction_candidate(
-                key,
-                binding_context,
-                result_type,
-                cancellation,
-                diagnostics,
-            )?,
+            BoundExpression::BoxConstruction(_) => {
+                self.type_form_construction_candidate(key, binding_context, result_type, cancellation, diagnostics)?
+            }
             _ => {
                 return Err(operation_contract_failure(
                     key,
@@ -102,12 +94,7 @@ impl Compilation {
         };
 
         if candidate.is_none() && matches!(expression, BoundExpression::UnqualifiedVariant(_)) {
-            return Ok(Some(SemanticResolution::new(
-                key.expression(),
-                result_type,
-                [],
-                None,
-            )));
+            return Ok(Some(SemanticResolution::new(key.expression(), result_type, [], None)));
         }
 
         let selected = self.select_operation(
@@ -135,20 +122,17 @@ impl Compilation {
     ) -> Result<Option<TypeId>, FactQueryError> {
         let types = semantics.types();
 
-        if let Some(BoundExpression::StructConstruction(construction)) =
-            unit.view().expression(expression)
+        if let Some(BoundExpression::StructConstruction(construction)) = unit.view().expression(expression)
             && let Some(head) = construction.head()
-            && let Some(bray_bound_tree::SemanticSelection::Operation(
-                bray_bound_tree::SelectedOperation::Member(target),
-            )) = semantics.selections().expression(head)
+            && let Some(bray_bound_tree::SemanticSelection::Operation(bray_bound_tree::SelectedOperation::Member(
+                target,
+            ))) = semantics.selections().expression(head)
             && target.is_type_qualifier()
         {
             return Ok(Some(target.result_type()));
         }
 
-        if let Some(result) =
-            self.qualified_union_result_type(binding_context, unit, types, expression)?
-        {
+        if let Some(result) = self.qualified_union_result_type(binding_context, unit, types, expression)? {
             return Ok(Some(result));
         }
 
@@ -158,10 +142,7 @@ impl Compilation {
             return Ok(Some(result.ty()));
         }
 
-        if matches!(
-            unit.view().expression(expression),
-            Some(BoundExpression::BoxConstruction(_))
-        ) {
+        if matches!(unit.view().expression(expression), Some(BoundExpression::BoxConstruction(_))) {
             return Ok(None);
         }
 
@@ -176,9 +157,7 @@ impl Compilation {
             return Ok(types.callable_result_type());
         }
 
-        let Some(BoundExpression::StructConstruction(construction)) =
-            unit.view().expression(expression)
-        else {
+        let Some(BoundExpression::StructConstruction(construction)) = unit.view().expression(expression) else {
             return Ok(None);
         };
 
@@ -186,12 +165,8 @@ impl Compilation {
             return Ok(None);
         };
 
-        if unit
-            .view()
-            .is_compile_time_qualifier(head, Some(semantics.selections()))
-            && let Some(result) = types
-                .expression(head)
-                .filter(|result| !result.is_recovered())
+        if unit.view().is_compile_time_qualifier(head, Some(semantics.selections()))
+            && let Some(result) = types.expression(head).filter(|result| !result.is_recovered())
         {
             return Ok(Some(result.ty()));
         }
@@ -220,9 +195,7 @@ impl Compilation {
     ) -> Result<Option<TypeId>, FactQueryError> {
         let member = match unit.view().expression(expression) {
             Some(BoundExpression::Call(call)) => {
-                let Some(BoundExpression::MemberAccess(member)) =
-                    unit.view().expression(call.callee())
-                else {
+                let Some(BoundExpression::MemberAccess(member)) = unit.view().expression(call.callee()) else {
                     return Ok(None);
                 };
 
@@ -263,10 +236,7 @@ impl Compilation {
 
             if matches!(
                 data,
-                bray_symbols::TypeData::Named {
-                    definition: NamedTypeSymbolId::Union(_),
-                    ..
-                }
+                bray_symbols::TypeData::Named { definition: NamedTypeSymbolId::Union(_), .. }
             ) {
                 return Ok(Some(result.ty()));
             }

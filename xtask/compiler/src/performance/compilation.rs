@@ -5,12 +5,11 @@ use bray_target::NativeTarget;
 use sha2::{Digest as _, Sha256};
 
 use super::model::{
-    ArtifactReport, BoundedList, CompilationAuthority, CompilationBuildReport,
-    CompilationComparability, CompilationComparisonReport, CompilationIncomparability,
-    CompilationKind, CompilationLanguage, CompilationReuseEvidence, LibraryReuse,
-    LinkerInvocationReport, MAX_COMPILATION_INPUT_COUNT, MAX_RESPONSE_FILE_COUNT,
-    MAX_RETAINED_INPUT_COUNT, MAX_TOOL_ARGUMENT_COUNT, MAX_TOOL_ENVIRONMENT_COUNT, RetainedInput,
-    ToolInvocationReport,
+    ArtifactReport, BoundedList, CompilationAuthority, CompilationBuildReport, CompilationComparability,
+    CompilationComparisonReport, CompilationIncomparability, CompilationKind, CompilationLanguage,
+    CompilationReuseEvidence, LibraryReuse, LinkerInvocationReport, MAX_COMPILATION_INPUT_COUNT,
+    MAX_RESPONSE_FILE_COUNT, MAX_RETAINED_INPUT_COUNT, MAX_TOOL_ARGUMENT_COUNT, MAX_TOOL_ENVIRONMENT_COUNT,
+    RetainedInput, ToolInvocationReport,
 };
 
 const LANGUAGES: [CompilationLanguage; 3] = [
@@ -142,21 +141,12 @@ fn bounded_reuse(entries: impl IntoIterator<Item = RetainedInput>) -> BoundedLis
 
 pub(super) const fn empty_reuse_evidence() -> CompilationReuseEvidence {
     CompilationReuseEvidence {
-        packaged_library: BoundedList {
-            entries: Vec::new(),
-            omitted_count: 0,
-        },
-        runtime: BoundedList {
-            entries: Vec::new(),
-            omitted_count: 0,
-        },
+        packaged_library: BoundedList { entries: Vec::new(), omitted_count: 0 },
+        runtime: BoundedList { entries: Vec::new(), omitted_count: 0 },
     }
 }
 
-pub(super) fn validate(
-    report: &CompilationComparisonReport,
-    target: NativeTarget,
-) -> Result<(), String> {
+pub(super) fn validate(report: &CompilationComparisonReport, target: NativeTarget) -> Result<(), String> {
     if report.contract.is_empty() {
         return Err("compilation comparison has no semantic contract".to_owned());
     }
@@ -168,9 +158,7 @@ pub(super) fn validate(
     let expected = comparability(report.kind, &report.builds);
 
     if report.comparability != expected {
-        return Err(
-            "compilation comparison publishes a misleading comparability result".to_owned(),
-        );
+        return Err("compilation comparison publishes a misleading comparability result".to_owned());
     }
 
     Ok(())
@@ -209,10 +197,7 @@ fn comparability(
 
     for language in LANGUAGES {
         let Some(build) = builds.get(&language) else {
-            reasons.insert(
-                language,
-                vec![CompilationIncomparability::MissingImplementation],
-            );
+            reasons.insert(language, vec![CompilationIncomparability::MissingImplementation]);
 
             continue;
         };
@@ -251,18 +236,19 @@ fn comparability(
         match (kind, authority.library_reuse) {
             (CompilationKind::Application, LibraryReuse::Packaged) => {
                 if build.reuse.packaged_library.entries.is_empty() {
-                    language_reasons
-                        .push(CompilationIncomparability::MissingPackagedLibraryArtifact);
+                    language_reasons.push(CompilationIncomparability::MissingPackagedLibraryArtifact);
                 }
 
                 if build.reuse.runtime.entries.is_empty() {
                     language_reasons.push(CompilationIncomparability::MissingRuntimeArtifact);
                 }
             }
-            (CompilationKind::Application, LibraryReuse::Source) => language_reasons
-                .push(CompilationIncomparability::CompilesLibrarySourceForApplication),
-            (CompilationKind::Library, LibraryReuse::Packaged) => language_reasons
-                .push(CompilationIncomparability::ReusesPackagedLibraryForLibraryBuild),
+            (CompilationKind::Application, LibraryReuse::Source) => {
+                language_reasons.push(CompilationIncomparability::CompilesLibrarySourceForApplication)
+            }
+            (CompilationKind::Library, LibraryReuse::Packaged) => {
+                language_reasons.push(CompilationIncomparability::ReusesPackagedLibraryForLibraryBuild)
+            }
             (CompilationKind::Library, LibraryReuse::Source) => {
                 if !build.reuse.packaged_library.entries.is_empty()
                     || build.reuse.packaged_library.omitted_count != 0
@@ -286,22 +272,12 @@ fn comparability(
     }
 }
 
-fn source_byte_scale_matches(
-    builds: &BTreeMap<CompilationLanguage, CompilationBuildReport>,
-) -> bool {
-    let Some(minimum) = builds
-        .values()
-        .map(|build| build.authority.source_bytes)
-        .min()
-    else {
+fn source_byte_scale_matches(builds: &BTreeMap<CompilationLanguage, CompilationBuildReport>) -> bool {
+    let Some(minimum) = builds.values().map(|build| build.authority.source_bytes).min() else {
         return true;
     };
 
-    let Some(maximum) = builds
-        .values()
-        .map(|build| build.authority.source_bytes)
-        .max()
-    else {
+    let Some(maximum) = builds.values().map(|build| build.authority.source_bytes).max() else {
         return true;
     };
 
@@ -351,9 +327,7 @@ fn validate_build(
 
     match (&build.linker, kind) {
         (LinkerInvocationReport::IntegratedCompilerDriver { driver, arguments }, _)
-            if driver.is_empty()
-                || arguments.is_empty()
-                || arguments.len() > MAX_TOOL_ARGUMENT_COUNT =>
+            if driver.is_empty() || arguments.is_empty() || arguments.len() > MAX_TOOL_ARGUMENT_COUNT =>
         {
             return Err("integrated linker arguments are empty or outside their bound".to_owned());
         }
@@ -417,9 +391,7 @@ fn validate_compiler_policy(
                         has_argument_value(arguments, "--runtime-artifact")
                             && has_argument_value(arguments, "--standard-library-root")
                     }
-                    CompilationKind::Library => !arguments
-                        .iter()
-                        .any(|argument| argument == "--runtime-artifact"),
+                    CompilationKind::Library => !arguments.iter().any(|argument| argument == "--runtime-artifact"),
                 }
         }
         CompilationLanguage::Rust => {
@@ -431,8 +403,7 @@ fn validate_compiler_policy(
                 && match kind {
                     CompilationKind::Application => !has_pair(arguments, "--emit", "obj"),
                     CompilationKind::Library => {
-                        has_pair(arguments, "--crate-type", "lib")
-                            && has_pair(arguments, "--emit", "obj")
+                        has_pair(arguments, "--crate-type", "lib") && has_pair(arguments, "--emit", "obj")
                     }
                 }
         }
@@ -444,8 +415,7 @@ fn validate_compiler_policy(
                     .iter()
                     .any(|argument| argument == &format!("--target={}", target.as_str()))
                 && has_argument_value(arguments, "-o")
-                && (arguments.iter().any(|argument| argument == "-c")
-                    == matches!(kind, CompilationKind::Library))
+                && (arguments.iter().any(|argument| argument == "-c") == matches!(kind, CompilationKind::Library))
         }
     };
 
@@ -454,60 +424,40 @@ fn validate_compiler_policy(
     }
 
     match (&build.linker, kind) {
-        (
-            LinkerInvocationReport::IntegratedCompilerDriver { driver, arguments },
-            CompilationKind::Application,
-        ) if driver == &invocation.program && arguments == &invocation.arguments => {}
+        (LinkerInvocationReport::IntegratedCompilerDriver { driver, arguments }, CompilationKind::Application)
+            if driver == &invocation.program && arguments == &invocation.arguments => {}
         (LinkerInvocationReport::NotApplicable, CompilationKind::Library) => {}
         _ => return Err("matched linker invocation differs from compiler policy".to_owned()),
     }
 
-    match (
-        kind,
-        language,
-        build.profile.as_ref(),
-        build.evidence.as_ref(),
-    ) {
+    match (kind, language, build.profile.as_ref(), build.evidence.as_ref()) {
         (CompilationKind::Application, CompilationLanguage::Bray, Some(_), Some(evidence))
             if evidence.linker_map.is_some()
                 && evidence_matches_timed_invocation(invocation, &evidence.compiler)
                 && contains_profile_instrumentation(&evidence.compiler.arguments)
                 && contains_linker_map_instrumentation(&evidence.compiler.arguments) => {}
-        (
-            CompilationKind::Application,
-            CompilationLanguage::Rust | CompilationLanguage::Cpp,
-            None,
-            Some(evidence),
-        ) if evidence.linker_map.is_some()
-            && evidence_matches_timed_invocation(invocation, &evidence.compiler)
-            && !contains_profile_instrumentation(&evidence.compiler.arguments)
-            && contains_linker_map_instrumentation(&evidence.compiler.arguments) => {}
+        (CompilationKind::Application, CompilationLanguage::Rust | CompilationLanguage::Cpp, None, Some(evidence))
+            if evidence.linker_map.is_some()
+                && evidence_matches_timed_invocation(invocation, &evidence.compiler)
+                && !contains_profile_instrumentation(&evidence.compiler.arguments)
+                && contains_linker_map_instrumentation(&evidence.compiler.arguments) => {}
         (CompilationKind::Library, CompilationLanguage::Bray, Some(_), Some(evidence))
             if evidence.linker_map.is_none()
                 && evidence_matches_timed_invocation(invocation, &evidence.compiler)
                 && contains_profile_instrumentation(&evidence.compiler.arguments)
                 && !contains_linker_map_instrumentation(&evidence.compiler.arguments) => {}
-        (
-            CompilationKind::Library,
-            CompilationLanguage::Rust | CompilationLanguage::Cpp,
-            None,
-            None,
-        ) => {}
+        (CompilationKind::Library, CompilationLanguage::Rust | CompilationLanguage::Cpp, None, None) => {}
         _ => return Err("compilation evidence does not match its lane policy".to_owned()),
     }
 
     Ok(())
 }
 
-fn evidence_matches_timed_invocation(
-    timed: &ToolInvocationReport,
-    evidence: &ToolInvocationReport,
-) -> bool {
+fn evidence_matches_timed_invocation(timed: &ToolInvocationReport, evidence: &ToolInvocationReport) -> bool {
     timed.program == evidence.program
         && evidence.environment.is_empty()
         && evidence.response_files.is_empty()
-        && normalized_evidence_arguments(&timed.arguments)
-            == normalized_evidence_arguments(&evidence.arguments)
+        && normalized_evidence_arguments(&timed.arguments) == normalized_evidence_arguments(&evidence.arguments)
 }
 
 fn normalized_evidence_arguments(arguments: &[String]) -> Vec<String> {
@@ -515,10 +465,7 @@ fn normalized_evidence_arguments(arguments: &[String]) -> Vec<String> {
     let mut index = 0;
 
     while let Some(argument) = arguments.get(index) {
-        if matches!(
-            argument.as_str(),
-            "--profile" | "--profile-output" | "--linker-map-output"
-        ) {
+        if matches!(argument.as_str(), "--profile" | "--profile-output" | "--linker-map-output") {
             index = index.saturating_add(2);
 
             continue;
@@ -578,27 +525,20 @@ fn contains_linker_map_instrumentation(arguments: &[String]) -> bool {
 }
 
 fn has_pair(arguments: &[String], name: &str, value: &str) -> bool {
-    arguments
-        .windows(2)
-        .any(|pair| pair[0] == name && pair[1] == value)
+    arguments.windows(2).any(|pair| pair[0] == name && pair[1] == value)
 }
 
 fn has_argument_value(arguments: &[String], name: &str) -> bool {
-    arguments
-        .windows(2)
-        .any(|pair| pair[0] == name && !pair[1].is_empty())
+    arguments.windows(2).any(|pair| pair[0] == name && !pair[1].is_empty())
 }
 
 fn reuse_is_valid(inputs: &BoundedList<RetainedInput>) -> bool {
     inputs.entries.len() <= MAX_RETAINED_INPUT_COUNT
         && strictly_sorted(&inputs.entries)
-        && inputs.entries.iter().all(|input| {
-            !input.artifact.is_empty()
-                && input
-                    .member
-                    .as_ref()
-                    .is_some_and(|member| !member.is_empty())
-        })
+        && inputs
+            .entries
+            .iter()
+            .all(|input| !input.artifact.is_empty() && input.member.as_ref().is_some_and(|member| !member.is_empty()))
 }
 
 pub(super) fn validate_invocation(invocation: &ToolInvocationReport) -> Result<(), String> {
@@ -612,9 +552,7 @@ pub(super) fn validate_invocation(invocation: &ToolInvocationReport) -> Result<(
             .iter()
             .any(|(name, value)| name.is_empty() || value.is_empty())
         || invocation.response_files.iter().any(|file| {
-            file.path.is_empty()
-                || file.contents_hex.is_empty()
-                || !bray_base::is_lowercase_hex(&file.contents_hex)
+            file.path.is_empty() || file.contents_hex.is_empty() || !bray_base::is_lowercase_hex(&file.contents_hex)
         })
     {
         return Err("external tool invocation is incomplete or outside its bounds".to_owned());

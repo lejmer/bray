@@ -94,18 +94,17 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
         .lowered_unit(source_function_body_key(&compilation, "main"))
         .unwrap_or_else(|error| panic!("nested propagated cleanup must lower: {error:?}"));
 
-    assert!(
-        lowered.diagnostics().is_empty(),
-        "{:#?}",
-        lowered.diagnostics()
-    );
+    assert!(lowered.diagnostics().is_empty(), "{:#?}", lowered.diagnostics());
 
     let mir = lowered_mir(&lowered);
     let symbols = compilation.symbol_graph().expect("the fixture has checked Result variants");
 
     let failure_edges = mir.blocks().iter().filter_map(|block| match block.terminator().kind() {
         MirTerminatorKind::PatternBranch {
-            predicate: bray_ir::MirPatternPredicate::ActiveUnionVariant(variant), matched, unmatched, ..
+            predicate: bray_ir::MirPatternPredicate::ActiveUnionVariant(variant),
+            matched,
+            unmatched,
+            ..
         } => match symbols.member_name((*variant).into()).map(|name| name.as_str()) {
             Some("Ok") => Some(unmatched.target()),
             Some("Error") => Some(matched.target()),
@@ -114,7 +113,10 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
         _ => None,
     });
 
-    assert!(propagation_destroys_local(mir, failure_edges), "the failed nested Result must destroy the live Deque");
+    assert!(
+        propagation_destroys_local(mir, failure_edges),
+        "the failed nested Result must destroy the live Deque"
+    );
 }
 
 #[test]
@@ -160,21 +162,13 @@ func main(pos value: i32?) -> i32?
         .patterns(key.clone())
         .unwrap_or_else(|error| panic!("nullable patterns must check: {error:?}"));
 
-    assert!(
-        patterns.diagnostics().is_empty(),
-        "{:#?}",
-        patterns.diagnostics()
-    );
+    assert!(patterns.diagnostics().is_empty(), "{:#?}", patterns.diagnostics());
 
     let storage = compilation
         .storage_plan(key.clone())
         .unwrap_or_else(|error| panic!("nullable storage must plan: {error:?}"));
 
-    assert!(
-        storage.diagnostics().is_empty(),
-        "{:#?}",
-        storage.diagnostics()
-    );
+    assert!(storage.diagnostics().is_empty(), "{:#?}", storage.diagnostics());
 
     compilation
         .storage_flow(key.clone())
@@ -188,37 +182,54 @@ func main(pos value: i32?) -> i32?
         .lowered_unit(key)
         .unwrap_or_else(|error| panic!("nested nullable cleanup must lower: {error:?}"));
 
-    assert!(
-        lowered.diagnostics().is_empty(),
-        "{:#?}",
-        lowered.diagnostics()
-    );
+    assert!(lowered.diagnostics().is_empty(), "{:#?}", lowered.diagnostics());
 
     let mir = lowered_mir(&lowered);
 
     let failure_edges = mir.blocks().iter().filter_map(|block| match block.terminator().kind() {
-        MirTerminatorKind::PatternBranch { predicate: bray_ir::MirPatternPredicate::NullablePresent, unmatched, .. } =>
-            Some(unmatched.target()),
-        MirTerminatorKind::PatternBranch { predicate: bray_ir::MirPatternPredicate::NullableAbsent, matched, .. } =>
-            Some(matched.target()),
+        MirTerminatorKind::PatternBranch {
+            predicate: bray_ir::MirPatternPredicate::NullablePresent,
+            unmatched,
+            ..
+        } => Some(unmatched.target()),
+        MirTerminatorKind::PatternBranch {
+            predicate: bray_ir::MirPatternPredicate::NullableAbsent,
+            matched,
+            ..
+        } => Some(matched.target()),
         _ => None,
     });
 
-    assert!(propagation_destroys_local(mir, failure_edges), "propagating none must destroy Probe");
+    assert!(
+        propagation_destroys_local(mir, failure_edges),
+        "propagating none must destroy Probe"
+    );
 }
 
-fn propagation_destroys_local(mir: &bray_ir::MirUnit, failure_edges: impl Iterator<Item = bray_ir::MirBlockId>) -> bool {
-    bray_ir::reachable_blocks(mir, failure_edges, &Default::default()).into_iter()
-        .filter_map(|block| mir.block(block)).flat_map(|block| block.operations())
-        .filter_map(|operation| mir.operation(*operation)).any(|operation| {
+fn propagation_destroys_local(
+    mir: &bray_ir::MirUnit,
+    failure_edges: impl Iterator<Item = bray_ir::MirBlockId>,
+) -> bool {
+    bray_ir::reachable_blocks(mir, failure_edges, &Default::default())
+        .into_iter()
+        .filter_map(|block| mir.block(block))
+        .flat_map(|block| block.operations())
+        .filter_map(|operation| mir.operation(*operation))
+        .any(|operation| {
             let place = match operation.kind() {
                 MirOperationKind::Destroy { place, .. }
-                | MirOperationKind::Cleanup { phase: bray_ir::MirCleanupPhase::LifecycleResolution, place, .. } => place,
+                | MirOperationKind::Cleanup {
+                    phase: bray_ir::MirCleanupPhase::LifecycleResolution,
+                    place,
+                    ..
+                } => place,
                 _ => return false,
             };
 
-            place.projections().is_empty() && mir.storage(place.storage())
-                .is_some_and(|storage| storage.kind() == &bray_ir::MirStorageKind::Local)
+            place.projections().is_empty()
+                && mir
+                    .storage(place.storage())
+                    .is_some_and(|storage| storage.kind() == &bray_ir::MirStorageKind::Local)
         })
 }
 
@@ -340,20 +351,8 @@ fn patterns_observe_the_transferred_propagation_payload() {
             "Ok(first.read() + second.read())",
             "Ok(0)",
         ),
-        (
-            "RunResult<Choice>",
-            "try input",
-            "i32",
-            "first.read() + second.read()",
-            "0",
-        ),
-        (
-            "Choice?",
-            "input?",
-            "i32?",
-            "first.read() + second.read()",
-            "none",
-        ),
+        ("RunResult<Choice>", "try input", "i32", "first.read() + second.read()", "0"),
+        ("Choice?", "input?", "i32?", "first.read() + second.read()", "none"),
     ] {
         let application = compilation(&format!(
             r#"
@@ -409,20 +408,13 @@ fn patterns_observe_the_transferred_propagation_payload() {
                     .projections()
                     .last()
                     .is_some_and(|projection| {
-                        matches!(
-                            projection.kind(),
-                            bray_ir::MirProjectionKind::ActiveUnionPayloadField { .. }
-                        )
+                        matches!(projection.kind(), bray_ir::MirProjectionKind::ActiveUnionPayloadField { .. })
                     })
                     .then_some(place)
             })
             .collect::<Vec<_>>();
 
-        assert_eq!(
-            observed.len(),
-            2,
-            "both payload observers must be present: {mir:?}"
-        );
+        assert_eq!(observed.len(), 2, "both payload observers must be present: {mir:?}");
 
         let symbols = application.symbol_graph().expect("fixture exposes its selected fields");
         let subject = observed[0].storage();
@@ -437,22 +429,32 @@ fn patterns_observe_the_transferred_propagation_payload() {
 
             assert_eq!(place.storage(), subject);
 
-            let bray_ir::MirProjectionKind::ActiveUnionPayloadField { variant, field } = place.projections()[0].kind() else {
+            let bray_ir::MirProjectionKind::ActiveUnionPayloadField { variant, field } = place.projections()[0].kind()
+            else {
                 unreachable!("only active payload field borrows were selected");
             };
 
             assert_eq!(symbols.member_name((*variant).into()).map(|name| name.as_str()), Some("Pair"));
-            names.push(symbols.member_name((*field).into()).expect("declared payload field has its name").as_str());
+
+            names.push(
+                symbols
+                    .member_name((*field).into())
+                    .expect("declared payload field has its name")
+                    .as_str(),
+            );
         }
 
         names.sort_unstable();
 
         assert_eq!(names, ["first", "second"]);
 
-        assert!(mir.operations().iter().any(|operation| matches!(
-            operation.kind(), MirOperationKind::Store { destination, .. }
-                if destination.storage() == subject && destination.projections().is_empty()
-        )), "the observed result storage must be initialized: {mir:?}");
+        assert!(
+            mir.operations().iter().any(|operation| matches!(
+                operation.kind(), MirOperationKind::Store { destination, .. }
+                    if destination.storage() == subject && destination.projections().is_empty()
+            )),
+            "the observed result storage must be initialized: {mir:?}"
+        );
     }
 }
 

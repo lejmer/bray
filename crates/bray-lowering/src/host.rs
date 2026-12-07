@@ -1,7 +1,7 @@
 use bray_bound_tree::BoundUnitKey;
 use bray_ir::{
-    MirBlockKind, MirCapacityError, MirHostOperation, MirOperationKind, MirRuntimeReference,
-    MirSourceAnchor, MirTargetContract, MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitId,
+    MirBlockKind, MirCapacityError, MirHostOperation, MirOperationKind, MirRuntimeReference, MirSourceAnchor,
+    MirTargetContract, MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitId,
 };
 use bray_runtime_interface::{ExecutableHostContract, ExecutableHostEntryId, RuntimeAbiRole};
 
@@ -14,10 +14,7 @@ pub struct ExecutableHostStatic {
 
 impl ExecutableHostStatic {
     /// Creates one closed product-static host entry.
-    pub const fn new(
-        reference: bray_symbols::StaticReferenceSelection,
-        ty: bray_symbols::TypeId,
-    ) -> Self {
+    pub const fn new(reference: bray_symbols::StaticReferenceSelection, ty: bray_symbols::TypeId) -> Self {
         Self { reference, ty }
     }
 }
@@ -61,16 +58,8 @@ impl ExecutableHostLoweringInput {
 }
 
 /// Lowers one validated product host contract into explicit executable-host MIR.
-pub fn lower_executable_host(
-    input: ExecutableHostLoweringInput,
-) -> Result<MirUnit, MirCapacityError> {
-    let ExecutableHostLoweringInput {
-        unit,
-        roots,
-        contract,
-        target,
-        statics,
-    } = input;
+pub fn lower_executable_host(input: ExecutableHostLoweringInput) -> Result<MirUnit, MirCapacityError> {
+    let ExecutableHostLoweringInput { unit, roots, contract, target, statics } = input;
 
     // The generated source anchor owns the same immutable product identity as the host contract.
     let source = MirSourceAnchor::executable_host(contract.product().clone());
@@ -134,19 +123,14 @@ pub fn lower_executable_host(
         )?;
     }
 
-    for (index, (root, contract_entry)) in
-        roots.into_iter().zip(contract.entries().iter()).enumerate()
-    {
-        let entry_index = ExecutableHostEntryId::new(
-            u32::try_from(index).map_err(|_| MirCapacityError::IdentityCapacityExceeded)?,
-        );
+    for (index, (root, contract_entry)) in roots.into_iter().zip(contract.entries().iter()).enumerate() {
+        let entry_index =
+            ExecutableHostEntryId::new(u32::try_from(index).map_err(|_| MirCapacityError::IdentityCapacityExceeded)?);
 
         let execution = contract_entry.root();
 
         let root_role = if execution == bray_runtime_interface::RootExecution::Synchronous
-            && contract
-                .requirements()
-                .requires_role(RuntimeAbiRole::SynchronousRootExecution)
+            && contract.requirements().requires_role(RuntimeAbiRole::SynchronousRootExecution)
         {
             RuntimeAbiRole::SynchronousRootExecution
         } else {
@@ -159,10 +143,7 @@ pub fn lower_executable_host(
             | bray_runtime_interface::ExecutableEntryResult::I32 => None,
         };
 
-        if contract
-            .requirements()
-            .requires_role(RuntimeAbiRole::TestEntrySelection)
-        {
+        if contract.requirements().requires_role(RuntimeAbiRole::TestEntrySelection) {
             builder.push_operation(
                 entry,
                 source.clone(),
@@ -188,23 +169,12 @@ pub fn lower_executable_host(
             MirHostOperation::ResolveRootTerminal {
                 entry: entry_index,
                 error: entry_error,
-                completion: runtime_reference(
-                    RuntimeAbiRole::RootCompletionResolution,
-                    runtime_abi,
-                ),
+                completion: runtime_reference(RuntimeAbiRole::RootCompletionResolution, runtime_abi),
                 panic: runtime_reference(RuntimeAbiRole::PanicReporting, runtime_abi),
-                entry_failure: runtime_reference(
-                    RuntimeAbiRole::EntryFailureReporting,
-                    runtime_abi,
-                ),
+                entry_failure: runtime_reference(RuntimeAbiRole::EntryFailureReporting, runtime_abi),
             },
         ] {
-            builder.push_operation(
-                entry,
-                source.clone(),
-                MirOperationKind::Host(operation),
-                None,
-            )?;
+            builder.push_operation(entry, source.clone(), MirOperationKind::Host(operation), None)?;
         }
     }
 
@@ -237,14 +207,7 @@ pub fn lower_executable_host(
         None,
     )?;
 
-    builder.set_terminator(
-        entry,
-        source,
-        MirTerminatorKind::Return {
-            value: None,
-            report: None,
-        },
-    );
+    builder.set_terminator(entry, source, MirTerminatorKind::Return { value: None, report: None });
 
     Ok(builder.finish(entry))
 }
@@ -259,16 +222,12 @@ const fn runtime_reference(
 #[cfg(test)]
 mod tests {
     use bray_ir::{
-        MirBlockKind, MirHostOperation, MirOperationKind, MirSourceAnchor, MirTerminatorKind,
-        MirUnitBuilder, MirUnitId, MirUnitKey, MirUnitKind,
+        MirBlockKind, MirHostOperation, MirOperationKind, MirSourceAnchor, MirTerminatorKind, MirUnitBuilder,
+        MirUnitId, MirUnitKey, MirUnitKind,
     };
-    use bray_runtime_interface::{
-        ExecutableEntryResult, RootExecution, RuntimeAbiRole, RuntimeRoleImplementation,
-    };
+    use bray_runtime_interface::{ExecutableEntryResult, RootExecution, RuntimeAbiRole, RuntimeRoleImplementation};
     use bray_symbols::{SymbolId, UnionVariantSymbolId};
-    use bray_testing::{
-        test_async_executable_host_contract, test_executable_host_contract, test_mir_target,
-    };
+    use bray_testing::{test_async_executable_host_contract, test_executable_host_contract, test_mir_target};
 
     use super::ExecutableHostLoweringInput;
 
@@ -279,12 +238,8 @@ mod tests {
 
         let root = bray_testing::test_bound_unit(90).key().clone();
 
-        let input = ExecutableHostLoweringInput::new(
-            MirUnitId::new(90),
-            [root.clone()],
-            host.clone(),
-            test_mir_target(),
-        );
+        let input =
+            ExecutableHostLoweringInput::new(MirUnitId::new(90), [root.clone()], host.clone(), test_mir_target());
 
         let Ok(unit) = super::lower_executable_host(input) else {
             panic!("generated host MIR must validate");
@@ -303,11 +258,7 @@ mod tests {
             )) if actual == &root
         ));
 
-        let host_operations = unit
-            .operations()
-            .iter()
-            .map(bray_ir::MirOperation::kind)
-            .collect::<Vec<_>>();
+        let host_operations = unit.operations().iter().map(bray_ir::MirOperation::kind).collect::<Vec<_>>();
 
         assert!(matches!(
             host_operations.as_slice(),
@@ -327,21 +278,11 @@ mod tests {
     fn asynchronous_host_retains_the_distinguished_main_thread_lane_contract() {
         let host = test_async_executable_host_contract();
 
-        assert!(matches!(
-            host.entries()[0].root(),
-            RootExecution::Asynchronous { .. }
-        ));
+        assert!(matches!(host.entries()[0].root(), RootExecution::Asynchronous { .. }));
 
-        assert!(
-            host.role_binding(RuntimeAbiRole::TestEntrySelection)
-                .is_some()
-        );
+        assert!(host.role_binding(RuntimeAbiRole::TestEntrySelection).is_some());
 
-        assert!(
-            !host
-                .requirements()
-                .requires_role(RuntimeAbiRole::TestEntrySelection)
-        );
+        assert!(!host.requirements().requires_role(RuntimeAbiRole::TestEntrySelection));
 
         for role in [
             RuntimeAbiRole::MainThreadLaneStartup,
@@ -367,11 +308,7 @@ mod tests {
 
         assert_eq!(unit.kind(), &MirUnitKind::ExecutableHost(host));
 
-        let operations = unit
-            .operations()
-            .iter()
-            .map(bray_ir::MirOperation::kind)
-            .collect::<Vec<_>>();
+        let operations = unit.operations().iter().map(bray_ir::MirOperation::kind).collect::<Vec<_>>();
 
         assert!(matches!(
             operations.as_slice(),
@@ -398,13 +335,11 @@ mod tests {
 
         let success_variant = UnionVariantSymbolId::from_symbol_id(SymbolId::new(17));
 
-        let host = bray_testing::test_executable_host_contract_with_result(
-            ExecutableEntryResult::Fallible {
-                ty: result,
-                error,
-                success_variant,
-            },
-        );
+        let host = bray_testing::test_executable_host_contract_with_result(ExecutableEntryResult::Fallible {
+            ty: result,
+            error,
+            success_variant,
+        });
 
         let input = ExecutableHostLoweringInput::new(
             MirUnitId::new(93),
@@ -432,13 +367,22 @@ mod tests {
         let valid = super::lower_executable_host(input).expect("the original executable host validates");
         let mut operations = valid.operations().iter().map(|op| op.kind().clone()).collect::<Vec<_>>();
 
-        let resolution = operations.iter().position(|operation|
-            matches!(operation, MirOperationKind::Host(MirHostOperation::ResolveRootTerminal { .. }))
-        ).expect("the host resolves its root");
+        let resolution = operations
+            .iter()
+            .position(|operation| {
+                matches!(operation, MirOperationKind::Host(MirHostOperation::ResolveRootTerminal { .. }))
+            })
+            .expect("the host resolves its root");
 
-        let reporting = operations.iter().position(|operation|
-            matches!(operation, MirOperationKind::Host(MirHostOperation::ReportCleanupIncidents { .. }))
-        ).expect("the host reports cleanup incidents");
+        let reporting = operations
+            .iter()
+            .position(|operation| {
+                matches!(
+                    operation,
+                    MirOperationKind::Host(MirHostOperation::ReportCleanupIncidents { .. })
+                )
+            })
+            .expect("the host reports cleanup incidents");
 
         operations.swap(resolution, reporting);
 
@@ -455,23 +399,11 @@ mod tests {
 
         for operation in operations {
             builder
-                .push_operation(
-                    entry,
-                    source.clone(),
-                    operation,
-                    None,
-                )
+                .push_operation(entry, source.clone(), operation, None)
                 .unwrap_or_else(|error| panic!("host operation must be valid: {error:?}"));
         }
 
-        builder.set_terminator(
-            entry,
-            source,
-            MirTerminatorKind::Return {
-                value: None,
-                report: None,
-            },
-        );
+        builder.set_terminator(entry, source, MirTerminatorKind::Return { value: None, report: None });
 
         assert!(!builder.finish(entry).is_valid());
     }

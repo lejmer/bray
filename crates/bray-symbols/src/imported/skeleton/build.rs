@@ -30,8 +30,7 @@ pub(super) fn build_imported_symbol_skeleton(
     let assigned = assign_symbol_ids(first_symbol_id, &inputs)?;
     let containers = remap_containers(&assigned.identities, &assigned.local_index)?;
 
-    let (relationship_index, provider_subjects) =
-        build_relationships(&inputs, &assigned.local_index, &containers)?;
+    let (relationship_index, provider_subjects) = build_relationships(&inputs, &assigned.local_index, &containers)?;
 
     let lookups = build_lookups(&inputs, &assigned.local_index, &assigned.external_index)?;
 
@@ -52,19 +51,10 @@ pub(super) fn build_imported_symbol_skeleton(
         })
         .collect();
 
-    let records = super::records::build_records(
-        assigned.identities,
-        &containers,
-        &provider_subjects,
-        &relationship_index,
-    )?;
+    let records =
+        super::records::build_records(assigned.identities, &containers, &provider_subjects, &relationship_index)?;
 
-    Ok(records.finish(
-        assigned.external_index,
-        lookups,
-        member_names,
-        &relationship_index,
-    ))
+    Ok(records.finish(assigned.external_index, lookups, member_names, &relationship_index))
 }
 
 fn validate_and_sort_inputs(
@@ -77,9 +67,7 @@ fn validate_and_sort_inputs(
 
     for input in inputs {
         if !interfaces.insert(input.interface()) {
-            return Err(ImportedSymbolSkeletonBuildError::DuplicateInterface(
-                input.interface(),
-            ));
+            return Err(ImportedSymbolSkeletonBuildError::DuplicateInterface(input.interface()));
         }
 
         if !packages.insert(input.symbols().package()) {
@@ -92,8 +80,7 @@ fn validate_and_sort_inputs(
     Ok(())
 }
 
-type LocalSymbolIndex =
-    BTreeMap<(crate::ImportedInterfaceId, crate::InterfaceSymbolId), AnySymbolId>;
+type LocalSymbolIndex = BTreeMap<(crate::ImportedInterfaceId, crate::InterfaceSymbolId), AnySymbolId>;
 
 fn assign_symbol_ids(
     first_symbol_id: SymbolId,
@@ -131,11 +118,9 @@ fn assign_symbol_ids(
     let mut external_origins = BTreeMap::new();
 
     for (offset, (interface, identity)) in identities.into_iter().enumerate() {
-        let offset = u32::try_from(offset).map_err(|_| {
-            ImportedSymbolSkeletonBuildError::SymbolCapacityExceeded {
-                actual: actual_symbol_count,
-                maximum: maximum_symbol_count,
-            }
+        let offset = u32::try_from(offset).map_err(|_| ImportedSymbolSkeletonBuildError::SymbolCapacityExceeded {
+            actual: actual_symbol_count,
+            maximum: maximum_symbol_count,
         })?;
 
         let raw = first_symbol_id.raw().checked_add(offset).ok_or(
@@ -147,9 +132,8 @@ fn assign_symbol_ids(
 
         let symbol_id = SymbolId::new(raw);
 
-        let id = AnySymbolId::from_kind(identity.kind(), symbol_id).ok_or(
-            ImportedSymbolSkeletonBuildError::UnsupportedSymbolKind(identity.kind()),
-        )?;
+        let id = AnySymbolId::from_kind(identity.kind(), symbol_id)
+            .ok_or(ImportedSymbolSkeletonBuildError::UnsupportedSymbolKind(identity.kind()))?;
 
         if let Some(first) = external_origins.insert(identity.key().clone(), interface) {
             return Err(ImportedSymbolSkeletonBuildError::DuplicateExternalKey {
@@ -163,18 +147,10 @@ fn assign_symbol_ids(
 
         local_index.insert((interface, identity.id()), id);
 
-        assigned.push(AssignedIdentity {
-            interface,
-            identity,
-            id,
-        });
+        assigned.push(AssignedIdentity { interface, identity, id });
     }
 
-    Ok(AssignedSymbols {
-        identities: assigned,
-        local_index,
-        external_index,
-    })
+    Ok(AssignedSymbols { identities: assigned, local_index, external_index })
 }
 
 fn remap_containers(
@@ -199,8 +175,7 @@ fn build_relationships(
     inputs: &[ImportedSymbolSkeletonInput],
     local_index: &LocalSymbolIndex,
     containers: &BTreeMap<AnySymbolId, Option<AnySymbolId>>,
-) -> Result<(RelationshipIndex, BTreeMap<AnySymbolId, AnySymbolId>), ImportedSymbolSkeletonBuildError>
-{
+) -> Result<(RelationshipIndex, BTreeMap<AnySymbolId, AnySymbolId>), ImportedSymbolSkeletonBuildError> {
     let mut relationships = inputs
         .iter()
         .flat_map(|input| {
@@ -218,9 +193,8 @@ fn build_relationships(
         })
         .collect::<Result<Vec<_>, ImportedSymbolSkeletonBuildError>>()?;
 
-    relationships.sort_by_key(|(relationship, owner, member)| {
-        (relationship.kind(), *owner, relationship.ordinal(), *member)
-    });
+    relationships
+        .sort_by_key(|(relationship, owner, member)| (relationship.kind(), *owner, relationship.ordinal(), *member));
 
     let mut index = RelationshipIndex::default();
     let mut provider_subjects = BTreeMap::new();
@@ -236,28 +210,21 @@ fn build_relationships(
             });
         }
 
-        let expected = next_ordinals
-            .entry((relationship.kind(), owner))
-            .or_insert(0_u64);
+        let expected = next_ordinals.entry((relationship.kind(), owner)).or_insert(0_u64);
 
         if u64::from(relationship.ordinal()) != *expected {
-            return Err(
-                ImportedSymbolSkeletonBuildError::NonCanonicalRelationshipOrdinal {
-                    relationship: relationship.kind(),
-                    owner,
-                    expected: *expected,
-                    actual: relationship.ordinal(),
-                },
-            );
+            return Err(ImportedSymbolSkeletonBuildError::NonCanonicalRelationshipOrdinal {
+                relationship: relationship.kind(),
+                owner,
+                expected: *expected,
+                actual: relationship.ordinal(),
+            });
         }
 
         *expected += 1;
 
         if relationship.allows_mutation() {
-            if !matches!(
-                member,
-                AnySymbolId::StructField(_) | AnySymbolId::UnionPayloadField(_)
-            ) {
+            if !matches!(member, AnySymbolId::StructField(_) | AnySymbolId::UnionPayloadField(_)) {
                 return Err(ImportedSymbolSkeletonBuildError::InvalidRelationshipKinds {
                     relationship: relationship.kind(),
                     owner: owner.kind(),
@@ -282,18 +249,11 @@ fn build_relationships(
 
         if relationship.kind() != SymbolRelationshipKind::OverloadArm {
             if containers.get(&member).copied().flatten() != Some(owner) {
-                return Err(
-                    ImportedSymbolSkeletonBuildError::RelationshipContainmentMismatch {
-                        owner,
-                        member,
-                    },
-                );
+                return Err(ImportedSymbolSkeletonBuildError::RelationshipContainmentMismatch { owner, member });
             }
 
             if !contained.insert(member) {
-                return Err(ImportedSymbolSkeletonBuildError::DuplicateContainment(
-                    member,
-                ));
+                return Err(ImportedSymbolSkeletonBuildError::DuplicateContainment(member));
             }
         }
 
@@ -311,9 +271,7 @@ fn build_relationships(
 
     for (symbol, container) in containers {
         if container.is_some() && !contained.contains(symbol) {
-            return Err(ImportedSymbolSkeletonBuildError::MissingContainment(
-                *symbol,
-            ));
+            return Err(ImportedSymbolSkeletonBuildError::MissingContainment(*symbol));
         }
     }
 
@@ -336,9 +294,7 @@ fn build_lookups(
             }
 
             let Some(target) = external_index.get(edge.target()).copied() else {
-                return Err(ImportedSymbolSkeletonBuildError::MissingLookupTarget(
-                    edge.target().clone(),
-                ));
+                return Err(ImportedSymbolSkeletonBuildError::MissingLookupTarget(edge.target().clone()));
             };
 
             if lookups
@@ -347,10 +303,7 @@ fn build_lookups(
                 .insert(edge.name().clone(), (target, edge.visibility()))
                 .is_some()
             {
-                return Err(ImportedSymbolSkeletonBuildError::DuplicateLookupName {
-                    owner,
-                    name: edge.name().clone(),
-                });
+                return Err(ImportedSymbolSkeletonBuildError::DuplicateLookupName { owner, name: edge.name().clone() });
             }
         }
     }
@@ -367,10 +320,7 @@ fn local_symbol(
     let error = if relationship {
         ImportedSymbolSkeletonBuildError::RelationshipSymbolOutOfBounds { interface, symbol }
     } else {
-        ImportedSymbolSkeletonBuildError::LookupOwnerOutOfBounds {
-            interface,
-            owner: symbol,
-        }
+        ImportedSymbolSkeletonBuildError::LookupOwnerOutOfBounds { interface, owner: symbol }
     };
 
     local_index.get(&(interface, symbol)).copied().ok_or(error)
@@ -379,9 +329,8 @@ fn local_symbol(
 #[cfg(test)]
 mod tests {
     use crate::{
-        ImportedInterfaceId, ImportedSymbolRelationship, ImportedSymbolSkeleton,
-        ImportedSymbolSkeletonBuildError, ImportedSymbolSkeletonInput, InterfaceSymbolId, SymbolId,
-        SymbolRelationshipKind,
+        ImportedInterfaceId, ImportedSymbolRelationship, ImportedSymbolSkeleton, ImportedSymbolSkeletonBuildError,
+        ImportedSymbolSkeletonInput, InterfaceSymbolId, SymbolId, SymbolRelationshipKind,
     };
 
     use super::super::test_support::{build_skeleton, interface_fixture};
@@ -414,10 +363,7 @@ mod tests {
             .symbol_by_external_key(&first.module_key)
             .unwrap_or_else(|| panic!("fixture module must receive an imported identity"));
 
-        assert_eq!(
-            forward.member_name(function).map(|name| name.as_str()),
-            Some("zeta")
-        );
+        assert_eq!(forward.member_name(function).map(|name| name.as_str()), Some("zeta"));
 
         assert_eq!(
             forward.lookup_member(module, "zeta"),
@@ -443,12 +389,10 @@ mod tests {
 
         assert_eq!(
             ImportedSymbolSkeleton::try_new(SymbolId::new(0), [malformed]),
-            Err(
-                ImportedSymbolSkeletonBuildError::RelationshipSymbolOutOfBounds {
-                    interface: ImportedInterfaceId::new(2),
-                    symbol: InterfaceSymbolId::new(99),
-                }
-            )
+            Err(ImportedSymbolSkeletonBuildError::RelationshipSymbolOutOfBounds {
+                interface: ImportedInterfaceId::new(2),
+                symbol: InterfaceSymbolId::new(99),
+            })
         );
     }
 

@@ -5,6 +5,5 @@ mod context;
 mod result;
 
 pub use context::{
-    bray_runtime_execution_context_admission, bray_runtime_execution_context_release,
-    bray_runtime_execution_invocation,
+    bray_runtime_execution_context_admission, bray_runtime_execution_context_release, bray_runtime_execution_invocation,
 };

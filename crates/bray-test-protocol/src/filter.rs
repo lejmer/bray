@@ -93,10 +93,7 @@ pub struct TestSelectionQuery {
 impl TestSelectionQuery {
     /// Creates a selection query whose filters are combined with logical AND.
     pub fn new(filters: impl IntoIterator<Item = TestFilter>, shard: Option<TestShard>) -> Self {
-        Self {
-            filters: shared_slice(filters),
-            shard,
-        }
+        Self { filters: shared_slice(filters), shard }
     }
 
     /// Returns filters in caller-supplied order.
@@ -125,9 +122,7 @@ impl TestSelection {
             .iter()
             .enumerate()
             .filter(|(index, entry)| {
-                query
-                    .shard()
-                    .is_none_or(|shard| shard.contains_catalog_index(*index))
+                query.shard().is_none_or(|shard| shard.contains_catalog_index(*index))
                     && query.filters().iter().all(|filter| filter.matches(entry))
             })
             .map(|(_, entry)| entry.clone());

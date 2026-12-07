@@ -5,26 +5,22 @@ use std::{env, ffi::OsString, sync::Arc};
 #[cfg(feature = "compiler")]
 use bray_codegen::{CodegenFailure, codegen_failure_diagnostic};
 use bray_compilation::{
-    Compilation, CompilationLoadError, CompilationRequest, PackageInterfaceExportRequest,
-    SelectedTarget,
+    Compilation, CompilationLoadError, CompilationRequest, PackageInterfaceExportRequest, SelectedTarget,
 };
 #[cfg(feature = "compiler")]
 use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, SeverityKind};
 #[cfg(feature = "compiler")]
 use bray_diagnostics::{
-    DiagnosticHostEnvironmentVariable, DiagnosticIoErrorKind, DiagnosticLlvmToolRole,
-    DiagnosticProjectCommandFailure, DiagnosticProjectOperation,
-    DiagnosticUnsupportedEmissionReason,
+    DiagnosticHostEnvironmentVariable, DiagnosticIoErrorKind, DiagnosticLlvmToolRole, DiagnosticProjectCommandFailure,
+    DiagnosticProjectOperation, DiagnosticUnsupportedEmissionReason,
 };
 #[cfg(feature = "compiler")]
 use bray_linker::{
-    ExternalToolHost, Linker, LinkerDriver, LinkerDriverIdentity, LinkerDriverKind,
-    LinkerTargetIdentity, LlvmArchiveDriver,
-    SystemLinkerConfiguration, SystemLinkerDriver, SystemLinkerFamily,
+    ExternalToolHost, Linker, LinkerDriver, LinkerDriverIdentity, LinkerDriverKind, LinkerTargetIdentity,
+    LlvmArchiveDriver, SystemLinkerConfiguration, SystemLinkerDriver, SystemLinkerFamily,
 };
 use bray_package_interface::{
-    InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind,
-    PackageInterfaceIdentity,
+    InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind, PackageInterfaceIdentity,
 };
 use bray_project::ProjectGraph;
 use bray_symbols::{PackageVersion, ProductIdentity};
@@ -80,32 +76,24 @@ impl LlvmCompilationLoadError {
                         error: DiagnosticIoErrorKind::from(error),
                     })
                 }
-                LlvmToolPathError::Unavailable { tool, configured } => {
-                    unsupported_emission_diagnostic(
-                        target,
-                        DiagnosticUnsupportedEmissionReason::ToolUnavailable { tool, configured },
-                    )
-                }
-                LlvmToolPathError::CandidateInspection { tool, path, error } => {
-                    unsupported_emission_diagnostic(
-                        target,
-                        DiagnosticUnsupportedEmissionReason::ToolInspectionFailed {
-                            tool,
-                            path,
-                            error: DiagnosticIoErrorKind::from(error),
-                        },
-                    )
-                }
-                LlvmToolPathError::InvalidCandidate { tool, path } => {
-                    unsupported_emission_diagnostic(
-                        target,
-                        DiagnosticUnsupportedEmissionReason::InvalidToolFile { tool, path },
-                    )
-                }
+                LlvmToolPathError::Unavailable { tool, configured } => unsupported_emission_diagnostic(
+                    target,
+                    DiagnosticUnsupportedEmissionReason::ToolUnavailable { tool, configured },
+                ),
+                LlvmToolPathError::CandidateInspection { tool, path, error } => unsupported_emission_diagnostic(
+                    target,
+                    DiagnosticUnsupportedEmissionReason::ToolInspectionFailed {
+                        tool,
+                        path,
+                        error: DiagnosticIoErrorKind::from(error),
+                    },
+                ),
+                LlvmToolPathError::InvalidCandidate { tool, path } => unsupported_emission_diagnostic(
+                    target,
+                    DiagnosticUnsupportedEmissionReason::InvalidToolFile { tool, path },
+                ),
             },
-            Self::BackendInitialization(failure) => {
-                codegen_initialization_diagnostic(failure, target)
-            }
+            Self::BackendInitialization(failure) => codegen_initialization_diagnostic(failure, target),
             Self::Compilation(error) => error.diagnostic(),
         }
     }
@@ -113,11 +101,7 @@ impl LlvmCompilationLoadError {
 
 #[cfg(feature = "compiler")]
 fn codegen_initialization_diagnostic(failure: CodegenFailure, target: &TargetIdentity) -> Diagnostic {
-    codegen_failure_diagnostic(
-        &bray_codegen_llvm::LlvmCodeGenerator::backend_identity(),
-        target,
-        &failure,
-    )
+    codegen_failure_diagnostic(&bray_codegen_llvm::LlvmCodeGenerator::backend_identity(), target, &failure)
 }
 
 /// Resolves a compiler target from one exact project-selected target identity.
@@ -175,8 +159,7 @@ pub fn project_interface_path(
         .map(bray_project::ProjectTarget::name)?;
 
     Some(
-        project_output_directory(graph, workspace_root, product, target_name)
-            .join(format!("{}.brayi", product.name())),
+        project_output_directory(graph, workspace_root, product, target_name).join(format!("{}.brayi", product.name())),
     )
 }
 
@@ -203,35 +186,23 @@ pub fn native_linker(
     compiler_state_root: &Path,
     host: Arc<dyn ExternalToolHost>,
 ) -> Result<NativeLinker, NativeLinkerBuildError> {
-    let archive =
-        llvm_tool_path(DiagnosticLlvmToolRole::Archiver).map_err(NativeLinkerBuildError::Tool)?;
+    let archive = llvm_tool_path(DiagnosticLlvmToolRole::Archiver).map_err(NativeLinkerBuildError::Tool)?;
 
     let llvm_toolchain = bray_codegen_llvm::LlvmCodeGenerator::llvm_toolchain_identity();
 
-    let archive_identity =
-        LinkerDriverIdentity::try_new(LinkerDriverKind::Archiver, "llvm-ar", "1", llvm_toolchain)
-            .expect("fixed native ArchiveIdentity must be valid");
+    let archive_identity = LinkerDriverIdentity::try_new(LinkerDriverKind::Archiver, "llvm-ar", "1", llvm_toolchain)
+        .expect("fixed native ArchiveIdentity must be valid");
 
-    let archive = LlvmArchiveDriver::try_new(
-        archive_identity,
-        archive,
-        [],
-        None,
-        Arc::clone(&host),
-    )
-    .unwrap_or_else(|cause| panic!("fixed native ArchiveDriver construction failed: {cause:?}"));
+    let archive = LlvmArchiveDriver::try_new(archive_identity, archive, [], None, Arc::clone(&host))
+        .unwrap_or_else(|cause| panic!("fixed native ArchiveDriver construction failed: {cause:?}"));
 
     let mut drivers = vec![Arc::new(archive) as Arc<dyn LinkerDriver>];
     let mut cache = None;
 
     if let Some((family, program, environment)) = system_linker_configuration(target)? {
-        let system_identity = LinkerDriverIdentity::try_new(
-            LinkerDriverKind::System,
-            system_linker_name(family),
-            "1",
-            llvm_toolchain,
-        )
-        .expect("fixed native SystemIdentity must be valid");
+        let system_identity =
+            LinkerDriverIdentity::try_new(LinkerDriverKind::System, system_linker_name(family), "1", llvm_toolchain)
+                .expect("fixed native SystemIdentity must be valid");
 
         let linker_target = LinkerTargetIdentity::try_new(
             target.identity(),
@@ -241,11 +212,8 @@ pub fn native_linker(
         )
         .expect("fixed native TargetIdentity must be valid");
 
-        let mut configuration =
-            SystemLinkerConfiguration::try_new(family, linker_target, program, environment, None)
-                .unwrap_or_else(|cause| {
-                    panic!("fixed native SystemConfiguration construction failed: {cause:?}")
-                });
+        let mut configuration = SystemLinkerConfiguration::try_new(family, linker_target, program, environment, None)
+            .unwrap_or_else(|cause| panic!("fixed native SystemConfiguration construction failed: {cause:?}"));
 
         if let Some(output) = map_output {
             configuration = configuration.with_map_output(output);
@@ -256,30 +224,21 @@ pub fn native_linker(
 
             configuration = configuration
                 .try_with_thin_lto_cache(owned.directory().to_owned())
-                .unwrap_or_else(|cause| {
-                    panic!("fixed native SystemConfiguration construction failed: {cause:?}")
-                });
+                .unwrap_or_else(|cause| panic!("fixed native SystemConfiguration construction failed: {cause:?}"));
 
             cache = Some(owned);
         }
 
-        let system = SystemLinkerDriver::try_new(
-            system_identity,
-            configuration,
-            host,
-        )
-        .unwrap_or_else(|cause| panic!("fixed native SystemDriver construction failed: {cause:?}"));
+        let system = SystemLinkerDriver::try_new(system_identity, configuration, host)
+            .unwrap_or_else(|cause| panic!("fixed native SystemDriver construction failed: {cause:?}"));
 
         drivers.push(Arc::new(system) as Arc<dyn LinkerDriver>);
     }
 
-    let linker = Linker::try_new(drivers)
-        .unwrap_or_else(|cause| panic!("fixed native linker registry failed: {cause:?}"));
+    let linker =
+        Linker::try_new(drivers).unwrap_or_else(|cause| panic!("fixed native linker registry failed: {cause:?}"));
 
-    Ok(NativeLinker {
-        linker,
-        _cache: cache,
-    })
+    Ok(NativeLinker { linker, _cache: cache })
 }
 
 /// Exact failure while composing the native linker and archiver available to the compiler host.
@@ -310,12 +269,10 @@ impl NativeLinkerBuildError {
                     error: DiagnosticIoErrorKind::from(error),
                 })
             }
-            Self::Tool(LlvmToolPathError::Unavailable { tool, configured }) => {
-                unsupported_emission_diagnostic(
-                    target,
-                    DiagnosticUnsupportedEmissionReason::ToolUnavailable { tool, configured },
-                )
-            }
+            Self::Tool(LlvmToolPathError::Unavailable { tool, configured }) => unsupported_emission_diagnostic(
+                target,
+                DiagnosticUnsupportedEmissionReason::ToolUnavailable { tool, configured },
+            ),
             Self::Tool(LlvmToolPathError::CandidateInspection { tool, path, error }) => {
                 unsupported_emission_diagnostic(
                     target,
@@ -326,12 +283,10 @@ impl NativeLinkerBuildError {
                     },
                 )
             }
-            Self::Tool(LlvmToolPathError::InvalidCandidate { tool, path }) => {
-                unsupported_emission_diagnostic(
-                    target,
-                    DiagnosticUnsupportedEmissionReason::InvalidToolFile { tool, path },
-                )
-            }
+            Self::Tool(LlvmToolPathError::InvalidCandidate { tool, path }) => unsupported_emission_diagnostic(
+                target,
+                DiagnosticUnsupportedEmissionReason::InvalidToolFile { tool, path },
+            ),
             Self::MissingEnvironment(variable) => unsupported_emission_diagnostic(
                 target,
                 DiagnosticUnsupportedEmissionReason::MissingHostEnvironment(variable),
@@ -340,18 +295,13 @@ impl NativeLinkerBuildError {
                 target,
                 DiagnosticUnsupportedEmissionReason::InvalidHostEnvironment { variable, value },
             ),
-            Self::Storage(error) => {
-                error.into_diagnostic(DiagnosticId::new(0), bray_diagnostics::SeverityKind::Error)
-            }
+            Self::Storage(error) => error.into_diagnostic(DiagnosticId::new(0), bray_diagnostics::SeverityKind::Error),
         }
     }
 }
 
 #[cfg(feature = "compiler")]
-fn unsupported_emission_diagnostic(
-    target: &TargetIdentity,
-    reason: DiagnosticUnsupportedEmissionReason,
-) -> Diagnostic {
+fn unsupported_emission_diagnostic(target: &TargetIdentity, reason: DiagnosticUnsupportedEmissionReason) -> Diagnostic {
     Diagnostic::new(
         DiagnosticId::new(0),
         DiagnosticKind::RequestUnsupportedProductEmission,
@@ -384,9 +334,7 @@ fn prepare_thin_lto_cache(
 type SystemLinkerSelection = (SystemLinkerFamily, PathBuf, Vec<(OsString, OsString)>);
 
 #[cfg(feature = "compiler")]
-fn system_linker_configuration(
-    target: NativeTarget,
-) -> Result<Option<SystemLinkerSelection>, NativeLinkerBuildError> {
+fn system_linker_configuration(target: NativeTarget) -> Result<Option<SystemLinkerSelection>, NativeLinkerBuildError> {
     if NativeTarget::current().is_none_or(|host| host.architecture() != target.architecture()) {
         return Ok(None);
     }
@@ -411,14 +359,12 @@ fn system_linker_configuration(
         }
         ObjectFormat::Elf if cfg!(target_os = "linux") => Ok(Some((
             SystemLinkerFamily::GnuCompiler,
-            llvm_tool_path(DiagnosticLlvmToolRole::CompilerDriver)
-                .map_err(NativeLinkerBuildError::Tool)?,
+            llvm_tool_path(DiagnosticLlvmToolRole::CompilerDriver).map_err(NativeLinkerBuildError::Tool)?,
             selected_environment(&["PATH"]),
         ))),
         ObjectFormat::Coff if cfg!(windows) => Ok(Some((
             SystemLinkerFamily::MicrosoftLld,
-            llvm_tool_path(DiagnosticLlvmToolRole::CoffLinker)
-                .map_err(NativeLinkerBuildError::Tool)?,
+            llvm_tool_path(DiagnosticLlvmToolRole::CoffLinker).map_err(NativeLinkerBuildError::Tool)?,
             selected_environment(&[
                 "SystemRoot",
                 "USERPROFILE",
@@ -432,8 +378,7 @@ fn system_linker_configuration(
         ))),
         ObjectFormat::MachO if cfg!(target_os = "macos") => Ok(Some((
             SystemLinkerFamily::AppleCompiler,
-            llvm_tool_path(DiagnosticLlvmToolRole::CompilerDriver)
-                .map_err(NativeLinkerBuildError::Tool)?,
+            llvm_tool_path(DiagnosticLlvmToolRole::CompilerDriver).map_err(NativeLinkerBuildError::Tool)?,
             selected_environment(&["HOME", "PATH", "SDKROOT", "DEVELOPER_DIR", "TMPDIR"]),
         ))),
         ObjectFormat::Coff
@@ -453,10 +398,7 @@ fn system_root_path(value: Option<OsString>) -> Result<PathBuf, NativeLinkerBuil
         .ok_or(NativeLinkerBuildError::MissingEnvironment(variable))?;
 
     if !root.is_absolute() {
-        return Err(NativeLinkerBuildError::InvalidEnvironment {
-            variable,
-            value: root,
-        });
+        return Err(NativeLinkerBuildError::InvalidEnvironment { variable, value: root });
     }
 
     Ok(root)
@@ -478,9 +420,7 @@ const fn system_linker_name(family: SystemLinkerFamily) -> &'static str {
         SystemLinkerFamily::MicrosoftCompiler => "microsoft-compiler",
         SystemLinkerFamily::MicrosoftLld => "microsoft-lld",
         SystemLinkerFamily::AppleCompiler => "apple-compiler",
-        SystemLinkerFamily::Gnu | SystemLinkerFamily::Microsoft | SystemLinkerFamily::Apple => {
-            "system-linker"
-        }
+        SystemLinkerFamily::Gnu | SystemLinkerFamily::Microsoft | SystemLinkerFamily::Apple => "system-linker",
     }
 }
 
@@ -488,9 +428,7 @@ const fn system_linker_name(family: SystemLinkerFamily) -> &'static str {
 mod tests {
     use std::path::PathBuf;
 
-    use bray_diagnostics::{
-        DiagnosticHostEnvironmentVariable, DiagnosticKind, DiagnosticLlvmToolRole,
-    };
+    use bray_diagnostics::{DiagnosticHostEnvironmentVariable, DiagnosticKind, DiagnosticLlvmToolRole};
     use bray_messages::DiagnosticRenderer;
     use bray_testing::assert_goal_state_diagnostic_kind;
 
@@ -510,12 +448,11 @@ mod tests {
         let error = super::system_root_path(Some(relative.clone().into_os_string()))
             .expect_err("relative system root must be rejected");
 
-        assert!(
-            matches!(&error, NativeLinkerBuildError::InvalidEnvironment { value, .. } if value == &relative)
-        );
+        assert!(matches!(&error, NativeLinkerBuildError::InvalidEnvironment { value, .. } if value == &relative));
 
-        let rendered =
-            DiagnosticRenderer::english().render(&error.diagnostic(&bray_target::TargetIdentity::try_new("x86_64-pc-windows-msvc").expect("fixture target identity")));
+        let rendered = DiagnosticRenderer::english().render(&error.diagnostic(
+            &bray_target::TargetIdentity::try_new("x86_64-pc-windows-msvc").expect("fixture target identity"),
+        ));
 
         assert!(rendered.message().contains("SystemRoot"));
         assert!(rendered.message().contains("relative/windows"));
@@ -544,10 +481,7 @@ mod tests {
         assert_eq!(family, bray_linker::SystemLinkerFamily::GnuCompiler);
         assert_eq!(environment, super::selected_environment(&["PATH"]));
 
-        assert_eq!(
-            environment.first().map(|(_, value)| value),
-            std::env::var_os("PATH").as_ref()
-        );
+        assert_eq!(environment.first().map(|(_, value)| value), std::env::var_os("PATH").as_ref());
     }
 
     #[test]
@@ -559,10 +493,7 @@ mod tests {
         let path = prepare_thin_lto_cache(directory.path(), target)
             .unwrap_or_else(|error| panic!("test cache root must be creatable: {error:?}"));
 
-        assert!(
-            path.directory()
-                .starts_with(directory.path().join(".bray/cache"))
-        );
+        assert!(path.directory().starts_with(directory.path().join(".bray/cache")));
 
         assert!(path.directory().is_dir());
 
@@ -603,21 +534,19 @@ mod tests {
                 "regular executable file",
             ),
             (
-                NativeLinkerBuildError::MissingEnvironment(
-                    DiagnosticHostEnvironmentVariable::WindowsSystemRoot,
-                ),
+                NativeLinkerBuildError::MissingEnvironment(DiagnosticHostEnvironmentVariable::WindowsSystemRoot),
                 "SystemRoot",
             ),
         ];
 
         for (failure, expected) in failures {
-            let diagnostic = failure.diagnostic(&bray_target::TargetIdentity::try_new("x86_64-pc-windows-msvc").expect("fixture target identity"));
+            let diagnostic = failure.diagnostic(
+                &bray_target::TargetIdentity::try_new("x86_64-pc-windows-msvc").expect("fixture target identity"),
+            );
+
             let bag = bray_diagnostics::DiagnosticBag::single(diagnostic.clone());
 
-            assert_goal_state_diagnostic_kind(
-                &bag,
-                DiagnosticKind::RequestUnsupportedProductEmission,
-            );
+            assert_goal_state_diagnostic_kind(&bag, DiagnosticKind::RequestUnsupportedProductEmission);
 
             let rendered = DiagnosticRenderer::english().render(&diagnostic);
 

@@ -4,15 +4,13 @@ use bray_bound_tree::{
 };
 use bray_symbols::{
     BorrowKind, CallableDependencyContracts, CallableInstanceData, CallableSignatureQuery,
-    DependencyContractTemplateData, DependencyRequirement, DependencyRequirementKind,
-    DependencySubject, DependencySubjectRoot, SymbolQueryRequest, TypeData, TypeExpressionTemplate,
+    DependencyContractTemplateData, DependencyRequirement, DependencyRequirementKind, DependencySubject,
+    DependencySubjectRoot, SymbolQueryRequest, TypeData, TypeExpressionTemplate,
 };
 
 use super::instantiation::{CallInstantiationContext, expression_access};
 use crate::dependency::implementation::implementation_dependency_source;
-use crate::{
-    CheckerQueryError, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView,
-};
+use crate::{CheckerQueryError, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView};
 
 pub(super) type ContractInstantiationResult<T, Upstream> =
     Result<T, DependencyContractInstantiationError<CheckerQueryError<Upstream>>>;
@@ -23,10 +21,7 @@ pub(crate) fn selected_call_contracts<C>(
     expression: BoundExpressionId,
     selection: &bray_bound_tree::SemanticSelection,
     values: &crate::dependency::ValueInputs,
-) -> ContractInstantiationResult<
-    (BoundCallDependencyContracts, Vec<DependencySubjectRoot>),
-    C::UpstreamError,
->
+) -> ContractInstantiationResult<(BoundCallDependencyContracts, Vec<DependencySubjectRoot>), C::UpstreamError>
 where
     C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableSignatureQuery> + ?Sized,
 {
@@ -42,9 +37,8 @@ where
     let (contracts, input_count) = callable_dependency_contracts(request, contract_target)
         .map_err(DependencyContractInstantiationError::Resolution)?;
 
-    let contracts =
-        callable_dependencies_for_implementation(request, contracts, call.implementation_hook())
-            .map_err(DependencyContractInstantiationError::Resolution)?;
+    let contracts = callable_dependencies_for_implementation(request, contracts, call.implementation_hook())
+        .map_err(DependencyContractInstantiationError::Resolution)?;
 
     let mut context = CallInstantiationContext::new(request, storage, expression, call);
 
@@ -62,14 +56,12 @@ where
     // The frame and completed value share immutable metadata, but retain different inputs.
     let immediate = crate::dependency::invocation_result_template(call, template.clone());
 
-    let concrete =
-        DependencyContractTemplateData::new(concrete_requirements(immediate.requirements()));
+    let concrete = DependencyContractTemplateData::new(concrete_requirements(immediate.requirements()));
 
     let mut result = BoundDependencyContract::try_instantiate(&concrete, &mut result_context)?;
 
     if crate::dependency::opaque_result(call)
-        && let Some(bray_bound_tree::BoundExpression::Call(bound)) =
-            request.view().expression(expression)
+        && let Some(bray_bound_tree::BoundExpression::Call(bound)) = request.view().expression(expression)
         && let Some(access) = expression_access(storage, bound.callee())
     {
         result = BoundDependencyContract::new(result.requirements().iter().cloned().chain([
@@ -85,35 +77,26 @@ where
 
     let reports = instantiate_reports(&template, recursive.as_ref(), &mut result_context)?;
 
-    let instantiated = if matches!(
-        call.resolution().result(),
-        bray_bound_tree::BoundCallResult::LazyFuture(_)
-    ) {
-        let concrete =
-            DependencyContractTemplateData::new(concrete_requirements(template.requirements()));
+    let instantiated = if matches!(call.resolution().result(), bray_bound_tree::BoundCallResult::LazyFuture(_)) {
+        let concrete = DependencyContractTemplateData::new(concrete_requirements(template.requirements()));
 
         let completed = BoundDependencyContract::try_instantiate(&concrete, &mut result_context)?;
 
-        instantiated
-            .with_deferred_result(completed)
-            .with_deferred_reports(reports)
+        instantiated.with_deferred_result(completed).with_deferred_reports(reports)
     } else {
         instantiated.with_reports(reports)
     };
 
     // Escape classification expands dependency roots, not effects or execution.
-    let expanded =
-        crate::dependency::defaults::expand_result_defaults(request, selection, &immediate)
-            .map_err(DependencyContractInstantiationError::Resolution)?;
+    let expanded = crate::dependency::defaults::expand_result_defaults(request, selection, &immediate)
+        .map_err(DependencyContractInstantiationError::Resolution)?;
 
     Ok((
         super::references::with_references(
             request,
             expression,
             call,
-            instantiated
-                .with_result(result)
-                .with_input_count(input_count),
+            instantiated.with_result(result).with_input_count(input_count),
             &template,
         )
         .map_err(DependencyContractInstantiationError::Resolution)?,
@@ -185,10 +168,7 @@ pub(crate) fn selected_implicit_contracts<C>(
     selection: &bray_bound_tree::SemanticSelection,
     occurrence: bray_bound_tree::BoundExecutionSite,
     values: &crate::dependency::ValueInputs,
-) -> Result<
-    BoundCallDependencyContracts,
-    DependencyContractInstantiationError<CheckerQueryError<C::UpstreamError>>,
->
+) -> Result<BoundCallDependencyContracts, DependencyContractInstantiationError<CheckerQueryError<C::UpstreamError>>>
 where
     C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableSignatureQuery> + ?Sized,
 {
@@ -202,19 +182,36 @@ where
         (SemanticSelection::Iteration(iteration), Site::Iterate(_)) => {
             let result = storage.invocation_result(occurrence).expect("iterate owns its cursor result");
 
-            (iteration.iterate(), DependencySubjectRoot::Receiver, Some(result), iteration.cursor_type(),
-                Some(iteration.source()), iteration.source().into())
+            (
+                iteration.iterate(),
+                DependencySubjectRoot::Receiver,
+                Some(result),
+                iteration.cursor_type(),
+                Some(iteration.source()),
+                iteration.source().into(),
+            )
         }
         (SemanticSelection::Iteration(iteration), Site::Next(expression)) => {
             let result = storage.invocation_result(occurrence).expect("next owns its nullable result");
             let ty = storage.access(result).expect("next retains its result access").reached_type();
 
-            (iteration.next(), DependencySubjectRoot::Receiver, Some(result), ty, None, Site::Iterate(expression))
+            (
+                iteration.next(),
+                DependencySubjectRoot::Receiver,
+                Some(result),
+                ty,
+                None,
+                Site::Iterate(expression),
+            )
         }
         (SemanticSelection::ScopedUse(scoped), Site::ScopedEnter(_)) => (
             scoped.enter().0,
             DependencySubjectRoot::Receiver,
-            Some(storage.invocation_result(occurrence).expect("scoped entry retains its raw result")),
+            Some(
+                storage
+                    .invocation_result(occurrence)
+                    .expect("scoped entry retains its raw result"),
+            ),
             scoped.enter_result().completion_type(),
             Some(scoped.initializer()),
             scoped.initializer().into(),
@@ -230,39 +227,24 @@ where
         _ => panic!("implicit contract has its selected protocol invocation: {occurrence:?}"),
     };
 
-    let mut instantiated =
-        instantiate_hidden_call(request, storage, callable, (root, input.access()), result)?;
+    let mut instantiated = instantiate_hidden_call(request, storage, callable, (root, input.access()), result)?;
 
     let template = request
         .callable_result_dependencies(callable.definition().callable_symbol())
         .map_err(DependencyContractInstantiationError::Resolution)?;
 
-    let template = crate::dependency::returned::resolved_result_template(
-        request,
-        Some(callable),
-        template,
-        None,
-    )
-    .map_err(DependencyContractInstantiationError::Resolution)?;
+    let template = crate::dependency::returned::resolved_result_template(request, Some(callable), template, None)
+        .map_err(DependencyContractInstantiationError::Resolution)?;
 
-    let mut context = CallInstantiationContext::hidden(
-        request,
-        storage,
-        (root, input.access()),
-        result,
-        source_expression,
-    );
+    let mut context =
+        CallInstantiationContext::hidden(request, storage, (root, input.access()), result, source_expression);
 
     context.set_result_values(values);
 
-    let concrete =
-        DependencyContractTemplateData::new(concrete_requirements(template.requirements()));
+    let concrete = DependencyContractTemplateData::new(concrete_requirements(template.requirements()));
 
     instantiated = instantiated
-        .with_result(BoundDependencyContract::try_instantiate(
-            &concrete,
-            &mut context,
-        )?)
+        .with_result(BoundDependencyContract::try_instantiate(&concrete, &mut context)?)
         .with_reports(instantiate_reports(&template, None, &mut context)?);
 
     let ty = crate::storage::implicit_input_type(request.semantic_values(), storage, input);
@@ -284,13 +266,12 @@ pub(super) fn instantiate_reports<C: CheckerRequestContext + ?Sized>(
     template: &DependencyContractTemplateData,
     recursive: Option<&DependencyContractTemplateData>,
     context: &mut CallInstantiationContext<'_, C>,
-) -> Result<
-    bray_bound_tree::BoundCallReports,
-    DependencyContractInstantiationError<CheckerQueryError<C::UpstreamError>>,
-> {
+) -> Result<bray_bound_tree::BoundCallReports, DependencyContractInstantiationError<CheckerQueryError<C::UpstreamError>>>
+{
     // Storage is checked against the current approximation. Exported equations
     // keep recursive calls abstract so iteration does not inline growing types.
-    let mut instantiate = |requirements: &[DependencyRequirement], portable: std::sync::Arc<[DependencyRequirement]>| {
+    let mut instantiate = |requirements: &[DependencyRequirement],
+                           portable: std::sync::Arc<[DependencyRequirement]>| {
         let concrete = DependencyContractTemplateData::new(concrete_requirements(requirements));
         let storage = BoundDependencyContract::try_instantiate(&concrete, context)?;
 
@@ -299,16 +280,25 @@ pub(super) fn instantiate_reports<C: CheckerRequestContext + ?Sized>(
 
     let recursive_completion = recursive.and_then(DependencyContractTemplateData::completion_reports);
 
-    let completed = template.captured_values().iter().map(|row| {
-        row.report.as_ref().map(|requirements| {
-            let portable = recursive_completion.as_ref().unwrap_or(requirements);
+    let completed = template
+        .captured_values()
+        .iter()
+        .map(|row| {
+            row.report
+                .as_ref()
+                .map(|requirements| {
+                    let portable = recursive_completion.as_ref().unwrap_or(requirements);
 
-            instantiate(requirements, std::sync::Arc::clone(portable))
-        }).transpose()
-    }).collect::<Result<_, DependencyContractInstantiationError<_>>>()?;
+                    instantiate(requirements, std::sync::Arc::clone(portable))
+                })
+                .transpose()
+        })
+        .collect::<Result<_, DependencyContractInstantiationError<_>>>()?;
 
     let mut payloads = std::collections::BTreeMap::new();
-    let recursive_value = recursive.map(|template| template.output_requirements(bray_symbols::DependencyCallOutput::Value));
+
+    let recursive_value =
+        recursive.map(|template| template.output_requirements(bray_symbols::DependencyCallOutput::Value));
 
     for (index, row) in template.captured_values().iter().enumerate() {
         for payload in &*row.report_payloads {
@@ -323,30 +313,44 @@ pub(super) fn instantiate_reports<C: CheckerRequestContext + ?Sized>(
 
     let recursive_abnormal = recursive.and_then(DependencyContractTemplateData::abnormal_reports);
 
-    let failures = template.failure_outcomes().map(|rows| rows.iter().map(|row| {
-        let report = row.report.as_ref().map(|requirements| {
-            let portable = recursive_abnormal.as_ref().unwrap_or(requirements);
+    let failures = template
+        .failure_outcomes()
+        .map(|rows| {
+            rows.iter()
+                .map(|row| {
+                    let report = row
+                        .report
+                        .as_ref()
+                        .map(|requirements| {
+                            let portable = recursive_abnormal.as_ref().unwrap_or(requirements);
 
-            instantiate(requirements, std::sync::Arc::clone(portable))
-        }).transpose()?;
+                            instantiate(requirements, std::sync::Arc::clone(portable))
+                        })
+                        .transpose()?;
 
-        Ok(bray_symbols::CapturedFailureOutcome { kind: row.kind, guard: row.guard, effects: row.effects.clone(),
-            cell_changes: row.cell_changes.clone(), writes: row.writes.clone(), references: row.references.clone(),
-            stored_values: row.stored_values.clone(), report })
-    }).collect::<Result<_, DependencyContractInstantiationError<_>>>()).transpose()?;
+                    Ok(bray_symbols::CapturedFailureOutcome {
+                        kind: row.kind,
+                        guard: row.guard,
+                        effects: row.effects.clone(),
+                        cell_changes: row.cell_changes.clone(),
+                        writes: row.writes.clone(),
+                        references: row.references.clone(),
+                        stored_values: row.stored_values.clone(),
+                        report,
+                    })
+                })
+                .collect::<Result<_, DependencyContractInstantiationError<_>>>()
+        })
+        .transpose()?;
 
     Ok(bray_bound_tree::BoundCallReports::new(completed, payloads, failures))
 }
 
-pub(super) fn concrete_requirements(
-    requirements: &[DependencyRequirement],
-) -> Vec<DependencyRequirement> {
+pub(super) fn concrete_requirements(requirements: &[DependencyRequirement]) -> Vec<DependencyRequirement> {
     requirements
         .iter()
         .flat_map(|requirement| match requirement {
-            DependencyRequirement::CleanupDependencies { requirements, .. } => {
-                concrete_requirements(requirements)
-            }
+            DependencyRequirement::CleanupDependencies { requirements, .. } => concrete_requirements(requirements),
             // Contracts own their lists and share immutable subject paths.
             DependencyRequirement::Direct { .. } => vec![requirement.clone()],
             DependencyRequirement::Guarded(guarded) => vec![DependencyRequirement::guarded(
@@ -374,20 +378,21 @@ pub(crate) fn cleanup_report_contract<C: CheckerRequestContext + ?Sized>(
     let template = DependencyContractTemplateData::new(concrete_requirements(requirements));
 
     let projection = receiver.map(|receiver| {
-        let access = storage.logical_path(access).expect("a selected cleanup part has an owning storage path");
+        let access = storage
+            .logical_path(access)
+            .expect("a selected cleanup part has an owning storage path");
 
-        assert!(access.contains(receiver), "cleanup part belongs to its owning access: {access:?}, {receiver:?}");
+        assert!(
+            access.contains(receiver),
+            "cleanup part belongs to its owning access: {access:?}, {receiver:?}"
+        );
 
         &receiver.projections[access.projections.len()..]
     });
 
-    let mut context = CallInstantiationContext::hidden(
-        request,
-        storage,
-        (DependencySubjectRoot::Receiver, access),
-        None,
-        None,
-    ).with_hidden_projection(projection);
+    let mut context =
+        CallInstantiationContext::hidden(request, storage, (DependencySubjectRoot::Receiver, access), None, None)
+            .with_hidden_projection(projection);
 
     BoundDependencyContract::try_instantiate(&template, &mut context).map_err(|error| match error {
         DependencyContractInstantiationError::Resolution(error) => error,
@@ -406,33 +411,23 @@ fn instantiate_hidden_call<C>(
     callable: CallableInstanceData,
     input: (DependencySubjectRoot, bray_bound_tree::StorageAccessId),
     result: Option<bray_bound_tree::StorageAccessId>,
-) -> Result<
-    BoundCallDependencyContracts,
-    DependencyContractInstantiationError<CheckerQueryError<C::UpstreamError>>,
->
+) -> Result<BoundCallDependencyContracts, DependencyContractInstantiationError<CheckerQueryError<C::UpstreamError>>>
 where
     C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableSignatureQuery> + ?Sized,
 {
-    let (contracts, input_count) =
-        callable_dependency_contracts(request, BoundCallableTarget::Declaration(callable))
-            .map_err(DependencyContractInstantiationError::Resolution)?;
+    let (contracts, input_count) = callable_dependency_contracts(request, BoundCallableTarget::Declaration(callable))
+        .map_err(DependencyContractInstantiationError::Resolution)?;
 
     let mut context = CallInstantiationContext::hidden(request, storage, input, result, None);
 
-    Ok(
-        instantiate_callable_contracts(request, contracts, &mut context)?
-            .with_input_count(input_count),
-    )
+    Ok(instantiate_callable_contracts(request, contracts, &mut context)?.with_input_count(input_count))
 }
 
 fn instantiate_callable_contracts<C>(
     request: CheckerUnitView<'_, C>,
     contracts: CallableDependencyContracts,
     context: &mut CallInstantiationContext<'_, C>,
-) -> Result<
-    BoundCallDependencyContracts,
-    DependencyContractInstantiationError<CheckerQueryError<C::UpstreamError>>,
->
+) -> Result<BoundCallDependencyContracts, DependencyContractInstantiationError<CheckerQueryError<C::UpstreamError>>>
 where
     C: CheckerRequestContext + ?Sized,
 {
@@ -446,7 +441,8 @@ where
         .deferred_execution()
         .map(|deferred| request.semantic_values().shared_dependency_contract_template_data(deferred));
 
-    let deferred = deferred_template.as_ref()
+    let deferred = deferred_template
+        .as_ref()
         .map(|deferred| {
             context.begin_deferred_execution();
 
@@ -454,11 +450,10 @@ where
         })
         .transpose()?;
 
-    Ok(BoundCallDependencyContracts::new(
-        invocation,
-        BoundDependencyContract::new([]),
-        deferred,
-    ).with_deferred_template(deferred_template))
+    Ok(
+        BoundCallDependencyContracts::new(invocation, BoundDependencyContract::new([]), deferred)
+            .with_deferred_template(deferred_template),
+    )
 }
 
 fn callable_dependency_contracts<C>(
@@ -470,13 +465,11 @@ where
 {
     match target {
         BoundCallableTarget::Declaration(instance) | BoundCallableTarget::TraitView { member: instance, .. } => {
-            let signature =
-                request.resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(
-                    instance.definition().callable_symbol(),
-                ))?;
+            let signature = request.resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(
+                instance.definition().callable_symbol(),
+            ))?;
 
-            let dependencies =
-                callable_type_dependencies(request, signature.value().callable_type())?;
+            let dependencies = callable_type_dependencies(request, signature.value().callable_type())?;
 
             let invocation = request
                 .semantic_values()
@@ -491,25 +484,38 @@ where
                 })
                 .transpose().unwrap_or_else(|error| panic!("The canonical semantic value store rejected a construction or lookup operation. in callable_dependency_contracts: {error:?}"));
 
-            Ok((match deferred {
-                Some(deferred) => CallableDependencyContracts::asynchronous(invocation, deferred),
-                None => CallableDependencyContracts::synchronous(invocation),
-            }, signature.value().parameters().len() + usize::from(signature.value().receiver().is_some())))
+            Ok((
+                match deferred {
+                    Some(deferred) => CallableDependencyContracts::asynchronous(invocation, deferred),
+                    None => CallableDependencyContracts::synchronous(invocation),
+                },
+                signature.value().parameters().len() + usize::from(signature.value().receiver().is_some()),
+            ))
         }
         BoundCallableTarget::Indirect(ty) => {
             let data = request.semantic_values().type_data(ty);
 
             let TypeData::Callable(callable) = data else {
-                panic!("Semantic-selection inputs do not describe the requested bound unit or operation category. in callable_dependency_contracts");
+                panic!(
+                    "Semantic-selection inputs do not describe the requested bound unit or operation category. in callable_dependency_contracts"
+                );
             };
 
             Ok((callable.dependency_contracts(), callable.parameters().len()))
         }
-        BoundCallableTarget::Anonymous(_) => panic!("anonymous callable dependency contracts require their selected type"),
-        BoundCallableTarget::Predicate(_) => Ok((request
-            .semantic_values()
-            .empty_dependency_contract_template()
-            .map(CallableDependencyContracts::synchronous).unwrap_or_else(|error| panic!("callable_dependency_contracts must satisfy its checked construction contract: {error:?}")), 0)),
+        BoundCallableTarget::Anonymous(_) => {
+            panic!("anonymous callable dependency contracts require their selected type")
+        }
+        BoundCallableTarget::Predicate(_) => Ok((
+            request
+                .semantic_values()
+                .empty_dependency_contract_template()
+                .map(CallableDependencyContracts::synchronous)
+                .unwrap_or_else(|error| {
+                    panic!("callable_dependency_contracts must satisfy its checked construction contract: {error:?}")
+                }),
+            0,
+        )),
     }
 }
 
@@ -533,9 +539,7 @@ where
 
             Ok(callable.dependency_contracts())
         }
-        TypeExpressionTemplate::CallableContract { target, .. } => {
-            callable_type_dependencies(request, target)
-        }
+        TypeExpressionTemplate::CallableContract { target, .. } => callable_type_dependencies(request, target),
         TypeExpressionTemplate::Named { .. }
         | TypeExpressionTemplate::TypeValuedMemberProjection { .. }
         | TypeExpressionTemplate::Tuple(_)
@@ -556,30 +560,28 @@ where
 #[cfg(test)]
 mod tests {
     use bray_bound_tree::{
-        BorrowCapabilityOrigin, BoundCallResult, BoundCallableTarget, BoundDependencyContract,
-        BoundDependencyGuard, BoundDependencyRequirement, BoundDependencyRequirementKind,
-        BoundDependencySubject, BoundErrorExpression, BoundExpression, BoundFutureConstruction,
-        BoundResolvedCall, BoundUnitId, PlannedBorrowCapability, SelectedArgument, SelectedCall,
-        StorageAccess, StorageAccessId, StorageAccessRoot, StorageIdentity, StorageIdentityId,
-        StoragePlanBuilder, StorageProjection,
+        BorrowCapabilityOrigin, BoundCallResult, BoundCallableTarget, BoundDependencyContract, BoundDependencyGuard,
+        BoundDependencyRequirement, BoundDependencyRequirementKind, BoundDependencySubject, BoundErrorExpression,
+        BoundExpression, BoundFutureConstruction, BoundResolvedCall, BoundUnitId, PlannedBorrowCapability,
+        SelectedArgument, SelectedCall, StorageAccess, StorageAccessId, StorageAccessRoot, StorageIdentity,
+        StorageIdentityId, StoragePlanBuilder, StorageProjection,
     };
     use bray_compiler_known::ImplementationHook;
     use bray_symbols::{
-        BorrowKind, CallableAbi, CallableConstness, CallableDependencyContracts, CallableTrust,
-        CallableTypeData, DependencyContractTemplateData, DependencyGuard, DependencyProjection,
-        DependencyRequirement, DependencyRequirementKind, DependencySubject, DependencySubjectRoot,
-        SymbolOrdinal, TypeData, TypeId,
+        BorrowKind, CallableAbi, CallableConstness, CallableDependencyContracts, CallableTrust, CallableTypeData,
+        DependencyContractTemplateData, DependencyGuard, DependencyProjection, DependencyRequirement,
+        DependencyRequirementKind, DependencySubject, DependencySubjectRoot, SymbolOrdinal, TypeData, TypeId,
     };
 
     use super::{
-        BoundCallDependencyContracts, callable_dependencies_for_implementation,
-        instantiate_callable_contracts, selected_call_contracts,
+        BoundCallDependencyContracts, callable_dependencies_for_implementation, instantiate_callable_contracts,
+        selected_call_contracts,
     };
     use crate::CheckerUnitView;
     use crate::dependency::call::instantiation::CallInstantiationContext;
     use crate::test_support::{
-        TestCheckerContext, callable_entry, empty_callable_phase_behaviors, error_type,
-        expression_unit, push_expression, semantic_values,
+        TestCheckerContext, callable_entry, empty_callable_phase_behaviors, error_type, expression_unit,
+        push_expression, semantic_values,
     };
 
     #[test]
@@ -590,14 +592,18 @@ mod tests {
 
         let mut storage = StoragePlanBuilder::new(unit_id, unit.key().kind());
 
-        let (_, source_access) = push_direct_storage(
-            &mut storage,
-            StorageIdentity::Temporary(argument),
-            unit.key().source(),
-        );
+        let (_, source_access) =
+            push_direct_storage(&mut storage, StorageIdentity::Temporary(argument), unit.key().source());
 
         let (identity, argument_access) = push_staged_input(
-            &mut storage, call_expression, 0, argument, source_access, error_type(), unit.key().source(), None,
+            &mut storage,
+            call_expression,
+            0,
+            argument,
+            source_access,
+            error_type(),
+            unit.key().source(),
+            None,
         );
 
         let nullable_value_access = storage
@@ -612,20 +618,13 @@ mod tests {
 
         let storage = storage.finish();
 
-        let parameter =
-            DependencySubject::root(DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)));
+        let parameter = DependencySubject::root(DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)));
 
-        let nullable_value = DependencySubject::new(
-            parameter.subject_root(),
-            [DependencyProjection::NullableValue],
-        );
+        let nullable_value = DependencySubject::new(parameter.subject_root(), [DependencyProjection::NullableValue]);
 
         let template = semantic_values()
             .intern_dependency_contract_template(DependencyContractTemplateData::new([
-                DependencyRequirement::direct(
-                    parameter.clone(),
-                    DependencyRequirementKind::StorageAlive,
-                ),
+                DependencyRequirement::direct(parameter.clone(), DependencyRequirementKind::StorageAlive),
                 DependencyRequirement::guarded(
                     DependencyGuard::NullablePresent(parameter),
                     [DependencyRequirement::direct(
@@ -636,8 +635,7 @@ mod tests {
             ]))
             .unwrap_or_else(|error| panic!("test dependency template must intern: {error:?}"));
 
-        let callable_type =
-            indirect_callable_type(CallableDependencyContracts::synchronous(template));
+        let callable_type = indirect_callable_type(CallableDependencyContracts::synchronous(template));
 
         let call = selected_indirect_call(
             callable_type,
@@ -650,11 +648,7 @@ mod tests {
         let contracts = selected_contracts(&unit, &storage, call_expression, &call);
         let contract = contracts.invocation();
 
-        assert_storage_requirement(
-            contract,
-            argument_access,
-            BoundDependencyRequirementKind::StorageAlive,
-        );
+        assert_storage_requirement(contract, argument_access, BoundDependencyRequirementKind::StorageAlive);
 
         assert!(contract.requirements().iter().any(|requirement| {
             matches!(
@@ -754,21 +748,14 @@ mod tests {
             .unwrap_or_else(|error| panic!("empty dependency template must intern: {error:?}"));
 
         let deferred = values
-            .intern_dependency_contract_template(DependencyContractTemplateData::new([
-                DependencyRequirement::direct(
-                    DependencySubject::root(DependencySubjectRoot::Parameter(SymbolOrdinal::new(
-                        0,
-                    ))),
-                    DependencyRequirementKind::StorageInitialized,
-                ),
-            ]))
+            .intern_dependency_contract_template(DependencyContractTemplateData::new([DependencyRequirement::direct(
+                DependencySubject::root(DependencySubjectRoot::Parameter(SymbolOrdinal::new(0))),
+                DependencyRequirementKind::StorageInitialized,
+            )]))
             .unwrap_or_else(|error| panic!("deferred dependency template must intern: {error:?}"));
 
         let borrowed_type = values
-            .intern_type(TypeData::Borrow {
-                kind: BorrowKind::Shared,
-                target: error_type(),
-            })
+            .intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target: error_type() })
             .unwrap_or_else(|error| panic!("borrowed test type must intern: {error:?}"));
 
         for (target_type, reborrow) in [
@@ -778,40 +765,52 @@ mod tests {
         ] {
             let mut storage = StoragePlanBuilder::new(unit_id, unit.key().kind());
 
-            let (_, argument_access) = push_direct_storage(
-                &mut storage, StorageIdentity::Temporary(argument), unit.key().source(),
-            );
+            let (_, argument_access) =
+                push_direct_storage(&mut storage, StorageIdentity::Temporary(argument), unit.key().source());
 
-            let (_, future_access) = push_direct_storage(
-                &mut storage, StorageIdentity::Temporary(call_expression), unit.key().source(),
-            );
+            let (_, future_access) =
+                push_direct_storage(&mut storage, StorageIdentity::Temporary(call_expression), unit.key().source());
 
             let capability = reborrow.map(|kind| {
-                let capability = storage.push_borrow_capability(PlannedBorrowCapability::new(
-                    BorrowCapabilityOrigin::Operation(argument.into()), kind, argument_access, None,
-                    unit.key().source(), false,
-                )).expect("fixture deferred reborrow retains its actual caller-owned source");
+                let capability = storage
+                    .push_borrow_capability(PlannedBorrowCapability::new(
+                        BorrowCapabilityOrigin::Operation(argument.into()),
+                        kind,
+                        argument_access,
+                        None,
+                        unit.key().source(),
+                        false,
+                    ))
+                    .expect("fixture deferred reborrow retains its actual caller-owned source");
 
                 (capability, kind)
             });
 
             let (_, staged_access) = push_staged_input(
-                &mut storage, call_expression, 0, argument, argument_access, target_type, unit.key().source(), capability,
+                &mut storage,
+                call_expression,
+                0,
+                argument,
+                argument_access,
+                target_type,
+                unit.key().source(),
+                capability,
             );
 
             let storage = storage.finish();
-            let expected_access = if reborrow.is_some() { staged_access } else { future_access };
 
-            let callable_type =
-                indirect_callable_type(CallableDependencyContracts::asynchronous(empty, deferred));
+            let expected_access = if reborrow.is_some() {
+                staged_access
+            } else {
+                future_access
+            };
+
+            let callable_type = indirect_callable_type(CallableDependencyContracts::asynchronous(empty, deferred));
 
             let call = selected_indirect_call(
                 callable_type,
                 [argument],
-                BoundCallResult::LazyFuture(BoundFutureConstruction::new(
-                    error_type(),
-                    error_type(),
-                )),
+                BoundCallResult::LazyFuture(BoundFutureConstruction::new(error_type(), error_type())),
                 target_type,
                 reborrow,
             );
@@ -836,8 +835,9 @@ mod tests {
         let unit_id = BoundUnitId::new(31);
 
         let (unit, expressions) = expression_unit(unit_id, |tree, origin| {
-            (0..3).map(|_| push_expression(tree,
-                BoundExpression::Error(BoundErrorExpression::new(origin, error_type())))).collect()
+            (0..3)
+                .map(|_| push_expression(tree, BoundExpression::Error(BoundErrorExpression::new(origin, error_type()))))
+                .collect()
         });
 
         let [argument, pointer, call_expression] = expressions.as_slice() else {
@@ -846,15 +846,15 @@ mod tests {
 
         let (argument, pointer, call_expression) = (*argument, *pointer, *call_expression);
 
-        let raw_view = matches!(implementation, ImplementationHook::BorrowFrom | ImplementationHook::BorrowMutFrom);
+        let raw_view = matches!(
+            implementation,
+            ImplementationHook::BorrowFrom | ImplementationHook::BorrowMutFrom
+        );
 
         let mut storage = StoragePlanBuilder::new(unit_id, unit.key().kind());
 
-        let (argument_identity, argument_access) = push_direct_storage(
-            &mut storage,
-            StorageIdentity::Temporary(argument),
-            unit.key().source(),
-        );
+        let (argument_identity, argument_access) =
+            push_direct_storage(&mut storage, StorageIdentity::Temporary(argument), unit.key().source());
 
         let capability_kind = match implementation {
             ImplementationHook::BorrowFrom
@@ -911,15 +911,30 @@ mod tests {
         .with_implementation_hook(Some(implementation));
 
         let (_, staged_access) = push_staged_input(
-            &mut storage, call_expression, 0, argument, argument_access, error_type(), unit.key().source(), capability,
+            &mut storage,
+            call_expression,
+            0,
+            argument,
+            argument_access,
+            error_type(),
+            unit.key().source(),
+            capability,
         );
 
         if raw_view {
-            let (_, pointer_access) = push_direct_storage(&mut storage,
-                StorageIdentity::Temporary(pointer), unit.key().source());
+            let (_, pointer_access) =
+                push_direct_storage(&mut storage, StorageIdentity::Temporary(pointer), unit.key().source());
 
-            push_staged_input(&mut storage, call_expression, 1, pointer, pointer_access,
-                error_type(), unit.key().source(), None);
+            push_staged_input(
+                &mut storage,
+                call_expression,
+                1,
+                pointer,
+                pointer_access,
+                error_type(),
+                unit.key().source(),
+                None,
+            );
         }
 
         let storage = storage.finish();
@@ -927,11 +942,7 @@ mod tests {
         let contracts = selected_contracts(&unit, &storage, call_expression, &call);
         let contract = contracts.invocation();
 
-        assert_storage_requirement(
-            contract,
-            staged_access,
-            BoundDependencyRequirementKind::StorageAlive,
-        );
+        assert_storage_requirement(contract, staged_access, BoundDependencyRequirementKind::StorageAlive);
 
         if let Some((capability, expected)) = capability {
             assert!(contract.requirements().iter().any(|requirement| {
@@ -954,10 +965,18 @@ mod tests {
                 )
             }));
 
-            assert!(storage.occurrence_plans(bray_bound_tree::BoundExecutionSite::CallInput {
-                expression: call_expression, ordinal: SymbolOrdinal::new(0),
-            }).any(|plan| storage.access(plan.access()).and_then(|access| access.root().borrow_capability()) == Some(capability)),
-                "staging must retain the original source loan, not manufacture private authority");
+            assert!(
+                storage
+                    .occurrence_plans(bray_bound_tree::BoundExecutionSite::CallInput {
+                        expression: call_expression,
+                        ordinal: SymbolOrdinal::new(0),
+                    })
+                    .any(|plan| storage
+                        .access(plan.access())
+                        .and_then(|access| access.root().borrow_capability())
+                        == Some(capability)),
+                "staging must retain the original source loan, not manufacture private authority"
+            );
         }
 
         if capability_kind == Some(BorrowKind::Mutable) {
@@ -981,17 +1000,12 @@ mod tests {
 
         let mut storage = StoragePlanBuilder::new(unit_id, unit.key().kind());
 
-        let (_, source_access) = push_direct_storage(
-            &mut storage,
-            StorageIdentity::Temporary(source),
-            unit.key().source(),
-        );
+        let (_, source_access) =
+            push_direct_storage(&mut storage, StorageIdentity::Temporary(source), unit.key().source());
 
         let (_, cursor_access) = push_direct_storage(
             &mut storage,
-            StorageIdentity::InvocationResult(bray_bound_tree::BoundExecutionSite::Iterate(
-                iteration,
-            )),
+            StorageIdentity::InvocationResult(bray_bound_tree::BoundExecutionSite::Iterate(iteration)),
             unit.key().source(),
         );
 
@@ -1023,20 +1037,13 @@ mod tests {
             None,
         );
 
-        let contracts = instantiate_callable_contracts(
-            request,
-            CallableDependencyContracts::synchronous(template),
-            &mut context,
-        )
-        .unwrap_or_else(|error| panic!("hidden call contract must instantiate: {error:?}"));
+        let contracts =
+            instantiate_callable_contracts(request, CallableDependencyContracts::synchronous(template), &mut context)
+                .unwrap_or_else(|error| panic!("hidden call contract must instantiate: {error:?}"));
 
         let contract = contracts.invocation();
 
-        assert_storage_requirement(
-            contract,
-            source_access,
-            BoundDependencyRequirementKind::StorageAlive,
-        );
+        assert_storage_requirement(contract, source_access, BoundDependencyRequirementKind::StorageAlive);
 
         assert!(contract.requirements().iter().any(|requirement| {
             matches!(
@@ -1078,12 +1085,7 @@ mod tests {
     ) {
         let (unit, expressions) = expression_unit(unit, |tree, origin| {
             (0..2)
-                .map(|_| {
-                    push_expression(
-                        tree,
-                        BoundExpression::Error(BoundErrorExpression::new(origin, error_type())),
-                    )
-                })
+                .map(|_| push_expression(tree, BoundExpression::Error(BoundErrorExpression::new(origin, error_type()))))
                 .collect()
         });
 
@@ -1121,17 +1123,20 @@ mod tests {
             CallableAbi::Bray,
             empty_callable_phase_behaviors(),
             None,
-            arguments.into_iter().enumerate().map(|(ordinal, expression)| SelectedArgument::Explicit {
-                expression,
-                parameter: None,
-                ordinal: u32::try_from(ordinal).expect("fixture argument ordinal fits"),
-                reborrow,
-                conversion: bray_bound_tree::SelectedConversion::new(
-                    error_type(),
-                    target_type,
-                    bray_bound_tree::ConversionTarget::Identity,
-                ),
-            }),
+            arguments
+                .into_iter()
+                .enumerate()
+                .map(|(ordinal, expression)| SelectedArgument::Explicit {
+                    expression,
+                    parameter: None,
+                    ordinal: u32::try_from(ordinal).expect("fixture argument ordinal fits"),
+                    reborrow,
+                    conversion: bray_bound_tree::SelectedConversion::new(
+                        error_type(),
+                        target_type,
+                        bray_bound_tree::ConversionTarget::Identity,
+                    ),
+                }),
             [],
         )
     }
@@ -1172,10 +1177,14 @@ mod tests {
             .push_identity(identity)
             .unwrap_or_else(|error| panic!("test storage identity must build: {error:?}"));
 
-        storage.set_identity_type(identity, error_type()).expect("fixture source retains its checked type");
+        storage
+            .set_identity_type(identity, error_type())
+            .expect("fixture source retains its checked type");
 
         if let Some(expression) = produced {
-            storage.set_value_slot(expression, identity).expect("fixture source declares its actual evaluated slot");
+            storage
+                .set_value_slot(expression, identity)
+                .expect("fixture source declares its actual evaluated slot");
         }
 
         let access = storage
@@ -1204,47 +1213,85 @@ mod tests {
         let ordinal = SymbolOrdinal::new(ordinal);
         let input = bray_bound_tree::BoundExecutionSite::CallInput { expression: call, ordinal };
 
-        let identity = storage.push_identity(StorageIdentity::InvocationInput { expression: call, ordinal })
+        let identity = storage
+            .push_identity(StorageIdentity::InvocationInput { expression: call, ordinal })
             .expect("fixture invocation input identity is local");
 
-        storage.set_identity_type(identity, ty).expect("fixture input retains its target type");
+        storage
+            .set_identity_type(identity, ty)
+            .expect("fixture input retains its target type");
 
-        storage.bind(bray_bound_tree::StorageBindingTarget::InvocationInput { expression: call, ordinal },
-            bray_bound_tree::StorageBinding::Identity(identity)).expect("fixture binds its actual private input");
+        storage
+            .bind(
+                bray_bound_tree::StorageBindingTarget::InvocationInput { expression: call, ordinal },
+                bray_bound_tree::StorageBinding::Identity(identity),
+            )
+            .expect("fixture binds its actual private input");
 
-        let access = storage.push_access(StorageAccess::new(StorageAccessRoot::Storage(identity), [], ty, source, false))
+        let access = storage
+            .push_access(StorageAccess::new(StorageAccessRoot::Storage(identity), [], ty, source, false))
             .expect("fixture private input access is local");
 
         let (purpose, captured) = if let Some((capability, kind)) = capability {
-            let reached = storage.access(source_access).expect("fixture loan retains its source access").reached_type();
+            let reached = storage
+                .access(source_access)
+                .expect("fixture loan retains its source access")
+                .reached_type();
 
-            let loan = storage.push_access(StorageAccess::new(StorageAccessRoot::Borrow(capability), [], reached, source, false))
+            let loan = storage
+                .push_access(StorageAccess::new(
+                    StorageAccessRoot::Borrow(capability),
+                    [],
+                    reached,
+                    source,
+                    false,
+                ))
                 .expect("fixture source loan names its actual capability");
 
-            storage.plan_occurrence_access(expression.into(), expression,
-                bray_bound_tree::StorageAccessPurpose::Borrow(kind), loan).expect("fixture source establishes its checked loan");
+            storage
+                .plan_occurrence_access(
+                    expression.into(),
+                    expression,
+                    bray_bound_tree::StorageAccessPurpose::Borrow(kind),
+                    loan,
+                )
+                .expect("fixture source establishes its checked loan");
 
             (bray_bound_tree::StorageAccessPurpose::Read, loan)
         } else {
             (bray_bound_tree::StorageAccessPurpose::ValueTransfer, source_access)
         };
 
-        storage.plan_occurrence_access(input, expression, purpose, captured).expect("fixture captures its actual source");
+        storage
+            .plan_occurrence_access(input, expression, purpose, captured)
+            .expect("fixture captures its actual source");
 
-        storage.plan_occurrence_access(input, call, bray_bound_tree::StorageAccessPurpose::Initialize, access)
+        storage
+            .plan_occurrence_access(input, call, bray_bound_tree::StorageAccessPurpose::Initialize, access)
             .expect("fixture input completion initializes its private destination");
 
-        storage.plan_occurrence_access(call.into(), call, bray_bound_tree::StorageAccessPurpose::ValueTransfer, access)
+        storage
+            .plan_occurrence_access(call.into(), call, bray_bound_tree::StorageAccessPurpose::ValueTransfer, access)
             .expect("fixture admission transfers the private input");
 
-        storage.consume_value(call.into(), bray_bound_tree::StorageValueConsumptionPhase::Admission,
-            bray_bound_tree::StoragePath::root(identity)).expect("fixture admission consumes its produced private handle");
+        storage
+            .consume_value(
+                call.into(),
+                bray_bound_tree::StorageValueConsumptionPhase::Admission,
+                bray_bound_tree::StoragePath::root(identity),
+            )
+            .expect("fixture admission consumes its produced private handle");
 
         if capability.is_none()
             && let Some(value) = storage.value_slot(expression)
         {
-            storage.consume_value(input, bray_bound_tree::StorageValueConsumptionPhase::Completion,
-                bray_bound_tree::StoragePath::root(value)).expect("fixture stage consumes its captured evaluated source");
+            storage
+                .consume_value(
+                    input,
+                    bray_bound_tree::StorageValueConsumptionPhase::Completion,
+                    bray_bound_tree::StoragePath::root(value),
+                )
+                .expect("fixture stage consumes its captured evaluated source");
         }
 
         (identity, access)

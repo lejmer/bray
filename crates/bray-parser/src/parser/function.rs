@@ -56,10 +56,7 @@ impl Parser {
             builder.push_callable_result_clause(self.parse_callable_result_clause());
         }
 
-        self.parse_callable_contract_clauses(
-            &mut builder,
-            Parser::at_module_callable_contract_boundary,
-        );
+        self.parse_callable_contract_clauses(&mut builder, Parser::at_module_callable_contract_boundary);
 
         self.parse_function_declaration_tail(&mut builder);
 
@@ -72,25 +69,19 @@ impl Parser {
 
         while self.at(SyntaxKind::AtToken) {
             if self.at_directive_kind(SyntaxKind::AbiDirective) {
-                builder.push_abi_directive(
-                    self.parse_abi_directive(&FUNCTION_DIRECTIVE_ARGUMENT_RECOVERY_KINDS),
-                );
+                builder.push_abi_directive(self.parse_abi_directive(&FUNCTION_DIRECTIVE_ARGUMENT_RECOVERY_KINDS));
 
                 continue;
             }
 
             if self.at_directive_kind(SyntaxKind::LinkDirective) {
-                builder.push_link_directive(
-                    self.parse_link_directive(&FUNCTION_DIRECTIVE_ARGUMENT_RECOVERY_KINDS),
-                );
+                builder.push_link_directive(self.parse_link_directive(&FUNCTION_DIRECTIVE_ARGUMENT_RECOVERY_KINDS));
 
                 continue;
             }
 
             if self.at_directive_kind(SyntaxKind::SymbolDirective) {
-                builder.push_symbol_directive(
-                    self.parse_symbol_directive(&FUNCTION_DIRECTIVE_ARGUMENT_RECOVERY_KINDS),
-                );
+                builder.push_symbol_directive(self.parse_symbol_directive(&FUNCTION_DIRECTIVE_ARGUMENT_RECOVERY_KINDS));
 
                 continue;
             }
@@ -101,9 +92,7 @@ impl Parser {
             }
 
             if self.at_directive_kind(SyntaxKind::TestDirective) {
-                builder.push_test_directive(
-                    self.parse_test_directive(&FUNCTION_DIRECTIVE_ARGUMENT_RECOVERY_KINDS),
-                );
+                builder.push_test_directive(self.parse_test_directive(&FUNCTION_DIRECTIVE_ARGUMENT_RECOVERY_KINDS));
 
                 continue;
             }
@@ -114,10 +103,7 @@ impl Parser {
         builder.build()
     }
 
-    fn recover_unknown_function_directive(
-        &mut self,
-        builder: &mut FunctionDirectivesSyntaxBuilder,
-    ) {
+    fn recover_unknown_function_directive(&mut self, builder: &mut FunctionDirectivesSyntaxBuilder) {
         self.recover_unsupported_directive(builder, &FUNCTION_DECLARATION_START_KINDS);
     }
 
@@ -168,8 +154,7 @@ impl Parser {
 
     fn parse_function_declaration_tail(&mut self, builder: &mut FunctionDeclarationSyntaxBuilder) {
         if self.at(SyntaxKind::OpenBraceToken) {
-            builder
-                .push_callable_body_block_expression(self.parse_callable_body_block_expression());
+            builder.push_callable_body_block_expression(self.parse_callable_body_block_expression());
 
             return;
         }
@@ -194,11 +179,9 @@ impl Parser {
     fn consume_function_directives_for_scan(&mut self) {
         self.consume_directives_for_scan(&MODULE_ITEM_START_KINDS, |directive_name| {
             match SyntaxKind::directive_from_name(directive_name) {
-                Some(
-                    SyntaxKind::AbiDirective
-                    | SyntaxKind::LinkDirective
-                    | SyntaxKind::SymbolDirective,
-                ) => DirectiveScanKind::ArgumentList,
+                Some(SyntaxKind::AbiDirective | SyntaxKind::LinkDirective | SyntaxKind::SymbolDirective) => {
+                    DirectiveScanKind::ArgumentList
+                }
                 Some(SyntaxKind::TestDirective) => DirectiveScanKind::ArgumentList,
                 Some(SyntaxKind::EntrypointDirective) => DirectiveScanKind::Bare,
                 _ => DirectiveScanKind::Unknown,
@@ -222,9 +205,7 @@ mod tests {
     use bray_testing::test_source_store as source_store;
 
     use crate::parser::parse_compilation_unit;
-    use crate::test_support::{
-        assert_missing_semicolon_diagnostic, marker_offset, parse_diagnostic_kinds,
-    };
+    use crate::test_support::{assert_missing_semicolon_diagnostic, marker_offset, parse_diagnostic_kinds};
 
     #[test]
     fn module_target_gates_on_functions_are_diagnosed() {
@@ -301,9 +282,7 @@ mod tests {
             .unwrap_or_else(|| panic!("expected test directive"));
 
         assert_eq!(
-            test_directive
-                .directive_argument_list()
-                .map(|arguments| arguments.full_text()),
+            test_directive.directive_argument_list().map(|arguments| arguments.full_text()),
             Some("(serial) ".to_owned())
         );
 
@@ -312,13 +291,7 @@ mod tests {
             None => panic!("expected abi directive"),
         };
 
-        assert_eq!(
-            abi_directive
-                .directive_argument_list()
-                .directive_arguments()
-                .count(),
-            1
-        );
+        assert_eq!(abi_directive.directive_argument_list().directive_arguments().count(), 1);
 
         assert_eq!(
             modifiers.visibility_token().map(|token| token.kind()),
@@ -336,10 +309,7 @@ mod tests {
         assert_eq!(parameter_list.separator_tokens().count(), 2);
 
         assert_eq!(
-            first
-                .parameter_modifiers()
-                .pos_token()
-                .map(|token| token.kind()),
+            first.parameter_modifiers().pos_token().map(|token| token.kind()),
             Some(SyntaxKind::PosKeyword)
         );
 
@@ -351,10 +321,7 @@ mod tests {
         );
 
         assert_eq!(
-            second
-                .parameter_modifiers()
-                .mut_token()
-                .map(|token| token.kind()),
+            second.parameter_modifiers().mut_token().map(|token| token.kind()),
             Some(SyntaxKind::MutKeyword)
         );
 
@@ -377,10 +344,7 @@ mod tests {
             panic!("expected one function declaration: {declarations:?}");
         };
 
-        let separators = declaration
-            .parameter_list()
-            .separator_tokens()
-            .collect::<Vec<_>>();
+        let separators = declaration.parameter_list().separator_tokens().collect::<Vec<_>>();
 
         let [separator] = separators.as_slice() else {
             panic!("expected one separator token: {separators:?}");
@@ -391,10 +355,7 @@ mod tests {
         assert!(separator.is_missing());
         assert_eq!(separator.kind(), SyntaxKind::CommaToken);
 
-        assert_eq!(
-            parse_diagnostic_kinds(&result),
-            [DiagnosticKind::SyntaxExpectedToken]
-        );
+        assert_eq!(parse_diagnostic_kinds(&result), [DiagnosticKind::SyntaxExpectedToken]);
     }
 
     #[test]

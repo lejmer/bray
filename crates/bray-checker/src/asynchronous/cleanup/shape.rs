@@ -1,8 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use bray_bound_tree::{
-    AsyncCleanupPhases, AsyncStorageCleanupRequirement, AsyncStorageExitRecoveryCause,
-    StorageCleanupType,
+    AsyncCleanupPhases, AsyncStorageCleanupRequirement, AsyncStorageExitRecoveryCause, StorageCleanupType,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::DiagnosticBag;
@@ -42,10 +41,7 @@ impl CleanupShape {
         recovered: false,
     };
 
-    const RECOVERED: Self = Self {
-        recovered: true,
-        ..Self::BOTH
-    };
+    const RECOVERED: Self = Self { recovered: true, ..Self::BOTH };
 
     pub(in crate::asynchronous) fn opaque(role: RepresentationRole) -> Option<Self> {
         match role {
@@ -131,10 +127,7 @@ where
         }
     }
 
-    pub(crate) fn requires_suspension(
-        &mut self,
-        ty: TypeId,
-    ) -> Result<bool, CheckerQueryError<C::UpstreamError>> {
+    pub(crate) fn requires_suspension(&mut self, ty: TypeId) -> Result<bool, CheckerQueryError<C::UpstreamError>> {
         self.resolve(ty).map(|shape| shape.suspending)
     }
 
@@ -163,10 +156,7 @@ where
     /// Whether cleanup of `ty` can retain incidents: finalization, quiescence, or a destructor
     /// that reports. Open parameters resolve to every phase, so a constructed open type that
     /// retains none keeps that answer under every substitution.
-    pub(crate) fn can_retain_incidents(
-        &mut self,
-        ty: TypeId,
-    ) -> Result<bool, CheckerQueryError<C::UpstreamError>> {
+    pub(crate) fn can_retain_incidents(&mut self, ty: TypeId) -> Result<bool, CheckerQueryError<C::UpstreamError>> {
         let shape = self.resolve(ty)?;
 
         if shape.graceful || shape.quiescence || shape.suspending || shape.recovered {
@@ -189,7 +179,10 @@ where
                 continue;
             };
 
-            let template = self.request.callable_result_dependencies(target.definition().callable_symbol())?;
+            let template = self
+                .request
+                .callable_result_dependencies(target.definition().callable_symbol())?;
+
             let data = self.request.semantic_values().dependency_contract_template_data(template);
 
             if data.completion_reports().is_some_and(|reports| !reports.is_empty())
@@ -221,31 +214,31 @@ where
 
         for entry in selections.entries() {
             match entry.selection() {
-                bray_bound_tree::SemanticSelection::Operation(
-                    bray_bound_tree::SelectedOperation::Construction(construction),
-                ) => {
+                bray_bound_tree::SemanticSelection::Operation(bray_bound_tree::SelectedOperation::Construction(
+                    construction,
+                )) => {
                     self.requirement(construction.result_type())?;
 
                     for input in construction.inputs() {
                         match input {
-                            bray_bound_tree::SelectedConstructionInput::Explicit {
-                                conversion,
-                                ..
-                            } => self.require_conversion(conversion)?,
+                            bray_bound_tree::SelectedConstructionInput::Explicit { conversion, .. } => {
+                                self.require_conversion(conversion)?
+                            }
                             bray_bound_tree::SelectedConstructionInput::Default { ty, .. } => {
                                 self.requirement(*ty)?;
                             }
                         }
                     }
                 }
-                bray_bound_tree::SemanticSelection::Operation(
-                    bray_bound_tree::SelectedOperation::Conversion(conversion),
-                ) => {
+                bray_bound_tree::SemanticSelection::Operation(bray_bound_tree::SelectedOperation::Conversion(
+                    conversion,
+                )) => {
                     self.require_conversion(conversion)?;
                 }
-                bray_bound_tree::SemanticSelection::Operation(
-                    bray_bound_tree::SelectedOperation::Index { target, .. },
-                ) if target.custom_borrow_kind().is_some() => {
+                bray_bound_tree::SemanticSelection::Operation(bray_bound_tree::SelectedOperation::Index {
+                    target,
+                    ..
+                }) if target.custom_borrow_kind().is_some() => {
                     let Some(bray_bound_tree::BoundExpression::Structured(source)) =
                         self.request.view().expression(entry.expression())
                     else {
@@ -258,10 +251,7 @@ where
                             .or(bounds.upper())
                             .expect("checked custom slice has a bound supplying its type");
 
-                        let bound_type = types
-                            .expression(bound)
-                            .expect("checked slice bound retains its type")
-                            .ty();
+                        let bound_type = types.expression(bound).expect("checked slice bound retains its type").ty();
 
                         let nullable = self
                             .request
@@ -299,10 +289,7 @@ where
             if matches!(expression, bray_bound_tree::BoundExpression::Await(_)) {
                 // A completed await owns its result before delivering cancellation.
                 // Publish its cleanup shape with the other implicit input owners.
-                let ty = types
-                    .expression(id)
-                    .expect("checked await retains its completion type")
-                    .ty();
+                let ty = types.expression(id).expect("checked await retains its completion type").ty();
 
                 self.requirement(ty)?;
             }
@@ -313,25 +300,19 @@ where
 
             use bray_bound_tree::BoundStructuredExpressionKind as Kind;
 
-            if matches!(
-                expression.kind(),
-                Kind::ArrayGenerator | Kind::GeneralGenerator
-            ) {
-                let ty = types
-                    .expression(id)
-                    .expect("checked generator retains its result type")
-                    .ty();
+            if matches!(expression.kind(), Kind::ArrayGenerator | Kind::GeneralGenerator) {
+                let ty = types.expression(id).expect("checked generator retains its result type").ty();
 
                 self.requirement(ty)?;
             }
 
-            if matches!(
-                expression.kind(),
-                Kind::Tuple | Kind::Array | Kind::RepeatedArray | Kind::Range
-            ) {
+            if matches!(expression.kind(), Kind::Tuple | Kind::Array | Kind::RepeatedArray | Kind::Range) {
                 for operand in expression.operands() {
                     let ty = types
-                        .expression(*operand).unwrap_or_else(|| panic!("scope_exit_plans requires checked expression type or node, operand: {operand:?}"))
+                        .expression(*operand)
+                        .unwrap_or_else(|| {
+                            panic!("scope_exit_plans requires checked expression type or node, operand: {operand:?}")
+                        })
                         .ty();
 
                     self.requirement(ty)?;
@@ -374,10 +355,7 @@ where
         Ok(())
     }
 
-    pub(crate) fn resolve(
-        &mut self,
-        ty: TypeId,
-    ) -> Result<CleanupShape, CheckerQueryError<C::UpstreamError>> {
+    pub(crate) fn resolve(&mut self, ty: TypeId) -> Result<CleanupShape, CheckerQueryError<C::UpstreamError>> {
         if self.request.is_cancelled() {
             return Err(CheckerQueryError::Cancelled);
         }
@@ -438,9 +416,7 @@ where
             let shape = shapes[&child];
 
             for (parent, input) in dependents.get(&child).into_iter().flatten() {
-                let target = shapes
-                    .get_mut(parent)
-                    .expect("cleanup graph retains every dependent type");
+                let target = shapes.get_mut(parent).expect("cleanup graph retains every dependent type");
 
                 let previous = *target;
 
@@ -469,19 +445,20 @@ where
 
         let shape = match data {
             TypeData::Error => CleanupShape::RECOVERED,
-            TypeData::TypeParameter(_)
-            | TypeData::ContextualSelf(_)
-            | TypeData::TypeValuedMemberProjection { .. } => {
-                if self.request.context().statically_establishes_copyability(self.request.semantic_context(), ty)? {
+            TypeData::TypeParameter(_) | TypeData::ContextualSelf(_) | TypeData::TypeValuedMemberProjection { .. } => {
+                if self
+                    .request
+                    .context()
+                    .statically_establishes_copyability(self.request.semantic_context(), ty)?
+                {
                     CleanupShape::default()
                 } else {
                     CleanupShape::BOTH
                 }
             }
-            TypeData::Named {
-                definition,
-                substitution,
-            } => self.named_shape(ty, *definition, *substitution, &mut inputs)?,
+            TypeData::Named { definition, substitution } => {
+                self.named_shape(ty, *definition, *substitution, &mut inputs)?
+            }
             TypeData::Tuple(elements) => {
                 inputs.extend(elements.iter().copied().map(CleanupShapeInput::Contents));
 
@@ -495,10 +472,7 @@ where
             TypeData::OwnedIndirection { target, .. } | TypeData::Generator(target) => {
                 inputs.push(CleanupShapeInput::Contents(*target));
 
-                CleanupShape {
-                    lifecycle: true,
-                    ..CleanupShape::default()
-                }
+                CleanupShape { lifecycle: true, ..CleanupShape::default() }
             }
             TypeData::ExactInteger { .. }
             | TypeData::FlexibleArray(_)
@@ -559,21 +533,12 @@ where
         }
 
         match role {
-            Some(
-                RepresentationRole::Result
-                | RepresentationRole::RunResult
-                | RepresentationRole::ConversionError,
-            ) => {
-                let substitution = self
-                    .request
-                    .semantic_values()
-                    .generic_substitution_data(substitution);
+            Some(RepresentationRole::Result | RepresentationRole::RunResult | RepresentationRole::ConversionError) => {
+                let substitution = self.request.semantic_values().generic_substitution_data(substitution);
 
-                inputs.extend(substitution.bindings().iter().filter_map(|binding| {
-                    match binding.argument() {
-                        GenericArgument::Type(ty) => Some(CleanupShapeInput::Contents(ty)),
-                        GenericArgument::Constant(_) => None,
-                    }
+                inputs.extend(substitution.bindings().iter().filter_map(|binding| match binding.argument() {
+                    GenericArgument::Type(ty) => Some(CleanupShapeInput::Contents(ty)),
+                    GenericArgument::Constant(_) => None,
                 }));
 
                 // RunResult also owns its implicit Panicked(PanicReport)
@@ -585,16 +550,11 @@ where
                 })
             }
             Some(RepresentationRole::Uninit) => {
-                let substitution = self
-                    .request
-                    .semantic_values()
-                    .generic_substitution_data(substitution);
+                let substitution = self.request.semantic_values().generic_substitution_data(substitution);
 
-                inputs.extend(substitution.bindings().iter().filter_map(|binding| {
-                    match binding.argument() {
-                        GenericArgument::Type(ty) => Some(CleanupShapeInput::Uninitialized(ty)),
-                        GenericArgument::Constant(_) => None,
-                    }
+                inputs.extend(substitution.bindings().iter().filter_map(|binding| match binding.argument() {
+                    GenericArgument::Type(ty) => Some(CleanupShapeInput::Uninitialized(ty)),
+                    GenericArgument::Constant(_) => None,
                 }));
 
                 Ok(CleanupShape::default())
@@ -611,17 +571,10 @@ where
         substitution: bray_symbols::GenericSubstitutionId,
         inputs: &mut Vec<CleanupShapeInput>,
     ) -> Result<CleanupShape, CheckerQueryError<C::UpstreamError>> {
-        if let Some(element) = self
-            .request
-            .context()
-            .raw_buffer_element(definition, substitution)?
-        {
+        if let Some(element) = self.request.context().raw_buffer_element(definition, substitution)? {
             inputs.push(CleanupShapeInput::Contents(element));
 
-            return Ok(CleanupShape {
-                lifecycle: true,
-                ..CleanupShape::default()
-            });
+            return Ok(CleanupShape { lifecycle: true, ..CleanupShape::default() });
         }
 
         let representation = self.request.declared_type_representation(definition)?;
@@ -630,13 +583,11 @@ where
         let mut shape = CleanupShape {
             lifecycle: *lifecycle.value() != bray_symbols::TypeLifecycle::None,
             graceful: *lifecycle.value() == bray_symbols::TypeLifecycle::Graceful,
-            recovered: representation.value().is_recovered()
-                || lifecycle.diagnostics().has_errors(),
+            recovered: representation.value().is_recovered() || lifecycle.diagnostics().has_errors(),
             ..CleanupShape::default()
         };
 
-        self.diagnostics
-            .add_range(representation.diagnostics().clone());
+        self.diagnostics.add_range(representation.diagnostics().clone());
 
         self.diagnostics.add_range(lifecycle.diagnostics().clone());
 
@@ -654,21 +605,16 @@ where
                 .context()
                 .lifecycle_callable(ty, bray_symbols::TypeAssociatedLifecycleSlot::Finalizer)?;
 
-            self.diagnostics
-                .add_range(selected.diagnostics().iter().cloned());
+            self.diagnostics.add_range(selected.diagnostics().iter().cloned());
 
             if let Some((_, signature)) = selected.value() {
-                let data = self
-                    .request
-                    .semantic_values()
-                    .type_data(signature.callable_type());
+                let data = self.request.semantic_values().type_data(signature.callable_type());
 
                 let TypeData::Callable(callable) = data else {
                     panic!("selected finalizer has its checked callable type");
                 };
 
-                shape.suspending |=
-                    callable.execution() == bray_symbols::CallableExecution::Asynchronous;
+                shape.suspending |= callable.execution() == bray_symbols::CallableExecution::Asynchronous;
 
                 if callable.execution() == bray_symbols::CallableExecution::Synchronous {
                     inputs.push(CleanupShapeInput::FinalizerResult(callable.result()));
@@ -684,8 +630,7 @@ where
         template: &TypeExpressionTemplate,
         substitution: bray_symbols::GenericSubstitutionId,
     ) -> Result<Option<TypeId>, CheckerQueryError<C::UpstreamError>> {
-        let checked =
-            crate::constant::checked_substituted_type(self.request, template, substitution)?;
+        let checked = crate::constant::checked_substituted_type(self.request, template, substitution)?;
 
         let (ty, diagnostics) = checked.into_parts();
 
@@ -700,8 +645,7 @@ where
         source: bray_bound_tree::BoundSourceAnchor,
     ) -> Result<(), CheckerQueryError<C::UpstreamError>> {
         use bray_diagnostics::{
-            Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-            SeverityKind,
+            Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind,
         };
 
         let span = self.request.source(source).span();
@@ -714,10 +658,7 @@ where
                 SeverityKind::Error,
             )
             .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(
-                DiagnosticLabelKind::IncompleteLifecycleStorage,
-                span,
-            ))
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::IncompleteLifecycleStorage, span))
             .with_arg(DiagnosticArg::actual_type(ty)),
         );
 
@@ -725,19 +666,13 @@ where
     }
 }
 
-pub(in crate::asynchronous) const fn cleanup_requirement(
-    shape: CleanupShape,
-) -> AsyncStorageCleanupRequirement {
+pub(in crate::asynchronous) const fn cleanup_requirement(shape: CleanupShape) -> AsyncStorageCleanupRequirement {
     if shape.recovered {
-        return AsyncStorageCleanupRequirement::Recovered(
-            AsyncStorageExitRecoveryCause::UnavailableCleanupShape,
-        );
+        return AsyncStorageCleanupRequirement::Recovered(AsyncStorageExitRecoveryCause::UnavailableCleanupShape);
     }
 
     match (shape.cancellation, shape.lifecycle) {
-        (true, true) => {
-            AsyncStorageCleanupRequirement::Cleanup(AsyncCleanupPhases::CancellationThenLifecycle)
-        }
+        (true, true) => AsyncStorageCleanupRequirement::Cleanup(AsyncCleanupPhases::CancellationThenLifecycle),
         (true, false) => AsyncStorageCleanupRequirement::Cleanup(AsyncCleanupPhases::Cancellation),
         (false, true) => AsyncStorageCleanupRequirement::Cleanup(AsyncCleanupPhases::Lifecycle),
         (false, false) => AsyncStorageCleanupRequirement::None,
@@ -753,9 +688,7 @@ mod tests {
     use bray_symbols::{TypeData, TypeId};
 
     use super::CleanupShapeResolver;
-    use crate::test_support::{
-        TestCheckerContext, callable_entry, expression_unit, semantic_values,
-    };
+    use crate::test_support::{TestCheckerContext, callable_entry, expression_unit, semantic_values};
     use crate::{CheckerQueryError, CheckerUnitView};
 
     fn nested_type(depth: usize) -> TypeId {
@@ -805,10 +738,7 @@ mod tests {
         let request = CheckerUnitView::new(&unit, &semantic_context, &context);
         let mut resolver = CleanupShapeResolver::new(request);
 
-        assert!(matches!(
-            resolver.resolve(nested_type(32)),
-            Err(CheckerQueryError::Cancelled)
-        ));
+        assert!(matches!(resolver.resolve(nested_type(32)), Err(CheckerQueryError::Cancelled)));
 
         assert!(resolver.completed.is_empty());
         assert!(resolver.diagnostics.is_empty());

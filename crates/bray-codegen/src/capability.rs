@@ -7,8 +7,8 @@ use bray_symbols::ProductKind;
 use bray_target::{CodeModel, RelocationModel, TargetMachineProperties};
 
 use crate::{
-    AssemblySyntaxKind, BackendArtifactKind, BackendBitcodeSemantics, CodegenTarget,
-    DebugInformationMode, DebugInformationOutputMode, OptimizationLevel, SizePreference,
+    AssemblySyntaxKind, BackendArtifactKind, BackendBitcodeSemantics, CodegenTarget, DebugInformationMode,
+    DebugInformationOutputMode, OptimizationLevel, SizePreference,
 };
 
 /// Stable revision of one backend's complete capability declaration.
@@ -55,11 +55,7 @@ impl BackendTargetConfiguration {
         relocation_model: RelocationModel,
         code_model: CodeModel,
     ) -> Self {
-        Self {
-            machine,
-            relocation_model,
-            code_model,
-        }
+        Self { machine, relocation_model, code_model }
     }
 
     /// Returns the exact supported machine properties.
@@ -104,11 +100,7 @@ impl BackendTargetCapabilities {
                 configuration
                     .machine()
                     .cmp(target.machine())
-                    .then_with(|| {
-                        configuration
-                            .relocation_model()
-                            .cmp(&target.relocation_model())
-                    })
+                    .then_with(|| configuration.relocation_model().cmp(&target.relocation_model()))
                     .then_with(|| configuration.code_model().cmp(&target.code_model()))
             })
             .is_ok()
@@ -158,15 +150,8 @@ impl BackendRuntimeCapabilities {
         self.executable_hosts
     }
 
-    pub(crate) fn supports(
-        &self,
-        abi: RuntimeAbiVersion,
-        protected_frames: bool,
-        executable_hosts: bool,
-    ) -> bool {
-        self.abi_versions
-            .iter()
-            .any(|provided| provided.supports(abi))
+    pub(crate) fn supports(&self, abi: RuntimeAbiVersion, protected_frames: bool, executable_hosts: bool) -> bool {
+        self.abi_versions.iter().any(|provided| provided.supports(abi))
             && (!protected_frames || self.protected_frames)
             && (!executable_hosts || self.executable_hosts)
     }
@@ -202,8 +187,7 @@ impl BackendOptimizationCapabilities {
     }
 
     pub(crate) fn supports(&self, level: OptimizationLevel, size: SizePreference) -> bool {
-        self.levels.binary_search(&level).is_ok()
-            && self.size_preferences.binary_search(&size).is_ok()
+        self.levels.binary_search(&level).is_ok() && self.size_preferences.binary_search(&size).is_ok()
     }
 }
 
@@ -362,10 +346,7 @@ impl BackendCapabilities {
 
     /// Returns whether the selected serialized backend-bitcode contract is supported.
     pub fn supports_bitcode_semantics(&self, semantics: BackendBitcodeSemantics) -> bool {
-        self.outputs
-            .bitcode_semantics
-            .binary_search(&semantics)
-            .is_ok()
+        self.outputs.bitcode_semantics.binary_search(&semantics).is_ok()
     }
 
     pub(crate) fn supports_product(&self, product: ProductKind) -> bool {
@@ -394,9 +375,8 @@ mod tests {
     use bray_target::{CodeModel, NativeTarget, RelocationModel};
 
     use super::{
-        BackendCapabilities, BackendCapabilityRevision, BackendOptimizationCapabilities,
-        BackendOutputCapabilities, BackendRuntimeCapabilities, BackendTargetCapabilities,
-        BackendTargetConfiguration, ReproducibilityLevel,
+        BackendCapabilities, BackendCapabilityRevision, BackendOptimizationCapabilities, BackendOutputCapabilities,
+        BackendRuntimeCapabilities, BackendTargetCapabilities, BackendTargetConfiguration, ReproducibilityLevel,
     };
     use crate::{
         AssemblySyntaxKind, BackendArtifactKind, BackendBitcodeSemantics, DebugInformationMode,
@@ -407,25 +387,16 @@ mod tests {
     fn capabilities_are_complete_canonical_records() {
         let machine = NativeTarget::X86_64LinuxGnu.profile().machine().clone();
 
-        let revision = BackendCapabilityRevision::try_new(2)
-            .unwrap_or_else(|| panic!("test revision must be valid"));
+        let revision = BackendCapabilityRevision::try_new(2).unwrap_or_else(|| panic!("test revision must be valid"));
 
         let capabilities = BackendCapabilities::new(
             revision,
             [ProductKind::Library, ProductKind::Library],
             BackendTargetCapabilities::new([
-                BackendTargetConfiguration::new(
-                    machine.clone(),
-                    RelocationModel::Static,
-                    CodeModel::Small,
-                ),
+                BackendTargetConfiguration::new(machine.clone(), RelocationModel::Static, CodeModel::Small),
                 BackendTargetConfiguration::new(machine, RelocationModel::Static, CodeModel::Small),
             ]),
-            BackendRuntimeCapabilities::new(
-                [RuntimeAbiVersion::new(1, 0), RuntimeAbiVersion::new(1, 0)],
-                true,
-                false,
-            ),
+            BackendRuntimeCapabilities::new([RuntimeAbiVersion::new(1, 0), RuntimeAbiVersion::new(1, 0)], true, false),
             BackendOptimizationCapabilities::new(
                 [OptimizationLevel::Full, OptimizationLevel::None],
                 [SizePreference::None],
@@ -450,9 +421,6 @@ mod tests {
             &[OptimizationLevel::None, OptimizationLevel::Full]
         );
 
-        assert_eq!(
-            capabilities.outputs().artifacts(),
-            &[BackendArtifactKind::Assembly]
-        );
+        assert_eq!(capabilities.outputs().artifacts(), &[BackendArtifactKind::Assembly]);
     }
 }

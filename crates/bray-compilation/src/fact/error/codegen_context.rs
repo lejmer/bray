@@ -1,8 +1,8 @@
 use bray_diagnostics::DiagnosticFailureField;
 
 use super::diagnostic_context::{
-    boolean_field, count_field, identity_field, identity_list_field, key_field, key_list_field,
-    name_field, natural_list_field, product_kind,
+    boolean_field, count_field, identity_field, identity_list_field, key_field, key_list_field, name_field,
+    natural_list_field, product_kind,
 };
 
 pub(super) fn push_codegen_artifact_fact_context(
@@ -20,27 +20,15 @@ pub(super) fn push_codegen_artifact_fact_context(
         name_field("backend_name", &backend.diagnostic_parts()[0]),
         name_field("backend_revision", &backend.diagnostic_parts()[1]),
         name_field("backend_toolchain_revision", &backend.diagnostic_parts()[2]),
-        count_field(
-            "backend_capability_revision",
-            u64::from(key.capability_revision().get()),
-        ),
+        count_field("backend_capability_revision", u64::from(key.capability_revision().get())),
         key_field("product_kind", product_kind(key.product())),
-        key_field(
-            "codegen_optimization",
-            codegen_optimization(options.optimization()),
-        ),
-        key_field(
-            "codegen_size_preference",
-            codegen_size_preference(options.size_preference()),
-        ),
+        key_field("codegen_optimization", codegen_optimization(options.optimization())),
+        key_field("codegen_size_preference", codegen_size_preference(options.size_preference())),
         key_field(
             "codegen_debug_information",
             codegen_debug_information(options.debug_information()),
         ),
-        key_field(
-            "codegen_reproducibility",
-            codegen_reproducibility(options.reproducibility()),
-        ),
+        key_field("codegen_reproducibility", codegen_reproducibility(options.reproducibility())),
     ]);
 
     push_codegen_mappings(fields, key.mappings());
@@ -49,10 +37,7 @@ pub(super) fn push_codegen_artifact_fact_context(
     super::target_diagnostic::push_target_profile(fields, key.target().profile());
 }
 
-fn push_codegen_mappings(
-    fields: &mut Vec<DiagnosticFailureField>,
-    mappings: &bray_codegen::CodegenMappings,
-) {
+fn push_codegen_mappings(fields: &mut Vec<DiagnosticFailureField>, mappings: &bray_codegen::CodegenMappings) {
     fields.extend([
         identity_field("codegen_mapping_unit", mappings.unit()),
         identity_field("codegen_mapping_target", mappings.target()),
@@ -63,23 +48,11 @@ fn push_codegen_mappings(
         identity_list_field("codegen_constant_term_mappings", mappings.constant_terms()),
         identity_list_field("codegen_callable_mappings", mappings.callables()),
         identity_list_field("codegen_operation_mappings", mappings.operations()),
-        identity_list_field(
-            "codegen_static_storage_mappings",
-            mappings.static_storages(),
-        ),
-        identity_list_field(
-            "codegen_native_storage_mappings",
-            mappings.native_storages(),
-        ),
+        identity_list_field("codegen_static_storage_mappings", mappings.static_storages()),
+        identity_list_field("codegen_native_storage_mappings", mappings.native_storages()),
         identity_list_field("codegen_terminator_mappings", mappings.terminators()),
-        identity_list_field(
-            "codegen_debug_location_mappings",
-            mappings.debug_locations(),
-        ),
-        boolean_field(
-            "codegen_product_host_present",
-            mappings.product_host().is_some(),
-        ),
+        identity_list_field("codegen_debug_location_mappings", mappings.debug_locations()),
+        boolean_field("codegen_product_host_present", mappings.product_host().is_some()),
     ]);
 
     if let Some(product_host) = mappings.product_host() {
@@ -98,28 +71,20 @@ fn push_backend_artifact_request(
         identity_field("backend_artifact_request", request),
         identity_field("backend_artifact_unit", request.unit()),
         identity_list_field("backend_artifact_entries", entries),
-        key_list_field(
-            "backend_artifact_kinds",
-            entries.iter().map(|entry| entry.id().kind().as_str()),
-        ),
+        key_list_field("backend_artifact_kinds", entries.iter().map(|entry| entry.id().kind().as_str())),
         natural_list_field(
             "backend_artifact_ordinals",
             entries.iter().map(|entry| u128::from(entry.id().ordinal())),
         ),
         key_list_field(
             "backend_artifact_requirements",
-            entries
-                .iter()
-                .map(|entry| backend_artifact_requirement(entry.requirement())),
+            entries.iter().map(|entry| backend_artifact_requirement(entry.requirement())),
         ),
         key_field(
             "backend_artifact_debug_information",
             debug_information_output(request.debug_information()),
         ),
-        boolean_field(
-            "backend_linkable_artifact_present",
-            request.linkable_artifact().is_some(),
-        ),
+        boolean_field("backend_linkable_artifact_present", request.linkable_artifact().is_some()),
         key_field(
             "backend_assembly_syntax",
             assembly_syntax_kind(serialization.assembly_syntax_kind()),
@@ -132,10 +97,7 @@ fn push_backend_artifact_request(
 
     if let Some(linkable) = request.linkable_artifact() {
         fields.extend([
-            key_field(
-                "backend_linkable_artifact_kind",
-                linkable.artifact_kind().as_str(),
-            ),
+            key_field("backend_linkable_artifact_kind", linkable.artifact_kind().as_str()),
             key_field(
                 "backend_linkable_artifact_requirement",
                 backend_artifact_requirement(linkable.requirement()),
@@ -185,10 +147,7 @@ fn push_runtime_observation(
         Observation::None => "none",
         Observation::Memory => "memory",
         Observation::PerformanceInterval { inner_iterations } => {
-            fields.push(count_field(
-                "codegen_observation_inner_iterations",
-                inner_iterations.get(),
-            ));
+            fields.push(count_field("codegen_observation_inner_iterations", inner_iterations.get()));
 
             "performance_interval"
         }
@@ -197,9 +156,7 @@ fn push_runtime_observation(
     fields.push(key_field("codegen_runtime_observation", kind));
 }
 
-const fn backend_artifact_requirement(
-    value: bray_codegen::BackendArtifactRequirement,
-) -> &'static str {
+const fn backend_artifact_requirement(value: bray_codegen::BackendArtifactRequirement) -> &'static str {
     match value {
         bray_codegen::BackendArtifactRequirement::Required => "required",
         bray_codegen::BackendArtifactRequirement::Optional => "optional",

@@ -103,10 +103,9 @@ impl Parser {
             if is_pattern_test {
                 builder.push_case_pattern(self.parse_case_pattern_until(at_boundary));
             } else {
-                builder.push_expression(self.parse_expression_with_min_binding_power_until(
-                    at_boundary,
-                    operator.right_binding_power,
-                ));
+                builder.push_expression(
+                    self.parse_expression_with_min_binding_power_until(at_boundary, operator.right_binding_power),
+                );
             }
 
             expression = builder.build();
@@ -121,10 +120,7 @@ impl Parser {
         expression
     }
 
-    fn parse_prefix_expression_until(
-        &mut self,
-        at_boundary: &mut dyn FnMut(&mut Parser) -> bool,
-    ) -> ExpressionSyntax {
+    fn parse_prefix_expression_until(&mut self, at_boundary: &mut dyn FnMut(&mut Parser) -> bool) -> ExpressionSyntax {
         if at_boundary(self) {
             return self.missing_expression();
         }
@@ -138,10 +134,9 @@ impl Parser {
 
         builder.push_operator_token(self.consume());
 
-        builder.push_expression(self.parse_expression_with_min_binding_power_until(
-            at_boundary,
-            PREFIX_RIGHT_BINDING_POWER,
-        ));
+        builder.push_expression(
+            self.parse_expression_with_min_binding_power_until(at_boundary, PREFIX_RIGHT_BINDING_POWER),
+        );
 
         builder.build()
     }
@@ -185,14 +180,11 @@ fn infix_operator(kind: SyntaxKind) -> Option<InfixOperator> {
         SyntaxKind::PipeToken => (7, 8, OperatorAssociativity::Left),
         SyntaxKind::CaretToken => (9, 10, OperatorAssociativity::Left),
         SyntaxKind::AmpersandToken => (11, 12, OperatorAssociativity::Left),
-        SyntaxKind::LessLessToken | SyntaxKind::GreaterGreaterToken => {
-            (13, 14, OperatorAssociativity::Left)
-        }
+        SyntaxKind::LessLessToken | SyntaxKind::GreaterGreaterToken => (13, 14, OperatorAssociativity::Left),
         SyntaxKind::PlusToken | SyntaxKind::MinusToken => (15, 16, OperatorAssociativity::Left),
-        SyntaxKind::StarToken
-        | SyntaxKind::SlashToken
-        | SyntaxKind::PercentToken
-        | SyntaxKind::AtToken => (17, 18, OperatorAssociativity::Left),
+        SyntaxKind::StarToken | SyntaxKind::SlashToken | SyntaxKind::PercentToken | SyntaxKind::AtToken => {
+            (17, 18, OperatorAssociativity::Left)
+        }
         SyntaxKind::StarStarToken => (21, 20, OperatorAssociativity::Right),
         _ => return None,
     };
@@ -205,10 +197,7 @@ fn infix_operator(kind: SyntaxKind) -> Option<InfixOperator> {
 }
 
 fn at_unary_operator(kind: SyntaxKind) -> bool {
-    matches!(
-        kind,
-        SyntaxKind::MinusToken | SyntaxKind::TildeToken | SyntaxKind::BangToken
-    )
+    matches!(kind, SyntaxKind::MinusToken | SyntaxKind::TildeToken | SyntaxKind::BangToken)
 }
 
 #[cfg(test)]
@@ -245,28 +234,51 @@ mod tests {
 
         assert!(left.primary_expression().is_some());
 
-        assert_eq!(
-            right.operator_token().map(|token| token.kind()),
-            Some(SyntaxKind::StarToken)
-        );
+        assert_eq!(right.operator_token().map(|token| token.kind()), Some(SyntaxKind::StarToken));
 
-        let [factor, negation]: [_; 2] = right.expressions().collect::<Vec<_>>().try_into()
+        let [factor, negation]: [_; 2] = right
+            .expressions()
+            .collect::<Vec<_>>()
+            .try_into()
             .expect("multiplication has two operands");
 
-        let [power]: [_; 1] = negation.expressions().collect::<Vec<_>>().try_into()
+        let [power]: [_; 1] = negation
+            .expressions()
+            .collect::<Vec<_>>()
+            .try_into()
             .expect("negation has one operand");
 
-        let [base, exponent]: [_; 2] = power.expressions().collect::<Vec<_>>().try_into()
+        let [base, exponent]: [_; 2] = power
+            .expressions()
+            .collect::<Vec<_>>()
+            .try_into()
             .expect("power has a base and an exponent");
 
-        let [exponent_base, exponent_power]: [_; 2] = exponent.expressions().collect::<Vec<_>>().try_into()
+        let [exponent_base, exponent_power]: [_; 2] = exponent
+            .expressions()
+            .collect::<Vec<_>>()
+            .try_into()
             .expect("the outer exponent is itself a power");
 
         assert_eq!(factor.full_text().trim(), "right");
-        assert_eq!(negation.operator_token().map(|token| token.kind()), Some(SyntaxKind::MinusToken));
-        assert_eq!(power.operator_token().map(|token| token.kind()), Some(SyntaxKind::StarStarToken));
+
+        assert_eq!(
+            negation.operator_token().map(|token| token.kind()),
+            Some(SyntaxKind::MinusToken)
+        );
+
+        assert_eq!(
+            power.operator_token().map(|token| token.kind()),
+            Some(SyntaxKind::StarStarToken)
+        );
+
         assert_eq!(base.full_text().trim(), "tail");
-        assert_eq!(exponent.operator_token().map(|token| token.kind()), Some(SyntaxKind::StarStarToken));
+
+        assert_eq!(
+            exponent.operator_token().map(|token| token.kind()),
+            Some(SyntaxKind::StarStarToken)
+        );
+
         assert_eq!(exponent_base.full_text().trim(), "middle");
         assert_eq!(exponent_power.full_text().trim(), "end");
 
@@ -296,10 +308,7 @@ mod tests {
             Some(SyntaxKind::EqualsToken)
         );
 
-        assert_eq!(
-            right.operator_token().map(|token| token.kind()),
-            Some(SyntaxKind::EqualsToken)
-        );
+        assert_eq!(right.operator_token().map(|token| token.kind()), Some(SyntaxKind::EqualsToken));
 
         assert!(diagnostics.is_empty());
     }
@@ -333,10 +342,7 @@ mod tests {
 
             assert_eq!(expression.full_text(), format!("left {spelling} right"));
 
-            assert_eq!(
-                expression.operator_token().map(|token| token.kind()),
-                Some(kind)
-            );
+            assert_eq!(expression.operator_token().map(|token| token.kind()), Some(kind));
 
             assert!(diagnostics.is_empty(), "{spelling}: {diagnostics:?}");
         }
@@ -370,13 +376,9 @@ mod tests {
             let sources = source_store([text]);
             let mut parser = Parser::new(source(&sources, 0));
 
-            let expression =
-                parser.parse_expression_until(&mut |parser| parser.at(SyntaxKind::SemicolonToken));
+            let expression = parser.parse_expression_until(&mut |parser| parser.at(SyntaxKind::SemicolonToken));
 
-            assert!(
-                !parser.at(SyntaxKind::SemicolonToken),
-                "{text}: {expression:?}"
-            );
+            assert!(!parser.at(SyntaxKind::SemicolonToken), "{text}: {expression:?}");
 
             assert!(parser.finish().is_empty());
         }
@@ -387,8 +389,7 @@ mod tests {
         let sources = source_store(["value + 1 matches 0 | 1 && flag;"]);
         let mut parser = Parser::new(source(&sources, 0));
 
-        let expression =
-            parser.parse_expression_until(&mut |parser| parser.at(SyntaxKind::SemicolonToken));
+        let expression = parser.parse_expression_until(&mut |parser| parser.at(SyntaxKind::SemicolonToken));
 
         assert_eq!(
             expression
@@ -468,10 +469,7 @@ mod tests {
             Some(SyntaxKind::DotDotToken)
         );
 
-        assert_eq!(
-            left.operator_token().map(|token| token.kind()),
-            Some(SyntaxKind::PipePipeToken)
-        );
+        assert_eq!(left.operator_token().map(|token| token.kind()), Some(SyntaxKind::PipePipeToken));
 
         assert_eq!(
             right.operator_token().map(|token| token.kind()),
@@ -549,10 +547,7 @@ mod tests {
         assert_eq!(expression.full_text(), "value + ");
         assert!(token.is_missing());
 
-        assert_eq!(
-            diagnostic_kinds(&diagnostics),
-            [DiagnosticKind::SyntaxExpectedToken]
-        );
+        assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::SyntaxExpectedToken]);
     }
 
     #[test]

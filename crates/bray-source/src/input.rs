@@ -50,10 +50,18 @@ pub struct SourceInput {
 
 #[derive(Debug, Eq, Hash, PartialEq)]
 enum SourceInputOrigin {
-    File { path: PathBuf },
-    VirtualText { name: String },
-    GeneratedText { name: String },
-    LspOpenDocument { uri: String },
+    File {
+        path: PathBuf,
+    },
+    VirtualText {
+        name: String,
+    },
+    GeneratedText {
+        name: String,
+    },
+    LspOpenDocument {
+        uri: String,
+    },
 }
 
 #[derive(Debug, Eq, Hash, PartialEq)]
@@ -209,14 +217,7 @@ impl SourceInput {
         }
     }
 
-    pub(crate) fn into_snapshot_parts(
-        self,
-    ) -> (
-        SourceIdentity,
-        SourceOrigin,
-        SourceVersion,
-        SourceInputContent,
-    ) {
+    pub(crate) fn into_snapshot_parts(self) -> (SourceIdentity, SourceOrigin, SourceVersion, SourceInputContent) {
         let origin = self.origin.into_origin();
 
         (self.identity, origin, self.version, self.content)
@@ -228,12 +229,7 @@ impl SourceInput {
         version: impl Into<SourceVersion>,
         content: SourceInputContent,
     ) -> Self {
-        Self {
-            identity,
-            origin,
-            version: version.into(),
-            content,
-        }
+        Self { identity, origin, version: version.into(), content }
     }
 }
 
@@ -283,44 +279,22 @@ mod tests {
         assert_eq!(SourceInputKind::File.origin_kind(), SourceOriginKind::File);
         assert_eq!(SourceInputKind::File.as_str(), "file");
 
-        assert_eq!(
-            SourceInputKind::VirtualText.origin_kind(),
-            SourceOriginKind::Virtual
-        );
+        assert_eq!(SourceInputKind::VirtualText.origin_kind(), SourceOriginKind::Virtual);
 
-        assert_eq!(
-            SourceInputKind::GeneratedText.origin_kind(),
-            SourceOriginKind::Generated
-        );
+        assert_eq!(SourceInputKind::GeneratedText.origin_kind(), SourceOriginKind::Generated);
 
-        assert_eq!(
-            SourceInputKind::LspOpenDocument.origin_kind(),
-            SourceOriginKind::LspDocument
-        );
+        assert_eq!(SourceInputKind::LspOpenDocument.origin_kind(), SourceOriginKind::LspDocument);
     }
 
     #[test]
     fn source_inputs_expose_boundary_metadata() {
-        let file = SourceInput::file(
-            SourceIdentity::new(1),
-            "main.bray",
-            SourceVersion::new(1),
-            "module main\n",
-        );
+        let file = SourceInput::file(SourceIdentity::new(1), "main.bray", SourceVersion::new(1), "module main\n");
 
-        let virtual_text = SourceInput::virtual_text(
-            SourceIdentity::new(2),
-            "buffer",
-            SourceVersion::new(2),
-            "let x = 1",
-        );
+        let virtual_text =
+            SourceInput::virtual_text(SourceIdentity::new(2), "buffer", SourceVersion::new(2), "let x = 1");
 
-        let generated_text = SourceInput::generated_text(
-            SourceIdentity::new(3),
-            "core",
-            SourceVersion::new(3),
-            "module core\n",
-        );
+        let generated_text =
+            SourceInput::generated_text(SourceIdentity::new(3), "core", SourceVersion::new(3), "module core\n");
 
         let lsp_document = SourceInput::lsp_open_document(
             SourceIdentity::new(4),
@@ -335,10 +309,7 @@ mod tests {
         assert_eq!(file.text(), Some("module main\n"));
         assert_eq!(file.bytes(), b"module main\n");
 
-        assert_eq!(
-            file.file_path().and_then(|path| path.to_str()),
-            Some("main.bray")
-        );
+        assert_eq!(file.file_path().and_then(|path| path.to_str()), Some("main.bray"));
 
         assert_eq!(virtual_text.virtual_name(), Some("buffer"));
         assert_eq!(generated_text.generated_name(), Some("core"));

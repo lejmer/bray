@@ -100,10 +100,7 @@ mod tests {
     #[test]
     fn operation_roles_expose_their_canonical_catalog_spelling() {
         for role in CompilerKnownOperationRole::ALL {
-            assert_eq!(
-                CompilerKnownOperationRole::from_catalog_spelling(role.as_str()),
-                Some(*role)
-            );
+            assert_eq!(CompilerKnownOperationRole::from_catalog_spelling(role.as_str()), Some(*role));
         }
     }
 

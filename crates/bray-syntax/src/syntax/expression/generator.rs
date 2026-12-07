@@ -114,25 +114,20 @@ mod tests {
         token_expression_from_token,
     };
     use crate::{
-        GeneralGeneratorExpressionSyntax, GeneratorIterationExpressionSyntax,
-        IrrefutablePatternSyntax, IterationSourceSyntax, SyntaxKind, SyntaxText,
+        GeneralGeneratorExpressionSyntax, GeneratorIterationExpressionSyntax, IrrefutablePatternSyntax,
+        IterationSourceSyntax, SyntaxKind, SyntaxText,
     };
 
     #[test]
     fn generator_expressions_store_iteration_children() {
-        let snapshot = test_snapshot(
-            "syntax-generator-expression-test",
-            "{ each item in items {} }",
-        );
+        let snapshot = test_snapshot("syntax-generator-expression-test", "{ each item in items {} }");
 
         let mut pattern = IrrefutablePatternSyntax::builder(snapshot.clone(), TextSize::new(7));
         let mut source = IterationSourceSyntax::builder(snapshot.clone(), TextSize::new(15));
 
-        let mut iteration =
-            GeneratorIterationExpressionSyntax::builder(snapshot.clone(), TextSize::new(2));
+        let mut iteration = GeneratorIterationExpressionSyntax::builder(snapshot.clone(), TextSize::new(2));
 
-        let mut generator =
-            GeneralGeneratorExpressionSyntax::builder(snapshot.clone(), TextSize::ZERO);
+        let mut generator = GeneralGeneratorExpressionSyntax::builder(snapshot.clone(), TextSize::ZERO);
 
         pattern.push_path(identifier_path_with_trailing_space(snapshot.clone(), 7, 11));
 
@@ -150,19 +145,12 @@ mod tests {
         generator.push_open_brace_token(keyword(SyntaxKind::OpenBraceToken, 0, 1, true));
         generator.push_generator_iteration_expression(iteration.build());
 
-        generator.push_close_brace_token(crate::test_support::token(
-            SyntaxKind::CloseBraceToken,
-            24,
-            25,
-        ));
+        generator.push_close_brace_token(crate::test_support::token(SyntaxKind::CloseBraceToken, 24, 25));
 
         let generator = generator.build();
 
         assert_eq!(generator.full_text(), "{ each item in items {} }");
 
-        assert_eq!(
-            generator.generator_iteration_expression().full_text(),
-            "each item in items {} "
-        );
+        assert_eq!(generator.generator_iteration_expression().full_text(), "each item in items {} ");
     }
 }

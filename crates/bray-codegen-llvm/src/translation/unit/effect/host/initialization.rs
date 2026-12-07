@@ -7,10 +7,7 @@ use inkwell::IntPredicate;
 use inkwell::values::{BasicValueEnum, IntValue};
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
-    pub(super) fn initialize_host_runtime(
-        &mut self,
-        runtime: MirRuntimeReference,
-    ) -> Result<(), CodegenFailure> {
+    pub(super) fn initialize_host_runtime(&mut self, runtime: MirRuntimeReference) -> Result<(), CodegenFailure> {
         let returned = if runtime.role() == RuntimeAbiRole::MainThreadLaneStartup {
             let configuration = self.execution_configuration()?;
 
@@ -34,9 +31,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let context = self.types.context();
         let usize = crate::native::pointer_integer_type(context, self.request.target());
 
-        let pointer = context
-            .ptr_type(inkwell::AddressSpace::default())
-            .const_null();
+        let pointer = context.ptr_type(inkwell::AddressSpace::default()).const_null();
 
         let capacity = host
             .capacity_limits()
@@ -67,8 +62,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 }
             });
 
-        let configuration_type =
-            crate::native::runtime_configuration_type(context, self.request.target());
+        let configuration_type = crate::native::runtime_configuration_type(context, self.request.target());
 
         let configuration = configuration_type.const_named_struct(&[
             usize.const_int(capacity, false).into(),
@@ -93,15 +87,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         llvm(self.builder.build_store(slot, configuration))?;
 
-        self.invoke_native_runtime(
-            MirRuntimeReference::new(role, self.unit.target().runtime_abi()),
-            &[slot.into()],
-        )?;
+        self.invoke_native_runtime(MirRuntimeReference::new(role, self.unit.target().runtime_abi()), &[slot.into()])?;
 
-        llvm(
-            self.builder
-                .build_load(configuration_type, slot, "runtime.configuration"),
-        )
+        llvm(self.builder.build_load(configuration_type, slot, "runtime.configuration"))
     }
 
     fn require_initialization(&mut self, status: IntValue<'context>) -> Result<(), CodegenFailure> {
@@ -122,19 +110,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             "runtime.already_initialized",
         ))?;
 
-        let ready = llvm(
-            self.builder
-                .build_or(initialized, existing, "runtime.ready"),
-        )?;
+        let ready = llvm(self.builder.build_or(initialized, existing, "runtime.ready"))?;
 
         let context = self.types.context();
         let continuation = context.append_basic_block(self.function, "runtime.ready");
         let failure = context.append_basic_block(self.function, "runtime.initialization.failed");
 
-        llvm(
-            self.builder
-                .build_conditional_branch(ready, continuation, failure),
-        )?;
+        llvm(self.builder.build_conditional_branch(ready, continuation, failure))?;
 
         self.builder.position_at_end(failure);
 
@@ -149,10 +131,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             };
 
             if host.requirements().requires_role(role) {
-                self.invoke_native_runtime(
-                    MirRuntimeReference::new(role, self.unit.target().runtime_abi()),
-                    &[],
-                )?;
+                self.invoke_native_runtime(MirRuntimeReference::new(role, self.unit.target().runtime_abi()), &[])?;
             }
         }
 

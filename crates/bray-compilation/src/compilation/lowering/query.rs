@@ -4,20 +4,13 @@ use bray_bound_tree::{BoundReferenceTarget, BoundUnit, BoundUnitKey, CheckedExpr
 use bray_checker::ConstantReferenceResolution;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_ir::{MirOperand, MirTargetContract};
-use bray_lowering::{
-    CompileTimeUnit, LoweredUnit, LoweringError, LoweringInput, executable_unit_kind, lower_unit,
-};
+use bray_lowering::{CompileTimeUnit, LoweredUnit, LoweringError, LoweringInput, executable_unit_kind, lower_unit};
 use bray_symbols::{AnySymbolId, ConstantTermData, StaticInstanceTemplateId};
 
 use super::super::Compilation;
-use crate::fact::{
-    CancellationToken, CompilationFactKey, FactQueryError, PublishedUnitResult, QueryPriority,
-};
+use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, PublishedUnitResult, QueryPriority};
 
-type LoweredUnitComputation = (
-    DiagnosticResult<Option<LoweredUnit>>,
-    Box<[bray_binder::BinderDependency]>,
-);
+type LoweredUnitComputation = (DiagnosticResult<Option<LoweredUnit>>, Box<[bray_binder::BinderDependency]>);
 
 impl Compilation {
     /// Returns the lowering result and dependency diagnostics for one checked semantic unit.
@@ -45,8 +38,7 @@ impl Compilation {
             return Ok(result);
         }
 
-        let published =
-            self.lowered_unit_with_cancellation_and_priority(key, cancellation, priority)?;
+        let published = self.lowered_unit_with_cancellation_and_priority(key, cancellation, priority)?;
 
         Ok(Arc::clone(published.result()))
     }
@@ -78,11 +70,7 @@ impl Compilation {
         key: BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<Arc<PublishedUnitResult<Option<LoweredUnit>>>, FactQueryError> {
-        let priority = self
-            .state
-            .fact_runtime
-            .current_priority()?
-            .unwrap_or(QueryPriority::Normal);
+        let priority = self.state.fact_runtime.current_priority()?.unwrap_or(QueryPriority::Normal);
 
         self.lowered_unit_with_cancellation_and_priority(key, cancellation, priority)
     }
@@ -129,13 +117,12 @@ impl Compilation {
         let body = self.body_semantics_with_cancellation(key.clone(), cancellation)?;
         let behavior = self.body_behavior_with_cancellation(key.clone(), cancellation)?;
 
-        let (constant_reference_operands, constant_reference_diagnostics) = self
-            .constant_reference_operands(
-                unit.result().value(),
-                expressions.result().value().types(),
-                expressions.result().value().selections(),
-                cancellation,
-            )?;
+        let (constant_reference_operands, constant_reference_diagnostics) = self.constant_reference_operands(
+            unit.result().value(),
+            expressions.result().value().types(),
+            expressions.result().value().selections(),
+            cancellation,
+        )?;
 
         let prepared = self.prepared_body_analysis_with_cancellation(key.clone(), cancellation)?;
 
@@ -227,13 +214,10 @@ impl Compilation {
             declaration_preconditions.value(),
         );
 
-        let runtime_calls =
-            self.runtime_lowering_calls(expressions.result().value().selections(), cancellation)?;
+        let runtime_calls = self.runtime_lowering_calls(expressions.result().value().selections(), cancellation)?;
 
-        let erased_requirement_reports = self.lowering_erased_requirement_reports(
-            expressions.result().value().selections(),
-            cancellation,
-        )?;
+        let erased_requirement_reports =
+            self.lowering_erased_requirement_reports(expressions.result().value().selections(), cancellation)?;
 
         let input = input
             .with_unwind(body.result().value().unwind())
@@ -285,13 +269,7 @@ impl Compilation {
         &self,
         selections: &bray_bound_tree::CheckedSemanticSelections,
         cancellation: &CancellationToken,
-    ) -> Result<
-        Vec<(
-            bray_symbols::CallableDefinitionId,
-            bray_runtime_interface::RuntimeAbiRole,
-        )>,
-        FactQueryError,
-    > {
+    ) -> Result<Vec<(bray_symbols::CallableDefinitionId, bray_runtime_interface::RuntimeAbiRole)>, FactQueryError> {
         let mut calls = Vec::new();
 
         if self.runtime_roles().is_empty() {
@@ -307,8 +285,7 @@ impl Compilation {
                 continue;
             };
 
-            let bray_symbols::CallableSymbolId::Function(function) = definition.callable_symbol()
-            else {
+            let bray_symbols::CallableSymbolId::Function(function) = definition.callable_symbol() else {
                 continue;
             };
 
@@ -316,12 +293,13 @@ impl Compilation {
                 continue;
             };
 
-            let contract =
-                self.foreign_callable_contract_with_cancellation(function, cancellation)?;
+            let contract = self.foreign_callable_contract_with_cancellation(function, cancellation)?;
 
-            if contract.value().as_ref().is_some_and(|contract| {
-                contract.direction() == bray_symbols::ForeignCallableDirection::Import
-            }) {
+            if contract
+                .value()
+                .as_ref()
+                .is_some_and(|contract| contract.direction() == bray_symbols::ForeignCallableDirection::Import)
+            {
                 calls.push((definition, role));
             }
         }
@@ -340,19 +318,16 @@ impl Compilation {
         let mut templates = Vec::new();
 
         for entry in selections.entries() {
-            let bray_bound_tree::SemanticSelection::StaticReference(reference) = entry.selection()
-            else {
+            let bray_bound_tree::SemanticSelection::StaticReference(reference) = entry.selection() else {
                 continue;
             };
 
             let declaration = reference.template().declaration();
 
-            let native =
-                self.foreign_static_contract_with_cancellation(declaration, cancellation)?;
+            let native = self.foreign_static_contract_with_cancellation(declaration, cancellation)?;
 
             let source_address = native.value().as_ref().is_some_and(|contract| {
-                contract.direction() == bray_symbols::ForeignCallableDirection::Import
-                    || contract.is_mutable()
+                contract.direction() == bray_symbols::ForeignCallableDirection::Import || contract.is_mutable()
             });
 
             let imported_address = self
@@ -360,10 +335,7 @@ impl Compilation {
                 .is_some_and(|boundary| {
                     matches!(
                         boundary.kind(),
-                        bray_package_interface::InterfaceNativeBoundaryKind::Static {
-                            mutable: true,
-                            ..
-                        }
+                        bray_package_interface::InterfaceNativeBoundaryKind::Static { mutable: true, .. }
                     ) || boundary.direction() == bray_symbols::ForeignCallableDirection::Import
                 });
 
@@ -384,20 +356,12 @@ impl Compilation {
         types: &CheckedExpressionTypes,
         selections: &bray_bound_tree::CheckedSemanticSelections,
         cancellation: &CancellationToken,
-    ) -> Result<
-        (
-            Vec<(bray_bound_tree::BoundExpressionId, MirOperand)>,
-            DiagnosticBag,
-        ),
-        FactQueryError,
-    > {
+    ) -> Result<(Vec<(bray_bound_tree::BoundExpressionId, MirOperand)>, DiagnosticBag), FactQueryError> {
         let mut operands = Vec::new();
         let mut diagnostics = DiagnosticBag::new();
 
-        let references = crate::compilation::constant::collect_constant_references(
-            unit,
-            selections,
-            |_, target, instance| {
+        let references =
+            crate::compilation::constant::collect_constant_references(unit, selections, |_, target, instance| {
                 if let Some(instance) = instance {
                     return self.resolve_constant_term_reference(
                         instance,
@@ -427,15 +391,8 @@ impl Compilation {
 
                 let term = self.constant_reference_term(symbol)?;
 
-                self.resolve_constant_term_reference(
-                    term,
-                    None,
-                    Default::default(),
-                    cancellation,
-                    &mut diagnostics,
-                )
-            },
-        )?;
+                self.resolve_constant_term_reference(term, None, Default::default(), cancellation, &mut diagnostics)
+            })?;
 
         for (expression, resolution) in references {
             let ty = types
@@ -445,13 +402,9 @@ impl Compilation {
 
             let operand = match resolution {
                 ConstantReferenceResolution::Value(value) => MirOperand::Constant { value, ty },
-                ConstantReferenceResolution::Evaluated(result) => MirOperand::Constant {
-                    value: result.value(),
-                    ty,
-                },
+                ConstantReferenceResolution::Evaluated(result) => MirOperand::Constant { value: result.value(), ty },
                 ConstantReferenceResolution::Term(term) => MirOperand::ConstantTerm { term, ty },
-                ConstantReferenceResolution::Cycle { .. }
-                | ConstantReferenceResolution::Invalid => continue,
+                ConstantReferenceResolution::Cycle { .. } | ConstantReferenceResolution::Invalid => continue,
             };
 
             operands.push((expression, operand));

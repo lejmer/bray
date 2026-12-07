@@ -21,17 +21,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     ) -> Result<[FloatValue<'context>; 2], CodegenFailure> {
         let fields = self.aggregate_fields(ty);
 
-        assert_eq!(
-            fields.len(),
-            2,
-            "checked complex arithmetic has two real components"
-        );
+        assert_eq!(fields.len(), 2, "checked complex arithmetic has two real components");
 
         Ok([
-            self.layout_field_value(value, &fields, 0)?
-                .into_float_value(),
-            self.layout_field_value(value, &fields, 1)?
-                .into_float_value(),
+            self.layout_field_value(value, &fields, 0)?.into_float_value(),
+            self.layout_field_value(value, &fields, 1)?.into_float_value(),
         ])
     }
 
@@ -44,10 +38,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let real = llvm(self.builder.build_float_neg(real, "complex.negate.real"))?;
 
-        let imaginary = llvm(
-            self.builder
-                .build_float_neg(imaginary, "complex.negate.imaginary"),
-        )?;
+        let imaginary = llvm(self.builder.build_float_neg(imaginary, "complex.negate.imaginary"))?;
 
         self.construct_positional_product(ty, &[real.into(), imaginary.into()])
     }
@@ -62,10 +53,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let left = self.complex_components(left, ty)?;
         let right = self.complex_components(right, ty)?;
 
-        if matches!(
-            operator,
-            MirBinaryOperator::Equal | MirBinaryOperator::NotEqual
-        ) {
+        if matches!(operator, MirBinaryOperator::Equal | MirBinaryOperator::NotEqual) {
             let real = llvm(self.builder.build_float_compare(
                 float_predicate(operator),
                 left[0],
@@ -96,10 +84,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         }
 
         assert!(
-            matches!(
-                operator,
-                MirBinaryOperator::Add | MirBinaryOperator::Subtract
-            ),
+            matches!(operator, MirBinaryOperator::Add | MirBinaryOperator::Subtract),
             "complex multiplication, division and power use their selected numeric helper"
         );
 

@@ -9,8 +9,8 @@
 
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
-use std::{env, fs};
 use std::process::{Command, ExitCode};
+use std::{env, fs};
 
 /// The first port of the range that checkout servers use.
 const FIRST_PORT: u16 = 42_000;
@@ -33,7 +33,12 @@ fn main() -> ExitCode {
     // linker otherwise writes a timestamp and the absolute PDB path into it, so each checkout
     // would produce a different library and miss every dependent crate.
     if cfg!(target_env = "msvc") && crate_types.contains(&"proc-macro") {
-        command.args(["-C", "link-arg=/Brepro", "-C", "link-arg=/PDBALTPATH:%_PDB%"]);
+        command.args([
+            "-C",
+            "link-arg=/Brepro",
+            "-C",
+            "link-arg=/PDBALTPATH:%_PDB%",
+        ]);
     }
 
     if let Some(root) = env::current_dir().ok().as_deref().and_then(checkout_root) {
@@ -91,9 +96,8 @@ fn builds_only_archives(crate_types: &[&str]) -> bool {
 /// take this form, because the MSVC linker does not reliably open verbatim paths. A missing
 /// directory keeps its plain form, because `rustc` creates it.
 fn with_verbatim_out_dir(arguments: &[OsString]) -> Vec<OsString> {
-    let verbatim = |directory: &OsStr| {
-        fs::canonicalize(directory).map_or_else(|_| directory.to_owned(), PathBuf::into_os_string)
-    };
+    let verbatim =
+        |directory: &OsStr| fs::canonicalize(directory).map_or_else(|_| directory.to_owned(), PathBuf::into_os_string);
 
     let mut rewritten = Vec::with_capacity(arguments.len());
     let mut arguments = arguments.iter();
@@ -102,10 +106,7 @@ fn with_verbatim_out_dir(arguments: &[OsString]) -> Vec<OsString> {
         if argument == "--out-dir" {
             rewritten.push(argument.clone());
             rewritten.extend(arguments.next().map(|directory| verbatim(directory)));
-        } else if let Some(directory) = argument
-            .to_str()
-            .and_then(|argument| argument.strip_prefix("--out-dir="))
-        {
+        } else if let Some(directory) = argument.to_str().and_then(|argument| argument.strip_prefix("--out-dir=")) {
             let mut joined = OsString::from("--out-dir=");
 
             joined.push(verbatim(OsStr::new(directory)));
@@ -132,12 +133,9 @@ fn port(root: &Path) -> u16 {
     let key = root.as_os_str().to_ascii_lowercase();
 
     // FNV-1a keeps the port stable across toolchains, unlike the standard library's hasher.
-    let hash = key
-        .as_encoded_bytes()
-        .iter()
-        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
-            (hash ^ u64::from(*byte)).wrapping_mul(0x0000_0100_0000_01b3)
-        });
+    let hash = key.as_encoded_bytes().iter().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+        (hash ^ u64::from(*byte)).wrapping_mul(0x0000_0100_0000_01b3)
+    });
 
     FIRST_PORT + u16::try_from(hash % u64::from(PORTS)).expect("the port offset fits the range")
 }

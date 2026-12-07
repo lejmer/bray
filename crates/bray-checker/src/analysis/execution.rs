@@ -1,6 +1,4 @@
-use bray_bound_tree::{
-    BoundAwaitExpression, BoundCallExpression, BoundExpressionId, SemanticSelection,
-};
+use bray_bound_tree::{BoundAwaitExpression, BoundCallExpression, BoundExpressionId, SemanticSelection};
 use bray_compiler_known::ImplementationHook;
 use bray_symbols::CallableInvocation;
 
@@ -8,9 +6,7 @@ use crate::CheckerRequestContext;
 
 use super::build::ControlFlowGraphBuilder;
 use super::id::AnalysisBlockId;
-use super::model::{
-    AnalysisCallPhase, AnalysisEdgeKind, AnalysisExitKind, AnalysisSuspensionKind,
-};
+use super::model::{AnalysisCallPhase, AnalysisEdgeKind, AnalysisExitKind, AnalysisSuspensionKind};
 
 impl<C> ControlFlowGraphBuilder<'_, C>
 where
@@ -34,12 +30,7 @@ where
         let cancellation = self.push_block();
         let resume = self.push_block();
 
-        self.push_edge(
-            current,
-            cancellation,
-            AnalysisEdgeKind::EntryCancellation,
-            None,
-        );
+        self.push_edge(current, cancellation, AnalysisEdgeKind::EntryCancellation, None);
 
         self.push_exit(cancellation, AnalysisExitKind::Cancellation, body.into());
         self.push_edge(current, resume, AnalysisEdgeKind::Sequential, None);
@@ -69,9 +60,8 @@ where
                 });
 
         if checks_preconditions
-            && let Some(SemanticSelection::Call(call)) = self
-                .selections()
-                .and_then(|selections| selections.expression(expression))
+            && let Some(SemanticSelection::Call(call)) =
+                self.selections().and_then(|selections| selections.expression(expression))
         {
             may_fail = selected_call_may_propagate_panic(call);
         }
@@ -89,7 +79,8 @@ where
 
         if reserves_factory {
             current = self.push_storage_admission(
-                current, expression.into(),
+                current,
+                expression.into(),
                 Some(super::model::AnalysisRefinement::InvocationBackingFailure(expression.into())),
             );
         }
@@ -102,20 +93,14 @@ where
             current,
             continuation,
             AnalysisEdgeKind::Sequential,
-            Some(super::model::AnalysisRefinement::InvocationCompletion(
-                expression.into(),
-            )),
+            Some(super::model::AnalysisRefinement::InvocationCompletion(expression.into())),
         );
 
         if may_fail && !reserves_factory {
             self.push_dependency_failures(current, expression.into());
         }
 
-        self.push_call(
-            continuation,
-            expression.into(),
-            AnalysisCallPhase::Completion,
-        );
+        self.push_call(continuation, expression.into(), AnalysisCallPhase::Completion);
 
         continuation
     }
@@ -139,17 +124,18 @@ where
             current,
             failed,
             AnalysisEdgeKind::Sequential,
-            Some(super::model::AnalysisRefinement::InvocationEntry {
-                invocation,
-                admitted: false,
-            }),
+            Some(super::model::AnalysisRefinement::InvocationEntry { invocation, admitted: false }),
         );
 
         // Predicate evaluation is certified total. A false condition fails entry with a panic.
         self.push_exit(failed, AnalysisExitKind::Panic, invocation.node());
 
-        self.push_edge(current, admitted, AnalysisEdgeKind::Sequential,
-            Some(super::model::AnalysisRefinement::InvocationEntry { invocation, admitted: true }));
+        self.push_edge(
+            current,
+            admitted,
+            AnalysisEdgeKind::Sequential,
+            Some(super::model::AnalysisRefinement::InvocationEntry { invocation, admitted: true }),
+        );
 
         admitted
     }
@@ -173,9 +159,7 @@ where
             current,
             completed,
             AnalysisEdgeKind::Sequential,
-            Some(super::model::AnalysisRefinement::InvocationCompletion(
-                invocation,
-            )),
+            Some(super::model::AnalysisRefinement::InvocationCompletion(invocation)),
         );
 
         self.push_dependency_failures(current, invocation);
@@ -215,18 +199,30 @@ where
             suspended,
             resume,
             AnalysisEdgeKind::Resume,
-            Some(super::model::AnalysisRefinement::InvocationCompletion(
-                invocation,
-            )),
+            Some(super::model::AnalysisRefinement::InvocationCompletion(invocation)),
         );
 
         for (kind, edge, exit) in [
-            (bray_symbols::DependencyFailureKind::Cancellation, AnalysisEdgeKind::RunCancellation, AnalysisExitKind::Cancellation),
-            (bray_symbols::DependencyFailureKind::Panic, AnalysisEdgeKind::Panic, AnalysisExitKind::Panic),
+            (
+                bray_symbols::DependencyFailureKind::Cancellation,
+                AnalysisEdgeKind::RunCancellation,
+                AnalysisExitKind::Cancellation,
+            ),
+            (
+                bray_symbols::DependencyFailureKind::Panic,
+                AnalysisEdgeKind::Panic,
+                AnalysisExitKind::Panic,
+            ),
         ] {
             let failure = self.push_block();
 
-            self.push_edge(suspended, failure, edge, Some(super::model::AnalysisRefinement::InvocationFailure(invocation, kind)));
+            self.push_edge(
+                suspended,
+                failure,
+                edge,
+                Some(super::model::AnalysisRefinement::InvocationFailure(invocation, kind)),
+            );
+
             self.push_exit(failure, exit, invocation.node());
         }
     }
@@ -279,10 +275,7 @@ where
             return Some(None);
         }
 
-        if matches!(
-            hook,
-            Some(ImplementationHook::TaskYield | ImplementationHook::TaskEventWait)
-        ) {
+        if matches!(hook, Some(ImplementationHook::TaskYield | ImplementationHook::TaskEventWait)) {
             self.push_suspension(current, id.into(), AnalysisSuspensionKind::Yield);
 
             let suspended = self.push_block();
@@ -295,19 +288,12 @@ where
                 suspended,
                 resume,
                 AnalysisEdgeKind::Resume,
-                Some(super::model::AnalysisRefinement::InvocationCompletion(
-                    id.into(),
-                )),
+                Some(super::model::AnalysisRefinement::InvocationCompletion(id.into())),
             );
 
             self.push_call(resume, id.into(), AnalysisCallPhase::Completion);
 
-            self.push_edge(
-                suspended,
-                cancellation,
-                AnalysisEdgeKind::RunCancellation,
-                None,
-            );
+            self.push_edge(suspended, cancellation, AnalysisEdgeKind::RunCancellation, None);
 
             self.push_exit(cancellation, AnalysisExitKind::Cancellation, id.into());
 
@@ -331,12 +317,7 @@ where
             .and_then(|selections| selections.expression(expression))
             .filter(|selection| selection.stages_inputs())
         else {
-            return self.build_expressions(
-                call.arguments()
-                    .iter()
-                    .map(|argument| argument.expression()),
-                current,
-            );
+            return self.build_expressions(call.arguments().iter().map(|argument| argument.expression()), current);
         };
 
         self.build_selected_inputs(expression, selection, current)
@@ -352,21 +333,12 @@ where
             if !matches!(input, bray_bound_tree::SelectedInput::Receiver(_))
                 && let Some(source) = input.expression()
             {
-                current = self
-                    .build_expression(source, current)?
-                    .unwrap_or_else(|| self.push_block());
+                current = self.build_expression(source, current)?.unwrap_or_else(|| self.push_block());
             }
 
-            let ordinal = selection
-                .input_ordinal(input.root())
-                .expect("selected input has its ordinal");
+            let ordinal = selection.input_ordinal(input.root()).expect("selected input has its ordinal");
 
-            current = self.push_call_input(
-                expression,
-                ordinal.raw(),
-                current,
-                input.default_provider().is_some(),
-            );
+            current = self.push_call_input(expression, ordinal.raw(), current, input.default_provider().is_some());
         }
 
         Some(current)
@@ -393,9 +365,7 @@ where
             current,
             continuation,
             AnalysisEdgeKind::Sequential,
-            Some(super::model::AnalysisRefinement::InvocationCompletion(
-                invocation,
-            )),
+            Some(super::model::AnalysisRefinement::InvocationCompletion(invocation)),
         );
 
         if may_fail {
@@ -407,11 +377,7 @@ where
         continuation
     }
 
-    fn call_may_propagate_panic(
-        &self,
-        expression: BoundExpressionId,
-        hook: Option<ImplementationHook>,
-    ) -> bool {
+    fn call_may_propagate_panic(&self, expression: BoundExpressionId, hook: Option<ImplementationHook>) -> bool {
         let hook_may_panic = implementation_hook_may_propagate_synchronous_panic(hook);
 
         let Some(selections) = self.selections() else {
@@ -422,16 +388,18 @@ where
             Some(SemanticSelection::Call(selection)) => {
                 // Inactive frame construction admits backing before captures move.
                 // Its failure is synchronous even though the body executes later.
-                selection
-                    .phase_behaviors()
-                    .invocation()
-                    .has_runtime_requirements()
+                selection.phase_behaviors().invocation().has_runtime_requirements()
                     || selected_call_may_propagate_panic(selection)
             }
             // Union construction has call syntax and declaration-owned defaults.
             Some(SemanticSelection::Operation(operation)) => {
-                hook_may_panic && operation.may_propagate_synchronous_panic(self.request().view().expression(expression)
-                    .expect("checked operation retains its bound expression"))
+                hook_may_panic
+                    && operation.may_propagate_synchronous_panic(
+                        self.request()
+                            .view()
+                            .expression(expression)
+                            .expect("checked operation retains its bound expression"),
+                    )
             }
             _ => false,
         }
@@ -442,9 +410,8 @@ where
         expression: BoundExpressionId,
         call: &BoundCallExpression,
     ) -> Option<ImplementationHook> {
-        if let Some(SemanticSelection::Call(selection)) = self
-            .selections()
-            .and_then(|analysis| analysis.expression(expression))
+        if let Some(SemanticSelection::Call(selection)) =
+            self.selections().and_then(|analysis| analysis.expression(expression))
             && let Some(hook) = selection.implementation_hook()
         {
             return Some(hook);
@@ -471,9 +438,7 @@ fn selected_call_may_propagate_panic(selection: &bray_bound_tree::SelectedCall) 
 }
 
 /// Whether a compiler hook can propagate synchronous failure on valid inputs.
-pub const fn implementation_hook_may_propagate_synchronous_panic(
-    hook: Option<ImplementationHook>,
-) -> bool {
+pub const fn implementation_hook_may_propagate_synchronous_panic(hook: Option<ImplementationHook>) -> bool {
     matches!(
         hook,
         None | Some(
@@ -509,9 +474,8 @@ pub(crate) fn exclude_impossible_call_outcomes<C: CheckerRequestContext + ?Sized
             _ => return None,
         };
 
-        let bray_bound_tree::BoundExecutionSite::Node(bray_bound_tree::AnyBoundNodeId::Expression(
-            expression,
-        )) = invocation
+        let bray_bound_tree::BoundExecutionSite::Node(bray_bound_tree::AnyBoundNodeId::Expression(expression)) =
+            invocation
         else {
             return None;
         };
@@ -552,10 +516,7 @@ mod tests {
             ImplementationHook::RawBufferRelease,
             ImplementationHook::RawBufferReplace,
         ] {
-            assert!(implementation_hook_may_propagate_synchronous_panic(Some(
-                hook
-            )));
+            assert!(implementation_hook_may_propagate_synchronous_panic(Some(hook)));
         }
-
     }
 }

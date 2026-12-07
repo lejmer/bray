@@ -61,9 +61,7 @@ impl RuntimeObservationMode {
                 Role::MemoryAllocationObservation,
                 Role::MemoryCopyObservation,
             ],
-            Self::PerformanceInterval { .. } => {
-                &[Role::PerformanceIntervalBegin, Role::PerformanceIntervalEnd]
-            }
+            Self::PerformanceInterval { .. } => &[Role::PerformanceIntervalBegin, Role::PerformanceIntervalEnd],
         }
     }
 }

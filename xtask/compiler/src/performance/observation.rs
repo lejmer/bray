@@ -10,40 +10,21 @@ const ALLOCATION_RECORD: u8 = 1;
 const COPY_RECORD: u8 = 2;
 const CONTROLLED_DURATION_RECORD: u8 = 3;
 
-pub(crate) fn verify_no_memory_work(
-    executable: &Path,
-    linker_map: &Path,
-    output: &Path,
-) -> Result<(), String> {
+pub(crate) fn verify_no_memory_work(executable: &Path, linker_map: &Path, output: &Path) -> Result<(), String> {
     require_observation_symbols(linker_map, ObservationKind::Memory)?;
 
     let digest = super::command::expected_output_digest(super::corpus::ExpectedOutput::Empty)?;
 
-    let recorded = execute_observed(
-        executable,
-        executable,
-        output,
-        output,
-        0,
-        &digest,
-        ExpectedSideEffects::None,
-    )?;
+    let recorded = execute_observed(executable, executable, output, output, 0, &digest, ExpectedSideEffects::None)?;
 
     if recorded.storage != empty_storage() {
-        return Err(format!(
-            "allocation-free program recorded memory work: {:?}",
-            recorded.storage
-        ));
+        return Err(format!("allocation-free program recorded memory work: {:?}", recorded.storage));
     }
 
     Ok(())
 }
 
-pub(crate) fn time_empty_program(
-    executable: &Path,
-    output: &Path,
-    iteration: u32,
-) -> Result<u64, String> {
+pub(crate) fn time_empty_program(executable: &Path, output: &Path, iteration: u32) -> Result<u64, String> {
     let digest = super::command::expected_output_digest(super::corpus::ExpectedOutput::Empty)?;
 
     execute_timing_sample(
@@ -100,9 +81,9 @@ pub(super) fn execute_timing_sample(
         return Err("timed performance execution unexpectedly recorded memory work".to_owned());
     }
 
-    recorded.duration_nanoseconds.ok_or_else(|| {
-        "timed performance execution did not record its controlled interval".to_owned()
-    })
+    recorded
+        .duration_nanoseconds
+        .ok_or_else(|| "timed performance execution did not record its controlled interval".to_owned())
 }
 
 pub(super) fn measure_storage(
@@ -129,10 +110,7 @@ pub(super) fn measure_storage(
         return Err("memory observation execution unexpectedly recorded timing".to_owned());
     }
 
-    let measured = |value| Observation::Measured {
-        value,
-        scope: STORAGE_OBSERVATION_SCOPE.to_owned(),
-    };
+    let measured = |value| Observation::Measured { value, scope: STORAGE_OBSERVATION_SCOPE.to_owned() };
 
     Ok(WorkloadObservations {
         allocation_count: measured(recorded.storage.allocation_count),
@@ -153,14 +131,10 @@ fn execute_observed(
 ) -> Result<RecordedExecution, String> {
     let observation_path = output.join(format!("performance-observations-{iteration}.bin"));
 
-    let execution =
-        super::execution::workload_command(executable, production_executable, working_directory)
-            .env(
-                bray_runtime_abi::PERFORMANCE_OBSERVATION_PATH_ENVIRONMENT,
-                &observation_path,
-            )
-            .output()
-            .map_err(|error| format!("could not execute observed artifact: {error}"))?;
+    let execution = super::execution::workload_command(executable, production_executable, working_directory)
+        .env(bray_runtime_abi::PERFORMANCE_OBSERVATION_PATH_ENVIRONMENT, &observation_path)
+        .output()
+        .map_err(|error| format!("could not execute observed artifact: {error}"))?;
 
     if !execution.status.success() {
         return Err(format!(
@@ -169,12 +143,7 @@ fn execute_observed(
         ));
     }
 
-    super::validate_output(
-        &execution,
-        expected_output_sha256,
-        expected_side_effects,
-        working_directory,
-    )?;
+    super::validate_output(&execution, expected_output_sha256, expected_side_effects, working_directory)?;
 
     let recorded = read(&observation_path)?;
 
@@ -191,23 +160,18 @@ fn execute_observed(
 fn read(path: &Path) -> Result<RecordedExecution, String> {
     let maximum = bray_runtime_abi::MAX_PERFORMANCE_OBSERVATION_RECORDS
         .checked_mul(RECORD_BYTES as u64)
-        .and_then(|bytes| {
-            bytes.checked_add(bray_runtime_abi::PERFORMANCE_OBSERVATION_HEADER.len() as u64)
-        })
+        .and_then(|bytes| bytes.checked_add(bray_runtime_abi::PERFORMANCE_OBSERVATION_HEADER.len() as u64))
         .ok_or_else(|| "performance observation size bound overflowed".to_owned())?;
 
-    let metadata = fs::metadata(path)
-        .map_err(|error| format!("could not inspect {}: {error}", path.display()))?;
+    let metadata = fs::metadata(path).map_err(|error| format!("could not inspect {}: {error}", path.display()))?;
 
     if metadata.len() > maximum {
         return Err("performance observation stream exceeds its record bound".to_owned());
     }
 
-    let bytes =
-        fs::read(path).map_err(|error| format!("could not read {}: {error}", path.display()))?;
+    let bytes = fs::read(path).map_err(|error| format!("could not read {}: {error}", path.display()))?;
 
-    let Some(records) = bytes.strip_prefix(&bray_runtime_abi::PERFORMANCE_OBSERVATION_HEADER)
-    else {
+    let Some(records) = bytes.strip_prefix(&bray_runtime_abi::PERFORMANCE_OBSERVATION_HEADER) else {
         return Err("performance observation stream has an unsupported header".to_owned());
     };
 
@@ -247,14 +211,10 @@ fn read(path: &Path) -> Result<RecordedExecution, String> {
             }
             CONTROLLED_DURATION_RECORD if duration_nanoseconds.replace(value).is_none() => {}
             CONTROLLED_DURATION_RECORD => {
-                return Err(
-                    "performance observation stream repeats its controlled interval".to_owned(),
-                );
+                return Err("performance observation stream repeats its controlled interval".to_owned());
             }
             kind => {
-                return Err(format!(
-                    "performance observation stream has unknown record {kind}"
-                ));
+                return Err(format!("performance observation stream has unknown record {kind}"));
             }
         }
     }
@@ -263,10 +223,7 @@ fn read(path: &Path) -> Result<RecordedExecution, String> {
         return Err("performance observation stream ends with a partial record".to_owned());
     }
 
-    Ok(RecordedExecution {
-        duration_nanoseconds,
-        storage,
-    })
+    Ok(RecordedExecution { duration_nanoseconds, storage })
 }
 
 #[derive(Clone, Copy)]
@@ -304,12 +261,8 @@ const fn empty_storage() -> StorageExpectation {
 }
 
 fn linked_symbols(linker_map: &Path) -> Result<String, String> {
-    fs::read_to_string(linker_map).map_err(|error| {
-        format!(
-            "could not read linker map {}: {error}",
-            linker_map.display()
-        )
-    })
+    fs::read_to_string(linker_map)
+        .map_err(|error| format!("could not read linker map {}: {error}", linker_map.display()))
 }
 
 const fn observation_symbols() -> [&'static str; 5] {
@@ -327,8 +280,8 @@ mod tests {
     use std::fs;
 
     use super::{
-        ALLOCATION_RECORD, CONTROLLED_DURATION_RECORD, COPY_RECORD, ObservationKind,
-        RecordedExecution, production_symbol_failures, read, require_observation_symbols,
+        ALLOCATION_RECORD, CONTROLLED_DURATION_RECORD, COPY_RECORD, ObservationKind, RecordedExecution,
+        production_symbol_failures, read, require_observation_symbols,
     };
 
     #[test]
@@ -375,8 +328,7 @@ mod tests {
         push(&mut bytes, COPY_RECORD, 1);
         push(&mut bytes, CONTROLLED_DURATION_RECORD, 50);
 
-        fs::write(&path, bytes)
-            .unwrap_or_else(|error| panic!("observation fixture must write: {error}"));
+        fs::write(&path, bytes).unwrap_or_else(|error| panic!("observation fixture must write: {error}"));
 
         assert_eq!(
             read(&path).unwrap_or_else(|error| panic!("observation must parse: {error}")),
@@ -411,8 +363,7 @@ mod tests {
 
             bytes.extend(records);
 
-            fs::write(&path, bytes)
-                .unwrap_or_else(|error| panic!("observation fixture must write: {error}"));
+            fs::write(&path, bytes).unwrap_or_else(|error| panic!("observation fixture must write: {error}"));
 
             assert!(read(&path).is_err());
         }
@@ -427,8 +378,7 @@ mod tests {
 
         push(&mut bytes, ALLOCATION_RECORD, 8);
 
-        fs::write(&path, bytes)
-            .unwrap_or_else(|error| panic!("observation fixture must write: {error}"));
+        fs::write(&path, bytes).unwrap_or_else(|error| panic!("observation fixture must write: {error}"));
 
         assert_eq!(
             read(&path).unwrap_or_else(|error| panic!("observation must parse: {error}")),
@@ -473,11 +423,8 @@ mod tests {
         require_observation_symbols(&path, ObservationKind::Memory)
             .unwrap_or_else(|error| panic!("memory observation root must validate: {error}"));
 
-        fs::write(
-            &path,
-            bray_runtime_abi::MEMORY_ALLOCATION_OBSERVATION_SYMBOL,
-        )
-        .unwrap_or_else(|error| panic!("linker map fixture must write: {error}"));
+        fs::write(&path, bray_runtime_abi::MEMORY_ALLOCATION_OBSERVATION_SYMBOL)
+            .unwrap_or_else(|error| panic!("linker map fixture must write: {error}"));
 
         assert!(require_observation_symbols(&path, ObservationKind::Memory).is_err());
     }

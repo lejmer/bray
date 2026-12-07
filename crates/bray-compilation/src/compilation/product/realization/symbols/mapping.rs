@@ -5,8 +5,8 @@ use crate::compilation::{CodegenPreparationError, Compilation};
 use crate::compilation::{ProductDataKind, ProductQueryContext, ProductQueryFailure};
 use crate::fact::CancellationToken;
 use bray_codegen::{
-    CodegenLinkage, CodegenOperationMapping, CodegenSymbolKey, CodegenSymbolMapping, CodegenTarget,
-    CodegenUnit, mapped_runtime_references,
+    CodegenLinkage, CodegenOperationMapping, CodegenSymbolKey, CodegenSymbolMapping, CodegenTarget, CodegenUnit,
+    mapped_runtime_references,
 };
 use bray_ir::MirUnitKind;
 use bray_runtime_interface::{ExecutableHostContract, ProtectedFrameOperation};
@@ -38,14 +38,10 @@ fn assert_symbol_contract(target: &CodegenTarget, symbol: &CodegenSymbolMapping)
     assert!(
         matches!(symbol.key(), CodegenSymbolKey::Instance(_))
             && symbol.name() != entry.name()
-            && ((symbol.linkage() == CodegenLinkage::Import)
-                == (entry.linkage() == CodegenLinkage::Import))
+            && ((symbol.linkage() == CodegenLinkage::Import) == (entry.linkage() == CodegenLinkage::Import))
             && matches!(
                 entry.linkage(),
-                CodegenLinkage::Export
-                    | CodegenLinkage::Weak
-                    | CodegenLinkage::LinkOnce
-                    | CodegenLinkage::Import
+                CodegenLinkage::Export | CodegenLinkage::Weak | CodegenLinkage::LinkOnce | CodegenLinkage::Import
             )
             && symbol.signature().abi() != CallableAbi::Bray,
         "native entry {:?} with {:?} linkage contradicts codegen symbol {:?} with name {:?}, {:?} linkage, and {:?} ABI",
@@ -97,29 +93,25 @@ impl Compilation {
                         .instance(instance.key())
                         .expect("retained codegen instance must have a concrete realization");
 
-                    let mut signature =
-                        self.codegen_instance_signature(realization, cancellation)?;
+                    let mut signature = self.codegen_instance_signature(realization, cancellation)?;
 
                     if let Some(role) = self.codegen_runtime_source_role(instance.key())? {
-                        signature = crate::compilation::product::realization::runtime_source::checked_runtime_source_signature(
-                            self,
-                            role,
-                            instance.key(),
-                            signature,
-                            cancellation,
-                        )?;
+                        signature =
+                            crate::compilation::product::realization::runtime_source::checked_runtime_source_signature(
+                                self,
+                                role,
+                                instance.key(),
+                                signature,
+                                cancellation,
+                            )?;
                     }
 
                     signature
                 }
             };
 
-            let mut symbol = CodegenSymbolMapping::new(
-                CodegenSymbolKey::Instance(instance.key().clone()),
-                name,
-                linkage,
-                signature,
-            );
+            let mut symbol =
+                CodegenSymbolMapping::new(CodegenSymbolKey::Instance(instance.key().clone()), name, linkage, signature);
 
             if let Some(native_entry) = native_entry {
                 symbol = symbol.with_native_entry(native_entry);
@@ -139,15 +131,9 @@ impl Compilation {
 
             let (name, linkage, native_entry) = match reachability.selected_native(instance) {
                 // The mapping owns the published symbol after reachability is released.
-                Some(selected) => {
-                    self.codegen_selected_native_boundary(selected, realization, cancellation)?
-                }
+                Some(selected) => self.codegen_selected_native_boundary(selected, realization, cancellation)?,
                 None => {
-                    let boundary = self.codegen_native_boundary(
-                        realization,
-                        platform_overrides,
-                        cancellation,
-                    )?;
+                    let boundary = self.codegen_native_boundary(realization, platform_overrides, cancellation)?;
 
                     self.codegen_callable_symbol_boundary(
                         product,
@@ -162,12 +148,8 @@ impl Compilation {
 
             let signature = self.codegen_instance_signature(realization, cancellation)?;
 
-            let mut symbol = CodegenSymbolMapping::new(
-                CodegenSymbolKey::Instance(instance.clone()),
-                name,
-                linkage,
-                signature,
-            );
+            let mut symbol =
+                CodegenSymbolMapping::new(CodegenSymbolKey::Instance(instance.clone()), name, linkage, signature);
 
             if let Some(native_entry) = native_entry {
                 symbol = symbol.with_native_entry(native_entry);
@@ -178,16 +160,10 @@ impl Compilation {
         }
 
         for reference in mapped_runtime_references(unit, &symbols, callables) {
-            let symbol_name = bray_runtime_interface::selected_runtime_role_symbol(
-                executable_host,
-                reference.role(),
-            )
-            .unwrap_or_else(|| {
-                panic!(
-                    "checked native MissingRuntimeRole contract failed: {:?}",
-                    reference.role(),
-                )
-            });
+            let symbol_name = bray_runtime_interface::selected_runtime_role_symbol(executable_host, reference.role())
+                .unwrap_or_else(
+                    || panic!("checked native MissingRuntimeRole contract failed: {:?}", reference.role(),),
+                );
 
             let signature = self.codegen_runtime_signature(reference.role())?;
 
@@ -222,8 +198,7 @@ impl Compilation {
 
         for (frame, operation) in operations.iter().flat_map(|mapping| {
             mapping.helpers().iter().filter_map(|helper| {
-                let Some(CodegenSymbolKey::ProtectedFrame { frame, operation }) = helper.symbol()
-                else {
+                let Some(CodegenSymbolKey::ProtectedFrame { frame, operation }) = helper.symbol() else {
                     return None;
                 };
 
@@ -277,17 +252,11 @@ fn append_frame_data_symbols(
                     .iter()
                     .flat_map(bray_codegen::CodegenStaticStorageMapping::outgoing_requirements),
             )
-            .filter(|requirement| {
-                requirement.execution() == bray_symbols::CallableExecution::Asynchronous
-            })
+            .filter(|requirement| requirement.execution() == bray_symbols::CallableExecution::Asynchronous)
             .map(|requirement| requirement.callable().clone()),
     );
 
-    for operation in unit
-        .instances()
-        .iter()
-        .flat_map(|instance| instance.mir().operations())
-    {
+    for operation in unit.instances().iter().flat_map(|instance| instance.mir().operations()) {
         if let bray_ir::MirOperationKind::Host(bray_ir::MirHostOperation::ExecuteRoot {
             root,
             execution: bray_runtime_interface::RootExecution::Asynchronous { .. },
@@ -300,23 +269,18 @@ fn append_frame_data_symbols(
         }
     }
 
-    storage.extend(
-        operations
-            .iter()
-            .flat_map(|mapping| mapping.helpers())
-            .filter_map(|helper| match (helper.reference(), helper.symbol()) {
-                (_, Some(CodegenSymbolKey::FrameFactory(instance)))
-                | (bray_ir::MirHelperReference::LifecycleFrame { .. }, Some(CodegenSymbolKey::Instance(instance))) => Some(instance.clone()),
-                _ => None,
-            }),
-    );
+    storage.extend(operations.iter().flat_map(|mapping| mapping.helpers()).filter_map(|helper| {
+        match (helper.reference(), helper.symbol()) {
+            (_, Some(CodegenSymbolKey::FrameFactory(instance)))
+            | (bray_ir::MirHelperReference::LifecycleFrame { .. }, Some(CodegenSymbolKey::Instance(instance))) => {
+                Some(instance.clone())
+            }
+            _ => None,
+        }
+    }));
 
     for instance in storage {
-        let linkage = if unit
-            .instances()
-            .iter()
-            .any(|member| member.key() == &instance)
-        {
+        let linkage = if unit.instances().iter().any(|member| member.key() == &instance) {
             CodegenLinkage::LinkOnce
         } else {
             CodegenLinkage::Import
@@ -324,10 +288,19 @@ fn append_frame_data_symbols(
 
         // Native imports keep the producer's constructor name. Its companion data
         // must use that same identity rather than the consumer's imported MIR key.
-        let constructor = symbols.iter().find(|mapping| {
-            matches!(mapping.key(), CodegenSymbolKey::Instance(key) if key == &instance)
-        }).unwrap_or_else(|| panic!("frame companion data for {:?} requires its mapped constructor in {:?}",
-            instance.template(), unit.instances().iter().map(|member| member.key().template()).collect::<Vec<_>>()));
+        let constructor = symbols
+            .iter()
+            .find(|mapping| matches!(mapping.key(), CodegenSymbolKey::Instance(key) if key == &instance))
+            .unwrap_or_else(|| {
+                panic!(
+                    "frame companion data for {:?} requires its mapped constructor in {:?}",
+                    instance.template(),
+                    unit.instances()
+                        .iter()
+                        .map(|member| member.key().template())
+                        .collect::<Vec<_>>()
+                )
+            });
 
         let backing = crate::compilation::product::realization::names::generated_symbol_name(
             target,

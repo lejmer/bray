@@ -5,34 +5,22 @@ use super::super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, Diagnos
 impl DiagnosticArg {
     /// Creates a declaration-name argument.
     pub const fn declaration_name(name: DiagnosticName) -> Self {
-        Self::new(
-            DiagnosticArgName::DeclarationName,
-            DiagnosticArgValue::DeclarationName(name),
-        )
+        Self::new(DiagnosticArgName::DeclarationName, DiagnosticArgValue::DeclarationName(name))
     }
 
     /// Creates a named trait-member argument.
     pub const fn trait_member_name(name: DiagnosticName) -> Self {
-        Self::new(
-            DiagnosticArgName::TraitMemberName,
-            DiagnosticArgValue::DeclarationName(name),
-        )
+        Self::new(DiagnosticArgName::TraitMemberName, DiagnosticArgValue::DeclarationName(name))
     }
 
     /// Creates a fixed-keyword trait-member argument.
     pub const fn trait_member_kind(kind: SyntaxKind) -> Self {
-        Self::new(
-            DiagnosticArgName::TraitMemberName,
-            DiagnosticArgValue::SyntaxKind(kind),
-        )
+        Self::new(DiagnosticArgName::TraitMemberName, DiagnosticArgValue::SyntaxKind(kind))
     }
 
     /// Creates a referenced-name argument.
     pub const fn referenced_name(name: DiagnosticName) -> Self {
-        Self::new(
-            DiagnosticArgName::ReferencedName,
-            DiagnosticArgValue::ReferencedName(name),
-        )
+        Self::new(DiagnosticArgName::ReferencedName, DiagnosticArgValue::ReferencedName(name))
     }
 
     /// Creates a name-shaped argument from text the user wrote that names nothing the compiler
@@ -43,10 +31,7 @@ impl DiagnosticArg {
 
     /// Creates an expected semantic-name category argument.
     pub const fn expected_name_kind(kind: DiagnosticNameKind) -> Self {
-        Self::new(
-            DiagnosticArgName::ExpectedNameKind,
-            DiagnosticArgValue::NameKind(kind),
-        )
+        Self::new(DiagnosticArgName::ExpectedNameKind, DiagnosticArgValue::NameKind(kind))
     }
 }
 

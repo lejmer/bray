@@ -40,12 +40,11 @@ fn fix_sources(paths: &[PathBuf]) -> Result<usize, String> {
         .map(|path| {
             let source = read_source(path)?;
 
-            let (fixed, source_fix_count) = blank_line::fix_source(&source)
-                .map_err(|error| format!("{}: {error}", path.display()))?;
+            let (fixed, source_fix_count) =
+                blank_line::fix_source(&source).map_err(|error| format!("{}: {error}", path.display()))?;
 
             if source_fix_count > 0 {
-                replace_source(path, fixed.as_bytes())
-                    .map_err(|error| source::io_error("write", path, error))?;
+                replace_source(path, fixed.as_bytes()).map_err(|error| source::io_error("write", path, error))?;
             }
 
             Ok(source_fix_count)
@@ -108,17 +107,11 @@ fn validate_workspace(root: &Path, paths: &[PathBuf]) -> Result<(), String> {
     if error_count == 0 {
         Ok(())
     } else {
-        Err(format!(
-            "style validation failed with {error_count} error(s)"
-        ))
+        Err(format!("style validation failed with {error_count} error(s)"))
     }
 }
 
-fn source_diagnostics(
-    path: &Path,
-    source: &str,
-    failure_policy: &failure::Policy,
-) -> Vec<Diagnostic> {
+fn source_diagnostics(path: &Path, source: &str, failure_policy: &failure::Policy) -> Vec<Diagnostic> {
     let file = SourceFile::parse(source, Edition::Edition2024).tree();
     let mut diagnostics = blank_line::check_syntax(source, file.syntax());
 
@@ -137,26 +130,16 @@ fn read_source(path: &Path) -> Result<String, String> {
     std::fs::read_to_string(path).map_err(|error| source::io_error("read", path, error))
 }
 
-fn format_diagnostic(
-    path: &Path,
-    source_text: &str,
-    diagnostic: &Diagnostic,
-) -> Result<String, String> {
+fn format_diagnostic(path: &Path, source_text: &str, diagnostic: &Diagnostic) -> Result<String, String> {
     let offset = source::text_offset(diagnostic.offset);
     let line_starts = source::line_starts(source_text);
 
     let Some(line_index) = source::line_index(&line_starts, offset) else {
-        return Err(format!(
-            "style diagnostic offset is outside {}",
-            path.display()
-        ));
+        return Err(format!("style diagnostic offset is outside {}", path.display()));
     };
 
     let Some(line_start) = line_starts.get(line_index) else {
-        return Err(format!(
-            "style diagnostic offset is outside {}",
-            path.display()
-        ));
+        return Err(format!("style diagnostic offset is outside {}", path.display()));
     };
 
     let line = line_index + 1;
@@ -219,13 +202,9 @@ mod tests {
             .expect("fixture metadata must be readable")
             .permissions();
 
-        super::replace_source(&path, b"replacement")
-            .expect("fixture source replacement must succeed");
+        super::replace_source(&path, b"replacement").expect("fixture source replacement must succeed");
 
-        assert_eq!(
-            std::fs::read(&path).expect("fixture contents must be readable"),
-            b"replacement"
-        );
+        assert_eq!(std::fs::read(&path).expect("fixture contents must be readable"), b"replacement");
 
         let replaced = std::fs::metadata(&path)
             .expect("fixture metadata must be readable")
@@ -246,8 +225,7 @@ mod tests {
 
         std::fs::create_dir(&blocked).expect("fixture directory must be created");
 
-        std::fs::write(blocked.join("retained"), "original")
-            .expect("fixture contents must be written");
+        std::fs::write(blocked.join("retained"), "original").expect("fixture contents must be written");
 
         assert!(super::replace_source(&blocked, b"replacement").is_err());
 
@@ -289,10 +267,7 @@ mod tests {
 
         assert!(super::replace_source(&path, b"replacement").is_err());
 
-        assert_eq!(
-            std::fs::read(&path).expect("fixture contents must be readable"),
-            b"original"
-        );
+        assert_eq!(std::fs::read(&path).expect("fixture contents must be readable"), b"original");
 
         assert_eq!(
             std::fs::metadata(&path)
@@ -319,34 +294,25 @@ mod tests {
 
         std::fs::write(&path, source).expect("fixture contents must be written");
 
-        let (expected, fixes) =
-            crate::blank_line::fix_source(source).expect("fixture source fixes must converge");
+        let (expected, fixes) = crate::blank_line::fix_source(source).expect("fixture source fixes must converge");
 
         assert!(fixes > 0);
 
         assert_eq!(
-            super::fix_sources(std::slice::from_ref(&path))
-                .expect("fixture workspace fixes must succeed"),
+            super::fix_sources(std::slice::from_ref(&path)).expect("fixture workspace fixes must succeed"),
             fixes
         );
 
-        assert_eq!(
-            std::fs::read_to_string(&path).expect("fixture text must be readable"),
-            expected
-        );
+        assert_eq!(std::fs::read_to_string(&path).expect("fixture text must be readable"), expected);
 
-        assert_eq!(
-            super::fix_sources(&[path]).expect("fixture workspace fixes must succeed"),
-            0
-        );
+        assert_eq!(super::fix_sources(&[path]).expect("fixture workspace fixes must succeed"), 0);
     }
 
     #[test]
     fn diagnostics_use_compiler_style_locations_severity_and_help() {
         let source = "fn example() {}\n";
 
-        let diagnostic = Diagnostic::new(Rule::LegacyModRs, TextSize::new(3))
-            .with_help("use the modern module layout");
+        let diagnostic = Diagnostic::new(Rule::LegacyModRs, TextSize::new(3)).with_help("use the modern module layout");
 
         let rendered = match format_diagnostic(Path::new("src/mod.rs"), source, &diagnostic) {
             Ok(rendered) => rendered,

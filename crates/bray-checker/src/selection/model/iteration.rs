@@ -12,11 +12,7 @@ pub struct IterationSourceCandidate {
 
 impl IterationSourceCandidate {
     /// Creates one candidate from its exact iterable and iterator implementation keys.
-    pub fn new(
-        iterable: SymbolKey,
-        iterator: SymbolKey,
-        selection: SelectedIterationSource,
-    ) -> Self {
+    pub fn new(iterable: SymbolKey, iterator: SymbolKey, selection: SelectedIterationSource) -> Self {
         Self {
             key: SelectionCandidateKey::Iteration { iterable, iterator },
             selection,
@@ -56,12 +52,7 @@ impl IterationSourceSelectionRequest {
         candidates.sort_unstable_by(|left, right| left.key.cmp(&right.key));
         candidates.dedup_by(|left, right| left.key == right.key);
 
-        Self {
-            expression,
-            source,
-            mode,
-            candidates,
-        }
+        Self { expression, source, mode, candidates }
     }
 
     /// Returns the iteration expression owning this request.

@@ -278,9 +278,7 @@ impl ImplementationHook {
     pub const fn is_numeric_policy(self) -> bool {
         matches!(
             self,
-            Self::NumericTruncate
-                | Self::NumericTruncationSupported
-                | Self::NumericTruncationDomain
+            Self::NumericTruncate | Self::NumericTruncationSupported | Self::NumericTruncationDomain
         )
     }
 
@@ -337,10 +335,7 @@ impl ImplementationHook {
 
     /// Whether this iteration operation advances its mutable cursor by one element.
     pub const fn is_iteration_step(self) -> bool {
-        matches!(
-            self,
-            Self::RangeNext | Self::GeneratorSharedNext | Self::GeneratorMoveNext
-        )
+        matches!(self, Self::RangeNext | Self::GeneratorSharedNext | Self::GeneratorMoveNext)
     }
 
     /// Whether this predicate describes the current runtime execution lane.
@@ -452,10 +447,7 @@ mod tests {
 
         assert_copy::<ImplementationHook>();
 
-        assert_ne!(
-            ImplementationHook::RawPointerRead,
-            ImplementationHook::RawPointerWrite
-        );
+        assert_ne!(ImplementationHook::RawPointerRead, ImplementationHook::RawPointerWrite);
     }
 
     #[test]

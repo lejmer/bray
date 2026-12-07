@@ -53,9 +53,7 @@ impl BuildOptions {
 
         let source = match source {
             Some(source) => source,
-            None => workspace::root()
-                .map_err(BuildError::Workspace)?
-                .join("standard-library"),
+            None => workspace::root().map_err(BuildError::Workspace)?.join("standard-library"),
         };
 
         let profile = match (selected_profile_mode, profile_output) {
@@ -78,20 +76,11 @@ impl BuildOptions {
             (None, None) => None,
         };
 
-        Ok(Self {
-            native,
-            source,
-            profile,
-        })
+        Ok(Self { native, source, profile })
     }
 
     pub(super) fn build(self) -> Result<PathBuf, BuildError> {
-        build_selected_targets(
-            &self.source,
-            self.native.output(),
-            self.native.target(),
-            self.profile.as_ref(),
-        )
+        build_selected_targets(&self.source, self.native.output(), self.native.target(), self.profile.as_ref())
     }
 }
 
@@ -130,9 +119,7 @@ mod tests {
     fn build_options_require_an_output_and_reject_unknown_arguments() {
         assert!(matches!(
             BuildOptions::parse(std::iter::empty()),
-            Err(BuildError::BuildOptions(
-                crate::bundle::NativeBuildOptionsError::MissingOutput
-            ))
+            Err(BuildError::BuildOptions(crate::bundle::NativeBuildOptionsError::MissingOutput))
         ));
 
         assert!(matches!(
@@ -172,10 +159,7 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("build options must parse: {error}"));
 
-        assert_eq!(
-            options.native.target(),
-            Some(NativeTarget::X86_64WindowsMsvc)
-        );
+        assert_eq!(options.native.target(), Some(NativeTarget::X86_64WindowsMsvc));
     }
 
     #[test]
@@ -193,14 +177,9 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("profiled build options must parse: {error}"));
 
-        let profile = options
-            .profile
-            .unwrap_or_else(|| panic!("compiler profiling must be retained"));
+        let profile = options.profile.unwrap_or_else(|| panic!("compiler profiling must be retained"));
 
-        assert_eq!(
-            profile.configuration.mode(),
-            bray_compilation::CompilationProfileMode::Trace
-        );
+        assert_eq!(profile.configuration.mode(), bray_compilation::CompilationProfileMode::Trace);
 
         assert_eq!(profile.output, PathBuf::from("profiles/standard-library"));
     }

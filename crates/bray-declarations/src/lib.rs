@@ -21,9 +21,7 @@ pub use discover::discover_source_unit_declarations;
 pub use id::{ContainerId, DeclarationId, ModulePartId};
 pub use merge::{merge_declaration_chunks, merge_selected_declaration_chunks};
 pub use name::{DeclarationName, ImplementationDeclarationName, ModulePath};
-pub use record::{
-    ContainerKind, ContainerRecord, DeclarationKind, DeclarationRecord, ModulePartRecord,
-};
+pub use record::{ContainerKind, ContainerRecord, DeclarationKind, DeclarationRecord, ModulePartRecord};
 pub use result::{DeclarationChunkResult, DeclarationTableResult};
 pub use surface::{DeclarationSurface, SyntaxAnchor};
 pub use table::DeclarationTable;

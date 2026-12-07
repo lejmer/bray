@@ -12,19 +12,17 @@ use crate::implementation::hash::{
     compute_artifact_hash, compute_content_hash, compute_payload_content_hash, compute_payload_hash,
 };
 use crate::implementation::payload::{
-    encode_native_binding, encode_native_boundary, encode_pre_specialized_mir,
-    specialization_discriminator,
+    encode_native_binding, encode_native_boundary, encode_pre_specialized_mir, specialization_discriminator,
 };
 use crate::implementation::{
-    InterfaceConstantCallableBody, InterfaceExecutableTemplate, InterfaceNativeBinding,
-    InterfaceNativeBoundary, InterfacePreSpecializedMir, PackageImplementationArtifactBuildError,
-    PackageImplementationIdentity,
+    InterfaceConstantCallableBody, InterfaceExecutableTemplate, InterfaceNativeBinding, InterfaceNativeBoundary,
+    InterfacePreSpecializedMir, PackageImplementationArtifactBuildError, PackageImplementationIdentity,
 };
 
 use super::{
-    ARTIFACT_HASH_OFFSET, BYTE_ORDER_MARKER, CONTENT_HASH_OFFSET, DIRECTORY_ENTRY_LENGTH,
-    HEADER_LENGTH, ImplementationDirectoryEntry, ImplementationPayloadKind, MAGIC, REQUIRED_FLAGS,
-    executable_discriminator, native_index_discriminator,
+    ARTIFACT_HASH_OFFSET, BYTE_ORDER_MARKER, CONTENT_HASH_OFFSET, DIRECTORY_ENTRY_LENGTH, HEADER_LENGTH,
+    ImplementationDirectoryEntry, ImplementationPayloadKind, MAGIC, REQUIRED_FLAGS, executable_discriminator,
+    native_index_discriminator,
 };
 
 #[expect(
@@ -135,9 +133,7 @@ pub(super) fn encode_with_native_variants(
         .iter()
         .enumerate()
         .map(|(index, entry)| {
-            let kind = entry
-                .kind
-                .expect("compiler-produced implementation has known payload kinds");
+            let kind = entry.kind.expect("compiler-produced implementation has known payload kinds");
 
             let decoded = original
                 .payload(index, entry)
@@ -208,9 +204,9 @@ fn encode_payloads(
         .collect::<Result<Vec<_>, _>>()
         .map_err(PackageImplementationArtifactBuildError::InvalidArtifact)?;
 
-    let payload_length = payloads.iter().try_fold(0_usize, |total, payload| {
-        total.checked_add(payload.encoded.len())
-    });
+    let payload_length = payloads
+        .iter()
+        .try_fold(0_usize, |total, payload| total.checked_add(payload.encoded.len()));
 
     let directory_length = payloads.len().checked_mul(DIRECTORY_ENTRY_LENGTH).ok_or(
         PackageImplementationArtifactBuildError::InvalidArtifact(numeric_overflow(
@@ -220,16 +216,15 @@ fn encode_payloads(
         )),
     )?;
 
-    let directory_offset = HEADER_LENGTH
-        .checked_add(payload_length.ok_or(
-            PackageImplementationArtifactBuildError::InvalidArtifact(range_overflow(
+    let directory_offset =
+        HEADER_LENGTH
+            .checked_add(payload_length.ok_or(PackageImplementationArtifactBuildError::InvalidArtifact(
+                range_overflow(HEADER_LENGTH as u64, u64::MAX),
+            ))?)
+            .ok_or(PackageImplementationArtifactBuildError::InvalidArtifact(range_overflow(
                 HEADER_LENGTH as u64,
                 u64::MAX,
-            )),
-        )?)
-        .ok_or(PackageImplementationArtifactBuildError::InvalidArtifact(
-            range_overflow(HEADER_LENGTH as u64, u64::MAX),
-        ))?;
+            )))?;
 
     let file_length = directory_offset.checked_add(directory_length).ok_or(
         PackageImplementationArtifactBuildError::InvalidArtifact(range_overflow(
@@ -240,13 +235,7 @@ fn encode_payloads(
 
     let mut encoder = WireEncoder::new();
 
-    encode_header(
-        &mut encoder,
-        language_revision,
-        file_length,
-        directory_offset,
-        directory_length,
-    );
+    encode_header(&mut encoder, language_revision, file_length, directory_offset, directory_length);
 
     let mut entries = Vec::with_capacity(payloads.len());
     let mut offset = HEADER_LENGTH;
@@ -269,12 +258,10 @@ fn encode_payloads(
     bytes[CONTENT_HASH_OFFSET..CONTENT_HASH_OFFSET + 32].copy_from_slice(&content_hash);
 
     let artifact_hash = compute_artifact_hash(&bytes).ok_or(
-        PackageImplementationArtifactBuildError::InvalidArtifact(
-            InterfaceValidationError::DigestUnavailable {
-                context: crate::InterfaceValidationContext::Artifact,
-                field: crate::InterfaceValidationField::ArtifactHash,
-            },
-        ),
+        PackageImplementationArtifactBuildError::InvalidArtifact(InterfaceValidationError::DigestUnavailable {
+            context: crate::InterfaceValidationContext::Artifact,
+            field: crate::InterfaceValidationField::ArtifactHash,
+        }),
     )?;
 
     bytes[ARTIFACT_HASH_OFFSET..ARTIFACT_HASH_OFFSET + 32].copy_from_slice(&artifact_hash);
@@ -347,10 +334,7 @@ impl EncodedImplementationPayload {
         }
     }
 
-    const fn with_platform_service(
-        mut self,
-        role: Option<bray_runtime_interface::PlatformServiceRole>,
-    ) -> Self {
+    const fn with_platform_service(mut self, role: Option<bray_runtime_interface::PlatformServiceRole>) -> Self {
         self.platform_service = role;
 
         self
@@ -374,9 +358,7 @@ struct StoredImplementationPayload {
 }
 
 impl StoredImplementationPayload {
-    fn try_from_decoded(
-        payload: EncodedImplementationPayload,
-    ) -> Result<Self, InterfaceValidationError> {
+    fn try_from_decoded(payload: EncodedImplementationPayload) -> Result<Self, InterfaceValidationError> {
         let decoded_length = u64::try_from(payload.decoded.len()).map_err(|_| {
             numeric_overflow(
                 crate::InterfaceValidationField::DecodedLength,
@@ -385,17 +367,11 @@ impl StoredImplementationPayload {
             )
         })?;
 
-        let content_hash = compute_payload_content_hash(
-            payload.owner,
-            payload.kind as u8,
-            payload.discriminator,
-            &payload.decoded,
-        );
+        let content_hash =
+            compute_payload_content_hash(payload.owner, payload.kind as u8, payload.discriminator, &payload.decoded);
 
-        let (encoding, encoded) = crate::encoding::encode_section(
-            crate::InterfaceValidationContext::Artifact,
-            &payload.decoded,
-        )?;
+        let (encoding, encoded) =
+            crate::encoding::encode_section(crate::InterfaceValidationContext::Artifact, &payload.decoded)?;
 
         Ok(Self {
             owner: payload.owner,
@@ -415,12 +391,13 @@ impl StoredImplementationPayload {
         index: u64,
         offset: usize,
     ) -> Result<ImplementationDirectoryEntry, PackageImplementationArtifactBuildError> {
-        let end = offset.checked_add(self.encoded.len()).ok_or(
-            PackageImplementationArtifactBuildError::InvalidArtifact(range_overflow(
-                offset as u64,
-                self.encoded.len() as u64,
-            )),
-        )?;
+        let end =
+            offset
+                .checked_add(self.encoded.len())
+                .ok_or(PackageImplementationArtifactBuildError::InvalidArtifact(range_overflow(
+                    offset as u64,
+                    self.encoded.len() as u64,
+                )))?;
 
         let mut entry = ImplementationDirectoryEntry {
             index,
@@ -459,10 +436,6 @@ const fn numeric_overflow(
 ) -> InterfaceValidationError {
     InterfaceValidationError::Malformed {
         context: crate::InterfaceValidationContext::Artifact,
-        cause: crate::InterfaceMalformedCause::NumericOverflow {
-            field,
-            value,
-            target,
-        },
+        cause: crate::InterfaceMalformedCause::NumericOverflow { field, value, target },
     }
 }

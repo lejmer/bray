@@ -2,7 +2,9 @@ use bray_target::NativeTarget;
 
 use super::fixtures::production_host_compilation_for_target;
 use crate::SelectedTarget;
-use crate::test_support::{source_function_body_key, source_module_function_body_key, source_type_callable_member_body_key};
+use crate::test_support::{
+    source_function_body_key, source_module_function_body_key, source_type_callable_member_body_key,
+};
 
 #[test]
 #[ignore = "tier:proof"]
@@ -29,22 +31,49 @@ fn aarch64_windows_native_bootstrap_preserves_owner_and_registration_contracts()
 }
 
 fn assert_bootstrap_contracts(target: NativeTarget) {
-    let compilation = production_host_compilation_for_target(
-        "module app;",
-        SelectedTarget::for_native(target),
-    );
+    let compilation = production_host_compilation_for_target("module app;", SelectedTarget::for_native(target));
 
     let mut failures = Vec::new();
 
     for name in [
-        "owner_entry_scope", "dispatch_ready", "dispatch_task", "start_frame", "prepare_start", "register_task", "commit_start",
-        "origin_context", "worker_context", "owned_context", "borrow_execution", "view_context", "context",
-        "pending_observation", "take_ready", "acquire_ready", "worker.acquire_ready", "acquire_worker_ready",
-        "record_worker_failure", "retire_driver", "retire_driver_resources", "task.retain_in_arena", "task.retention",
-        "create_native_provider", "install_binding", "task.notify_waiters", "task.retire_dispatch",
-        "task.advance_dispatch", "task.dispatch", "task_start", "main_drive", "worker_callback",
-        "bootstrap.report_records_append", "bootstrap.append_record_pointer_values", "bootstrap.append_record_values",
-        "bootstrap.append_record_metadata", "bootstrap.consume_values", "task.result.write_result",
+        "owner_entry_scope",
+        "dispatch_ready",
+        "dispatch_task",
+        "start_frame",
+        "prepare_start",
+        "register_task",
+        "commit_start",
+        "origin_context",
+        "worker_context",
+        "owned_context",
+        "borrow_execution",
+        "view_context",
+        "context",
+        "pending_observation",
+        "take_ready",
+        "acquire_ready",
+        "worker.acquire_ready",
+        "acquire_worker_ready",
+        "record_worker_failure",
+        "retire_driver",
+        "retire_driver_resources",
+        "task.retain_in_arena",
+        "task.retention",
+        "create_native_provider",
+        "install_binding",
+        "task.notify_waiters",
+        "task.retire_dispatch",
+        "task.advance_dispatch",
+        "task.dispatch",
+        "task_start",
+        "main_drive",
+        "worker_callback",
+        "bootstrap.report_records_append",
+        "bootstrap.append_record_pointer_values",
+        "bootstrap.append_record_values",
+        "bootstrap.append_record_metadata",
+        "bootstrap.consume_values",
+        "task.result.write_result",
     ] {
         let key = if name == "start_frame" {
             source_type_callable_member_body_key(&compilation, name)
@@ -64,7 +93,9 @@ fn assert_bootstrap_contracts(target: NativeTarget) {
 
         eprintln!("{} checking {name}", target.as_str());
 
-        let properties = compilation.execution_properties(key.clone()).expect("native bootstrap contracts are checked");
+        let properties = compilation
+            .execution_properties(key.clone())
+            .expect("native bootstrap contracts are checked");
 
         eprintln!("{} lowering {name}", target.as_str());
 

@@ -24,11 +24,7 @@ pub struct TargetValueLayout {
 impl TargetValueLayout {
     /// Creates a selected physical layout.
     pub const fn new(size: u64, alignment: NonZeroU64, contract: TargetLayoutContract) -> Self {
-        Self {
-            size,
-            alignment,
-            contract,
-        }
+        Self { size, alignment, contract }
     }
 
     /// Returns the represented size in bytes.

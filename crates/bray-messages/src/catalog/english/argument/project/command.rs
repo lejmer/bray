@@ -1,14 +1,8 @@
 use super::super::inspection::format_english_inspection_failure;
-use super::super::native::{
-    format_english_document_parse_kind, format_english_external_tool_operation,
-};
-use super::super::source::{
-    format_english_io_error_kind, format_english_path, format_english_quoted_text,
-};
+use super::super::native::{format_english_document_parse_kind, format_english_external_tool_operation};
+use super::super::source::{format_english_io_error_kind, format_english_path, format_english_quoted_text};
 
-const fn format_english_project_operation(
-    operation: bray_diagnostics::DiagnosticProjectOperation,
-) -> &'static str {
+const fn format_english_project_operation(operation: bray_diagnostics::DiagnosticProjectOperation) -> &'static str {
     use bray_diagnostics::DiagnosticProjectOperation as Operation;
 
     match operation {
@@ -295,9 +289,7 @@ pub(crate) fn format_english_project_command_failure(
 }
 }
 
-const fn format_english_tool_stream(
-    stream: bray_diagnostics::DiagnosticToolStream,
-) -> &'static str {
+const fn format_english_tool_stream(stream: bray_diagnostics::DiagnosticToolStream) -> &'static str {
     use bray_diagnostics::DiagnosticToolStream as Stream;
 
     match stream {
@@ -321,29 +313,29 @@ const fn format_english_profile_descriptor_kind(
     }
 }
 
-fn format_english_profile_validation_problem(
-    problem: &bray_diagnostics::DiagnosticProfileValidationProblem,
-) -> String {
+fn format_english_profile_validation_problem(problem: &bray_diagnostics::DiagnosticProfileValidationProblem) -> String {
     use bray_diagnostics::DiagnosticProfileValidationProblem as Problem;
 
     match problem {
         Problem::SchemaRevision { expected, actual } => {
+            format!("uses schema revision {actual}, but this toolchain requires revision {expected}")
+        }
+        Problem::DuplicateDescriptor { kind, id } => {
             format!(
-                "uses schema revision {actual}, but this toolchain requires revision {expected}"
+                "contains duplicate {} descriptor {id}",
+                format_english_profile_descriptor_kind(*kind)
             )
         }
-        Problem::DuplicateDescriptor { kind, id } => format!(
-            "contains duplicate {} descriptor {id}",
-            format_english_profile_descriptor_kind(*kind)
-        ),
         Problem::DuplicateObservation { kind, id } => format!(
             "contains duplicate observation for {} descriptor {id}",
             format_english_profile_descriptor_kind(*kind)
         ),
-        Problem::UnknownDescriptor { kind, id } => format!(
-            "references undeclared {} descriptor {id}",
-            format_english_profile_descriptor_kind(*kind)
-        ),
+        Problem::UnknownDescriptor { kind, id } => {
+            format!(
+                "references undeclared {} descriptor {id}",
+                format_english_profile_descriptor_kind(*kind)
+            )
+        }
         Problem::InvalidRuntimeArtifactIdentity { index } => {
             format!("contains an empty runtime artifact identity at index {index}")
         }
@@ -368,9 +360,7 @@ fn format_english_profile_validation_problem(
             format_english_quoted_text(first.bounded()),
             format_english_quoted_text(second.bounded())
         ),
-        Problem::InvalidSchedulerStatistics => {
-            "contains inconsistent scheduler statistics".to_owned()
-        }
+        Problem::InvalidSchedulerStatistics => "contains inconsistent scheduler statistics".to_owned(),
         Problem::InvalidQueryStatistics { id } => {
             format!("contains inconsistent request statistics for descriptor {id}")
         }
@@ -380,9 +370,7 @@ fn format_english_profile_validation_problem(
     }
 }
 
-fn format_english_project_process_failure(
-    failure: bray_diagnostics::DiagnosticProjectProcessFailure,
-) -> String {
+fn format_english_project_process_failure(failure: bray_diagnostics::DiagnosticProjectProcessFailure) -> String {
     use bray_diagnostics::DiagnosticProjectProcessFailure as Failure;
 
     match failure {
@@ -391,39 +379,32 @@ fn format_english_project_process_failure(
         Failure::ThreadIdentityExhausted => "thread identity exhaustion".to_owned(),
         Failure::EventGenerationExhausted => "event generation exhaustion".to_owned(),
         Failure::InvalidEventIdentity => "an invalid event identity".to_owned(),
-        Failure::RuntimeThreadAlreadyInitialized => {
-            "an already initialized runtime thread".to_owned()
-        }
+        Failure::RuntimeThreadAlreadyInitialized => "an already initialized runtime thread".to_owned(),
         Failure::SynchronizationPoisoned => "poisoned synchronization state".to_owned(),
         Failure::Unsupported => "an unsupported operation".to_owned(),
     }
 }
 
-fn format_english_test_plan_problem(
-    problem: &bray_diagnostics::DiagnosticTestExecutionPlanProblem,
-) -> String {
+fn format_english_test_plan_problem(problem: &bray_diagnostics::DiagnosticTestExecutionPlanProblem) -> String {
     use bray_diagnostics::DiagnosticTestExecutionPlanProblem as Problem;
 
     match problem {
-        Problem::InvocationCountMismatch {
-            entries,
-            invocations,
-        } => format!(
-            "test plan has {entries} selected entries but {invocations} invocation policies"
-        ),
-        Problem::InvocationIdentityMismatch(test) => format!(
-            "test invocation {} does not match its selected entry",
-            format_english_quoted_text(test.as_str())
-        ),
-        Problem::DuplicateIdentity(test) => format!(
-            "test identity {} is selected more than once",
-            format_english_quoted_text(test.as_str())
-        ),
-        Problem::CaptureBudgetExceeded {
-            test,
-            required_bytes,
-            maximum_bytes,
-        } => format!(
+        Problem::InvocationCountMismatch { entries, invocations } => {
+            format!("test plan has {entries} selected entries but {invocations} invocation policies")
+        }
+        Problem::InvocationIdentityMismatch(test) => {
+            format!(
+                "test invocation {} does not match its selected entry",
+                format_english_quoted_text(test.as_str())
+            )
+        }
+        Problem::DuplicateIdentity(test) => {
+            format!(
+                "test identity {} is selected more than once",
+                format_english_quoted_text(test.as_str())
+            )
+        }
+        Problem::CaptureBudgetExceeded { test, required_bytes, maximum_bytes } => format!(
             "test {} requires {required_bytes} output-capture bytes, but the command budget is {maximum_bytes} bytes",
             format_english_quoted_text(test.as_str())
         ),

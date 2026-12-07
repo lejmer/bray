@@ -16,16 +16,8 @@ const STANDARD_LIBRARY_INTERFACE_FILE_NAME: &str = "std.brayi";
 const STANDARD_LIBRARY_IMPLEMENTATION_FILE_NAME: &str = "std.brayimpl";
 
 /// Returns the canonical portable artifact directory for a target and runtime ABI.
-pub fn standard_library_target_artifact_directory(
-    target: &TargetIdentity,
-    runtime_abi: RuntimeAbiVersion,
-) -> String {
-    format!(
-        "targets/{}/{}.{}",
-        target.as_str(),
-        runtime_abi.major(),
-        runtime_abi.minor()
-    )
+pub fn standard_library_target_artifact_directory(target: &TargetIdentity, runtime_abi: RuntimeAbiVersion) -> String {
+    format!("targets/{}/{}.{}", target.as_str(), runtime_abi.major(), runtime_abi.minor())
 }
 
 /// BLAKE3 digest of one complete standard library artifact.
@@ -64,8 +56,7 @@ impl StandardLibraryBundleDigest {
     }
 
     pub(super) fn for_payload(payload: &[u8]) -> Result<Self, StandardLibraryManifestError> {
-        let payload_len = u64::try_from(payload.len())
-            .map_err(|_| StandardLibraryManifestError::LengthExceeded)?;
+        let payload_len = u64::try_from(payload.len()).map_err(|_| StandardLibraryManifestError::LengthExceeded)?;
 
         let mut hasher = StableDigestHasher::new();
 
@@ -186,10 +177,7 @@ impl StandardLibraryArtifact {
     }
 
     /// Returns this platform archive with its exact provided service roles.
-    pub fn with_platform_services(
-        mut self,
-        platform_services: impl IntoIterator<Item = PlatformServiceRole>,
-    ) -> Self {
+    pub fn with_platform_services(mut self, platform_services: impl IntoIterator<Item = PlatformServiceRole>) -> Self {
         self.platform_services = platform_services
             .into_iter()
             .collect::<BTreeSet<_>>()
@@ -201,10 +189,7 @@ impl StandardLibraryArtifact {
     }
 
     /// Returns this native link input with its exact library and framework requirements.
-    pub fn with_native_links(
-        mut self,
-        native_links: impl IntoIterator<Item = NativeLinkRequirement>,
-    ) -> Self {
+    pub fn with_native_links(mut self, native_links: impl IntoIterator<Item = NativeLinkRequirement>) -> Self {
         self.native_links = sorted_unique_shared_slice(native_links);
 
         self
@@ -216,20 +201,13 @@ impl StandardLibraryArtifact {
         path: impl Into<Arc<str>>,
         bytes: &[u8],
     ) -> Result<Self, StandardLibraryManifestError> {
-        let byte_len =
-            u64::try_from(bytes.len()).map_err(|_| StandardLibraryManifestError::LengthExceeded)?;
+        let byte_len = u64::try_from(bytes.len()).map_err(|_| StandardLibraryManifestError::LengthExceeded)?;
 
-        let metadata_digest =
-            bray_package_interface::PackageImplementationArtifact::metadata_digest(bytes)
-                .map(StandardLibraryArtifactDigest::new);
+        let metadata_digest = bray_package_interface::PackageImplementationArtifact::metadata_digest(bytes)
+            .map(StandardLibraryArtifactDigest::new);
 
-        Self::try_new(
-            kind,
-            path,
-            byte_len,
-            StandardLibraryArtifactDigest::for_bytes(bytes),
-        )
-        .map(|artifact| artifact.with_metadata_digest(metadata_digest))
+        Self::try_new(kind, path, byte_len, StandardLibraryArtifactDigest::for_bytes(bytes))
+            .map(|artifact| artifact.with_metadata_digest(metadata_digest))
     }
 
     /// Adds the packed metadata commitment used for selective access after acquisition.
@@ -250,12 +228,8 @@ impl StandardLibraryArtifact {
         let path = self.beneath(root);
 
         match self.metadata_digest {
-            Some(digest) => {
-                bray_package_interface::PackageArtifactInput::packed_file(path, digest.bytes())
-            }
-            None => {
-                bray_package_interface::PackageArtifactInput::file(path, Some(self.digest.bytes()))
-            }
+            Some(digest) => bray_package_interface::PackageArtifactInput::packed_file(path, digest.bytes()),
+            None => bray_package_interface::PackageArtifactInput::file(path, Some(self.digest.bytes())),
         }
     }
 
@@ -331,9 +305,10 @@ impl StandardLibraryTargetArtifacts {
             return Err(StandardLibraryManifestError::InvalidPlatformServices);
         }
 
-        if artifacts.iter().any(|artifact| {
-            !artifact.kind().accepts_native_links() && !artifact.native_links().is_empty()
-        }) {
+        if artifacts
+            .iter()
+            .any(|artifact| !artifact.kind().accepts_native_links() && !artifact.native_links().is_empty())
+        {
             return Err(StandardLibraryManifestError::InvalidNativeLink);
         }
 
@@ -347,10 +322,7 @@ impl StandardLibraryTargetArtifacts {
             return Err(StandardLibraryManifestError::DuplicatePlatformService);
         }
 
-        let prefix = format!(
-            "{}/",
-            standard_library_target_artifact_directory(&target, runtime_abi)
-        );
+        let prefix = format!("{}/", standard_library_target_artifact_directory(&target, runtime_abi));
 
         if artifacts.iter().any(|artifact| {
             artifact
@@ -365,11 +337,7 @@ impl StandardLibraryTargetArtifacts {
 
         let implementation_path = format!("{prefix}{STANDARD_LIBRARY_IMPLEMENTATION_FILE_NAME}");
 
-        if !has_exact_artifact(
-            &artifacts,
-            StandardLibraryArtifactKind::PackageInterface,
-            &interface_path,
-        ) {
+        if !has_exact_artifact(&artifacts, StandardLibraryArtifactKind::PackageInterface, &interface_path) {
             return Err(StandardLibraryManifestError::InvalidInterfaceArtifact);
         }
 
@@ -381,11 +349,7 @@ impl StandardLibraryTargetArtifacts {
             return Err(StandardLibraryManifestError::InvalidImplementationArtifact);
         }
 
-        Ok(Self {
-            target,
-            runtime_abi,
-            artifacts: artifacts.into(),
-        })
+        Ok(Self { target, runtime_abi, artifacts: artifacts.into() })
     }
 
     /// Returns the exact target identity.
@@ -405,18 +369,12 @@ impl StandardLibraryTargetArtifacts {
 
     /// Returns the package interface selected for this target.
     pub fn package_interface(&self) -> &StandardLibraryArtifact {
-        required_artifact(
-            &self.artifacts,
-            StandardLibraryArtifactKind::PackageInterface,
-        )
+        required_artifact(&self.artifacts, StandardLibraryArtifactKind::PackageInterface)
     }
 
     /// Returns the package implementation selected for this target.
     pub fn package_implementation(&self) -> &StandardLibraryArtifact {
-        required_artifact(
-            &self.artifacts,
-            StandardLibraryArtifactKind::PackageImplementation,
-        )
+        required_artifact(&self.artifacts, StandardLibraryArtifactKind::PackageImplementation)
     }
 
     /// Returns additional representations of this package for this target.
@@ -454,10 +412,7 @@ impl StandardLibraryBundleManifest {
             return Err(StandardLibraryManifestError::MissingTarget);
         }
 
-        if targets
-            .windows(2)
-            .any(|pair| pair[0].target() == pair[1].target())
-        {
+        if targets.windows(2).any(|pair| pair[0].target() == pair[1].target()) {
             return Err(StandardLibraryManifestError::DuplicateTarget);
         }
 
@@ -473,10 +428,7 @@ impl StandardLibraryBundleManifest {
         let payload = encode_payload(&targets)?;
         let bundle_digest = StandardLibraryBundleDigest::for_payload(&payload)?;
 
-        Ok(Self {
-            targets,
-            bundle_digest,
-        })
+        Ok(Self { targets, bundle_digest })
     }
 
     /// Returns target sets in canonical target order.
@@ -490,17 +442,10 @@ impl StandardLibraryBundleManifest {
     }
 }
 
-fn has_exact_artifact(
-    artifacts: &[StandardLibraryArtifact],
-    kind: StandardLibraryArtifactKind,
-    path: &str,
-) -> bool {
+fn has_exact_artifact(artifacts: &[StandardLibraryArtifact], kind: StandardLibraryArtifactKind, path: &str) -> bool {
     let mut matches = artifacts.iter().filter(|artifact| artifact.kind() == kind);
 
-    matches
-        .next()
-        .is_some_and(|artifact| artifact.path() == path)
-        && matches.next().is_none()
+    matches.next().is_some_and(|artifact| artifact.path() == path) && matches.next().is_none()
 }
 
 fn required_artifact(

@@ -22,10 +22,7 @@ pub struct MirNullableQuery {
 }
 
 impl MirNullableQuery {
-    pub(crate) fn remap_local_ids(
-        &mut self,
-        mappings: &impl crate::unit::local_id_remap::MirLocalIdMapping,
-    ) {
+    pub(crate) fn remap_local_ids(&mut self, mappings: &impl crate::unit::local_id_remap::MirLocalIdMapping) {
         self.operand.remap_local_ids(mappings);
         self.operand_type = mappings.ty(self.operand_type);
         self.nullable_type = mappings.ty(self.nullable_type);

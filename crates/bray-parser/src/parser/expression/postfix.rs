@@ -38,25 +38,17 @@ impl Parser {
                 PostfixOperationStart::Index if self.should_parse_slice_index_operation() => {
                     self.parse_slice_index_postfix(expression, at_boundary)
                 }
-                PostfixOperationStart::Index => {
-                    self.parse_element_index_postfix(expression, at_boundary)
-                }
+                PostfixOperationStart::Index => self.parse_element_index_postfix(expression, at_boundary),
                 PostfixOperationStart::Parenthesized => self.parse_call_postfix(expression),
                 PostfixOperationStart::Generic if self.should_parse_explicit_generic_call() => {
                     self.parse_call_postfix(expression)
                 }
-                PostfixOperationStart::Generic
-                    if self.should_parse_explicit_generic_application() =>
-                {
+                PostfixOperationStart::Generic if self.should_parse_explicit_generic_application() => {
                     self.parse_generic_application_postfix(expression)
                 }
                 PostfixOperationStart::Generic => break,
-                PostfixOperationStart::NullablePropagation => {
-                    self.parse_nullable_propagation_postfix(expression)
-                }
-                PostfixOperationStart::Conversion => {
-                    self.parse_conversion_postfix(expression, at_boundary)
-                }
+                PostfixOperationStart::NullablePropagation => self.parse_nullable_propagation_postfix(expression),
+                PostfixOperationStart::Conversion => self.parse_conversion_postfix(expression, at_boundary),
             };
         }
 
@@ -109,10 +101,7 @@ impl Parser {
         builder.build()
     }
 
-    fn parse_generic_application_postfix(
-        &mut self,
-        expression: ExpressionSyntax,
-    ) -> ExpressionSyntax {
+    fn parse_generic_application_postfix(&mut self, expression: ExpressionSyntax) -> ExpressionSyntax {
         let start = expression.full_range().start();
         let mut builder = ExpressionSyntax::builder(self.syntax_source(), start);
 
@@ -136,10 +125,7 @@ impl Parser {
         builder.build()
     }
 
-    fn parse_nullable_propagation_postfix(
-        &mut self,
-        expression: ExpressionSyntax,
-    ) -> ExpressionSyntax {
+    fn parse_nullable_propagation_postfix(&mut self, expression: ExpressionSyntax) -> ExpressionSyntax {
         let start = expression.full_range().start();
         let mut builder = ExpressionSyntax::builder(self.syntax_source(), start);
 
@@ -163,9 +149,7 @@ impl Parser {
         builder.build()
     }
 
-    pub(in crate::parser::expression) fn parse_member_access_operation(
-        &mut self,
-    ) -> MemberAccessOperationSyntax {
+    pub(in crate::parser::expression) fn parse_member_access_operation(&mut self) -> MemberAccessOperationSyntax {
         let start = self.peek().full_range().start();
         let mut builder = MemberAccessOperationSyntax::builder(self.syntax_source(), start);
 
@@ -173,8 +157,7 @@ impl Parser {
 
         match self.peek().kind() {
             SyntaxKind::DecimalIntegerLiteralToken => {
-                builder
-                    .push_tuple_element_index_token(self.consume_tuple_element_index_after_dot());
+                builder.push_tuple_element_index_token(self.consume_tuple_element_index_after_dot());
             }
             _ => builder.push_identifier_token(self.parse_identifier()),
         }
@@ -191,11 +174,8 @@ impl Parser {
 
         builder.push_open_bracket_token(self.expect(SyntaxKind::OpenBracketToken));
 
-        builder.push_expression(
-            self.parse_expression_until(&mut |parser| {
-                parser.at_element_index_boundary(at_boundary)
-            }),
-        );
+        builder
+            .push_expression(self.parse_expression_until(&mut |parser| parser.at_element_index_boundary(at_boundary)));
 
         builder.push_close_bracket_token(self.expect(SyntaxKind::CloseBracketToken));
 
@@ -225,8 +205,7 @@ impl Parser {
         builder.push_open_bracket_token(self.expect(SyntaxKind::OpenBracketToken));
 
         if !self.at(SyntaxKind::DotDotToken) {
-            let mut at_start_boundary =
-                |parser: &mut Parser| parser.at_slice_selector_start_boundary(at_boundary);
+            let mut at_start_boundary = |parser: &mut Parser| parser.at_slice_selector_start_boundary(at_boundary);
 
             builder.push_expression(self.parse_expression_until(&mut at_start_boundary));
         }
@@ -234,8 +213,7 @@ impl Parser {
         builder.push_dot_dot_token(self.expect(SyntaxKind::DotDotToken));
 
         if !self.at(SyntaxKind::CloseBracketToken) && !at_boundary(self) {
-            let mut at_end_boundary =
-                |parser: &mut Parser| parser.at_slice_selector_end_boundary(at_boundary);
+            let mut at_end_boundary = |parser: &mut Parser| parser.at_slice_selector_end_boundary(at_boundary);
 
             builder.push_expression(self.parse_expression_until(&mut at_end_boundary));
         }
@@ -262,8 +240,7 @@ impl Parser {
 
         let mut builder = ConversionOperationSyntax::builder(self.syntax_source(), start);
 
-        let mut at_type_boundary =
-            |parser: &mut Parser| parser.at_conversion_type_boundary(at_boundary);
+        let mut at_type_boundary = |parser: &mut Parser| parser.at_conversion_type_boundary(at_boundary);
 
         builder.push_as_keyword(self.expect(SyntaxKind::AsKeyword));
         builder.push_type_expression(self.parse_type_expression_until(&mut at_type_boundary));
@@ -432,10 +409,7 @@ mod tests {
     #[test]
     fn parser_preserves_calls_followed_by_member_access() {
         const CASES: [(&str, usize); 5] = [
-            (
-                "send_sequence(first_sender, first = 0, count = 64).start();",
-                2,
-            ),
+            ("send_sequence(first_sender, first = 0, count = 64).start();", 2),
             ("hold(&value).start();", 2),
             ("projected(reference).value;", 1),
             ("projected(Reference).value;", 1),
@@ -544,15 +518,9 @@ mod tests {
             Some(SyntaxKind::PipePipeToken)
         );
 
-        assert_eq!(
-            left.operator_token().map(|token| token.kind()),
-            Some(SyntaxKind::LessToken)
-        );
+        assert_eq!(left.operator_token().map(|token| token.kind()), Some(SyntaxKind::LessToken));
 
-        assert_eq!(
-            right.operator_token().map(|token| token.kind()),
-            Some(SyntaxKind::GreaterToken)
-        );
+        assert_eq!(right.operator_token().map(|token| token.kind()), Some(SyntaxKind::GreaterToken));
 
         assert!(expression.generic_argument_lists().next().is_none());
         assert!(diagnostics.is_empty());
@@ -587,10 +555,7 @@ mod tests {
         assert_eq!(generic_list.generic_arguments().count(), 2);
         assert!(separator.is_missing());
 
-        assert_eq!(
-            diagnostic_kinds(&diagnostics),
-            [DiagnosticKind::SyntaxExpectedToken]
-        );
+        assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::SyntaxExpectedToken]);
     }
 
     fn count_call_operations(expression: &ExpressionSyntax) -> usize {

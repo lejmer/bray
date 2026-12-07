@@ -9,9 +9,7 @@ fn pattern_conditions_resolve_alternative_names_before_checking_coherence() {
         "let input: Choice = Empty; match input { case Data(_) | Empty {} }",
         "let input: Choice = Empty; if let Data(_) | Empty = input {}",
     ] {
-        let source = format!(
-            "module app; union Choice {{ Data(pos value: i32); Empty; }} func main() {{ {body} }}"
-        );
+        let source = format!("module app; union Choice {{ Data(pos value: i32); Empty; }} func main() {{ {body} }}");
 
         let compilation = compilation(&source);
 
@@ -74,9 +72,7 @@ fn pattern_conditions_check_and_lower_structural_tests_and_bindings() {
 
         let key = source_callable_body_key(&compilation);
 
-        let lowered = compilation
-            .lowered_unit(key)
-            .expect("fixture callable must lower successfully");
+        let lowered = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
 
         assert!(lowered.value().is_some(), "{body}: {lowered:?}");
     }
@@ -133,8 +129,7 @@ fn pattern_conditions_reject_bindings_in_matches() {
             _ => "let value: i32 = 1;",
         };
 
-        let compilation =
-            pattern_compilation(&format!("{initializer} assert(value matches {pattern});"));
+        let compilation = pattern_compilation(&format!("{initializer} assert(value matches {pattern});"));
 
         let analysis = compilation
             .patterns(source_callable_body_key(&compilation))
@@ -150,10 +145,7 @@ fn pattern_conditions_reject_bindings_in_matches() {
             analysis.diagnostics()
         );
 
-        assert_goal_state_diagnostic_kind(
-            analysis.diagnostics(),
-            DiagnosticKind::CheckingBindingInPatternTest,
-        );
+        assert_goal_state_diagnostic_kind(analysis.diagnostics(), DiagnosticKind::CheckingBindingInPatternTest);
     }
 }
 
@@ -233,18 +225,12 @@ fn pattern_conditions_binding_diagnostics_point_to_the_introduced_name() {
             .next()
             .expect("fixture iterator must provide its expected item");
 
-        let span = diagnostic
-            .primary_span()
-            .expect("fixture `primary_span` call must succeed");
+        let span = diagnostic.primary_span().expect("fixture `primary_span` call must succeed");
 
         assert_eq!(
             span.start().bytes(),
-            u32::try_from(
-                source
-                    .rfind("number")
-                    .expect("fixture `rfind` call must succeed")
-            )
-            .expect("fixture value must fit the requested representation")
+            u32::try_from(source.rfind("number").expect("fixture `rfind` call must succeed"))
+                .expect("fixture value must fit the requested representation")
         );
 
         assert_eq!(

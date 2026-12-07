@@ -3,9 +3,7 @@ use bray_bound_tree::{
     SemanticSelection, StorageBinding, StorageBindingTarget,
 };
 use bray_compiler_known::RepresentationRole;
-use bray_ir::{
-    MirBlockId, MirCallableReference, MirOperand, MirOperationKind, MirSourceAnchor, MirStoreKind,
-};
+use bray_ir::{MirBlockId, MirCallableReference, MirOperand, MirOperationKind, MirSourceAnchor, MirStoreKind};
 use bray_symbols::{BorrowKind, ReceiverMode, TypeData, TypeId};
 
 use super::{LoweringError, block::LoweredExpression, lowerer::Lowerer};
@@ -24,17 +22,11 @@ impl Lowerer<'_> {
         completion: MirBlockId,
         completion_type: TypeId,
     ) -> Result<LoweredExpression, LoweringError> {
-        let Some(SemanticSelection::ScopedUse(scoped)) =
-            self.input.semantic_selections().expression(expression)
-        else {
+        let Some(SemanticSelection::ScopedUse(scoped)) = self.input.semantic_selections().expression(expression) else {
             panic!("with occurrence {expression:?} retains its selected lifecycle pair");
         };
 
-        let receiver = scoped
-            .enter()
-            .1
-            .receiver()
-            .expect("selected enter retains its receiver");
+        let receiver = scoped.enter().1.receiver().expect("selected enter retains its receiver");
 
         let input = SelectedReceiver::new(
             scoped.initializer(),
@@ -57,10 +49,7 @@ impl Lowerer<'_> {
         let suspends = matches!(invocation_result, BoundCallResult::LazyFuture(_));
         let receiver_target = receiver.ty();
 
-        let callable_type = self
-            .input
-            .semantic_values()
-            .type_data(scoped.enter().1.callable_type());
+        let callable_type = self.input.semantic_values().type_data(scoped.enter().1.callable_type());
 
         let TypeData::Callable(callable_type) = callable_type else {
             panic!("selected enter retains its callable type");
@@ -77,162 +66,172 @@ impl Lowerer<'_> {
             .expect("selected enter retains its receiver access")
             .access();
 
-        self.lower_materialized_access_place_with(
-            initializer,
-            access,
-            current,
-            |lowerer, current, place| {
-                let source = lowerer.expression_source(expression);
-                let mut projections = place.projections().to_vec();
+        self.lower_materialized_access_place_with(initializer, access, current, |lowerer, current, place| {
+            let source = lowerer.expression_source(expression);
+            let mut projections = place.projections().to_vec();
 
-                let reached = lowerer.append_reached_dereference(
-                    place.ty(),
-                    receiver_target,
-                    &mut projections,
-                );
+            let reached = lowerer.append_reached_dereference(place.ty(), receiver_target, &mut projections);
 
-                let place = bray_ir::MirPlace::new(place.storage(), projections, reached);
+            let place = bray_ir::MirPlace::new(place.storage(), projections, reached);
 
-                let arguments = [bray_ir::MirCallArgument::positional(
-                    0,
-                    MirOperand::Move(Self::retained_place(&place)),
-                )];
+            let arguments = [bray_ir::MirCallArgument::positional(
+                0,
+                MirOperand::Move(Self::retained_place(&place)),
+            )];
 
-                let current = lowerer.lower_declared_requirements(
+            let current = lowerer.lower_declared_requirements(
+                BoundExecutionSite::ScopedEnter(expression),
+                current,
+                &source,
+                callable,
+                &arguments,
+                None,
+            )?;
+
+            let current = lowerer.admit_scoped_exit(expression, current, &source)?;
+
+            let entry_owner = suspends.then_some(bray_ir::MirOutgoingOwner::Invocation {
+                selection: bray_ir::MirCallableSelection::new(callable, None, None, []),
+                result: invocation_result,
+            });
+
+            let current = match &entry_owner {
+                Some(owner) => lowerer.admit_outgoing(expression, current, &source, owner.clone())?,
+                None => current,
+            };
+
+            let value = crate::lifecycle_call::lower_lifecycle_call(
+                callable,
+                None,
+                input,
+                place,
+                borrow,
+                invocation_result,
+                false,
+                None,
+                std::sync::Arc::new(
+                    callable_type
+                        .phase_behaviors()
+                        .clone()
+                        .with_signature_cancellation(callable_type.abi()),
+                ),
+                |operation, ty| lowerer.push_operation(current, Self::retained_source(&source), operation, ty),
+            )?;
+
+            if let Some(owner) = entry_owner {
+                lowerer.discharge_outgoing(current, &source, owner)?;
+            }
+
+            let (current, value) = if matches!(invocation_result, BoundCallResult::Immediate(_)) {
+                lowerer.finish_typed_call_panic_check(
                     BoundExecutionSite::ScopedEnter(expression),
                     current,
                     &source,
-                    callable,
-                    &arguments,
+                    &MirOperand::Value(value),
+                    invocation_result.ty(),
                     None,
+                    crate::lowering::expression::CallOutcome::Selected,
+                )?
+            } else {
+                (current, MirOperand::Value(value))
+            };
+
+            let (current, value) = if suspends {
+                let awaited = lowerer.lower_awaited_frame(
+                    BoundExecutionSite::ScopedEnter(expression),
+                    value,
+                    Some(result),
+                    current,
+                    Self::retained_source(&source),
                 )?;
 
-                let current = lowerer.admit_scoped_exit(expression, current, &source)?;
+                let current = awaited
+                    .block
+                    .expect("scope entry await resumes before capability initialization");
 
-                let entry_owner = suspends.then_some(bray_ir::MirOutgoingOwner::Invocation {
-                    selection: bray_ir::MirCallableSelection::new(callable, None, None, []),
-                    result: invocation_result,
-                });
+                let value = awaited.value.expect("scope entry await publishes its completion");
 
-                let current = match &entry_owner {
-                    Some(owner) => lowerer.admit_outgoing(expression, current, &source, owner.clone())?,
-                    None => current,
+                lowerer.finish_typed_call_panic_check(
+                    BoundExecutionSite::ScopedEnter(expression),
+                    current,
+                    &source,
+                    &value,
+                    result,
+                    None,
+                    crate::lowering::expression::CallOutcome::Selected,
+                )?
+            } else {
+                (current, value)
+            };
+
+            if lowerer.terminate_noncompleting_invocation(
+                BoundExecutionSite::ScopedEnter(expression),
+                current,
+                &source,
+            )? {
+                return Ok(LoweredExpression::terminated(source));
+            }
+
+            let (current, value) = if result != capability_type {
+                let (success, capability, error, failure) =
+                    lowerer.branch_result_value(current, &source, value, result)?;
+
+                let representation = lowerer
+                    .input
+                    .available_compiler_known_symbols()
+                    .result_representation()
+                    .expect("fallible entry has its checked Result representation");
+
+                let occurrence = BoundExecutionSite::ScopedEnter(expression);
+
+                let reached = |variant| {
+                    lowerer
+                        .input
+                        .storage_flow()
+                        .completion(bray_bound_tree::StorageMutation::ScopedResult { occurrence, variant })
+                        .is_some()
                 };
 
-                let value = crate::lifecycle_call::lower_lifecycle_call(
-                    callable,
-                    None,
-                    input,
-                    place,
-                    borrow,
-                    invocation_result,
-                    false,
-                    None,
-                    std::sync::Arc::new(
-                        callable_type
-                            .phase_behaviors()
-                            .clone()
-                            .with_signature_cancellation(callable_type.abi()),
-                    ),
-                    |operation, ty| {
-                        lowerer.push_operation(
-                            current,
-                            Self::retained_source(&source),
-                            operation,
-                            ty,
-                        )
-                    },
-                )?;
+                let [can_enter, can_fail] = [
+                    representation.success_variant(),
+                    representation.error_variant(),
+                ]
+                .map(reached);
 
-                if let Some(owner) = entry_owner {
-                    lowerer.discharge_outgoing(current, &source, owner)?;
+                if can_fail {
+                    lowerer.lower_scoped_entry_error(
+                        expression,
+                        error,
+                        &source,
+                        failure,
+                        (completion, completion_type),
+                        suspends,
+                    )?;
+                } else {
+                    lowerer.set_terminator(
+                        error,
+                        Self::retained_source(&source),
+                        bray_ir::MirTerminatorKind::Unreachable,
+                    )?;
                 }
 
-                let (current, value) = if matches!(invocation_result, BoundCallResult::Immediate(_))
-                {
-                    lowerer.finish_typed_call_panic_check(
-                        BoundExecutionSite::ScopedEnter(expression),
-                        current,
-                        &source,
-                        &MirOperand::Value(value),
-                        invocation_result.ty(),
-                        None,
-                        crate::lowering::expression::CallOutcome::Selected,
-                    )?
-                } else {
-                    (current, MirOperand::Value(value))
-                };
+                if !can_enter {
+                    lowerer.set_terminator(
+                        success,
+                        Self::retained_source(&source),
+                        bray_ir::MirTerminatorKind::Unreachable,
+                    )?;
 
-                let (current, value) =
-                    if suspends {
-                        let awaited = lowerer.lower_awaited_frame(
-                            BoundExecutionSite::ScopedEnter(expression),
-                            value,
-                            Some(result),
-                            current,
-                            Self::retained_source(&source),
-                        )?;
-
-                        let current = awaited
-                            .block
-                            .expect("scope entry await resumes before capability initialization");
-
-                        let value = awaited
-                            .value
-                            .expect("scope entry await publishes its completion");
-
-                        lowerer.finish_typed_call_panic_check(
-                            BoundExecutionSite::ScopedEnter(expression),
-                            current,
-                            &source,
-                            &value,
-                            result,
-                            None,
-                            crate::lowering::expression::CallOutcome::Selected,
-                        )?
-                    } else {
-                        (current, value)
-                    };
-
-                if lowerer.terminate_noncompleting_invocation(BoundExecutionSite::ScopedEnter(expression), current, &source)? {
                     return Ok(LoweredExpression::terminated(source));
                 }
 
-                let (current, value) = if result != capability_type {
-                    let (success, capability, error, failure) =
-                        lowerer.branch_result_value(current, &source, value, result)?;
+                (success, capability)
+            } else {
+                (current, value)
+            };
 
-                    let representation = lowerer.input.available_compiler_known_symbols().result_representation()
-                        .expect("fallible entry has its checked Result representation");
-
-                    let occurrence = BoundExecutionSite::ScopedEnter(expression);
-
-                    let reached = |variant| lowerer.input.storage_flow().completion(
-                        bray_bound_tree::StorageMutation::ScopedResult { occurrence, variant },
-                    ).is_some();
-
-                    let [can_enter, can_fail] = [representation.success_variant(), representation.error_variant()].map(reached);
-
-                    if can_fail {
-                        lowerer.lower_scoped_entry_error(expression, error, &source, failure, (completion, completion_type), suspends)?;
-                    } else {
-                        lowerer.set_terminator(error, Self::retained_source(&source), bray_ir::MirTerminatorKind::Unreachable)?;
-                    }
-
-                    if !can_enter {
-                        lowerer.set_terminator(success, Self::retained_source(&source), bray_ir::MirTerminatorKind::Unreachable)?;
-
-                        return Ok(LoweredExpression::terminated(source));
-                    }
-
-                    (success, capability)
-                } else {
-                    (current, value)
-                };
-
-                Ok(LoweredExpression::continuing(current, Some(value), source))
-            },
-        )
+            Ok(LoweredExpression::continuing(current, Some(value), source))
+        })
     }
 
     fn lower_scoped_entry_error(
@@ -261,8 +260,11 @@ impl Lowerer<'_> {
             (error, failure)
         };
 
-        self.set_terminator(error, Self::retained_source(source),
-            bray_ir::MirTerminatorKind::Goto(bray_ir::MirEdge::new(completion, [failure])))?;
+        self.set_terminator(
+            error,
+            Self::retained_source(source),
+            bray_ir::MirTerminatorKind::Goto(bray_ir::MirEdge::new(completion, [failure])),
+        )?;
 
         Ok(())
     }
@@ -275,16 +277,33 @@ impl Lowerer<'_> {
         error: MirOperand,
     ) -> Result<(MirBlockId, MirOperand), LoweringError> {
         let storage = self.input.storage_plan();
-        let region = storage.value_slot(expression).expect("scoped error owns its checked result slot");
-        let access = storage.root_access(region).expect("scoped error owns its checked result access");
+
+        let region = storage
+            .value_slot(expression)
+            .expect("scoped error owns its checked result slot");
+
+        let access = storage
+            .root_access(region)
+            .expect("scoped error owns its checked result access");
+
         let place = self.place_for_access(access, false)?;
 
-        self.push_operation(block, Self::retained_source(source), MirOperationKind::Store {
-            kind: MirStoreKind::Initialize, destination: Self::retained_place(&place), value: error,
-        }, None)?;
+        self.push_operation(
+            block,
+            Self::retained_source(source),
+            MirOperationKind::Store {
+                kind: MirStoreKind::Initialize,
+                destination: Self::retained_place(&place),
+                value: error,
+            },
+            None,
+        )?;
 
         let (continued, value) = self.continue_committed_frame(
-            BoundExecutionSite::ScopedEnter(expression), block, source, Some(MirOperand::Move(place)),
+            BoundExecutionSite::ScopedEnter(expression),
+            block,
+            source,
+            Some(MirOperand::Move(place)),
         )?;
 
         Ok((continued, value.expect("continued scoped entry publishes its error")))
@@ -339,7 +358,8 @@ impl Lowerer<'_> {
         let current = if matches!(scoped.enter_result(), BoundCallResult::LazyFuture(_)) {
             self.active_scopes.push(body.into());
 
-            let continuation = self.continue_committed_frame(BoundExecutionSite::ScopedEnter(expression), current, &source, None);
+            let continuation =
+                self.continue_committed_frame(BoundExecutionSite::ScopedEnter(expression), current, &source, None);
 
             self.active_scopes.pop();
 
@@ -359,16 +379,11 @@ impl Lowerer<'_> {
         exit: Option<bray_bound_tree::AnyBoundNodeId>,
         pending: Option<&bray_ir::MirPlace>,
     ) -> Result<MirBlockId, LoweringError> {
-        let Some(SemanticSelection::ScopedUse(scoped)) =
-            self.input.semantic_selections().expression(expression)
-        else {
+        let Some(SemanticSelection::ScopedUse(scoped)) = self.input.semantic_selections().expression(expression) else {
             panic!("scoped cleanup {expression:?} retains its selected lifecycle pair");
         };
 
-        let callable_type = self
-            .input
-            .semantic_values()
-            .type_data(scoped.exit().1.callable_type());
+        let callable_type = self.input.semantic_values().type_data(scoped.exit().1.callable_type());
 
         let TypeData::Callable(callable_type) = callable_type else {
             panic!("selected exit retains its callable type");
@@ -398,192 +413,171 @@ impl Lowerer<'_> {
         let clear = Self::retained_place(&guard);
 
         let block = self
-            .guarded_cleanup_region(
-                block,
-                source,
-                place,
-                Some(guard),
-                None,
-                |lowerer, block, place, value| {
-                    // Clear protocol activity before invoking user code, independently of capability destruction.
-                    lowerer.set_boolean_guard(block, source, &clear, false)?;
+            .guarded_cleanup_region(block, source, place, Some(guard), None, |lowerer, block, place, value| {
+                // Clear protocol activity before invoking user code, independently of capability destruction.
+                lowerer.set_boolean_guard(block, source, &clear, false)?;
 
-                    let ordinary_shield = lowerer.cleanup_outcome.is_none()
-                        && matches!(invocation_result, BoundCallResult::LazyFuture(_));
+                let ordinary_shield =
+                    lowerer.cleanup_outcome.is_none() && matches!(invocation_result, BoundCallResult::LazyFuture(_));
 
-                    if ordinary_shield {
-                        lowerer.cleanup_shield(
-                            block,
-                            source,
-                            bray_runtime_interface::RuntimeAbiRole::CleanupShieldEnter,
-                        )?;
-                    }
-
-                    let mut continuations = Vec::new();
-
-                    let block = lowerer.lower_scoped_exit_requirements(
-                        expression,
+                if ordinary_shield {
+                    lowerer.cleanup_shield(
                         block,
                         source,
-                        callable,
-                        &place,
-                        ordinary_shield,
-                        &mut continuations,
+                        bray_runtime_interface::RuntimeAbiRole::CleanupShieldEnter,
                     )?;
+                }
 
-                    let call = crate::lifecycle_call::lower_lifecycle_call(
-                        callable,
-                        None,
-                        parameter,
-                        place,
-                        None,
-                        invocation_result,
-                        true,
-                        None,
-                        std::sync::Arc::new(
-                            callable_type
-                                .phase_behaviors()
-                                .clone()
-                                .with_signature_cancellation(callable_type.abi()),
-                        ),
-                        |operation, ty| {
-                            lowerer.push_operation(
-                                block,
-                                Self::retained_source(source),
-                                operation,
-                                ty,
-                            )
-                        },
-                    )?;
+                let mut continuations = Vec::new();
 
-                    let mut block = block;
-                    let mut completion = MirOperand::Value(call);
+                let block = lowerer.lower_scoped_exit_requirements(
+                    expression,
+                    block,
+                    source,
+                    callable,
+                    &place,
+                    ordinary_shield,
+                    &mut continuations,
+                )?;
 
-                    if matches!(invocation_result, BoundCallResult::LazyFuture(_)) {
-                        let awaited = lowerer.lower_awaited_frame(
-                            BoundExecutionSite::ScopedExit(expression),
-                            completion,
-                            Some(result),
-                            block,
-                            Self::retained_source(source),
-                        )?;
+                let call = crate::lifecycle_call::lower_lifecycle_call(
+                    callable,
+                    None,
+                    parameter,
+                    place,
+                    None,
+                    invocation_result,
+                    true,
+                    None,
+                    std::sync::Arc::new(
+                        callable_type
+                            .phase_behaviors()
+                            .clone()
+                            .with_signature_cancellation(callable_type.abi()),
+                    ),
+                    |operation, ty| lowerer.push_operation(block, Self::retained_source(source), operation, ty),
+                )?;
 
-                        block = awaited
-                            .block
-                            .expect("shielded scope exit resumes to its cleanup dispatcher");
+                let mut block = block;
+                let mut completion = MirOperand::Value(call);
 
-                        completion = awaited
-                            .value
-                            .expect("shielded scope exit publishes its completion result");
-                    }
-
-                    (block, completion) = lowerer.check_scoped_exit_call(
-                        expression,
-                        block,
-                        source,
-                        ordinary_shield,
-                        &mut continuations,
-                        true,
+                if matches!(invocation_result, BoundCallResult::LazyFuture(_)) {
+                    let awaited = lowerer.lower_awaited_frame(
+                        BoundExecutionSite::ScopedExit(expression),
                         completion,
+                        Some(result),
+                        block,
+                        Self::retained_source(source),
                     )?;
 
-                    if ordinary_shield {
-                        lowerer.cleanup_shield(
-                            block,
-                            source,
-                            bray_runtime_interface::RuntimeAbiRole::CleanupShieldLeave,
-                        )?;
-                    }
+                    block = awaited.block.expect("shielded scope exit resumes to its cleanup dispatcher");
 
-                    if lowerer.type_representation(result) == Some(RepresentationRole::Result) {
-                        let (success, _, error, failure) =
-                            lowerer.branch_result_value(block, source, completion, result)?;
+                    completion = awaited.value.expect("shielded scope exit publishes its completion result");
+                }
 
-                        let joined = lowerer.builder.push_block(
-                            Self::retained_source(source),
-                            lowerer.builder.block_kind(block),
-                        )?;
+                (block, completion) = lowerer.check_scoped_exit_call(
+                    expression,
+                    block,
+                    source,
+                    ordinary_shield,
+                    &mut continuations,
+                    true,
+                    completion,
+                )?;
 
-                        lowerer.set_terminator(
-                            success,
-                            Self::retained_source(source),
-                            bray_ir::MirTerminatorKind::Goto(bray_ir::MirEdge::new(joined, [])),
-                        )?;
+                if ordinary_shield {
+                    lowerer.cleanup_shield(
+                        block,
+                        source,
+                        bray_runtime_interface::RuntimeAbiRole::CleanupShieldLeave,
+                    )?;
+                }
 
-                        let error = if lowerer.cleanup_outcome.is_none()
-                            && bray_bound_tree::scoped_exit_completes_result(
-                                lowerer.input.unit().view(),
-                                expression,
-                                exit,
-                            ) {
-                            let scope = bray_bound_tree::StorageScope::ScopedResultReplacement(expression);
-                            let exit = exit.expect("local scoped replacement retains its checked exit");
+                if lowerer.type_representation(result) == Some(RepresentationRole::Result) {
+                    let (success, _, error, failure) =
+                        lowerer.branch_result_value(block, source, completion, result)?;
 
-                            if let Some(plan) = lowerer.input.scope_exit(scope, exit) {
-                                let pending = pending.expect("normal fallible with completion retains its pending result storage");
+                    let joined = lowerer
+                        .builder
+                        .push_block(Self::retained_source(source), lowerer.builder.block_kind(block))?;
 
-                                Some(lowerer.replace_scoped_result(error, source, pending, failure, expression, plan)?)
-                            } else {
-                                lowerer.set_terminator(error, Self::retained_source(source), bray_ir::MirTerminatorKind::Unreachable)?;
+                    lowerer.set_terminator(
+                        success,
+                        Self::retained_source(source),
+                        bray_ir::MirTerminatorKind::Goto(bray_ir::MirEdge::new(joined, [])),
+                    )?;
 
-                                None
-                            }
+                    let error = if lowerer.cleanup_outcome.is_none()
+                        && bray_bound_tree::scoped_exit_completes_result(lowerer.input.unit().view(), expression, exit)
+                    {
+                        let scope = bray_bound_tree::StorageScope::ScopedResultReplacement(expression);
+                        let exit = exit.expect("local scoped replacement retains its checked exit");
+
+                        if let Some(plan) = lowerer.input.scope_exit(scope, exit) {
+                            let pending =
+                                pending.expect("normal fallible with completion retains its pending result storage");
+
+                            Some(lowerer.replace_scoped_result(error, source, pending, failure, expression, plan)?)
                         } else {
-                            let local = lowerer.cleanup_outcome.is_none();
-
-                            let outcome = match &lowerer.cleanup_outcome {
-                                // The nested incident shares the enclosing outcome's storage paths.
-                                Some(outcome) => outcome.clone(),
-                                None => lowerer.create_cleanup_outcome(error, source)?,
-                            };
-
-                            let retention =
-                                lowerer.lifecycle_retention(source, invocation_result)?;
-
-                            let outcome = outcome.with_retention(retention);
-
-                            let error = outcome.retain_incident(
-                                &mut lowerer.builder,
-                                error,
-                                source,
-                                failure,
-                                (callable, invocation_result),
-                            )?;
-
-                            Some(if local {
-                                lowerer.finish_finalizer_outcome(error, source, &outcome, None, &mut None)?
-                            } else {
-                                error
-                            })
-                        };
-
-                        if let Some(error) = error {
                             lowerer.set_terminator(
                                 error,
                                 Self::retained_source(source),
-                                bray_ir::MirTerminatorKind::Goto(bray_ir::MirEdge::new(joined, [])),
+                                bray_ir::MirTerminatorKind::Unreachable,
                             )?;
+
+                            None
                         }
+                    } else {
+                        let local = lowerer.cleanup_outcome.is_none();
 
-                        block = joined;
-                    }
+                        let outcome = match &lowerer.cleanup_outcome {
+                            // The nested incident shares the enclosing outcome's storage paths.
+                            Some(outcome) => outcome.clone(),
+                            None => lowerer.create_cleanup_outcome(error, source)?,
+                        };
 
-                    for continuation in continuations.into_iter().rev() {
-                        lowerer.set_terminator(
-                            block,
-                            Self::retained_source(source),
-                            bray_ir::MirTerminatorKind::Goto(bray_ir::MirEdge::new(
-                                continuation,
-                                [],
-                            )),
+                        let retention = lowerer.lifecycle_retention(source, invocation_result)?;
+
+                        let outcome = outcome.with_retention(retention);
+
+                        let error = outcome.retain_incident(
+                            &mut lowerer.builder,
+                            error,
+                            source,
+                            failure,
+                            (callable, invocation_result),
                         )?;
 
-                        block = continuation;
+                        Some(if local {
+                            lowerer.finish_finalizer_outcome(error, source, &outcome, None, &mut None)?
+                        } else {
+                            error
+                        })
+                    };
+
+                    if let Some(error) = error {
+                        lowerer.set_terminator(
+                            error,
+                            Self::retained_source(source),
+                            bray_ir::MirTerminatorKind::Goto(bray_ir::MirEdge::new(joined, [])),
+                        )?;
                     }
 
-                    Ok((block, value))
-                },
-            )?
+                    block = joined;
+                }
+
+                for continuation in continuations.into_iter().rev() {
+                    lowerer.set_terminator(
+                        block,
+                        Self::retained_source(source),
+                        bray_ir::MirTerminatorKind::Goto(bray_ir::MirEdge::new(continuation, [])),
+                    )?;
+
+                    block = continuation;
+                }
+
+                Ok((block, value))
+            })?
             .0;
 
         self.discharge_scoped_exit(block, source, expression, None)
@@ -601,14 +595,23 @@ impl Lowerer<'_> {
     ) -> Result<MirBlockId, LoweringError> {
         let storage = self.input.storage_plan();
 
-        let Some(StorageBinding::Identity(previous)) = storage.binding(StorageBindingTarget::ScopedResultReplacement(expression)) else {
+        let Some(StorageBinding::Identity(previous)) =
+            storage.binding(StorageBindingTarget::ScopedResultReplacement(expression))
+        else {
             unreachable!("scoped replacement owns its checked displaced result storage");
         };
 
-        let access = storage.root_access(previous).expect("displaced scoped result retains its checked root access");
+        let access = storage
+            .root_access(previous)
+            .expect("displaced scoped result retains its checked root access");
+
         let previous = self.place_for_access(access, false)?;
 
-        assert_eq!(previous.ty(), pending.ty(), "the replacement stages the complete pending result");
+        assert_eq!(
+            previous.ty(),
+            pending.ty(),
+            "the replacement stages the complete pending result"
+        );
 
         self.push_operation(
             error,
@@ -636,38 +639,64 @@ impl Lowerer<'_> {
 
         // Publish ownership before discarding the former success value. A disposal
         // panic then cleans the error through the existing pending-result path.
-        assert!(self.cleanup_outcome.is_none(), "normal scoped replacement owns its cleanup collection");
+        assert!(
+            self.cleanup_outcome.is_none(),
+            "normal scoped replacement owns its cleanup collection"
+        );
 
         self.cleanup_outcome = Some(self.create_cleanup_outcome(error, source)?);
 
         let mut broadcast = self.begin_cleanup_broadcast(error, source)?;
 
         for &access in plan.cancellation_broadcast() {
-            broadcast = self.push_cleanup_access(broadcast, source, bray_ir::MirCleanupPhase::TaskCancellation, access, false, None)?.0;
+            broadcast = self
+                .push_cleanup_access(
+                    broadcast,
+                    source,
+                    bray_ir::MirCleanupPhase::TaskCancellation,
+                    access,
+                    false,
+                    None,
+                )?
+                .0;
         }
 
-        let mut lifecycle = self.builder.push_block(
-            Self::retained_source(source),
-            bray_ir::MirBlockKind::LifecycleResolution,
-        )?;
+        let mut lifecycle = self
+            .builder
+            .push_block(Self::retained_source(source), bray_ir::MirBlockKind::LifecycleResolution)?;
 
-        crate::continuation::transfer_cleanup(&mut self.builder, broadcast, source, bray_ir::MirEdge::new(lifecycle, []));
+        crate::continuation::transfer_cleanup(
+            &mut self.builder,
+            broadcast,
+            source,
+            bray_ir::MirEdge::new(lifecycle, []),
+        );
 
         match plan.lifecycle_schedule() {
             bray_bound_tree::StorageCleanupSchedule::Fixed(order) => {
                 for &access in order.iter() {
                     let completed = self.input.finalizer_is_complete(plan.exit(), access);
 
-                    lifecycle = self.push_cleanup_access(lifecycle, source, bray_ir::MirCleanupPhase::LifecycleResolution, access, completed, None)?.0;
+                    lifecycle = self
+                        .push_cleanup_access(
+                            lifecycle,
+                            source,
+                            bray_ir::MirCleanupPhase::LifecycleResolution,
+                            access,
+                            completed,
+                            None,
+                        )?
+                        .0;
                 }
             }
             schedule @ bray_bound_tree::StorageCleanupSchedule::Conditional { priority, .. } => {
-                lifecycle = self.push_conditional_lifecycle(lifecycle, source,
-                    plan.point(), schedule, priority)?;
+                lifecycle = self.push_conditional_lifecycle(lifecycle, source, plan.point(), schedule, priority)?;
             }
         }
 
-        let outcome = self.cleanup_outcome.take()
+        let outcome = self
+            .cleanup_outcome
+            .take()
             .expect("displaced scoped result retains its cleanup collection");
 
         self.finish_finalizer_outcome(lifecycle, source, &outcome, None, &mut None)
@@ -699,10 +728,7 @@ impl Lowerer<'_> {
 
             continuations.push(continuation);
 
-            Ok((
-                completed,
-                value.expect("completed scoped exit retains its result"),
-            ))
+            Ok((completed, value.expect("completed scoped exit retains its result")))
         } else {
             let (completed, value) = self.check_ordinary_cleanup(
                 block,
@@ -713,10 +739,7 @@ impl Lowerer<'_> {
                 selected_outcome.then_some(BoundExecutionSite::ScopedExit(expression)),
             )?;
 
-            Ok((
-                completed,
-                value.expect("completed scoped exit retains its result"),
-            ))
+            Ok((completed, value.expect("completed scoped exit retains its result")))
         }
     }
 

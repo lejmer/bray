@@ -1,6 +1,4 @@
-use bray_compiler_known::{
-    IntegerRepresentation, NumericRepresentationKind, RepresentationRole, ScalarShape,
-};
+use bray_compiler_known::{IntegerRepresentation, NumericRepresentationKind, RepresentationRole, ScalarShape};
 
 use super::RealConstantBits;
 use crate::{AvailableCompilerKnownSymbols, SemanticValueStore, TypeId};
@@ -69,21 +67,12 @@ impl NumericTruncation {
     }
 
     /// Derives the supported conversion and its complete source-format input domain.
-    pub fn for_roles(
-        source: RepresentationRole,
-        target: RepresentationRole,
-        pointer_width: u16,
-    ) -> Option<Self> {
-        if let (Some(source), Some(target)) = (
-            source.integer_representation(),
-            target.integer_representation(),
-        ) {
+    pub fn for_roles(source: RepresentationRole, target: RepresentationRole, pointer_width: u16) -> Option<Self> {
+        if let (Some(source), Some(target)) = (source.integer_representation(), target.integer_representation()) {
             return Some(Self::Integer { source, target });
         }
 
-        if let (Some((width, precision)), Some(integer)) =
-            (source.real_format(), target.integer_representation())
-        {
+        if let (Some((width, precision)), Some(integer)) = (source.real_format(), target.integer_representation()) {
             let (bits, signed) = match integer {
                 IntegerRepresentation::Signed(bits) => (bits, true),
                 IntegerRepresentation::Unsigned(bits) => (bits, false),
@@ -145,9 +134,7 @@ impl NumericTruncation {
         let source = ScalarShape::for_role(source, pointer_width)?;
         let target = ScalarShape::for_role(target, pointer_width)?;
 
-        source
-            .converts_losslessly_to(target)
-            .then_some(Self::Lossless)
+        source.converts_losslessly_to(target).then_some(Self::Lossless)
     }
 }
 
@@ -159,82 +146,27 @@ mod tests {
     #[test]
     fn truncation_type_domains_share_lossless_conversion_rules() {
         for (source, target, expected) in [
-            (
-                RepresentationRole::ScalarU128,
-                RepresentationRole::ScalarI8,
-                true,
-            ),
-            (
-                RepresentationRole::ScalarR64,
-                RepresentationRole::ScalarU8,
-                true,
-            ),
-            (
-                RepresentationRole::ScalarR16,
-                RepresentationRole::ScalarR128,
-                true,
-            ),
-            (
-                RepresentationRole::ScalarI32,
-                RepresentationRole::ScalarR64,
-                true,
-            ),
-            (
-                RepresentationRole::ScalarR64,
-                RepresentationRole::ScalarR32,
-                false,
-            ),
-            (
-                RepresentationRole::ScalarI64,
-                RepresentationRole::ScalarR32,
-                false,
-            ),
-            (
-                RepresentationRole::ScalarU128,
-                RepresentationRole::ScalarR128,
-                false,
-            ),
-            (
-                RepresentationRole::ScalarBool,
-                RepresentationRole::ScalarBool,
-                false,
-            ),
-            (
-                RepresentationRole::ScalarChar,
-                RepresentationRole::ScalarU32,
-                false,
-            ),
-            (
-                RepresentationRole::ScalarC64,
-                RepresentationRole::ScalarR64,
-                false,
-            ),
+            (RepresentationRole::ScalarU128, RepresentationRole::ScalarI8, true),
+            (RepresentationRole::ScalarR64, RepresentationRole::ScalarU8, true),
+            (RepresentationRole::ScalarR16, RepresentationRole::ScalarR128, true),
+            (RepresentationRole::ScalarI32, RepresentationRole::ScalarR64, true),
+            (RepresentationRole::ScalarR64, RepresentationRole::ScalarR32, false),
+            (RepresentationRole::ScalarI64, RepresentationRole::ScalarR32, false),
+            (RepresentationRole::ScalarU128, RepresentationRole::ScalarR128, false),
+            (RepresentationRole::ScalarBool, RepresentationRole::ScalarBool, false),
+            (RepresentationRole::ScalarChar, RepresentationRole::ScalarU32, false),
+            (RepresentationRole::ScalarC64, RepresentationRole::ScalarR64, false),
         ] {
-            assert_eq!(
-                NumericTruncation::for_roles(source, target, 64).is_some(),
-                expected
-            );
+            assert_eq!(NumericTruncation::for_roles(source, target, 64).is_some(), expected);
         }
     }
 
     #[test]
     fn real_to_target_integer_bounds_follow_the_selected_pointer_width() {
         for (width, signed, unsigned) in [
-            (
-                32,
-                RepresentationRole::ScalarI32,
-                RepresentationRole::ScalarU32,
-            ),
-            (
-                64,
-                RepresentationRole::ScalarI64,
-                RepresentationRole::ScalarU64,
-            ),
-            (
-                128,
-                RepresentationRole::ScalarI128,
-                RepresentationRole::ScalarU128,
-            ),
+            (32, RepresentationRole::ScalarI32, RepresentationRole::ScalarU32),
+            (64, RepresentationRole::ScalarI64, RepresentationRole::ScalarU64),
+            (128, RepresentationRole::ScalarI128, RepresentationRole::ScalarU128),
         ] {
             for source in [
                 RepresentationRole::ScalarR16,
@@ -246,13 +178,9 @@ mod tests {
                     (RepresentationRole::ScalarIsize, signed),
                     (RepresentationRole::ScalarUsize, unsigned),
                 ] {
-                    let NumericTruncation::RealToInteger {
-                        minimum,
-                        minimum_inclusive,
-                        maximum,
-                        ..
-                    } = NumericTruncation::for_roles(source, target, width)
-                        .expect("fixture `NumericTruncation::for_roles` call must succeed")
+                    let NumericTruncation::RealToInteger { minimum, minimum_inclusive, maximum, .. } =
+                        NumericTruncation::for_roles(source, target, width)
+                            .expect("fixture `NumericTruncation::for_roles` call must succeed")
                     else {
                         unreachable!()
                     };
@@ -277,11 +205,7 @@ mod tests {
         }
 
         assert!(matches!(
-            NumericTruncation::for_roles(
-                RepresentationRole::ScalarUsize,
-                RepresentationRole::ScalarI8,
-                32
-            ),
+            NumericTruncation::for_roles(RepresentationRole::ScalarUsize, RepresentationRole::ScalarI8, 32),
             Some(NumericTruncation::Integer {
                 source: IntegerRepresentation::TargetUnsigned,
                 target: IntegerRepresentation::Signed(8)

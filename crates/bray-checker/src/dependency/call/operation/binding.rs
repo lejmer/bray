@@ -3,8 +3,7 @@ use super::inputs::{OperationInput, operation_inputs};
 use super::templates::operation_result_dependencies;
 use crate::{CheckerRequestContext, CheckerUnitView};
 use bray_bound_tree::{
-    BoundCallDependencyContracts, BoundDependencyContract, BoundExpressionId, SelectedOperation,
-    StoragePlan,
+    BoundCallDependencyContracts, BoundDependencyContract, BoundExpressionId, SelectedOperation, StoragePlan,
 };
 use bray_symbols::{DependencyContractTemplateData, DependencySubjectRoot};
 
@@ -18,13 +17,7 @@ pub(crate) fn selected_operation_contracts<C: CheckerRequestContext + ?Sized>(
     Option<(BoundCallDependencyContracts, Vec<DependencySubjectRoot>)>,
     C::UpstreamError,
 > {
-    if let SelectedOperation::TraitView {
-        methods,
-        defaults,
-        requirement,
-        ..
-    } = operation
-    {
+    if let SelectedOperation::TraitView { methods, defaults, requirement, .. } = operation {
         let mut cleanup = Vec::new();
 
         for method in methods.iter().flatten() {
@@ -60,12 +53,9 @@ pub(crate) fn selected_operation_contracts<C: CheckerRequestContext + ?Sized>(
             });
         }
 
-        let contracts = BoundCallDependencyContracts::new(
-            BoundDependencyContract::new([]),
-            BoundDependencyContract::new([]),
-            None,
-        )
-        .with_synchronous_cleanup(&cleanup);
+        let contracts =
+            BoundCallDependencyContracts::new(BoundDependencyContract::new([]), BoundDependencyContract::new([]), None)
+                .with_synchronous_cleanup(&cleanup);
 
         return Ok(Some((contracts, Vec::new())));
     }
@@ -84,37 +74,28 @@ pub(crate) fn selected_operation_contracts<C: CheckerRequestContext + ?Sized>(
         .filter_map(|(root, input)| Some((root, input.access(storage)?, input.expression())))
         .collect::<Vec<_>>();
 
-    let mut context = CallInstantiationContext::hidden_inputs(
-        request,
-        storage,
-        &inputs,
-        expression_access(storage, expression),
-    );
+    let mut context =
+        CallInstantiationContext::hidden_inputs(request, storage, &inputs, expression_access(storage, expression));
 
     context.set_result_values(values);
 
-    let concrete = DependencyContractTemplateData::new(
-        super::super::contract::concrete_requirements(template.template.requirements()),
-    );
+    let concrete = DependencyContractTemplateData::new(super::super::contract::concrete_requirements(
+        template.template.requirements(),
+    ));
 
     let result = BoundDependencyContract::try_instantiate(&concrete, &mut context)?;
 
     let reports = super::super::contract::instantiate_reports(&template.template, None, &mut context)?;
 
-    let contracts =
-        BoundCallDependencyContracts::new(BoundDependencyContract::new([]), result, None)
-            .with_reports(reports)
-            .with_input_count(operands.len())
-            .with_effects(template.template.effect_outcomes().clone())
-            .with_synchronous_cleanup(template.template.synchronous_cleanup())
-            .with_normal_completion(template.template.normal_completion());
+    let contracts = BoundCallDependencyContracts::new(BoundDependencyContract::new([]), result, None)
+        .with_reports(reports)
+        .with_input_count(operands.len())
+        .with_effects(template.template.effect_outcomes().clone())
+        .with_synchronous_cleanup(template.template.synchronous_cleanup())
+        .with_normal_completion(template.template.normal_completion());
 
-    let contracts = super::super::references::with_reference_inputs(
-        request,
-        contracts,
-        &template.template,
-        None,
-        |subject| {
+    let contracts =
+        super::super::references::with_reference_inputs(request, contracts, &template.template, None, |subject| {
             let (access, input) = if subject.subject_root() == DependencySubjectRoot::Result {
                 (expression_access(storage, expression), None)
             } else {
@@ -144,9 +125,7 @@ pub(crate) fn selected_operation_contracts<C: CheckerRequestContext + ?Sized>(
             match input {
                 Some(input @ OperationInput::Borrow(_, kind)) => {
                     let capability = storage
-                        .borrow_for_plan(
-                            input.borrow_plan(storage).expect("borrow input has a plan"),
-                        )
+                        .borrow_for_plan(input.borrow_plan(storage).expect("borrow input has a plan"))
                         .expect("checked borrow plan retains its capability");
 
                     let referent = storage
@@ -165,8 +144,7 @@ pub(crate) fn selected_operation_contracts<C: CheckerRequestContext + ?Sized>(
                         .expect("checked operation borrow belongs to the semantic store");
                 }
                 Some(OperationInput::Nullable(_)) => {
-                    let Some(payload) = projections
-                        .strip_prefix(&[bray_symbols::DependencyProjection::NullableValue])
+                    let Some(payload) = projections.strip_prefix(&[bray_symbols::DependencyProjection::NullableValue])
                     else {
                         // The synthesized nullable slot has no caller-visible storage.
                         return Ok(None);
@@ -177,16 +155,13 @@ pub(crate) fn selected_operation_contracts<C: CheckerRequestContext + ?Sized>(
                 Some(OperationInput::Value(_)) | None => {}
             }
 
-            let Some(projections) =
-                crate::storage::storage_projections(request.semantic_values(), projections)
-            else {
+            let Some(projections) = crate::storage::storage_projections(request.semantic_values(), projections) else {
                 return Ok(None);
             };
 
             crate::storage::reference_path(request, ty, projections.into(), None)
-        },
-    )
-    .map_err(bray_bound_tree::DependencyContractInstantiationError::Resolution)?;
+        })
+        .map_err(bray_bound_tree::DependencyContractInstantiationError::Resolution)?;
 
     Ok(Some((contracts, template.escaping_evaluation_inputs)))
 }

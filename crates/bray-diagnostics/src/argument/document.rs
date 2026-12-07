@@ -11,18 +11,12 @@ impl DiagnosticArg {
 
     /// Creates a one-based document line number.
     pub const fn document_line(line: u64) -> Self {
-        Self::new(
-            DiagnosticArgName::DocumentLine,
-            DiagnosticArgValue::Count(line),
-        )
+        Self::new(DiagnosticArgName::DocumentLine, DiagnosticArgValue::Count(line))
     }
 
     /// Creates a one-based document column number.
     pub const fn document_column(column: u64) -> Self {
-        Self::new(
-            DiagnosticArgName::DocumentColumn,
-            DiagnosticArgValue::Count(column),
-        )
+        Self::new(DiagnosticArgName::DocumentColumn, DiagnosticArgValue::Count(column))
     }
 }
 

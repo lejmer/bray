@@ -31,7 +31,9 @@ pub(in crate::analysis::guarantee) fn check_scope_cleanup<C: CheckerRequestConte
     dependencies: &mut Vec<ExecutionDependency>,
     diagnostics: &mut DiagnosticBag,
 ) -> Result<bool, CheckerQueryError<C::UpstreamError>> {
-    let mut valid = flow.exit(bray_bound_tree::StorageExitPoint::new(scope, exit)).is_none_or(|plan| !plan.is_recovered());
+    let mut valid = flow
+        .exit(bray_bound_tree::StorageExitPoint::new(scope, exit))
+        .is_none_or(|plan| !plan.is_recovered());
 
     let Some(reached) = reached else {
         return Ok(valid);

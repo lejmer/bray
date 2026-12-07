@@ -1,7 +1,6 @@
 use bray_syntax::{
-    BlockExpressionSyntax, BlockExpressionSyntaxBuilder, BlockItemSyntax, BlockItemSyntaxBuilder,
-    ExpressionSyntax, LocalBindingDeclarationSyntax, SequencedExpressionSyntax, SyntaxKind,
-    SyntaxToken,
+    BlockExpressionSyntax, BlockExpressionSyntaxBuilder, BlockItemSyntax, BlockItemSyntaxBuilder, ExpressionSyntax,
+    LocalBindingDeclarationSyntax, SequencedExpressionSyntax, SyntaxKind, SyntaxToken,
 };
 
 use super::expression::EXPRESSION_START_KINDS;
@@ -36,13 +35,9 @@ impl Parser {
         let start = self.peek().full_range().start();
         let mut builder = BlockExpressionSyntax::builder(self.syntax_source(), start);
 
-        self.parse_braced_body_contents(
-            &mut builder,
-            at_missing_open_boundary,
-            |parser, builder| {
-                parser.parse_block_items(builder);
-            },
-        );
+        self.parse_braced_body_contents(&mut builder, at_missing_open_boundary, |parser, builder| {
+            parser.parse_block_items(builder);
+        });
 
         builder.build()
     }
@@ -72,8 +67,7 @@ impl Parser {
         } else if self.at_constant_declaration_start() {
             builder.push_constant_declaration(self.parse_constant_declaration());
         } else if self.at(SyntaxKind::EachKeyword) {
-            builder
-                .push_generator_iteration_expression(self.parse_generator_iteration_expression());
+            builder.push_generator_iteration_expression(self.parse_generator_iteration_expression());
         } else if self.at_block_expression_item_start() {
             self.parse_expression_block_item(&mut builder);
         } else {
@@ -96,9 +90,7 @@ impl Parser {
 
         let mut at_pattern_boundary = Parser::at_local_binding_pattern_boundary;
 
-        builder.push_irrefutable_pattern(
-            self.parse_irrefutable_pattern_until(&mut at_pattern_boundary),
-        );
+        builder.push_irrefutable_pattern(self.parse_irrefutable_pattern_until(&mut at_pattern_boundary));
 
         if has_let && self.at(SyntaxKind::ColonToken) {
             let mut at_type_boundary = Parser::at_local_binding_type_boundary;
@@ -137,10 +129,7 @@ impl Parser {
         builder.push_sequenced_expression(self.parse_sequenced_expression(expression));
     }
 
-    fn parse_sequenced_expression(
-        &mut self,
-        expression: ExpressionSyntax,
-    ) -> SequencedExpressionSyntax {
+    fn parse_sequenced_expression(&mut self, expression: ExpressionSyntax) -> SequencedExpressionSyntax {
         let start = expression.full_range().start();
         let mut builder = SequencedExpressionSyntax::builder(self.syntax_source(), start);
 
@@ -168,19 +157,15 @@ impl Parser {
     }
 
     fn at_local_binding_pattern_boundary(&mut self) -> bool {
-        self.at_any(&LOCAL_BINDING_PATTERN_BOUNDARY_KINDS)
-            || self.at_following_block_declaration_start()
+        self.at_any(&LOCAL_BINDING_PATTERN_BOUNDARY_KINDS) || self.at_following_block_declaration_start()
     }
 
     fn at_local_binding_type_boundary(&mut self) -> bool {
-        self.at_any(&LOCAL_BINDING_TYPE_BOUNDARY_KINDS)
-            || self.at_following_block_declaration_start()
+        self.at_any(&LOCAL_BINDING_TYPE_BOUNDARY_KINDS) || self.at_following_block_declaration_start()
     }
 
     fn at_block_item_end_or_following_declaration(&mut self) -> bool {
-        self.at_any(&BLOCK_ITEM_END_KINDS)
-            || self.at_following_block_declaration_start()
-            || self.at_discard_shorthand()
+        self.at_any(&BLOCK_ITEM_END_KINDS) || self.at_following_block_declaration_start() || self.at_discard_shorthand()
     }
 
     /// A following expression is a new item, so a missing semicolon does not drop it.
@@ -193,9 +178,7 @@ impl Parser {
     }
 
     fn at_following_block_declaration_start(&mut self) -> bool {
-        self.at(SyntaxKind::LetKeyword)
-            || self.at(SyntaxKind::EachKeyword)
-            || self.at_constant_declaration_start()
+        self.at(SyntaxKind::LetKeyword) || self.at(SyntaxKind::EachKeyword) || self.at_constant_declaration_start()
     }
 
     fn at_block_expression_item_start(&mut self) -> bool {
@@ -216,14 +199,12 @@ mod tests {
 
     #[test]
     fn discard_shorthand_reuses_the_local_pattern_syntax_without_a_let_token() {
-        let text =
-            "{ _ = first(); _ /* acknowledgement */ = trusted second(); let _: Value = third(); }";
+        let text = "{ _ = first(); _ /* acknowledgement */ = trusted second(); let _: Value = third(); }";
 
         let sources = source_store([text]);
         let mut parser = Parser::new(source(&sources, 0));
 
-        let block = parser
-            .parse_block_expression_until(&mut |parser| parser.at(SyntaxKind::EndOfFileToken));
+        let block = parser.parse_block_expression_until(&mut |parser| parser.at(SyntaxKind::EndOfFileToken));
 
         assert!(parser.finish().is_empty());
         assert_eq!(block.full_text(), text);
@@ -254,8 +235,7 @@ mod tests {
             let sources = source_store([text]);
             let mut parser = Parser::new(source(&sources, 0));
 
-            let block = parser
-                .parse_block_expression_until(&mut |parser| parser.at(SyntaxKind::EndOfFileToken));
+            let block = parser.parse_block_expression_until(&mut |parser| parser.at(SyntaxKind::EndOfFileToken));
 
             assert!(!parser.finish().is_empty(), "{text}");
             assert_eq!(block.full_text(), text);
@@ -293,16 +273,11 @@ mod tests {
             let sources = source_store([text]);
             let mut parser = Parser::new(source(&sources, 0));
 
-            let block = parser
-                .parse_block_expression_until(&mut |parser| parser.at(SyntaxKind::EndOfFileToken));
+            let block = parser.parse_block_expression_until(&mut |parser| parser.at(SyntaxKind::EndOfFileToken));
 
             assert!(!parser.finish().is_empty(), "{text}");
 
-            assert!(
-                block
-                    .block_items()
-                    .all(|item| item.local_binding_declaration().is_none())
-            );
+            assert!(block.block_items().all(|item| item.local_binding_declaration().is_none()));
 
             assert_eq!(block.full_text(), text);
         }
@@ -318,8 +293,7 @@ mod tests {
             let sources = source_store([source_text]);
             let mut parser = Parser::new(source(&sources, 0));
 
-            parser
-                .parse_block_expression_until(&mut |parser| parser.at(SyntaxKind::EndOfFileToken));
+            parser.parse_block_expression_until(&mut |parser| parser.at(SyntaxKind::EndOfFileToken));
 
             assert!(parser.finish().is_empty(), "{source_text}");
         }
@@ -331,16 +305,12 @@ mod tests {
         let sources = source_store([source_text]);
         let mut parser = Parser::new(source(&sources, 0));
 
-        let block = parser
-            .parse_block_expression_until(&mut |parser| parser.at(SyntaxKind::EndOfFileToken));
+        let block = parser.parse_block_expression_until(&mut |parser| parser.at(SyntaxKind::EndOfFileToken));
 
         assert!(parser.finish().is_empty());
         assert!(!block.is_recovered());
 
-        let item = block
-            .block_items()
-            .next()
-            .expect("internal call must remain in the block");
+        let item = block.block_items().next().expect("internal call must remain in the block");
 
         assert!(item.sequenced_expression().is_some());
         assert_eq!(block.full_text(), source_text);
@@ -354,8 +324,7 @@ mod tests {
         let snapshot = source(&sources, 0);
         let mut parser = Parser::new(snapshot);
 
-        let block = parser
-            .parse_block_expression_until(&mut |parser| parser.at(SyntaxKind::EndOfFileToken));
+        let block = parser.parse_block_expression_until(&mut |parser| parser.at(SyntaxKind::EndOfFileToken));
 
         let diagnostics = parser.finish();
         let items = block.block_items().collect::<Vec<_>>();
@@ -385,9 +354,7 @@ mod tests {
         assert!(constant_item.constant_declaration().is_some());
 
         assert_eq!(
-            sequence
-                .expression()
-                .map(|expression| expression.full_text()),
+            sequence.expression().map(|expression| expression.full_text()),
             Some(String::from("value + Answer"))
         );
 
@@ -413,8 +380,7 @@ mod tests {
         let snapshot = source(&sources, 0);
         let mut parser = Parser::new(snapshot);
 
-        let block = parser
-            .parse_block_expression_until(&mut |parser| parser.at(SyntaxKind::EndOfFileToken));
+        let block = parser.parse_block_expression_until(&mut |parser| parser.at(SyntaxKind::EndOfFileToken));
 
         let diagnostics = parser.finish();
         let items = block.block_items().collect::<Vec<_>>();
@@ -461,8 +427,7 @@ mod tests {
         let snapshot = source(&sources, 0);
         let mut parser = Parser::new(snapshot);
 
-        let block = parser
-            .parse_block_expression_until(&mut |parser| parser.at(SyntaxKind::EndOfFileToken));
+        let block = parser.parse_block_expression_until(&mut |parser| parser.at(SyntaxKind::EndOfFileToken));
 
         let diagnostics = parser.finish();
         let items = block.block_items().collect::<Vec<_>>();
@@ -496,8 +461,7 @@ mod tests {
             let insertion = marker_offset(&source_text, "let");
             let mut parser = Parser::new(snapshot);
 
-            let block = parser
-                .parse_block_expression_until(&mut |parser| parser.at(SyntaxKind::EndOfFileToken));
+            let block = parser.parse_block_expression_until(&mut |parser| parser.at(SyntaxKind::EndOfFileToken));
 
             let diagnostics = parser.finish();
             let items = block.block_items().collect::<Vec<_>>();
@@ -517,10 +481,7 @@ mod tests {
             assert!(!expression.is_block_shaped(), "{expression_text}");
             assert!(sequence.semicolon_token().is_missing(), "{expression_text}");
 
-            assert_eq!(
-                sequence.semicolon_token().range(),
-                TextRange::empty(insertion)
-            );
+            assert_eq!(sequence.semicolon_token().range(), TextRange::empty(insertion));
 
             assert!(following_item.local_binding_declaration().is_some());
             assert_eq!(block.full_text(), source_text);
@@ -541,8 +502,7 @@ mod tests {
         let insertion = marker_offset(source_text, "}");
         let mut parser = Parser::new(snapshot);
 
-        let block = parser
-            .parse_block_expression_until(&mut |parser| parser.at(SyntaxKind::EndOfFileToken));
+        let block = parser.parse_block_expression_until(&mut |parser| parser.at(SyntaxKind::EndOfFileToken));
 
         let diagnostics = parser.finish();
         let items = block.block_items().collect::<Vec<_>>();
@@ -557,17 +517,11 @@ mod tests {
 
         assert!(sequence.semicolon_token().is_missing());
 
-        assert_eq!(
-            sequence.semicolon_token().range(),
-            TextRange::empty(insertion)
-        );
+        assert_eq!(sequence.semicolon_token().range(), TextRange::empty(insertion));
 
         assert_eq!(block.full_text(), source_text);
 
-        assert_eq!(
-            diagnostic_kinds(&diagnostics),
-            [DiagnosticKind::SyntaxExpectedToken]
-        );
+        assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::SyntaxExpectedToken]);
     }
 
     #[test]
@@ -580,8 +534,7 @@ mod tests {
 
         let mut parser = Parser::new(snapshot);
 
-        let block = parser
-            .parse_block_expression_until(&mut |parser| parser.at(SyntaxKind::EndOfFileToken));
+        let block = parser.parse_block_expression_until(&mut |parser| parser.at(SyntaxKind::EndOfFileToken));
 
         let diagnostics = parser.finish();
         let items = block.block_items().collect::<Vec<_>>();
@@ -602,10 +555,7 @@ mod tests {
         assert!(semicolon_token.is_missing());
         assert_eq!(semicolon_token.range(), TextRange::empty(insertion));
 
-        assert_eq!(
-            diagnostic_kinds(&diagnostics),
-            [DiagnosticKind::SyntaxExpectedToken]
-        );
+        assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::SyntaxExpectedToken]);
     }
 
     #[test]
@@ -617,8 +567,7 @@ mod tests {
 
         let mut parser = Parser::new(snapshot);
 
-        let block = parser
-            .parse_block_expression_until(&mut |parser| parser.at(SyntaxKind::EndOfFileToken));
+        let block = parser.parse_block_expression_until(&mut |parser| parser.at(SyntaxKind::EndOfFileToken));
 
         let diagnostics = parser.finish();
         let items = block.block_items().collect::<Vec<_>>();
@@ -637,10 +586,7 @@ mod tests {
         assert_eq!(skipped.full_text(), "$; ");
         assert!(sequence_item.sequenced_expression().is_some());
 
-        assert_eq!(
-            diagnostic_kinds(&diagnostics),
-            [DiagnosticKind::LexicalInvalidCharacter]
-        );
+        assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::LexicalInvalidCharacter]);
     }
 
     #[test]
@@ -649,8 +595,7 @@ mod tests {
             let sources = source_store([source_text]);
             let mut parser = Parser::new(source(&sources, 0));
 
-            let block = parser
-                .parse_block_expression_until(&mut |parser| parser.at(SyntaxKind::EndOfFileToken));
+            let block = parser.parse_block_expression_until(&mut |parser| parser.at(SyntaxKind::EndOfFileToken));
 
             let diagnostics = parser.finish();
             let items = block.block_items().collect::<Vec<_>>();
@@ -684,8 +629,7 @@ mod tests {
             let sources = source_store([source_text]);
             let mut parser = Parser::new(source(&sources, 0));
 
-            parser
-                .parse_block_expression_until(&mut |parser| parser.at(SyntaxKind::EndOfFileToken));
+            parser.parse_block_expression_until(&mut |parser| parser.at(SyntaxKind::EndOfFileToken));
 
             assert_eq!(
                 diagnostic_kinds(&parser.finish()),

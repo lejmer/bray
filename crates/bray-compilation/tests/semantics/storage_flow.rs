@@ -2,8 +2,8 @@ use crate::support::fixtures::custom_index_storage_compilation;
 use crate::test_support::{compilation, source_callable_body_key};
 use bray_bound_tree::{BoundDependencySubject, StorageAccessPurpose};
 use bray_diagnostics::{
-    DiagnosticArgName, DiagnosticArgValue, DiagnosticKind, DiagnosticRelatedLocationKind,
-    DiagnosticStorageProjection, DiagnosticStorageRoot,
+    DiagnosticArgName, DiagnosticArgValue, DiagnosticKind, DiagnosticRelatedLocationKind, DiagnosticStorageProjection,
+    DiagnosticStorageRoot,
 };
 use bray_testing::assert_goal_state_diagnostic_kind;
 
@@ -35,21 +35,30 @@ fn storage_errors_in_both_branches_publish_in_graph_order() {
     let key = crate::test_support::source_function_body_key(&compilation, "caller");
     let checked = compilation.storage_flow(key).expect("fixture caller checks storage");
 
-    let rejected = checked.diagnostics().errors().enumerate().map(|(index, diagnostic)| {
-        assert_eq!(diagnostic.kind(), DiagnosticKind::CheckingUseOfMovedStorage);
-        assert_eq!(diagnostic.id(), bray_diagnostics::DiagnosticId::from_index(index));
+    let rejected = checked
+        .diagnostics()
+        .errors()
+        .enumerate()
+        .map(|(index, diagnostic)| {
+            assert_eq!(diagnostic.kind(), DiagnosticKind::CheckingUseOfMovedStorage);
+            assert_eq!(diagnostic.id(), bray_diagnostics::DiagnosticId::from_index(index));
 
-        let [origin] = diagnostic.related_locations() else {
-            panic!("moved use has one origin: {diagnostic:?}");
-        };
+            let [origin] = diagnostic.related_locations() else {
+                panic!("moved use has one origin: {diagnostic:?}");
+            };
 
-        assert_eq!(origin.kind(), DiagnosticRelatedLocationKind::MoveOrigin);
+            assert_eq!(origin.kind(), DiagnosticRelatedLocationKind::MoveOrigin);
 
-        (
-            diagnostic.primary_span().expect("rejected move has a source span").start().bytes() as usize,
-            origin.span().start().bytes() as usize,
-        )
-    }).collect::<Vec<_>>();
+            (
+                diagnostic
+                    .primary_span()
+                    .expect("rejected move has a source span")
+                    .start()
+                    .bytes() as usize,
+                origin.span().start().bytes() as usize,
+            )
+        })
+        .collect::<Vec<_>>();
 
     let expected = ["left", "right"].map(|name| {
         let assertion = format!("assert({name} matches");
@@ -114,39 +123,67 @@ fn repeated_scoped_exit_operations_capture_the_actual_borrow_separately() {
     "#;
 
     for expected in [false, true] {
-        let source = source.replace("$EXPECTED", if expected { "true" } else { "false" });
+        let source = source.replace(
+            "$EXPECTED",
+            if expected {
+                "true"
+            } else {
+                "false"
+            },
+        );
+
         let compilation = compilation(&source);
         let key = crate::test_support::source_function_body_key(&compilation, "caller");
         let checked = compilation.storage_flow(key.clone()).expect("fixture caller checks storage");
 
         assert!(!checked.diagnostics().has_errors(), "{:?}", checked.diagnostics());
 
-        let origins = checked.value().input_admissions().flat_map(|(_, _, captures)| captures)
+        let origins = checked
+            .value()
+            .input_admissions()
+            .flat_map(|(_, _, captures)| captures)
             .flat_map(|capture| {
                 capture.value.component_projections().filter_map(move |projection| {
-                    capture.value.project(projection).known_address().map(|address| address.origin.clone())
+                    capture
+                        .value
+                        .project(projection)
+                        .known_address()
+                        .map(|address| address.origin.clone())
                 })
-            }).collect::<std::collections::BTreeSet<_>>();
+            })
+            .collect::<std::collections::BTreeSet<_>>();
 
         let plan = compilation.storage_plan(key.clone()).expect("fixture caller plans its inputs");
         let values = compilation.semantic_value_store().expect("fixture types are checked");
 
-        let endpoints = plan.value().identity_entries().filter_map(|(id, identity)| {
-            if !matches!(identity, bray_bound_tree::StorageIdentity::Parameter(_)) { return None; }
+        let endpoints = plan
+            .value()
+            .identity_entries()
+            .filter_map(|(id, identity)| {
+                if !matches!(identity, bray_bound_tree::StorageIdentity::Parameter(_)) {
+                    return None;
+                }
 
-            let ty = plan.value().identity_type(id).expect("parameter has its checked type");
+                let ty = plan.value().identity_type(id).expect("parameter has its checked type");
 
-            matches!(values.type_data(ty), bray_symbols::TypeData::Borrow { .. }).then(|| {
-                bray_bound_tree::StorageOrigin::entry(bray_bound_tree::StoragePath::root(id), bray_symbols::DependencyReferenceKind::Borrow)
+                matches!(values.type_data(ty), bray_symbols::TypeData::Borrow { .. }).then(|| {
+                    bray_bound_tree::StorageOrigin::entry(
+                        bray_bound_tree::StoragePath::root(id),
+                        bray_symbols::DependencyReferenceKind::Borrow,
+                    )
+                })
             })
-        }).collect::<std::collections::BTreeSet<_>>();
+            .collect::<std::collections::BTreeSet<_>>();
 
         assert_eq!(endpoints.len(), 2);
         assert_eq!(origins, endpoints);
 
         let execution = compilation.execution_properties(key).expect("fixture caller checks totality");
 
-        assert_eq!(execution.value().properties.contains(&bray_symbols::ExecutionProperty::Total), !expected);
+        assert_eq!(
+            execution.value().properties.contains(&bray_symbols::ExecutionProperty::Total),
+            !expected
+        );
 
         let errors = execution.diagnostics().errors().collect::<Vec<_>>();
 
@@ -158,7 +195,11 @@ fn repeated_scoped_exit_operations_capture_the_actual_borrow_separately() {
             assert_eq!(error.kind(), DiagnosticKind::CheckingExecutionGuaranteeNotProven);
 
             assert_eq!(
-                error.primary_span().expect("totality rejection has a source span").start().bytes() as usize,
+                error
+                    .primary_span()
+                    .expect("totality rejection has a source span")
+                    .start()
+                    .bytes() as usize,
                 source.rfind("executes(total)").expect("caller declares totality") + "executes(".len(),
             );
         } else {
@@ -189,8 +230,13 @@ fn a_panicking_call_keeps_its_checked_inputs_without_a_normal_completion() {
     let key = crate::test_support::source_function_body_key(&compilation, "caller");
     let bound = compilation.bound_unit(key.clone()).expect("fixture caller binds");
 
-    let invocation = bound.value().tree().expressions()
-        .find_map(|(expression, bound)| matches!(bound, bray_bound_tree::BoundExpression::Call(_)).then_some(expression.into()))
+    let invocation = bound
+        .value()
+        .tree()
+        .expressions()
+        .find_map(|(expression, bound)| {
+            matches!(bound, bray_bound_tree::BoundExpression::Call(_)).then_some(expression.into())
+        })
         .expect("fixture caller invokes stop");
 
     let checked = compilation.storage_flow(key).expect("fixture caller checks storage");
@@ -201,11 +247,15 @@ fn a_panicking_call_keeps_its_checked_inputs_without_a_normal_completion() {
 
     assert!(!flow.invocation_completes(invocation));
 
-    assert!(flow.input_admissions().any(|(_, producer, captures)| {
-        producer.is_none() && matches!(captures, [capture]
+    assert!(
+        flow.input_admissions().any(|(_, producer, captures)| {
+            producer.is_none()
+                && matches!(captures, [capture]
             if capture.input == bray_symbols::SymbolOrdinal::new(0)
                 && capture.value.known_address().is_some())
-    }), "the reached call retains its evaluated input");
+        }),
+        "the reached call retains its evaluated input"
+    );
 }
 
 #[test]
@@ -249,8 +299,7 @@ fn retained_scoped_exit_errors_keep_borrowed_origins_alive() {
         assert_eq!(
             diagnostics
                 .iter()
-                .any(|diagnostic| diagnostic.kind()
-                    == DiagnosticKind::CheckingEscapingStorageDependency),
+                .any(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingEscapingStorageDependency),
             escapes,
             "{parameter}: {diagnostics:#?}"
         );
@@ -358,24 +407,17 @@ fn operator_reports_preserve_the_same_operand_borrows_as_method_calls() {
             let application = compilation(&source);
             let diagnostics = application.check_diagnostics();
 
-            assert_eq!(
-                diagnostics.has_errors(),
-                expected.is_some(),
-                "{invocation}: {diagnostics:#?}"
-            );
+            assert_eq!(diagnostics.has_errors(), expected.is_some(), "{invocation}: {diagnostics:#?}");
 
             if let Some(expected) = expected {
                 // A future conflicting write can also make the retained output
                 // inadmissible at invocation, before storage flow reaches that write.
                 if expected == DiagnosticKind::CheckingConflictingBorrow
-                    && diagnostics.iter().any(|diagnostic| {
-                        diagnostic.kind() == DiagnosticKind::CheckingEscapingStorageDependency
-                    })
+                    && diagnostics
+                        .iter()
+                        .any(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingEscapingStorageDependency)
                 {
-                    assert_goal_state_diagnostic_kind(
-                        diagnostics,
-                        DiagnosticKind::CheckingEscapingStorageDependency,
-                    );
+                    assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingEscapingStorageDependency);
                 } else {
                     assert_goal_state_diagnostic_kind(diagnostics, expected);
                 }
@@ -571,9 +613,11 @@ fn storage_flow_rejects_mutation_without_parameter_authority() {
         Err(error) => panic!("storage-flow checking must publish: {error:?}"),
     };
 
-    assert!(analysis.value().operations().iter().any(|operation| {
-        operation.status() == bray_bound_tree::StorageOperationStatus::MissingMutationAuthority
-    }));
+    assert!(
+        analysis.value().operations().iter().any(|operation| {
+            operation.status() == bray_bound_tree::StorageOperationStatus::MissingMutationAuthority
+        })
+    );
 
     assert!(
         analysis
@@ -583,10 +627,7 @@ fn storage_flow_rejects_mutation_without_parameter_authority() {
             .is_some()
     );
 
-    assert_goal_state_diagnostic_kind(
-        analysis.diagnostics(),
-        DiagnosticKind::CheckingMissingMutationAuthority,
-    );
+    assert_goal_state_diagnostic_kind(analysis.diagnostics(), DiagnosticKind::CheckingMissingMutationAuthority);
 }
 
 #[test]
@@ -607,9 +648,11 @@ fn storage_flow_rejects_mutable_borrow_without_parameter_authority() {
         Err(error) => panic!("storage-flow checking must publish: {error:?}"),
     };
 
-    assert!(analysis.value().operations().iter().any(|operation| {
-        operation.status() == bray_bound_tree::StorageOperationStatus::MissingMutationAuthority
-    }));
+    assert!(
+        analysis.value().operations().iter().any(|operation| {
+            operation.status() == bray_bound_tree::StorageOperationStatus::MissingMutationAuthority
+        })
+    );
 
     assert!(
         analysis
@@ -639,10 +682,13 @@ fn storage_flow_accepts_mutation_through_mutable_borrow_parameter() {
 
     assert!(!analysis.diagnostics().has_errors(), "{analysis:?}");
 
-    assert!(analysis.value().operations().iter().any(|operation| {
-        operation.purpose() == StorageAccessPurpose::Assignment
-            && operation.status() == bray_bound_tree::StorageOperationStatus::Valid
-    }), "{analysis:?}");
+    assert!(
+        analysis.value().operations().iter().any(|operation| {
+            operation.purpose() == StorageAccessPurpose::Assignment
+                && operation.status() == bray_bound_tree::StorageOperationStatus::Valid
+        }),
+        "{analysis:?}"
+    );
 }
 
 #[test]
@@ -662,9 +708,11 @@ fn storage_flow_rejects_mutation_through_shared_borrow_parameter() {
         Err(error) => panic!("storage-flow checking must publish: {error:?}"),
     };
 
-    assert!(analysis.value().operations().iter().any(|operation| {
-        operation.status() == bray_bound_tree::StorageOperationStatus::MissingMutationAuthority
-    }));
+    assert!(
+        analysis.value().operations().iter().any(|operation| {
+            operation.status() == bray_bound_tree::StorageOperationStatus::MissingMutationAuthority
+        })
+    );
 }
 
 #[test]
@@ -707,10 +755,7 @@ fn storage_flow_rejects_use_after_move() {
 
     bray_testing::assert_goal_state_diagnostic(diagnostic);
 
-    assert_goal_state_diagnostic_kind(
-        analysis.diagnostics(),
-        DiagnosticKind::CheckingUseOfMovedStorage,
-    );
+    assert_goal_state_diagnostic_kind(analysis.diagnostics(), DiagnosticKind::CheckingUseOfMovedStorage);
 
     assert!(
         diagnostic
@@ -758,7 +803,9 @@ fn a_value_moved_out_through_a_loan_stays_moved_after_the_loan_ends() {
     let diagnostics = compilation.check_diagnostics();
 
     assert!(
-        diagnostics.iter().any(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingUseOfMovedStorage),
+        diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingUseOfMovedStorage),
         "{diagnostics:#?}"
     );
 }
@@ -778,10 +825,7 @@ fn storage_flow_rejects_moving_a_value_through_a_shared_borrow() {
         .storage_flow(source_callable_body_key(&compilation))
         .unwrap_or_else(|error| panic!("borrowed move storage flow must publish: {error:?}"));
 
-    assert_goal_state_diagnostic_kind(
-        flow.diagnostics(),
-        DiagnosticKind::CheckingMissingStorageOwnership,
-    );
+    assert_goal_state_diagnostic_kind(flow.diagnostics(), DiagnosticKind::CheckingMissingStorageOwnership);
 
     let diagnostic = flow
         .diagnostics()
@@ -793,9 +837,7 @@ fn storage_flow_rejects_moving_a_value_through_a_shared_borrow() {
         .args()
         .iter()
         .find_map(|arg| match (arg.name(), arg.value()) {
-            (DiagnosticArgName::StorageAccess, DiagnosticArgValue::StorageAccess(access)) => {
-                Some(access)
-            }
+            (DiagnosticArgName::StorageAccess, DiagnosticArgValue::StorageAccess(access)) => Some(access),
             _ => None,
         })
         .unwrap_or_else(|| panic!("custom-index move must retain its exact access"));
@@ -865,9 +907,7 @@ fn storage_flow_diagnostics_retain_nested_projection_paths() {
         .args()
         .iter()
         .find_map(|arg| match (arg.name(), arg.value()) {
-            (DiagnosticArgName::StorageAccess, DiagnosticArgValue::StorageAccess(access)) => {
-                Some(access)
-            }
+            (DiagnosticArgName::StorageAccess, DiagnosticArgValue::StorageAccess(access)) => Some(access),
             _ => None,
         })
         .unwrap_or_else(|| panic!("nested use must retain its exact storage access"));
@@ -876,10 +916,7 @@ fn storage_flow_diagnostics_retain_nested_projection_paths() {
         matches!(projection, DiagnosticStorageProjection::ProductField(name) if name == "inner")
     }));
 
-    assert_goal_state_diagnostic_kind(
-        flow.diagnostics(),
-        DiagnosticKind::CheckingUseOfMovedStorage,
-    );
+    assert_goal_state_diagnostic_kind(flow.diagnostics(), DiagnosticKind::CheckingUseOfMovedStorage);
 }
 
 #[test]
@@ -939,19 +976,28 @@ fn storage_flow_allows_assignment_to_reinitialize_moved_storage() {
 
     let operations = analysis.value().operations();
 
-    let assignment = operations.iter().find(|operation| {
-        operation.purpose() == StorageAccessPurpose::Assignment
-            && operation.status() == bray_bound_tree::StorageOperationStatus::Valid
-    }).expect("assignment reinitializes the moved owner");
+    let assignment = operations
+        .iter()
+        .find(|operation| {
+            operation.purpose() == StorageAccessPurpose::Assignment
+                && operation.status() == bray_bound_tree::StorageOperationStatus::Valid
+        })
+        .expect("assignment reinitializes the moved owner");
 
-    let root = plan.value().root_identity(assignment.access()).expect("assignment targets local storage");
+    let root = plan
+        .value()
+        .root_identity(assignment.access())
+        .expect("assignment targets local storage");
 
     for purpose in [StorageAccessPurpose::Move, StorageAccessPurpose::Copy] {
-        assert!(operations.iter().any(|operation| {
-            operation.purpose() == purpose
-                && operation.status() == bray_bound_tree::StorageOperationStatus::Valid
-                && plan.value().root_identity(operation.access()) == Some(root)
-        }), "{purpose:?}: {analysis:?}");
+        assert!(
+            operations.iter().any(|operation| {
+                operation.purpose() == purpose
+                    && operation.status() == bray_bound_tree::StorageOperationStatus::Valid
+                    && plan.value().root_identity(operation.access()) == Some(root)
+            }),
+            "{purpose:?}: {analysis:?}"
+        );
     }
 }
 
@@ -1075,23 +1121,24 @@ fn native_callbacks_consume_only_their_implicit_report_outputs() {
         let application = compilation(&source);
         let diagnostics = application.check_diagnostics();
 
-        assert!(
-            !diagnostics.has_errors(),
-            "native={native}: {diagnostics:#?}"
-        );
+        assert!(!diagnostics.has_errors(), "native={native}: {diagnostics:#?}");
 
         let contracts = application
-            .dependency_contracts(crate::test_support::source_function_body_key(
-                &application,
-                "invoke",
-            ))
+            .dependency_contracts(crate::test_support::source_function_body_key(&application, "invoke"))
             .expect("fixture `dependency_contracts` call must succeed");
 
-        let calls = contracts.value().calls().iter().filter_map(|(occurrence, call)| {
-            matches!(occurrence, bray_bound_tree::BoundExecutionSite::Node(
-                bray_bound_tree::AnyBoundNodeId::Expression(_)
-            )).then_some(call)
-        }).collect::<Vec<_>>();
+        let calls = contracts
+            .value()
+            .calls()
+            .iter()
+            .filter_map(|(occurrence, call)| {
+                matches!(
+                    occurrence,
+                    bray_bound_tree::BoundExecutionSite::Node(bray_bound_tree::AnyBoundNodeId::Expression(_))
+                )
+                .then_some(call)
+            })
+            .collect::<Vec<_>>();
 
         let [call] = calls.as_slice() else {
             panic!("callback body retains its explicit invocation contract");
@@ -1186,15 +1233,14 @@ fn operation_cleanup_native_fixture_lowers_its_checked_inputs() {
 
     let key = crate::test_support::source_function_body_key(&application, "main");
 
-    let lowered = application
-        .lowered_unit(key)
-        .expect("fixture callable must lower successfully");
+    let lowered = application.lowered_unit(key).expect("fixture callable must lower successfully");
 
     let mir = crate::test_support::lowered_mir(&lowered);
 
     assert!(
         mir.is_valid(),
-        "operation cleanup fixture must publish valid MIR: {:?}", mir.key()
+        "operation cleanup fixture must publish valid MIR: {:?}",
+        mir.key()
     );
 
     let mut defaults = 0;
@@ -1212,20 +1258,14 @@ fn operation_cleanup_native_fixture_lowers_its_checked_inputs() {
             assert!(
                 matches!(
                     block.terminator().kind(),
-                    bray_ir::MirTerminatorKind::CheckCallOutcome {
-                        completed_report: Some(_),
-                        ..
-                    }
+                    bray_ir::MirTerminatorKind::CheckCallOutcome { completed_report: Some(_), .. }
                 ),
                 "each report-producing default retains its own checked input outcome"
             );
         }
     }
 
-    assert_eq!(
-        defaults, 3,
-        "callable, struct and union defaults are covered"
-    );
+    assert_eq!(defaults, 3, "callable, struct and union defaults are covered");
 }
 
 #[test]
@@ -1332,10 +1372,7 @@ fn assignment_publication_distinguishes_owned_slots_from_borrowed_input_referent
             .expect("a settled assignment must retain its established origin");
 
         assert_eq!(
-            matches!(
-                target.origin,
-                bray_bound_tree::StorageOrigin::Entry { layer: 1, .. }
-            ),
+            matches!(target.origin, bray_bound_tree::StorageOrigin::Entry { layer: 1, .. }),
             borrowed
         );
 
@@ -1362,10 +1399,7 @@ fn iteration_source_recovery_preserves_syntax_diagnostics() {
     }
 
     for fold in ["all", "any"] {
-        cases.push((
-            format!("_ = {fold}({producer};"),
-            format!("_ = {fold}({producer});"),
-        ));
+        cases.push((format!("_ = {fold}({producer};"), format!("_ = {fold}({producer});")));
     }
 
     for (malformed, valid) in cases {
@@ -1422,7 +1456,7 @@ fn recovered_scoped_bodies_report_only_their_body_diagnostic() {
                 ("", vec![DiagnosticKind::BindingUndeclaredDependency]),
             ] {
                 let source = format!(
-                r#"
+                    r#"
                 module api {{ func read() -> i32 {{ return 1; }} }}
 
                 module app

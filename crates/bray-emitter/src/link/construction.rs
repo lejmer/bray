@@ -2,11 +2,10 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use bray_linker::{
-    DebugLinkPolicy, LinkInputBuildError, LinkInputId, LinkInputKind, LinkInputMode,
-    LinkInputProvenance, LinkInputSource, LinkInputSpec, LinkPlan, LinkPlanBuildError,
-    LinkPlanBuilder, LinkPlanSelectionError, LinkPolicy, LinkStartupMode, LinkedArtifactKind,
-    LinkedProductKind, Linker, LinkerDriverIdentity, PlannedLinkedArtifact, StagingDestination,
-    StagingDestinationBuildError, StagingDestinationId, StagingPathKey,
+    DebugLinkPolicy, LinkInputBuildError, LinkInputId, LinkInputKind, LinkInputMode, LinkInputProvenance,
+    LinkInputSource, LinkInputSpec, LinkPlan, LinkPlanBuildError, LinkPlanBuilder, LinkPlanSelectionError, LinkPolicy,
+    LinkStartupMode, LinkedArtifactKind, LinkedProductKind, Linker, LinkerDriverIdentity, PlannedLinkedArtifact,
+    StagingDestination, StagingDestinationBuildError, StagingDestinationId, StagingPathKey,
 };
 use bray_target::TargetIdentity;
 
@@ -182,27 +181,21 @@ impl<'plan> LinkPlanConstructor<'plan> {
         self.push_product_inputs();
 
         if let Some((artifact, _)) = self.staged_artifacts.pop_first() {
-            return Err(LinkPlanConstructionError::UnexpectedStagedArtifact(
-                artifact,
-            ));
+            return Err(LinkPlanConstructionError::UnexpectedStagedArtifact(artifact));
         }
 
         if let Some((artifact, _)) = self.output_staging.pop_first() {
             return Err(LinkPlanConstructionError::UnexpectedOutputStaging(artifact));
         }
 
-        self.builder
-            .finish()
-            .map_err(LinkPlanConstructionError::InvalidLinkPlan)
+        self.builder.finish().map_err(LinkPlanConstructionError::InvalidLinkPlan)
     }
 
     fn push_startup_inputs(&mut self) -> Result<(), LinkPlanConstructionError> {
         // The link plan owns input specifications independently of the product-input borrow.
         for input in self.inputs.startup_inputs.iter().cloned() {
             if input.kind() != LinkInputKind::StartupObject {
-                return Err(LinkPlanConstructionError::InvalidStartupInputKind(
-                    input.kind(),
-                ));
+                return Err(LinkPlanConstructionError::InvalidStartupInputKind(input.kind()));
             }
 
             self.push_input(input)?;
@@ -219,9 +212,7 @@ impl<'plan> LinkPlanConstructor<'plan> {
         {
             let Some(path) = self.staged_artifacts.remove(planned.id()) else {
                 // Construction errors retain the Arc-backed artifact identity.
-                return Err(LinkPlanConstructionError::MissingStagedArtifact(
-                    planned.id().clone(),
-                ));
+                return Err(LinkPlanConstructionError::MissingStagedArtifact(planned.id().clone()));
             };
 
             let kind = match planned.id().kind() {
@@ -229,9 +220,7 @@ impl<'plan> LinkPlanConstructor<'plan> {
                 ArtifactKind::BackendBitcode => LinkInputKind::Bitcode,
                 _ => {
                     // Construction errors retain the Arc-backed artifact identity.
-                    return Err(LinkPlanConstructionError::UnsupportedStagedArtifact(
-                        planned.id().clone(),
-                    ));
+                    return Err(LinkPlanConstructionError::UnsupportedStagedArtifact(planned.id().clone()));
                 }
             };
 
@@ -254,12 +243,7 @@ impl<'plan> LinkPlanConstructor<'plan> {
             .inputs
             .native_inputs
             .iter()
-            .filter(|input| {
-                matches!(
-                    input.kind(),
-                    LinkInputKind::RelocatableObject | LinkInputKind::Bitcode
-                )
-            })
+            .filter(|input| matches!(input.kind(), LinkInputKind::RelocatableObject | LinkInputKind::Bitcode))
             .cloned()
             .collect::<Vec<_>>()
         {
@@ -279,9 +263,7 @@ impl<'plan> LinkPlanConstructor<'plan> {
                     | LinkInputKind::NativeLibrary
                     | LinkInputKind::Framework
             ) {
-                return Err(LinkPlanConstructionError::InvalidNativeInputKind(
-                    input.kind(),
-                ));
+                return Err(LinkPlanConstructionError::InvalidNativeInputKind(input.kind()));
             }
         }
 
@@ -315,9 +297,7 @@ impl<'plan> LinkPlanConstructor<'plan> {
         // The link plan owns input specifications independently of the product-input borrow.
         for input in self.inputs.termination_inputs.iter().cloned() {
             if input.kind() != LinkInputKind::TerminationObject {
-                return Err(LinkPlanConstructionError::InvalidTerminationInputKind(
-                    input.kind(),
-                ));
+                return Err(LinkPlanConstructionError::InvalidTerminationInputKind(input.kind()));
             }
 
             self.push_input(input)?;
@@ -337,9 +317,7 @@ impl<'plan> LinkPlanConstructor<'plan> {
         {
             let Some((kind, path, path_key)) = self.output_staging.remove(planned.id()) else {
                 // Construction errors retain the Arc-backed artifact identity.
-                return Err(LinkPlanConstructionError::MissingOutputStaging(
-                    planned.id().clone(),
-                ));
+                return Err(LinkPlanConstructionError::MissingOutputStaging(planned.id().clone()));
             };
 
             if !planned.id().kind().accepts_linked_kind(kind) {
@@ -350,18 +328,12 @@ impl<'plan> LinkPlanConstructor<'plan> {
                 });
             }
 
-            let destination = StagingDestination::try_new(
-                StagingDestinationId::new(destination_ordinal),
-                path,
-                path_key,
-            )
-            .map_err(LinkPlanConstructionError::InvalidOutputStaging)?;
+            let destination =
+                StagingDestination::try_new(StagingDestinationId::new(destination_ordinal), path, path_key)
+                    .map_err(LinkPlanConstructionError::InvalidOutputStaging)?;
 
-            self.builder.push_output(PlannedLinkedArtifact::new(
-                kind,
-                planned.requirement().linked(),
-                destination,
-            ));
+            self.builder
+                .push_output(PlannedLinkedArtifact::new(kind, planned.requirement().linked(), destination));
 
             destination_ordinal = destination_ordinal
                 .checked_add(1)
@@ -378,8 +350,7 @@ impl<'plan> LinkPlanConstructor<'plan> {
 
         if let Some(runtime) = &self.inputs.runtime {
             // The completed link plan owns the selected runtime artifact identity.
-            self.builder
-                .set_runtime_artifact(runtime.contract().artifact().clone());
+            self.builder.set_runtime_artifact(runtime.contract().artifact().clone());
         }
 
         if let Some(entry_point) = &self.inputs.entry_point {
@@ -426,10 +397,7 @@ fn link_policy(
     policy: LinkPolicy,
     outputs: &BTreeMap<ArtifactId, (LinkedArtifactKind, PathBuf, StagingPathKey)>,
 ) -> LinkPolicy {
-    let debug = if outputs
-        .values()
-        .any(|(kind, _, _)| *kind == LinkedArtifactKind::DebugCompanion)
-    {
+    let debug = if outputs.values().any(|(kind, _, _)| *kind == LinkedArtifactKind::DebugCompanion) {
         DebugLinkPolicy::Companion
     } else {
         policy.debug()
@@ -452,32 +420,23 @@ fn startup_mode(product: LinkedProductKind, inputs: &ProductLinkInputs) -> LinkS
         {
             LinkStartupMode::PlatformCompilerDriver
         }
-        LinkedProductKind::Executable | LinkedProductKind::SharedLibrary => {
-            LinkStartupMode::ExplicitInputs
-        }
+        LinkedProductKind::Executable | LinkedProductKind::SharedLibrary => LinkStartupMode::ExplicitInputs,
     }
 }
 
 fn is_ordinary_archive_input(input: &LinkInputSpec) -> bool {
-    input.kind() == LinkInputKind::Archive
-        && !matches!(input.provenance(), LinkInputProvenance::PlatformProvider(_))
+    input.kind() == LinkInputKind::Archive && !matches!(input.provenance(), LinkInputProvenance::PlatformProvider(_))
 }
 
 fn is_platform_provider_input(input: &LinkInputSpec) -> bool {
-    input.kind() == LinkInputKind::Archive
-        && matches!(input.provenance(), LinkInputProvenance::PlatformProvider(_))
+    input.kind() == LinkInputKind::Archive && matches!(input.provenance(), LinkInputProvenance::PlatformProvider(_))
 }
 
 fn is_native_library_input(input: &LinkInputSpec) -> bool {
-    matches!(
-        input.kind(),
-        LinkInputKind::NativeLibrary | LinkInputKind::Framework
-    )
+    matches!(input.kind(), LinkInputKind::NativeLibrary | LinkInputKind::Framework)
 }
 
-fn linked_product_kind_for_plan(
-    emission: &EmissionPlan,
-) -> Result<LinkedProductKind, LinkPlanConstructionError> {
+fn linked_product_kind_for_plan(emission: &EmissionPlan) -> Result<LinkedProductKind, LinkPlanConstructionError> {
     emission
         .artifacts()
         .iter()
@@ -518,9 +477,7 @@ fn staged_artifacts_by_id(
             }
             std::collections::btree_map::Entry::Occupied(entry) => {
                 // Construction errors retain the Arc-backed artifact identity.
-                return Err(LinkPlanConstructionError::DuplicateStagedArtifact(
-                    entry.key().clone(),
-                ));
+                return Err(LinkPlanConstructionError::DuplicateStagedArtifact(entry.key().clone()));
             }
         }
     }
@@ -530,10 +487,7 @@ fn staged_artifacts_by_id(
 
 fn output_staging_by_id(
     outputs: impl IntoIterator<Item = LinkOutputStaging>,
-) -> Result<
-    BTreeMap<ArtifactId, (LinkedArtifactKind, PathBuf, StagingPathKey)>,
-    LinkPlanConstructionError,
-> {
+) -> Result<BTreeMap<ArtifactId, (LinkedArtifactKind, PathBuf, StagingPathKey)>, LinkPlanConstructionError> {
     let mut by_id = BTreeMap::new();
 
     for output in outputs {
@@ -543,9 +497,7 @@ fn output_staging_by_id(
             }
             std::collections::btree_map::Entry::Occupied(entry) => {
                 // Construction errors retain the Arc-backed artifact identity.
-                return Err(LinkPlanConstructionError::DuplicateOutputStaging(
-                    entry.key().clone(),
-                ));
+                return Err(LinkPlanConstructionError::DuplicateOutputStaging(entry.key().clone()));
             }
         }
     }
@@ -562,39 +514,37 @@ mod tests {
 
     use bray_base::Cancellation;
     use bray_codegen::{
-        AssemblySyntaxKind, BackendSerializationOptions, DebugInformationMode,
-        DebugInformationOutputMode, LinkableArtifactKind,
+        AssemblySyntaxKind, BackendSerializationOptions, DebugInformationMode, DebugInformationOutputMode,
+        LinkableArtifactKind,
     };
     use bray_linker::{
         DeadStripPolicy, DebugLinkPolicy, LinkCancellationCapability, LinkDeterminismCapability,
-        LinkEnvironmentCapability, LinkFailure, LinkInputKind, LinkInputMode, LinkInputProvenance,
-        LinkInputSource, LinkInputSpec, LinkModel, LinkOutcome, LinkPlanCapability, LinkPolicy,
-        LinkResponseFileCapability, LinkSearchPath, LinkSearchPathKind, LinkStartupMode,
-        LinkSubsystem, LinkTarget, LinkTimeOptimizationPolicy, LinkedArtifactKind,
-        LinkedProductKind, Linker, LinkerDriver, LinkerDriverCapabilities, LinkerDriverIdentity,
-        LinkerDriverKind, LinkerOperationalCapabilities, LinkerTargetCapabilities,
-        SectionGarbageCollectionPolicy, StagingPathKey,
+        LinkEnvironmentCapability, LinkFailure, LinkInputKind, LinkInputMode, LinkInputProvenance, LinkInputSource,
+        LinkInputSpec, LinkModel, LinkOutcome, LinkPlanCapability, LinkPolicy, LinkResponseFileCapability,
+        LinkSearchPath, LinkSearchPathKind, LinkStartupMode, LinkSubsystem, LinkTarget, LinkTimeOptimizationPolicy,
+        LinkedArtifactKind, LinkedProductKind, Linker, LinkerDriver, LinkerDriverCapabilities, LinkerDriverIdentity,
+        LinkerDriverKind, LinkerOperationalCapabilities, LinkerTargetCapabilities, SectionGarbageCollectionPolicy,
+        StagingPathKey,
     };
     use bray_native_artifact::NativeUnitResolver;
     use bray_runtime_interface::{
-        BinarySymbolName, RootExecution, RuntimeAbiRole, RuntimeArtifact,
-        RuntimeArtifactComponentMetadata, RuntimeArtifactId, RuntimeArtifactMetadata,
-        RuntimeArtifactPurpose, RuntimeArtifactSelection, RuntimeCapability,
+        BinarySymbolName, RootExecution, RuntimeAbiRole, RuntimeArtifact, RuntimeArtifactComponentMetadata,
+        RuntimeArtifactId, RuntimeArtifactMetadata, RuntimeArtifactPurpose, RuntimeArtifactSelection,
+        RuntimeCapability,
     };
     use bray_target::{CodeModel, RelocationModel};
 
     use super::{
-        LinkOutputStaging, LinkPlanConstructionError, ProductLinkInputs, StagedArtifact,
-        construct_link_plan, link_policy,
+        LinkOutputStaging, LinkPlanConstructionError, ProductLinkInputs, StagedArtifact, construct_link_plan,
+        link_policy,
     };
     use crate::test_support::{
-        backend_capabilities, backend_identity, codegen_unit_key, interface_artifact,
-        product_identity, target_identity, target_output_description,
+        backend_capabilities, backend_identity, codegen_unit_key, interface_artifact, product_identity,
+        target_identity, target_output_description,
     };
     use crate::{
-        ArtifactKind, ArtifactRequirement, BackendEmissionPolicy, EmissionBackend, EmissionPlan,
-        EmissionPlanner, EmissionRequest, ProductKind, ReplacementPolicy, RequestedArtifact,
-        RequestedArtifactDestination,
+        ArtifactKind, ArtifactRequirement, BackendEmissionPolicy, EmissionBackend, EmissionPlan, EmissionPlanner,
+        EmissionRequest, ProductKind, ReplacementPolicy, RequestedArtifact, RequestedArtifactDestination,
     };
 
     #[test]
@@ -651,11 +601,7 @@ mod tests {
         .unwrap_or_else(|error| panic!("link plan must construct: {error:?}"));
 
         assert_eq!(
-            link_plan
-                .inputs()
-                .iter()
-                .map(|input| input.kind())
-                .collect::<Vec<_>>(),
+            link_plan.inputs().iter().map(|input| input.kind()).collect::<Vec<_>>(),
             [
                 LinkInputKind::StartupObject,
                 LinkInputKind::RelocatableObject,
@@ -668,29 +614,16 @@ mod tests {
             ]
         );
 
-        assert!(matches!(
-            link_plan.inputs()[3].provenance(),
-            LinkInputProvenance::Package(_)
-        ));
+        assert!(matches!(link_plan.inputs()[3].provenance(), LinkInputProvenance::Package(_)));
 
-        assert!(matches!(
-            link_plan.inputs()[4].provenance(),
-            LinkInputProvenance::Package(_)
-        ));
+        assert!(matches!(link_plan.inputs()[4].provenance(), LinkInputProvenance::Package(_)));
 
-        assert_eq!(
-            link_plan.exported_symbols(),
-            [binary_symbol("alpha"), binary_symbol("zeta")]
-        );
+        assert_eq!(link_plan.exported_symbols(), [binary_symbol("alpha"), binary_symbol("zeta")]);
 
         assert_eq!(link_plan.product_kind(), LinkedProductKind::SharedLibrary);
 
         assert_eq!(
-            link_plan
-                .outputs()
-                .iter()
-                .map(|output| output.kind())
-                .collect::<Vec<_>>(),
+            link_plan.outputs().iter().map(|output| output.kind()).collect::<Vec<_>>(),
             [
                 LinkedArtifactKind::SharedLibrary,
                 LinkedArtifactKind::PlatformCompanion,
@@ -728,9 +661,7 @@ mod tests {
         )
         .expect("static library request must validate");
 
-        let plan = emission_planner(None)
-            .plan(request)
-            .expect("static library emission must plan");
+        let plan = emission_planner(None).plan(request).expect("static library emission must plan");
 
         let package = product_identity().package().clone();
 
@@ -795,11 +726,7 @@ mod tests {
         assert_eq!(link_plan.entry_point(), Some(host.native_entry()));
 
         assert_eq!(
-            link_plan
-                .inputs()
-                .iter()
-                .map(|input| input.kind())
-                .collect::<Vec<_>>(),
+            link_plan.inputs().iter().map(|input| input.kind()).collect::<Vec<_>>(),
             [
                 LinkInputKind::RelocatableObject,
                 LinkInputKind::RelocatableObject,
@@ -855,10 +782,7 @@ mod tests {
 
         assert_eq!(host.abi_version(), runtime.contract().abi_version());
 
-        assert!(matches!(
-            host.entries()[0].root(),
-            RootExecution::Asynchronous { .. }
-        ));
+        assert!(matches!(host.entries()[0].root(), RootExecution::Asynchronous { .. }));
 
         assert_eq!(
             host.runtime_capabilities(),
@@ -882,9 +806,7 @@ mod tests {
         let plan = library_plan();
         let mut staged = staged_artifacts(&plan);
 
-        let missing = staged
-            .pop()
-            .unwrap_or_else(|| panic!("test plan must have staged inputs"));
+        let missing = staged.pop().unwrap_or_else(|| panic!("test plan must have staged inputs"));
 
         assert_eq!(
             construct_link_plan(
@@ -894,16 +816,12 @@ mod tests {
                 &product_link_inputs(),
                 &linker_for(LinkStartupMode::PlatformCompilerDriver),
             ),
-            Err(LinkPlanConstructionError::MissingStagedArtifact(
-                missing.artifact().clone()
-            ))
+            Err(LinkPlanConstructionError::MissingStagedArtifact(missing.artifact().clone()))
         );
 
         let mut outputs = output_staging(&plan);
 
-        let missing_output = outputs
-            .pop()
-            .unwrap_or_else(|| panic!("test plan must have linked outputs"));
+        let missing_output = outputs.pop().unwrap_or_else(|| panic!("test plan must have linked outputs"));
 
         assert_eq!(
             construct_link_plan(
@@ -935,9 +853,7 @@ mod tests {
                 &product_link_inputs(),
                 &linker_for(LinkStartupMode::PlatformCompilerDriver),
             ),
-            Err(LinkPlanConstructionError::UnexpectedStagedArtifact(
-                interface.id().clone()
-            ))
+            Err(LinkPlanConstructionError::UnexpectedStagedArtifact(interface.id().clone()))
         );
     }
 
@@ -950,37 +866,21 @@ mod tests {
         let invocations = Arc::new(AtomicUsize::new(0));
 
         let driver = Arc::new(CountingDriver {
-            capabilities: counting_capabilities(
-                linker_driver_identity(),
-                LinkStartupMode::PlatformCompilerDriver,
-            ),
+            capabilities: counting_capabilities(linker_driver_identity(), LinkStartupMode::PlatformCompilerDriver),
             invocations: Arc::clone(&invocations),
         });
 
         let linker = Linker::try_new([Arc::clone(&driver) as Arc<dyn LinkerDriver>])
             .unwrap_or_else(|error| panic!("test linker must construct: {error:?}"));
 
-        let first = construct_link_plan(
-            &plan,
-            staged.iter().cloned(),
-            outputs.iter().cloned(),
-            &inputs,
-            &linker,
-        );
+        let first = construct_link_plan(&plan, staged.iter().cloned(), outputs.iter().cloned(), &inputs, &linker);
 
-        let second = construct_link_plan(
-            &plan,
-            staged.into_iter().rev(),
-            outputs.into_iter().rev(),
-            &inputs,
-            &linker,
-        );
+        let second = construct_link_plan(&plan, staged.into_iter().rev(), outputs.into_iter().rev(), &inputs, &linker);
 
         assert_eq!(first, second);
         assert_eq!(invocations.load(Ordering::SeqCst), 0);
 
-        let link_plan =
-            first.unwrap_or_else(|error| panic!("test link plan must construct: {error:?}"));
+        let link_plan = first.unwrap_or_else(|error| panic!("test link plan must construct: {error:?}"));
 
         assert_eq!(driver.capabilities.validate(&link_plan), Ok(()));
 
@@ -991,16 +891,11 @@ mod tests {
 
     #[test]
     fn link_policy_adjustment_preserves_cross_artifact_optimization() {
-        let optimization = LinkTimeOptimizationPolicy::ThinLto {
-            jobs: NonZeroUsize::MIN,
-        };
+        let optimization = LinkTimeOptimizationPolicy::ThinLto { jobs: NonZeroUsize::MIN };
 
         let policy = product_link_inputs().policy.with_optimization(optimization);
 
-        assert_eq!(
-            link_policy(policy, &BTreeMap::new()).optimization(),
-            optimization
-        );
+        assert_eq!(link_policy(policy, &BTreeMap::new()).optimization(), optimization);
     }
 
     #[test]
@@ -1019,14 +914,8 @@ mod tests {
             RequestedArtifactDestination::FilesystemDirectory("out".into()),
             [
                 RequestedArtifact::new(ArtifactKind::SharedLibrary, ArtifactRequirement::Required),
-                RequestedArtifact::new(
-                    ArtifactKind::PackageInterface,
-                    ArtifactRequirement::Required,
-                ),
-                RequestedArtifact::new(
-                    ArtifactKind::LinkedCompanion,
-                    ArtifactRequirement::Required,
-                ),
+                RequestedArtifact::new(ArtifactKind::PackageInterface, ArtifactRequirement::Required),
+                RequestedArtifact::new(ArtifactKind::LinkedCompanion, ArtifactRequirement::Required),
             ],
             ReplacementPolicy::RequireAbsent,
         )
@@ -1042,11 +931,8 @@ mod tests {
             panic!("test runtime artifact identity must be valid");
         };
 
-        let host = bray_testing::test_async_executable_host_contract_for(
-            product_identity(),
-            target_identity(),
-            runtime_id,
-        );
+        let host =
+            bray_testing::test_async_executable_host_contract_for(product_identity(), target_identity(), runtime_id);
 
         let (runtime, _runtime_directory) = runtime_artifact(&host);
 
@@ -1083,9 +969,7 @@ mod tests {
         (plan, runtime)
     }
 
-    fn emission_planner(
-        interface: Option<bray_package_interface::InterfaceArtifact>,
-    ) -> EmissionPlanner {
+    fn emission_planner(interface: Option<bray_package_interface::InterfaceArtifact>) -> EmissionPlanner {
         let policy = BackendEmissionPolicy::new(
             DebugInformationMode::None,
             DebugInformationOutputMode::Omit,
@@ -1130,13 +1014,8 @@ mod tests {
                 let key = StagingPathKey::try_new(format!("output-{index}.stage"))
                     .unwrap_or_else(|| panic!("test staging path key must be valid"));
 
-                LinkOutputStaging::try_new(
-                    artifact.id().clone(),
-                    kind,
-                    format!("stage/output-{index}"),
-                    key,
-                )
-                .unwrap_or_else(|error| panic!("test output staging must be valid: {error:?}"))
+                LinkOutputStaging::try_new(artifact.id().clone(), kind, format!("stage/output-{index}"), key)
+                    .unwrap_or_else(|error| panic!("test output staging must be valid: {error:?}"))
             })
             .collect()
     }
@@ -1173,18 +1052,9 @@ mod tests {
             .unwrap_or_else(|| panic!("test linker driver identity must be valid"))
     }
 
-    fn file_input(
-        kind: LinkInputKind,
-        path: &str,
-        provenance: LinkInputProvenance,
-    ) -> LinkInputSpec {
-        LinkInputSpec::try_new(
-            kind,
-            LinkInputSource::file(path),
-            provenance,
-            LinkInputMode::Ordinary,
-        )
-        .unwrap_or_else(|error| panic!("test link input must be valid: {error:?}"))
+    fn file_input(kind: LinkInputKind, path: &str, provenance: LinkInputProvenance) -> LinkInputSpec {
+        LinkInputSpec::try_new(kind, LinkInputSource::file(path), provenance, LinkInputMode::Ordinary)
+            .unwrap_or_else(|error| panic!("test link input must be valid: {error:?}"))
     }
 
     fn native_library(name: &str) -> LinkInputSpec {
@@ -1193,18 +1063,14 @@ mod tests {
     }
 
     fn search_path(kind: LinkSearchPathKind, path: &str) -> LinkSearchPath {
-        LinkSearchPath::try_new(kind, path)
-            .unwrap_or_else(|error| panic!("test search path must be valid: {error:?}"))
+        LinkSearchPath::try_new(kind, path).unwrap_or_else(|error| panic!("test search path must be valid: {error:?}"))
     }
 
     fn binary_symbol(name: &str) -> BinarySymbolName {
-        BinarySymbolName::try_new(name)
-            .unwrap_or_else(|| panic!("test binary symbol name must be valid"))
+        BinarySymbolName::try_new(name).unwrap_or_else(|| panic!("test binary symbol name must be valid"))
     }
 
-    fn runtime_artifact(
-        host: &bray_runtime_interface::ExecutableHostContract,
-    ) -> (RuntimeArtifact, tempfile::TempDir) {
+    fn runtime_artifact(host: &bray_runtime_interface::ExecutableHostContract) -> (RuntimeArtifact, tempfile::TempDir) {
         let contract = host
             .runtime()
             .cloned()
@@ -1247,26 +1113,19 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("test runtime component must be valid: {error:?}"));
 
-        let target = bray_target::NativeTarget::for_identity(contract.target())
-            .expect("test runtime target must be native");
+        let target =
+            bray_target::NativeTarget::for_identity(contract.target()).expect("test runtime target must be native");
 
         let indexes = RuntimeArtifactPurpose::ALL.map(|purpose| {
             let symbols = contract
                 .role_bindings()
                 .iter()
                 .filter(|binding| {
-                    purpose == RuntimeArtifactPurpose::TestRunner
-                        || binding.role().available_to_product()
+                    purpose == RuntimeArtifactPurpose::TestRunner || binding.role().available_to_product()
                 })
                 .map(|binding| binding.symbol_name().as_str());
 
-            bray_testing::test_runtime_native_index(
-                directory.path(),
-                target,
-                purpose,
-                symbols,
-                &archive,
-            )
+            bray_testing::test_runtime_native_index(directory.path(), target, purpose, symbols, &archive)
         });
 
         let metadata = RuntimeArtifactMetadata::try_new(
@@ -1276,12 +1135,9 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("test runtime metadata must be valid: {error:?}"));
 
-        let artifact = RuntimeArtifact::try_new(
-            metadata,
-            directory.path().to_path_buf(),
-            indexes.map(|(_, index)| index),
-        )
-        .unwrap_or_else(|error| panic!("test runtime artifact must be valid: {error:?}"));
+        let artifact =
+            RuntimeArtifact::try_new(metadata, directory.path().to_path_buf(), indexes.map(|(_, index)| index))
+                .unwrap_or_else(|error| panic!("test runtime artifact must be valid: {error:?}"));
 
         (artifact, directory)
     }
@@ -1291,10 +1147,7 @@ mod tests {
         invocations: Arc<AtomicUsize>,
     }
 
-    fn counting_capabilities(
-        identity: LinkerDriverIdentity,
-        startup: LinkStartupMode,
-    ) -> LinkerDriverCapabilities {
+    fn counting_capabilities(identity: LinkerDriverIdentity, startup: LinkStartupMode) -> LinkerDriverCapabilities {
         let target = link_target();
 
         let target = LinkerTargetCapabilities::new(
@@ -1319,9 +1172,7 @@ mod tests {
                 LinkPlanCapability::SearchPath(LinkSearchPathKind::Framework),
                 LinkPlanCapability::LinkModel(LinkModel::Dynamic),
                 LinkPlanCapability::DeadStrip(DeadStripPolicy::RemoveUnreachable),
-                LinkPlanCapability::SectionGarbageCollection(
-                    SectionGarbageCollectionPolicy::RemoveUnreferenced,
-                ),
+                LinkPlanCapability::SectionGarbageCollection(SectionGarbageCollectionPolicy::RemoveUnreferenced),
                 LinkPlanCapability::Debug(DebugLinkPolicy::None),
                 LinkPlanCapability::Subsystem(LinkSubsystem::Console),
                 LinkPlanCapability::Symbol(bray_linker::LinkSymbolRequirement::EntryPoint),
@@ -1360,18 +1211,10 @@ mod tests {
             &self.capabilities
         }
 
-        fn link(
-            &self,
-            plan: &bray_linker::LinkPlan,
-            _cancellation: &dyn Cancellation,
-        ) -> LinkOutcome {
+        fn link(&self, plan: &bray_linker::LinkPlan, _cancellation: &dyn Cancellation) -> LinkOutcome {
             self.invocations.fetch_add(1, Ordering::SeqCst);
 
-            LinkOutcome::failed(
-                plan,
-                LinkFailure::Invocation,
-                bray_diagnostics::DiagnosticBag::new(),
-            )
+            LinkOutcome::failed(plan, LinkFailure::Invocation, bray_diagnostics::DiagnosticBag::new())
         }
     }
 

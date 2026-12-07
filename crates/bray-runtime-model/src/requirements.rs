@@ -87,9 +87,7 @@ impl RuntimeCapability {
 
     /// Resolves one stable textual capability name.
     pub fn from_name(name: &str) -> Option<Self> {
-        Self::ALL
-            .into_iter()
-            .find(|capability| capability.as_str() == name)
+        Self::ALL.into_iter().find(|capability| capability.as_str() == name)
     }
 }
 
@@ -106,20 +104,13 @@ mod tests {
                 .filter_map(|(index, value)| (mask & (1 << index) != 0).then_some(value))
                 .collect();
 
-            let values = expected
-                .iter()
-                .rev()
-                .copied()
-                .chain(expected.iter().copied());
+            let values = expected.iter().rev().copied().chain(expected.iter().copied());
 
             let actual = ExecutionLaneRequirement::set(values);
 
             assert_eq!(actual, expected);
 
-            assert!(std::ptr::eq(
-                actual,
-                ExecutionLaneRequirement::set(expected)
-            ));
+            assert!(std::ptr::eq(actual, ExecutionLaneRequirement::set(expected)));
         }
     }
 }

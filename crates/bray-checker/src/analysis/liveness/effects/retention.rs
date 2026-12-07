@@ -23,43 +23,33 @@ impl OperationEffects {
 
         let reporting = cleanup
             .reporting_accesses(dependencies)
-            .map(|access| {
-                storage
-                    .root_identity(access)
-                    .expect("selected cleanup retains its owner")
-            })
+            .map(|access| storage.root_identity(access).expect("selected cleanup retains its owner"))
             .collect::<BTreeSet<_>>();
 
         let mut reporting_scopes = BTreeMap::<_, BTreeSet<_>>::new();
 
-        for requirement in reporting.iter()
+        for requirement in reporting
+            .iter()
             .filter_map(|identity| cleanup.requirements.get(*identity))
             .filter(|requirement| !requirement.transfers())
         {
             if let Some(scope) = requirement.owner() {
-                reporting_scopes
-                    .entry(scope)
-                    .or_default()
-                    .insert(requirement.identity());
+                reporting_scopes.entry(scope).or_default().insert(requirement.identity());
             }
         }
 
         for (occurrence, call) in dependencies.calls() {
-            let (BoundExecutionSite::ScopedEnter(expression)
-            | BoundExecutionSite::ScopedExit(expression)) = occurrence
+            let (BoundExecutionSite::ScopedEnter(expression) | BoundExecutionSite::ScopedExit(expression)) = occurrence
             else {
                 continue;
             };
 
-            let Some(SemanticSelection::ScopedUse(scoped)) = selections.expression(*expression)
-            else {
+            let Some(SemanticSelection::ScopedUse(scoped)) = selections.expression(*expression) else {
                 panic!("scoped result retention has its selected lifecycle");
             };
 
-            if crate::representation::type_representation(
-                request,
-                scoped.invocation(*occurrence).1.result(),
-            ) == Some(bray_compiler_known::RepresentationRole::Result)
+            if crate::representation::type_representation(request, scoped.invocation(*occurrence).1.result())
+                == Some(bray_compiler_known::RepresentationRole::Result)
             {
                 // Failed entry and ordinary exit errors are payloads of the with result.
                 self.value_requirements
@@ -67,16 +57,15 @@ impl OperationEffects {
                     .or_default()
                     .extend(call.result().requirements().iter().cloned());
 
-                self.owner_dependencies
-                    .entry((*expression).into())
-                    .or_default()
-                    .extend(super::subjects::dependency_subjects(
+                self.owner_dependencies.entry((*expression).into()).or_default().extend(
+                    super::subjects::dependency_subjects(
                         request,
                         call.result().requirements(),
                         storage,
                         &self.value_inputs,
                         selections,
-                    ));
+                    ),
+                );
             }
         }
 
@@ -85,25 +74,33 @@ impl OperationEffects {
                 continue;
             };
 
-            for operation in block.operations().iter().map(|id| {
-                graph
-                    .operation(*id)
-                    .expect("report retention operation belongs to its graph")
-            }) {
+            for operation in block
+                .operations()
+                .iter()
+                .map(|id| graph.operation(*id).expect("report retention operation belongs to its graph"))
+            {
                 if let AnalysisOperationKind::ScopeExit { scope: exited, .. } = operation.kind() {
                     let abandoned = match exited {
-                        bray_bound_tree::StorageScope::AbandonedTransfer { value, .. } if reporting.contains(&value) => Some(value),
+                        bray_bound_tree::StorageScope::AbandonedTransfer { value, .. }
+                            if reporting.contains(&value) =>
+                        {
+                            Some(value)
+                        }
                         _ => None,
                     };
 
-                    for owner in
-                        std::iter::successors(Some(boundary), |owner| graph.report_parent(*owner))
-                    {
-                        self.value_requirements
-                            .entry(owner.into())
-                            .or_default()
-                            .extend(abandoned.into_iter().chain(reporting_scopes.get(&exited).into_iter().flatten().copied())
-                                .map(|root| bray_bound_tree::BoundDependencyRequirement::direct(BoundDependencySubject::Storage(root), bray_bound_tree::BoundDependencyRequirementKind::ValueDependencies)));
+                    for owner in std::iter::successors(Some(boundary), |owner| graph.report_parent(*owner)) {
+                        self.value_requirements.entry(owner.into()).or_default().extend(
+                            abandoned
+                                .into_iter()
+                                .chain(reporting_scopes.get(&exited).into_iter().flatten().copied())
+                                .map(|root| {
+                                    bray_bound_tree::BoundDependencyRequirement::direct(
+                                        BoundDependencySubject::Storage(root),
+                                        bray_bound_tree::BoundDependencyRequirementKind::ValueDependencies,
+                                    )
+                                }),
+                        );
                     }
                 }
 
@@ -113,18 +110,16 @@ impl OperationEffects {
                     .expression()
                     .and_then(|expression| request.view().expression(expression))
                 {
-                    for owner in
-                        std::iter::successors(Some(boundary), |owner| graph.report_parent(*owner))
-                    {
+                    for owner in std::iter::successors(Some(boundary), |owner| graph.report_parent(*owner)) {
                         self.value_inputs.retain_input(owner, awaited.operand());
                     }
                 }
 
                 let (invocation, phase) = match operation.kind() {
                     AnalysisOperationKind::Call { invocation, phase } => (invocation, phase),
-                    AnalysisOperationKind::Bound(bray_bound_tree::AnyBoundNodeId::Expression(
-                        expression,
-                    )) if dependencies.calls().contains_key(&expression.into()) => {
+                    AnalysisOperationKind::Bound(bray_bound_tree::AnyBoundNodeId::Expression(expression))
+                        if dependencies.calls().contains_key(&expression.into()) =>
+                    {
                         (expression.into(), AnalysisCallPhase::Completion)
                     }
                     _ => continue,
@@ -147,51 +142,40 @@ impl OperationEffects {
                             .or_default()
                             .extend(contract.requirements().iter().cloned());
 
-                        self.owner_dependencies
-                            .entry(boundary.into())
-                            .or_default()
-                            .extend(super::subjects::dependency_subjects(
+                        self.owner_dependencies.entry(boundary.into()).or_default().extend(
+                            super::subjects::dependency_subjects(
                                 request,
                                 contract.requirements(),
                                 storage,
                                 &self.value_inputs,
                                 selections,
-                            ));
+                            ),
+                        );
                     }
 
                     continue;
                 }
 
-                let mut reports = call.reports().completed()
+                let mut reports = call
+                    .reports()
+                    .completed()
                     .map(|(_, report)| report.storage())
                     .collect::<Vec<_>>();
 
-                if let (BoundExecutionSite::ScopedExit(expression), Some(exit)) =
-                    (invocation, operation.scoped_exit())
-                    && let Some(SemanticSelection::ScopedUse(scoped)) =
-                        selections.expression(expression)
+                if let (BoundExecutionSite::ScopedExit(expression), Some(exit)) = (invocation, operation.scoped_exit())
+                    && let Some(SemanticSelection::ScopedUse(scoped)) = selections.expression(expression)
                     && crate::representation::type_representation(request, scoped.exit().1.result())
                         == Some(bray_compiler_known::RepresentationRole::Result)
-                    && !bray_bound_tree::scoped_exit_completes_result(
-                        request.view(),
-                        expression,
-                        Some(exit.exit()),
-                    )
+                    && !bray_bound_tree::scoped_exit_completes_result(request.view(), expression, Some(exit.exit()))
                 {
                     reports.push(call.result());
                 }
 
-                for owner in
-                    std::iter::successors(Some(boundary), |owner| graph.report_parent(*owner))
-                {
+                for owner in std::iter::successors(Some(boundary), |owner| graph.report_parent(*owner)) {
                     self.value_requirements
                         .entry(owner.into())
                         .or_default()
-                        .extend(
-                            reports
-                                .iter()
-                                .flat_map(|contract| contract.requirements().iter().cloned()),
-                        );
+                        .extend(reports.iter().flat_map(|contract| contract.requirements().iter().cloned()));
                 }
 
                 let subjects = reports
@@ -208,9 +192,7 @@ impl OperationEffects {
                     .collect::<BTreeSet<_>>();
 
                 // Normal incidents can pass through successful nested catches before a later panic.
-                for owner in
-                    std::iter::successors(Some(boundary), |owner| graph.report_parent(*owner))
-                {
+                for owner in std::iter::successors(Some(boundary), |owner| graph.report_parent(*owner)) {
                     self.owner_dependencies
                         .entry(owner.into())
                         .or_default()
@@ -239,12 +221,16 @@ impl OperationEffects {
             .access_plans()
             .iter()
             .filter_map(|plan| {
-                storage.reference_route(plan.access()).map_or_else(
-                    || plan.occurrence().expression().is_none_or(|expression| {
-                        !self.value_inputs.copies_without_borrows(expression)
-                    }),
-                    |(_, route)| route.first_borrow_kind().is_some(),
-                )
+                storage
+                    .reference_route(plan.access())
+                    .map_or_else(
+                        || {
+                            plan.occurrence()
+                                .expression()
+                                .is_none_or(|expression| !self.value_inputs.copies_without_borrows(expression))
+                        },
+                        |(_, route)| route.first_borrow_kind().is_some(),
+                    )
                     .then_some(plan.occurrence())
             })
             .collect::<BTreeSet<_>>();
@@ -254,13 +240,9 @@ impl OperationEffects {
         for (identity, provenance) in storage.identity_entries() {
             let occurrence = match provenance {
                 bray_bound_tree::StorageIdentity::InvocationResult(occurrence) => occurrence,
-                bray_bound_tree::StorageIdentity::InvocationInput {
-                    expression,
-                    ordinal,
-                } => bray_bound_tree::BoundExecutionSite::CallInput {
-                    expression,
-                    ordinal,
-                },
+                bray_bound_tree::StorageIdentity::InvocationInput { expression, ordinal } => {
+                    bray_bound_tree::BoundExecutionSite::CallInput { expression, ordinal }
+                }
                 bray_bound_tree::StorageIdentity::ScopedCapability { expression, .. } => {
                     bray_bound_tree::BoundExecutionSite::ScopedEnter(expression)
                 }
@@ -273,14 +255,10 @@ impl OperationEffects {
                 _ => continue,
             };
 
-            initializations
-                .entry(occurrence)
-                .or_default()
-                .push(identity);
+            initializations.entry(occurrence).or_default().push(identity);
         }
 
-        let value_sources_by_root =
-            index_value_sources_by_root(storage, &initializations, &self.value_inputs);
+        let value_sources_by_root = index_value_sources_by_root(storage, &initializations, &self.value_inputs);
 
         let owners = self
             .owner_dependencies
@@ -307,28 +285,24 @@ impl OperationEffects {
                     &retained_by_expression,
                 );
 
-                let mut pending = self
-                    .value_requirements
-                    .get(owner)
-                    .into_iter()
-                    .flatten()
-                    .collect::<Vec<_>>();
+                let mut pending = self.value_requirements.get(owner).into_iter().flatten().collect::<Vec<_>>();
 
                 while let Some(requirement) = pending.pop() {
-                    use bray_bound_tree::{
-                        BoundDependencyRequirement, BoundDependencyRequirementKind,
-                    };
+                    use bray_bound_tree::{BoundDependencyRequirement, BoundDependencyRequirementKind};
 
                     let subject = match requirement {
                         BoundDependencyRequirement::Value { source, path, ty } => {
-                            if let Some(value) = self.value_inputs.copied_value_source(
-                                request, storage, selections, *source, path, *ty,
-                            ) {
+                            if let Some(value) = self
+                                .value_inputs
+                                .copied_value_source(request, storage, selections, *source, path, *ty)
+                            {
                                 let borrow_free = self.value_inputs.value_carries_no_borrows(*ty);
 
-                                nested.extend(retained_subtree_subjects(
-                                    &self.value_inputs, value, &retained_by_expression,
-                                ).into_iter().filter(|subject| !borrow_free || !subject.is_storage_dependency()));
+                                nested.extend(
+                                    retained_subtree_subjects(&self.value_inputs, value, &retained_by_expression)
+                                        .into_iter()
+                                        .filter(|subject| !borrow_free || !subject.is_storage_dependency()),
+                                );
                             }
 
                             continue;
@@ -361,11 +335,7 @@ impl OperationEffects {
             }
 
             for (initializer, bindings) in &initializations {
-                let retained = retained_subtree_subjects(
-                    &self.value_inputs,
-                    *initializer,
-                    &retained_by_expression,
-                );
+                let retained = retained_subtree_subjects(&self.value_inputs, *initializer, &retained_by_expression);
 
                 if retained.is_empty() {
                     continue;
@@ -379,7 +349,10 @@ impl OperationEffects {
 
                 for root in bindings.iter().copied() {
                     for consumer in consumers_by_root.get(&root).into_iter().flatten() {
-                        self.boundary_uses.entry(*consumer).or_default().extend(retained.iter().copied());
+                        self.boundary_uses
+                            .entry(*consumer)
+                            .or_default()
+                            .extend(retained.iter().copied());
                     }
 
                     for occurrence in accesses_by_root.get(&root).into_iter().flatten() {
@@ -388,30 +361,24 @@ impl OperationEffects {
                         // Dereferencing needs the pointer's loans during evaluation even when
                         // its copied result carries none. An unrelated owned field does not.
                         if borrowed_reads.contains(occurrence)
-                            || matches!(
-                                occurrence,
-                                bray_bound_tree::BoundExecutionSite::ScopedExit(_)
-                            )
+                            || matches!(occurrence, bray_bound_tree::BoundExecutionSite::ScopedExit(_))
                         {
                             self.extend_uses(*occurrence, retained.iter().copied());
                         }
 
                         if self.value_inputs.is_independent(*occurrence)
-                            || consumers_by_root.get(&root).is_some_and(|consumers| {
-                                consumers.iter().any(|(consumer, _)| consumer == occurrence)
-                            })
+                            || consumers_by_root
+                                .get(&root)
+                                .is_some_and(|consumers| consumers.iter().any(|(consumer, _)| consumer == occurrence))
                             || matches!(occurrence, bray_bound_tree::BoundExecutionSite::Node(_))
                                 && expression.is_some_and(|expression| {
-                                    self.value_inputs
-                                        .projected_initializer(expression)
-                                        .is_some()
+                                    self.value_inputs.projected_initializer(expression).is_some()
                                 })
                         {
                             continue;
                         }
 
-                        let expression_retention =
-                            retained_by_expression.entry(*occurrence).or_default();
+                        let expression_retention = retained_by_expression.entry(*occurrence).or_default();
 
                         let previous = expression_retention.len();
 
@@ -431,10 +398,7 @@ impl OperationEffects {
         }
 
         for (occurrence, retained) in &retained_by_expression {
-            let defined = self
-                .by_occurrence
-                .get(occurrence)
-                .map(|effect| &effect.definitions);
+            let defined = self.by_occurrence.get(occurrence).map(|effect| &effect.definitions);
 
             let subjects = retained
                 .iter()
@@ -478,16 +442,11 @@ fn index_value_sources_by_root(
             continue;
         }
 
-        result
-            .entry(root)
-            .or_default()
-            .extend(
-                inputs
-                    .projected_operands(plan.expression())
-                    .map(|(value, path)| {
-                        bray_bound_tree::BoundExecutionSite::from(inputs.project(value, &path).0)
-                    }),
-            );
+        result.entry(root).or_default().extend(
+            inputs
+                .projected_operands(plan.expression())
+                .map(|(value, path)| bray_bound_tree::BoundExecutionSite::from(inputs.project(value, &path).0)),
+        );
     }
 
     result
@@ -517,19 +476,11 @@ fn retained_storage_borrows(
                 }
 
                 for initializer in value_sources_by_root.get(&root).into_iter().flatten() {
-                    pending.extend(
-                        retained_subtree_subjects(inputs, *initializer, retained)
-                            .into_iter(),
-                    );
+                    pending.extend(retained_subtree_subjects(inputs, *initializer, retained).into_iter());
                 }
 
-                if let Some(bray_bound_tree::StorageIdentity::Temporary(expression)) =
-                    storage.identity(root)
-                {
-                    pending.extend(
-                        retained_subtree_subjects(inputs, expression, retained)
-                            .into_iter(),
-                    );
+                if let Some(bray_bound_tree::StorageIdentity::Temporary(expression)) = storage.identity(root) {
+                    pending.extend(retained_subtree_subjects(inputs, expression, retained).into_iter());
                 }
             }
             BoundDependencySubject::StorageAccess(access) => {
@@ -552,10 +503,7 @@ fn retained_storage_borrows(
 pub(super) fn retained_subtree_subjects(
     inputs: &ValueInputs,
     root: impl Into<bray_bound_tree::BoundExecutionSite>,
-    retained_by_expression: &BTreeMap<
-        bray_bound_tree::BoundExecutionSite,
-        BTreeSet<BoundDependencySubject>,
-    >,
+    retained_by_expression: &BTreeMap<bray_bound_tree::BoundExecutionSite, BTreeSet<BoundDependencySubject>>,
 ) -> BTreeSet<BoundDependencySubject> {
     let mut retained = BTreeSet::new();
     let mut pending = vec![(root.into(), false)];
@@ -567,9 +515,9 @@ pub(super) fn retained_subtree_subjects(
         }
 
         let expression = match occurrence {
-            bray_bound_tree::BoundExecutionSite::Node(
-                bray_bound_tree::AnyBoundNodeId::Expression(expression),
-            ) => Some(expression),
+            bray_bound_tree::BoundExecutionSite::Node(bray_bound_tree::AnyBoundNodeId::Expression(expression)) => {
+                Some(expression)
+            }
             _ => None,
         };
 
@@ -580,7 +528,12 @@ pub(super) fn retained_subtree_subjects(
         let copied = copied || expression.is_some_and(|id| inputs.copies_without_borrows(id));
 
         if let Some(subjects) = retained_by_expression.get(&occurrence) {
-            retained.extend(subjects.iter().copied().filter(|subject| !copied || !subject.is_storage_dependency()));
+            retained.extend(
+                subjects
+                    .iter()
+                    .copied()
+                    .filter(|subject| !copied || !subject.is_storage_dependency()),
+            );
         }
 
         let Some(expression) = expression else {
@@ -594,10 +547,12 @@ pub(super) fn retained_subtree_subjects(
         );
 
         pending.extend(inputs.projected_operands(expression).map(|(value, path)| {
-            (bray_bound_tree::BoundExecutionSite::from(inputs.project(value, &path).0), copied)
+            (
+                bray_bound_tree::BoundExecutionSite::from(inputs.project(value, &path).0),
+                copied,
+            )
         }));
     }
 
     retained
 }
-

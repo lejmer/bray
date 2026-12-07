@@ -1,8 +1,7 @@
 use bray_binder::BindingQueryContext;
 use bray_codegen::CodegenTarget;
 use bray_ir::{
-    MirExecutableTemplateId, MirHelperReference, MirImportedExecutableKey, MirOperationId,
-    MirOperationKind, MirUnitKey,
+    MirExecutableTemplateId, MirHelperReference, MirImportedExecutableKey, MirOperationId, MirOperationKind, MirUnitKey,
 };
 use bray_symbols::DefaultValueProvider;
 use bray_symbols::{AnySymbolId, CallableDefinitionId, SymbolKeyData, TypeData};
@@ -35,15 +34,8 @@ impl Compilation {
             );
         };
 
-        let bray_ir::MirCallTarget::DefaultValue {
-            owner: default_owner,
-            ..
-        } = call.target()
-        else {
-            panic!(
-                "checked native MissingHelperInstance contract failed: {:?}",
-                reference
-            );
+        let bray_ir::MirCallTarget::DefaultValue { owner: default_owner, .. } = call.target() else {
+            panic!("checked native MissingHelperInstance contract failed: {:?}", reference);
         };
 
         let ty = match default_owner {
@@ -53,14 +45,8 @@ impl Compilation {
                     callable.clone(),
                 );
 
-                let super::super::specialization::ConcreteCodegenCallee::Instance(callee) = self
-                    .concrete_codegen_callee(
-                        owner,
-                        &demand,
-                        Some(provider),
-                        target,
-                        cancellation,
-                    )?
+                let super::super::specialization::ConcreteCodegenCallee::Instance(callee) =
+                    self.concrete_codegen_callee(owner, &demand, Some(provider), target, cancellation)?
                 else {
                     panic!("runtime default owner selects an executable body: {callable:?}");
                 };
@@ -90,8 +76,7 @@ impl Compilation {
 
         let declaration = values.generic_substitution_data(substitution).owner();
 
-        let requirements =
-            self.concrete_codegen_constraint_requirements(declaration, substitution, cancellation)?;
+        let requirements = self.concrete_codegen_constraint_requirements(declaration, substitution, cancellation)?;
 
         let witnesses = requirements
             .into_iter()
@@ -107,8 +92,7 @@ impl Compilation {
         let witnesses = self.concrete_codegen_witnesses(witnesses, cancellation)?;
         let specialization = self.codegen_specialization(substitution)?;
 
-        let template =
-            self.runtime_default_template(provider.symbol(), &reference, cancellation)?;
+        let template = self.runtime_default_template(provider.symbol(), &reference, cancellation)?;
 
         Ok(ConcreteCodegenInstance::specialized_helper(
             template,
@@ -135,28 +119,17 @@ impl Compilation {
         let key = binding_context
             .symbol_key(provider)
             .map_err(super::super::super::binder::binding_query_error)?
-            .unwrap_or_else(|| {
-                panic!(
-                    "checked native MissingHelperInstance contract failed: {:?}",
-                    reference
-                )
-            });
+            .unwrap_or_else(|| panic!("checked native MissingHelperInstance contract failed: {:?}", reference));
 
         if !matches!(key.data(), SymbolKeyData::External(_)) {
-            panic!(
-                "checked native MissingHelperInstance contract failed: {:?}",
-                reference,
-            );
+            panic!("checked native MissingHelperInstance contract failed: {:?}", reference,);
         }
 
         let Some(address) = binding_context
             .imported_semantic_address(provider)
             .map_err(super::super::super::binder::binding_query_error)?
         else {
-            panic!(
-                "checked native MissingHelperInstance contract failed: {:?}",
-                reference,
-            );
+            panic!("checked native MissingHelperInstance contract failed: {:?}", reference,);
         };
 
         let template = self.imported_executable_template_with_cancellation(
@@ -165,14 +138,13 @@ impl Compilation {
         )?;
 
         if template.value().is_none() {
-            return Err(CodegenPreparationError::Diagnostics(
-                template.diagnostics().clone(),
-            ));
+            return Err(CodegenPreparationError::Diagnostics(template.diagnostics().clone()));
         }
 
-        Ok(MirUnitKey::ImportedExecutable(
-            MirImportedExecutableKey::new(provider, MirExecutableTemplateId::ROOT),
-        ))
+        Ok(MirUnitKey::ImportedExecutable(MirImportedExecutableKey::new(
+            provider,
+            MirExecutableTemplateId::ROOT,
+        )))
     }
 
     pub(super) fn runtime_default_unit(
@@ -241,9 +213,8 @@ mod tests {
                 compilation.check_diagnostics()
             );
 
-            let result = compilation.codegen_instance_count_for_test(|key| {
-                matches!(key, bray_ir::MirUnitKey::ImportedExecutable(_))
-            });
+            let result = compilation
+                .codegen_instance_count_for_test(|key| matches!(key, bray_ir::MirUnitKey::ImportedExecutable(_)));
 
             assert!(result.is_ok(), "{source}: {result:?}");
         }

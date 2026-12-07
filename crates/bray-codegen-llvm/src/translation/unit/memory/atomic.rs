@@ -17,9 +17,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         match *operation.kind() {
             CheckedMemoryOperationKind::AtomicInitialize { value: value_type } => {
                 let [value_operand] = operation.operands() else {
-                    panic!(
-                        "checked MIR memory translation violated an established compiler contract"
-                    );
+                    panic!("checked MIR memory translation violated an established compiler contract");
                 };
 
                 let value = self.operand(value_operand)?;
@@ -29,14 +27,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             CheckedMemoryOperationKind::AtomicLoad { value, order } => {
                 self.atomic_load(operation, value, order).map(Some)
             }
-            CheckedMemoryOperationKind::AtomicStore {
-                value: value_type,
-                order,
-            } => {
+            CheckedMemoryOperationKind::AtomicStore { value: value_type, order } => {
                 let [storage, value_operand] = operation.operands() else {
-                    panic!(
-                        "checked MIR memory translation violated an established compiler contract"
-                    );
+                    panic!("checked MIR memory translation violated an established compiler contract");
                 };
 
                 let storage = self.memory_pointer(storage)?;
@@ -53,16 +46,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             CheckedMemoryOperationKind::AtomicExchange { value, order } => self
                 .atomic_read_modify_write(operation, value, AtomicRMWBinOp::Xchg, order)
                 .map(Some),
-            CheckedMemoryOperationKind::AtomicCompareExchange {
-                weak: _,
-                success,
-                failure,
-                value,
-            } => {
+            CheckedMemoryOperationKind::AtomicCompareExchange { weak: _, success, failure, value } => {
                 let [storage, expected, desired] = operation.operands() else {
-                    panic!(
-                        "checked MIR memory translation violated an established compiler contract"
-                    );
+                    panic!("checked MIR memory translation violated an established compiler contract");
                 };
 
                 let storage = self.memory_pointer(storage)?;
@@ -79,8 +65,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     llvm_memory_order(failure),
                 ))?;
 
-                self.atomic_decode_compare_exchange(operation, value, result.into())
-                    .map(Some)
+                self.atomic_decode_compare_exchange(operation, value, result.into()).map(Some)
             }
             CheckedMemoryOperationKind::AtomicFetch { value, kind, order } => self
                 .atomic_read_modify_write(operation, value, llvm_fetch_kind(kind), order)
@@ -103,9 +88,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 Ok(None)
             }
-            ref unexpected => panic!(
-                "checked MIR memory translation violated an established compiler contract: {unexpected:?}"
-            ),
+            ref unexpected => {
+                panic!("checked MIR memory translation violated an established compiler contract: {unexpected:?}")
+            }
         }
     }
 
@@ -133,10 +118,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
         let storage_type = self.atomic_storage_type(value)?;
 
-        let loaded = llvm(
-            self.builder
-                .build_load(storage_type, storage, "atomic.load"),
-        )?;
+        let loaded = llvm(self.builder.build_load(storage_type, storage, "atomic.load"))?;
 
         let instruction = loaded
             .as_instruction_value()
@@ -166,26 +148,18 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let (integer, pointer_type) = self.atomic_integer(value)?;
 
-        let previous =
-            llvm(
-                self.builder
-                    .build_atomicrmw(kind, storage, integer, llvm_memory_order(order)),
-            )?;
+        let previous = llvm(self.builder.build_atomicrmw(kind, storage, integer, llvm_memory_order(order)))?;
 
         match pointer_type {
-            Some(pointer_type) => llvm(self.builder.build_int_to_ptr(
-                previous,
-                pointer_type,
-                "atomic.pointer.previous",
-            ))
-            .map(BasicValueEnum::from),
+            Some(pointer_type) => {
+                llvm(self.builder.build_int_to_ptr(previous, pointer_type, "atomic.pointer.previous"))
+                    .map(BasicValueEnum::from)
+            }
             None => {
                 let expected = self.atomic_storage_type(value_type)?;
 
                 if previous.get_type().as_basic_type_enum() != expected {
-                    panic!(
-                        "checked MIR memory translation violated an established compiler contract"
-                    );
+                    panic!("checked MIR memory translation violated an established compiler contract");
                 }
 
                 self.atomic_decode_value(previous.into(), value_type)
@@ -196,19 +170,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     fn atomic_integer(
         &self,
         value: BasicValueEnum<'context>,
-    ) -> Result<
-        (
-            IntValue<'context>,
-            Option<inkwell::types::PointerType<'context>>,
-        ),
-        CodegenFailure,
-    > {
+    ) -> Result<(IntValue<'context>, Option<inkwell::types::PointerType<'context>>), CodegenFailure> {
         if let Some(value) = int_value(value) {
             return Ok((value, None));
         }
 
-        let pointer = pointer_value(value)
-            .expect("checked MIR memory translation requires an established mapping or value");
+        let pointer =
+            pointer_value(value).expect("checked MIR memory translation requires an established mapping or value");
 
         let integer = llvm(self.builder.build_ptr_to_int(
             pointer,
@@ -233,15 +201,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let expected = self.operand(expected)?;
         let expected = self.atomic_encode_value(expected, value)?;
 
-        let waiting = self
-            .types
-            .context()
-            .append_basic_block(self.function, "atomic.wait");
+        let waiting = self.types.context().append_basic_block(self.function, "atomic.wait");
 
-        let complete = self
-            .types
-            .context()
-            .append_basic_block(self.function, "atomic.wait.complete");
+        let complete = self.types.context().append_basic_block(self.function, "atomic.wait.complete");
 
         llvm(self.builder.build_unconditional_branch(waiting))?;
         self.builder.position_at_end(waiting);
@@ -250,10 +212,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let equal = self.atomic_values_equal(observed, expected)?;
 
         let retry = if expected.get_type() == self.types.context().i32_type().into() {
-            let park = self
-                .types
-                .context()
-                .append_basic_block(self.function, "atomic.wait.park");
+            let park = self.types.context().append_basic_block(self.function, "atomic.wait.park");
 
             self.builder.position_at_end(park);
             self.invoke_atomic_word(operation, &[storage.into(), expected])?;
@@ -265,10 +224,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             waiting
         };
 
-        llvm(
-            self.builder
-                .build_conditional_branch(equal, retry, complete),
-        )?;
+        llvm(self.builder.build_conditional_branch(equal, retry, complete))?;
 
         self.builder.position_at_end(complete);
 
@@ -304,17 +260,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             CodegenTypeKind::SignedInteger(_)
             | CodegenTypeKind::UnsignedInteger(_)
             | CodegenTypeKind::Pointer { .. } => self.types.map(value_type),
-            CodegenTypeKind::Aggregate(_)
-            | CodegenTypeKind::Array { .. }
-            | CodegenTypeKind::Union { .. } => {
+            CodegenTypeKind::Aggregate(_) | CodegenTypeKind::Array { .. } | CodegenTypeKind::Union { .. } => {
                 let bits = mapping
                     .layout()
                     .and_then(|layout| layout.size().checked_mul(8))
                     .and_then(|bits| u32::try_from(bits).ok())
                     .and_then(std::num::NonZeroU32::new)
-                    .expect(
-                        "checked MIR memory translation requires an established mapping or value",
-                    );
+                    .expect("checked MIR memory translation requires an established mapping or value");
 
                 self.types
                     .context()
@@ -322,9 +274,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     .map(BasicTypeEnum::from)
                     .map_err(CodegenFailure::backend_library)
             }
-            unexpected => panic!(
-                "checked MIR memory translation violated an established compiler contract: {unexpected:?}"
-            ),
+            unexpected => {
+                panic!("checked MIR memory translation violated an established compiler contract: {unexpected:?}")
+            }
         }
     }
 
@@ -340,8 +292,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         }
 
         if self.atomic_value_is_boolean(value_type) {
-            let value = int_value(value)
-                .expect("checked MIR memory translation requires an established mapping or value");
+            let value =
+                int_value(value).expect("checked MIR memory translation requires an established mapping or value");
 
             return llvm(self.builder.build_int_z_extend(
                 value,
@@ -373,8 +325,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         }
 
         if self.atomic_value_is_boolean(value_type) {
-            let value = int_value(value)
-                .expect("checked MIR memory translation requires an established mapping or value");
+            let value =
+                int_value(value).expect("checked MIR memory translation requires an established mapping or value");
 
             return llvm(self.builder.build_int_truncate(
                 value,
@@ -425,19 +377,17 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         right: BasicValueEnum<'context>,
     ) -> Result<IntValue<'context>, CodegenFailure> {
         if let (Some(left), Some(right)) = (int_value(left), int_value(right)) {
-            return llvm(self.builder.build_int_compare(
-                IntPredicate::EQ,
-                left,
-                right,
-                "atomic.wait.equal",
-            ));
+            return llvm(
+                self.builder
+                    .build_int_compare(IntPredicate::EQ, left, right, "atomic.wait.equal"),
+            );
         }
 
-        let left = pointer_value(left)
-            .expect("checked MIR memory translation requires an established mapping or value");
+        let left =
+            pointer_value(left).expect("checked MIR memory translation requires an established mapping or value");
 
-        let right = pointer_value(right)
-            .expect("checked MIR memory translation requires an established mapping or value");
+        let right =
+            pointer_value(right).expect("checked MIR memory translation requires an established mapping or value");
 
         llvm(self.builder.build_int_compare(
             IntPredicate::EQ,

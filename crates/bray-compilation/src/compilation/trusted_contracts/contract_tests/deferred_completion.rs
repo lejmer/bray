@@ -1,5 +1,5 @@
-use bray_diagnostics::{DiagnosticKind};
-use crate::test_support::{compilation};
+use crate::test_support::compilation;
+use bray_diagnostics::DiagnosticKind;
 
 #[test]
 fn deferred_producers_require_live_entry_evidence_when_their_body_begins() {

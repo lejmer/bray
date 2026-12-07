@@ -132,10 +132,7 @@ impl MemoryOrder {
             (_, Self::Release | Self::AcquireRelease) => false,
             (Self::Relaxed | Self::Release, Self::Relaxed) => true,
             (Self::Acquire | Self::AcquireRelease, Self::Relaxed | Self::Acquire) => true,
-            (
-                Self::SequentiallyConsistent,
-                Self::Relaxed | Self::Acquire | Self::SequentiallyConsistent,
-            ) => true,
+            (Self::SequentiallyConsistent, Self::Relaxed | Self::Acquire | Self::SequentiallyConsistent) => true,
             _ => false,
         }
     }
@@ -196,15 +193,10 @@ impl<'constraint> InlineAssemblyConstraint<'constraint> {
         };
 
         if kind == InlineAssemblyOperandKind::Label {
-            return Some(Self {
-                kind,
-                class,
-                explicit: false,
-            });
+            return Some(Self { kind, class, explicit: false });
         }
 
-        if class.is_empty() || class.starts_with(['=', '+', '&', '*', '%']) || class.contains('\0')
-        {
+        if class.is_empty() || class.starts_with(['=', '+', '&', '*', '%']) || class.contains('\0') {
             return None;
         }
 
@@ -233,11 +225,7 @@ impl<'constraint> InlineAssemblyConstraint<'constraint> {
             return None;
         }
 
-        Some(Self {
-            kind,
-            class,
-            explicit,
-        })
+        Some(Self { kind, class, explicit })
     }
 
     /// Returns the exact operand role encoded by the constraint.
@@ -376,8 +364,7 @@ impl InlineAssemblyOperand {
 pub const MAX_INLINE_ASSEMBLY_OPERANDS: usize = 32;
 
 const BASE_INLINE_ASSEMBLY_CONSTANTS: usize = 5;
-const MAX_INLINE_ASSEMBLY_CONTRACT_CONSTANTS: usize =
-    BASE_INLINE_ASSEMBLY_CONSTANTS + MAX_INLINE_ASSEMBLY_OPERANDS;
+const MAX_INLINE_ASSEMBLY_CONTRACT_CONSTANTS: usize = BASE_INLINE_ASSEMBLY_CONSTANTS + MAX_INLINE_ASSEMBLY_OPERANDS;
 
 /// Compile-time identities forming one exactly checked inline-assembly contract.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -418,9 +405,7 @@ impl InlineAssemblyContract {
             operand_count,
         };
 
-        contract
-            .structurally_valid(template_text, constraint_text)
-            .then_some(contract)
+        contract.structurally_valid(template_text, constraint_text).then_some(contract)
     }
 
     /// Splits a constraint list into its exact nonempty, trimmed byte ranges.
@@ -475,10 +460,7 @@ impl InlineAssemblyContract {
 
     /// Iterates the canonical checked operands in constraint order.
     pub fn operands(self) -> impl Iterator<Item = InlineAssemblyOperand> {
-        self.operands
-            .into_iter()
-            .take(usize::from(self.operand_count))
-            .flatten()
+        self.operands.into_iter().take(usize::from(self.operand_count)).flatten()
     }
 
     /// Returns the same structural contract after checker symbol identities enter MIR.
@@ -515,12 +497,7 @@ impl InlineAssemblyContract {
     }
 
     /// Validates descriptor types against their selected structural operand types.
-    pub fn operand_types_valid(
-        self,
-        inputs: &[TypeId],
-        outputs: &[TypeId],
-        labels: &[TypeId],
-    ) -> bool {
+    pub fn operand_types_valid(self, inputs: &[TypeId], outputs: &[TypeId], labels: &[TypeId]) -> bool {
         if !self.value_types_valid(inputs, outputs) {
             return false;
         }
@@ -545,25 +522,17 @@ impl InlineAssemblyContract {
     /// Validates input and output descriptor types against selected structural value types.
     pub fn value_types_valid(self, inputs: &[TypeId], outputs: &[TypeId]) -> bool {
         self.operands().all(|operand| {
-            let input_valid = operand.runtime_input().is_none_or(|ordinal| {
-                inputs.get(usize::from(ordinal)).copied() == Some(operand.ty())
-            });
+            let input_valid = operand
+                .runtime_input()
+                .is_none_or(|ordinal| inputs.get(usize::from(ordinal)).copied() == Some(operand.ty()));
 
-            let output_valid = operand.output().is_none_or(|ordinal| {
-                outputs.get(usize::from(ordinal)).copied() == Some(operand.ty())
-            });
+            let output_valid = operand
+                .output()
+                .is_none_or(|ordinal| outputs.get(usize::from(ordinal)).copied() == Some(operand.ty()));
 
             input_valid && output_valid
-        }) && self
-            .operands()
-            .filter_map(InlineAssemblyOperand::runtime_input)
-            .count()
-            == inputs.len()
-            && self
-                .operands()
-                .filter_map(InlineAssemblyOperand::output)
-                .count()
-                == outputs.len()
+        }) && self.operands().filter_map(InlineAssemblyOperand::runtime_input).count() == inputs.len()
+            && self.operands().filter_map(InlineAssemblyOperand::output).count() == outputs.len()
     }
 
     fn structurally_valid(self, template: &str, constraints: &str) -> bool {
@@ -602,11 +571,7 @@ impl InlineAssemblyContract {
 
         ranges_valid
             && dense_ordinals(operands.iter().filter_map(|operand| operand.input()))
-            && dense_ordinals(
-                operands
-                    .iter()
-                    .filter_map(|operand| operand.runtime_input()),
-            )
+            && dense_ordinals(operands.iter().filter_map(|operand| operand.runtime_input()))
             && dense_ordinals(operands.iter().filter_map(|operand| operand.output()))
             && outputs_precede_inputs(&operands)
             && template_valid(template, llvm_operand_count(&operands))
@@ -629,19 +594,14 @@ fn operand_fields_valid(operand: InlineAssemblyOperand) -> bool {
         InlineAssemblyOperandKind::InOut | InlineAssemblyOperandKind::EarlyInOut => {
             input && runtime && output && !constant && operand.symbol().is_none()
         }
-        InlineAssemblyOperandKind::Immediate => {
-            input && !runtime && !output && constant && operand.symbol().is_none()
-        }
+        InlineAssemblyOperandKind::Immediate => input && !runtime && !output && constant && operand.symbol().is_none(),
         InlineAssemblyOperandKind::Symbol => input && !runtime && !output && !constant,
-        InlineAssemblyOperandKind::Label => {
-            !input && !runtime && !output && !constant && operand.symbol().is_none()
-        }
+        InlineAssemblyOperandKind::Label => !input && !runtime && !output && !constant && operand.symbol().is_none(),
     }
 }
 
 fn constraint_kind_valid(kind: InlineAssemblyOperandKind, constraint: &str) -> bool {
-    InlineAssemblyConstraint::try_parse(constraint)
-        .is_some_and(|constraint| constraint.kind() == kind)
+    InlineAssemblyConstraint::try_parse(constraint).is_some_and(|constraint| constraint.kind() == kind)
 }
 
 fn dense_ordinals(ordinals: impl Iterator<Item = u16>) -> bool {
@@ -765,9 +725,7 @@ pub enum MemoryLayoutQueryKind {
 
 impl MemoryLayoutQueryKind {
     /// Classifies the established implementation hook of a target-layout declaration.
-    pub const fn for_implementation_hook(
-        hook: bray_compiler_known::ImplementationHook,
-    ) -> Option<Self> {
+    pub const fn for_implementation_hook(hook: bray_compiler_known::ImplementationHook) -> Option<Self> {
         use bray_compiler_known::ImplementationHook;
 
         match hook {
@@ -922,9 +880,13 @@ pub enum CheckedMemoryOperationKind {
     /// Create an empty raw-buffer owner from its validated element layout.
     RawBufferAllocate,
     /// Transfers a value into the spare prefix slot and commits its ownership.
-    RawBufferPush { element: TypeId },
+    RawBufferPush {
+        element: TypeId,
+    },
     /// Transfers the last initialized value out and shortens the prefix.
-    RawBufferPop { element: TypeId },
+    RawBufferPop {
+        element: TypeId,
+    },
     /// Read a raw buffer's capacity.
     RawBufferCapacity,
     /// Read a raw buffer's initialized element count.
@@ -1107,13 +1069,9 @@ impl CheckedMemoryOperationKind {
     /// Returns whether every atomic ordering carried by this operation is legal for its role.
     pub const fn has_valid_atomic_ordering(&self) -> bool {
         match self {
-            Self::AtomicLoad { order, .. } | Self::AtomicWait { order, .. } => {
-                order.valid_for_load()
-            }
+            Self::AtomicLoad { order, .. } | Self::AtomicWait { order, .. } => order.valid_for_load(),
             Self::AtomicStore { order, .. } => order.valid_for_store(),
-            Self::AtomicCompareExchange {
-                success, failure, ..
-            } => success.permits_failure(*failure),
+            Self::AtomicCompareExchange { success, failure, .. } => success.permits_failure(*failure),
             _ => true,
         }
     }
@@ -1164,9 +1122,7 @@ impl CheckedMemoryOperationKind {
             | Self::AtomicInitialize { .. }
             | Self::AtomicLoad { .. }
             | Self::AtomicNotify { .. } => 1,
-            Self::VolatileRead { .. }
-            | Self::ExposeAddress { .. }
-            | Self::FromExposedAddress { .. } => 1,
+            Self::VolatileRead { .. } | Self::ExposeAddress { .. } | Self::FromExposedAddress { .. } => 1,
             Self::UninitWrite { .. }
             | Self::BorrowFrom { .. }
             | Self::Offset { .. }
@@ -1189,9 +1145,7 @@ impl CheckedMemoryOperationKind {
             | Self::AtomicCompareExchange { .. } => 3,
             Self::LayoutQuery {
                 kind:
-                    MemoryLayoutQueryKind::Layout
-                    | MemoryLayoutQueryKind::LayoutStatus
-                    | MemoryLayoutQueryKind::Trailing,
+                    MemoryLayoutQueryKind::Layout | MemoryLayoutQueryKind::LayoutStatus | MemoryLayoutQueryKind::Trailing,
                 ..
             } => 1,
             Self::InlineAssembly { .. } => 1,
@@ -1241,9 +1195,7 @@ impl CheckedMemoryOperationKind {
             | Self::FromExposedAddress { .. }
             | Self::LayoutQuery {
                 kind:
-                    MemoryLayoutQueryKind::Layout
-                    | MemoryLayoutQueryKind::LayoutStatus
-                    | MemoryLayoutQueryKind::Trailing,
+                    MemoryLayoutQueryKind::Layout | MemoryLayoutQueryKind::LayoutStatus | MemoryLayoutQueryKind::Trailing,
                 ..
             } => {
                 if ordinal == 0 {
@@ -1412,27 +1364,15 @@ mod atomic_order_tests {
             .unwrap_or_else(|error| panic!("test atomic type must intern: {error:?}"));
 
         assert!(
-            CheckedMemoryOperationKind::AtomicLoad {
-                value,
-                order: MemoryOrder::Acquire,
-            }
-            .has_valid_atomic_ordering()
+            CheckedMemoryOperationKind::AtomicLoad { value, order: MemoryOrder::Acquire }.has_valid_atomic_ordering()
         );
 
         assert!(
-            !CheckedMemoryOperationKind::AtomicLoad {
-                value,
-                order: MemoryOrder::Release,
-            }
-            .has_valid_atomic_ordering()
+            !CheckedMemoryOperationKind::AtomicLoad { value, order: MemoryOrder::Release }.has_valid_atomic_ordering()
         );
 
         assert!(
-            !CheckedMemoryOperationKind::AtomicStore {
-                value,
-                order: MemoryOrder::Acquire,
-            }
-            .has_valid_atomic_ordering()
+            !CheckedMemoryOperationKind::AtomicStore { value, order: MemoryOrder::Acquire }.has_valid_atomic_ordering()
         );
 
         assert!(
@@ -1558,17 +1498,11 @@ impl CheckedMemoryOperations {
 
         operations.sort_unstable_by_key(|operation| operation.expression());
 
-        if operations
-            .iter()
-            .any(|operation| operation.expression().unit() != unit)
-        {
+        if operations.iter().any(|operation| operation.expression().unit() != unit) {
             return Err(CheckedMemoryOperationsBuildError::ForeignUnit);
         }
 
-        if operations
-            .windows(2)
-            .any(|pair| pair[0].expression() == pair[1].expression())
-        {
+        if operations.windows(2).any(|pair| pair[0].expression() == pair[1].expression()) {
             return Err(CheckedMemoryOperationsBuildError::DuplicateExpression);
         }
 
@@ -1612,10 +1546,9 @@ impl CheckedMemoryOperations {
 #[cfg(test)]
 mod tests {
     use super::{
-        CheckedMemoryOperation, CheckedMemoryOperationKind, CheckedMemoryOperations,
-        CheckedMemoryOperationsBuildError, InlineAssemblyConstraint, InlineAssemblyContract,
-        InlineAssemblyOperand, InlineAssemblyOperandKind, MAX_INLINE_ASSEMBLY_OPERANDS,
-        MemoryAddressKind, MemoryReadKind,
+        CheckedMemoryOperation, CheckedMemoryOperationKind, CheckedMemoryOperations, CheckedMemoryOperationsBuildError,
+        InlineAssemblyConstraint, InlineAssemblyContract, InlineAssemblyOperand, InlineAssemblyOperandKind,
+        MAX_INLINE_ASSEMBLY_OPERANDS, MemoryAddressKind, MemoryReadKind,
     };
     use crate::test_support::error_type;
     use crate::{BoundExpressionId, BoundUnitId, BoundUnitKind};
@@ -1631,10 +1564,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("test assembly type must intern: {error:?}"));
 
         let first = values
-            .intern_constant_value(ConstantValueData::new(
-                ty,
-                ConstantValueKind::Boolean(false),
-            ))
+            .intern_constant_value(ConstantValueData::new(ty, ConstantValueKind::Boolean(false)))
             .unwrap_or_else(|error| panic!("first assembly constant must intern: {error:?}"));
 
         let second = values
@@ -1667,10 +1597,8 @@ mod tests {
             1,
         ));
 
-        let contract = InlineAssemblyContract::try_new(
-            first, first, first, first, first, operands, 2, "", "i,i",
-        )
-        .unwrap_or_else(|| panic!("test assembly contract must validate"));
+        let contract = InlineAssemblyContract::try_new(first, first, first, first, first, operands, 2, "", "i,i")
+            .unwrap_or_else(|| panic!("test assembly contract must validate"));
 
         let operation = CheckedMemoryOperationKind::InlineAssembly {
             inputs: ty,
@@ -1679,15 +1607,9 @@ mod tests {
             contract: contract.into(),
         };
 
-        assert_eq!(
-            contract.constant_values().collect::<Vec<_>>(),
-            [first, second]
-        );
+        assert_eq!(contract.constant_values().collect::<Vec<_>>(), [first, second]);
 
-        assert_eq!(
-            operation.contract_constants().collect::<Vec<_>>(),
-            [first, second]
-        );
+        assert_eq!(operation.contract_constants().collect::<Vec<_>>(), [first, second]);
     }
 
     #[test]
@@ -1718,10 +1640,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("test assembly type must intern: {error:?}"));
 
         let constant = values
-            .intern_constant_value(ConstantValueData::new(
-                ty,
-                ConstantValueKind::Boolean(false),
-            ))
+            .intern_constant_value(ConstantValueData::new(ty, ConstantValueKind::Boolean(false)))
             .unwrap_or_else(|error| panic!("test assembly constant must intern: {error:?}"));
 
         let mut operands = [None; MAX_INLINE_ASSEMBLY_OPERANDS];
@@ -1771,8 +1690,8 @@ mod tests {
 
         assert!(valid(reserved_register, 1, "", "m").is_none());
 
-        let contract = valid(operands, 1, "", "reg")
-            .unwrap_or_else(|| panic!("valid assembly contract must be available"));
+        let contract =
+            valid(operands, 1, "", "reg").unwrap_or_else(|| panic!("valid assembly contract must be available"));
 
         let other = values
             .intern_type(TypeData::tuple([]))
@@ -1790,17 +1709,7 @@ mod tests {
         let mut duplicate_runtime = operands;
 
         duplicate_runtime[1] = operands[0].map(|operand| {
-            InlineAssemblyOperand::new(
-                operand.kind(),
-                operand.ty(),
-                Some(1),
-                Some(0),
-                None,
-                None,
-                None,
-                4,
-                3,
-            )
+            InlineAssemblyOperand::new(operand.kind(), operand.ty(), Some(1), Some(0), None, None, None, 4, 3)
         });
 
         assert!(valid(duplicate_runtime, 2, "", "reg,reg").is_none());
@@ -1814,15 +1723,11 @@ mod tests {
 
         let first_operation = CheckedMemoryOperation::new(
             first,
-            CheckedMemoryOperationKind::Read {
-                pointee: error_type(),
-                kind: MemoryReadKind::Move,
-            },
+            CheckedMemoryOperationKind::Read { pointee: error_type(), kind: MemoryReadKind::Move },
             [],
         );
 
-        let second_operation =
-            CheckedMemoryOperation::new(second, CheckedMemoryOperationKind::Allocate, []);
+        let second_operation = CheckedMemoryOperation::new(second, CheckedMemoryOperationKind::Allocate, []);
 
         let table = CheckedMemoryOperations::try_new(
             unit,
@@ -1832,10 +1737,7 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("memory operation table must build: {error:?}"));
 
-        assert_eq!(
-            table.operations(),
-            [first_operation.clone(), second_operation]
-        );
+        assert_eq!(table.operations(), [first_operation.clone(), second_operation]);
 
         assert_eq!(table.operation(first), Some(&first_operation));
     }
@@ -1845,16 +1747,10 @@ mod tests {
         let unit = BoundUnitId::new(4);
         let expression = BoundExpressionId::from_slot(unit, 1);
 
-        let operation =
-            CheckedMemoryOperation::new(expression, CheckedMemoryOperationKind::Allocate, []);
+        let operation = CheckedMemoryOperation::new(expression, CheckedMemoryOperationKind::Allocate, []);
 
         assert_eq!(
-            CheckedMemoryOperations::try_new(
-                unit,
-                BoundUnitKind::CallableBody,
-                [operation.clone(), operation],
-                false,
-            ),
+            CheckedMemoryOperations::try_new(unit, BoundUnitKind::CallableBody, [operation.clone(), operation], false,),
             Err(CheckedMemoryOperationsBuildError::DuplicateExpression)
         );
 
@@ -1878,25 +1774,15 @@ mod tests {
             (CheckedMemoryOperationKind::UninitNew { element }, 0, true),
             (CheckedMemoryOperationKind::UninitFrom { element }, 1, true),
             (
-                CheckedMemoryOperationKind::UninitPointer {
-                    kind: MemoryAddressKind::Shared,
-                    element,
-                },
+                CheckedMemoryOperationKind::UninitPointer { kind: MemoryAddressKind::Shared, element },
                 1,
                 true,
             ),
             (CheckedMemoryOperationKind::UninitWrite { element }, 2, true),
-            (
-                CheckedMemoryOperationKind::UninitAssumeInitialized { element },
-                1,
-                true,
-            ),
+            (CheckedMemoryOperationKind::UninitAssumeInitialized { element }, 1, true),
             (CheckedMemoryOperationKind::UninitMove { element }, 1, true),
             (
-                CheckedMemoryOperationKind::BorrowFrom {
-                    kind: MemoryAddressKind::Mutable,
-                    pointee: element,
-                },
+                CheckedMemoryOperationKind::BorrowFrom { kind: MemoryAddressKind::Mutable, pointee: element },
                 2,
                 true,
             ),

@@ -6,9 +6,7 @@ use bray_binder::BinderDependency;
 use bray_bound_tree::BoundUnitKey;
 use bray_diagnostics::DiagnosticResult;
 
-use super::{
-    CancellationToken, CompilationFactKey, FactCellMap, FactQueryError, FactRuntime, QueryPriority,
-};
+use super::{CancellationToken, CompilationFactKey, FactCellMap, FactQueryError, FactRuntime, QueryPriority};
 
 #[cfg(test)]
 use super::FactCellTestObserver;
@@ -53,9 +51,7 @@ where
     T: std::hash::Hash + Send + Sync + 'static,
 {
     pub(crate) fn new() -> Self {
-        Self {
-            cells: FactCellMap::new(),
-        }
+        Self { cells: FactCellMap::new() }
     }
 
     pub(crate) fn updated(
@@ -63,9 +59,7 @@ where
         reusable: &BTreeSet<CompilationFactKey>,
         semantic_key: impl Fn(&BoundUnitKey) -> CompilationFactKey,
     ) -> Self {
-        Self {
-            cells: self.cells.updated(reusable, semantic_key),
-        }
+        Self { cells: self.cells.updated(reusable, semantic_key) }
     }
 
     #[cfg(test)]
@@ -75,19 +69,11 @@ where
         cancellation: &CancellationToken,
         semantic_key: CompilationFactKey,
         unit_key: BoundUnitKey,
-        compute: impl FnOnce() -> Result<(DiagnosticResult<T>, Box<[BinderDependency]>), FactQueryError>
-        + Send,
+        compute: impl FnOnce() -> Result<(DiagnosticResult<T>, Box<[BinderDependency]>), FactQueryError> + Send,
     ) -> Result<Arc<PublishedUnitResult<T>>, FactQueryError> {
         let priority = runtime.current_priority()?.unwrap_or(QueryPriority::Normal);
 
-        self.get_or_compute_with_priority(
-            runtime,
-            cancellation,
-            priority,
-            semantic_key,
-            unit_key,
-            |_| compute(),
-        )
+        self.get_or_compute_with_priority(runtime, cancellation, priority, semantic_key, unit_key, |_| compute())
     }
 
     pub(crate) fn get_or_compute_with_priority(
@@ -97,10 +83,7 @@ where
         priority: QueryPriority,
         semantic_key: CompilationFactKey,
         unit_key: BoundUnitKey,
-        compute: impl FnOnce(
-            &CancellationToken,
-        )
-            -> Result<(DiagnosticResult<T>, Box<[BinderDependency]>), FactQueryError>
+        compute: impl FnOnce(&CancellationToken) -> Result<(DiagnosticResult<T>, Box<[BinderDependency]>), FactQueryError>
         + Send,
     ) -> Result<Arc<PublishedUnitResult<T>>, FactQueryError> {
         if semantic_key.bound_unit_key() != Some(&unit_key) {
@@ -110,12 +93,9 @@ where
             );
         }
 
-        let profile = runtime.profile().map(|profile| {
-            (
-                profile,
-                crate::profile::ProfileQueryKind::from_key(&semantic_key),
-            )
-        });
+        let profile = runtime
+            .profile()
+            .map(|profile| (profile, crate::profile::ProfileQueryKind::from_key(&semantic_key)));
 
         // The map owns the immutable unit identity independently of the caller's request.
         let cell = self.cells.cell(unit_key.clone())?;
@@ -128,10 +108,7 @@ where
             |shared_cancellation| {
                 let computation = compute(shared_cancellation)?;
 
-                crate::profile::record_query_diagnostic_collection(
-                    profile,
-                    computation.0.diagnostics().len(),
-                );
+                crate::profile::record_query_diagnostic_collection(profile, computation.0.diagnostics().len());
 
                 #[cfg(test)]
                 let (result, dependencies) = computation;
@@ -252,13 +229,9 @@ mod tests {
         let unit = callable_body_key(2);
 
         let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            cache.get_or_compute(
-                &runtime,
-                &cancellation,
-                CompilationFactKey::SyntaxTree,
-                unit.clone(),
-                || computation(5),
-            )
+            cache.get_or_compute(&runtime, &cancellation, CompilationFactKey::SyntaxTree, unit.clone(), || {
+                computation(5)
+            })
         }))
         .expect_err("compiler invariant must panic");
 
@@ -273,25 +246,15 @@ mod tests {
         runtime: &FactRuntime,
         cancellation: &CancellationToken,
         key: bray_bound_tree::BoundUnitKey,
-        compute: impl FnOnce()
-            -> Result<(DiagnosticResult<u32>, Box<[BinderDependency]>), FactQueryError>
-        + Send,
+        compute: impl FnOnce() -> Result<(DiagnosticResult<u32>, Box<[BinderDependency]>), FactQueryError> + Send,
     ) -> std::sync::Arc<super::PublishedUnitResult<u32>> {
-        match cache.get_or_compute(
-            runtime,
-            cancellation,
-            CompilationFactKey::BoundUnit(key.clone()),
-            key,
-            compute,
-        ) {
+        match cache.get_or_compute(runtime, cancellation, CompilationFactKey::BoundUnit(key.clone()), key, compute) {
             Ok(value) => value,
             Err(error) => panic!("unit query result must publish: {error:?}"),
         }
     }
 
-    fn computation(
-        value: u32,
-    ) -> Result<(DiagnosticResult<u32>, Box<[BinderDependency]>), FactQueryError> {
+    fn computation(value: u32) -> Result<(DiagnosticResult<u32>, Box<[BinderDependency]>), FactQueryError> {
         Ok((DiagnosticResult::without_diagnostics(value), Box::new([])))
     }
 }

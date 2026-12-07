@@ -6,8 +6,8 @@ use super::super::flow::ExecutionFlowDomain;
 use super::super::state::ExecutionState;
 use super::observations::GuaranteeSource;
 use crate::{
-    CheckerRequestContext, ExecutionCallEvidence, ExecutionCondition, ValueName,
-    TrustedAddressSubject, TrustedCallContract,
+    CheckerRequestContext, ExecutionCallEvidence, ExecutionCondition, TrustedAddressSubject, TrustedCallContract,
+    ValueName,
 };
 
 #[derive(Default)]
@@ -18,27 +18,17 @@ pub(super) struct CompletionGuarantees<'contract> {
 }
 
 impl<'contract> CompletionGuarantees<'contract> {
-    pub(super) fn prepare(
-        contract: &'contract TrustedCallContract,
-        entry: &ExecutionCallEvidence,
-    ) -> (Self, Self) {
+    pub(super) fn prepare(contract: &'contract TrustedCallContract, entry: &ExecutionCallEvidence) -> (Self, Self) {
         let mut row = Self::default();
         let mut published = Self::default();
 
         let publication = |condition: &ExecutionCondition| {
             condition.contains_trusted()
                 && condition.observes_completion_result()
-                && !contract
-                    .address_subjects
-                    .iter()
-                    .any(|subject| &subject.condition == condition)
+                && !contract.address_subjects.iter().any(|subject| &subject.condition == condition)
         };
 
-        for condition in contract
-            .guarantees
-            .iter()
-            .flat_map(ExecutionCondition::conjuncts)
-        {
+        for condition in contract.guarantees.iter().flat_map(ExecutionCondition::conjuncts) {
             let captured = entry.capture_condition(condition);
 
             if publication(condition) {
@@ -63,15 +53,10 @@ impl<'contract> CompletionGuarantees<'contract> {
         }
 
         row.addresses
-            .extend(
-                contract
-                    .address_subjects
-                    .iter()
-                    .map(|address| TrustedAddressSubject {
-                        condition: entry.capture_condition(&address.condition),
-                        ..address.clone()
-                    }),
-            );
+            .extend(contract.address_subjects.iter().map(|address| TrustedAddressSubject {
+                condition: entry.capture_condition(&address.condition),
+                ..address.clone()
+            }));
 
         (row, published)
     }
@@ -130,9 +115,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             let guarantee = instantiate(template);
             let condition = instantiate(subject);
 
-            if subject.observes_completion_result()
-                && supported.iter().any(|proof| proof.implies(&guarantee))
-            {
+            if subject.observes_completion_result() && supported.iter().any(|proof| proof.implies(&guarantee)) {
                 continue;
             }
 
@@ -144,9 +127,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             }
 
             if subject.observes_completion_result() {
-                let carrier = self
-                    .borrowed_result_carrier(result, subject)
-                    .unwrap_or(condition);
+                let carrier = self.borrowed_result_carrier(result, subject).unwrap_or(condition);
 
                 carry_result(state, template, &guarantee, &carrier, true);
                 continue;
@@ -181,12 +162,16 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             instantiate,
         );
 
-        for template in guarantees.conditions.iter().filter(|guarantee| {
-            guarantee.contains_trusted() && guarantee.observes_completion_result()
-        }) {
-            if guarantees.subjects.iter().any(|(guarantee, subject)| {
-                guarantee == template && subject.observes_completion_result()
-            }) {
+        for template in guarantees
+            .conditions
+            .iter()
+            .filter(|guarantee| guarantee.contains_trusted() && guarantee.observes_completion_result())
+        {
+            if guarantees
+                .subjects
+                .iter()
+                .any(|(guarantee, subject)| guarantee == template && subject.observes_completion_result())
+            {
                 continue;
             }
 
@@ -210,10 +195,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         entry: &crate::ExecutionCallEvidence,
         (template, subject): (&ExecutionCondition, &ExecutionCondition),
         (guarantee, condition): (&ExecutionCondition, &ExecutionCondition),
-        (arguments, address_subjects): (
-            &BTreeMap<ValueName, ExecutionCondition>,
-            &[TrustedAddressSubject],
-        ),
+        (arguments, address_subjects): (&BTreeMap<ValueName, ExecutionCondition>, &[TrustedAddressSubject]),
         direct_owners: Option<&BTreeMap<ValueName, ExecutionCondition>>,
         addresses: impl FnOnce(&ExecutionState) -> crate::execution_guarantees::AddressDependencies,
     ) {
@@ -257,15 +239,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     ) {
         let (dependencies, addresses) = sources;
 
-        let witness = state
-            .witnesses
-            .entry(carrier.owner_identity().clone())
-            .or_default();
+        let witness = state.witnesses.entry(carrier.owner_identity().clone()).or_default();
 
         if !dependencies.is_subset(&witness.dependencies) {
-            std::sync::Arc::make_mut(witness)
-                .dependencies
-                .extend(dependencies);
+            std::sync::Arc::make_mut(witness).dependencies.extend(dependencies);
         }
 
         witness.carry(guarantee, owning, &addresses);
@@ -281,12 +258,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         while let Some(predicate) = pending.pop() {
             match predicate.kind() {
                 crate::ExecutionConditionKind::Trusted(predicate) => pending.push(predicate),
-                crate::ExecutionConditionKind::Operation(_, operands) => {
-                    pending.extend(operands.iter())
-                }
+                crate::ExecutionConditionKind::Operation(_, operands) => pending.extend(operands.iter()),
                 crate::ExecutionConditionKind::Predicate(symbol, _, _)
-                    if Some(*symbol) == self.owned_allocation
-                        && (predicate.observes(carrier) || transferred) =>
+                    if Some(*symbol) == self.owned_allocation && (predicate.observes(carrier) || transferred) =>
                 {
                     state
                         .allocation_owners

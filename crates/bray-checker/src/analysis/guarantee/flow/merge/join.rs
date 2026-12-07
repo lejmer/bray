@@ -8,7 +8,9 @@ use super::super::super::super::id::AnalysisBlockId;
 use super::super::super::state::ExecutionState;
 
 use super::current::{JoinedCurrent, assume_availability, join_current, joined_current_owners, publish_joined_values};
-use super::replacements::{common_join_conditions, current_replacements, forget_replaced_values, result_replacements, stable_observations};
+use super::replacements::{
+    common_join_conditions, current_replacements, forget_replaced_values, result_replacements, stable_observations,
+};
 
 /// Control-flow identity and any actual selector supplied by a structured join.
 #[derive(Clone, Copy)]
@@ -36,14 +38,23 @@ impl<'result> ExecutionJoin<'result> {
     pub(in crate::analysis::guarantee::flow) fn retained_selector(self) -> Option<&'result ExecutionCondition> {
         match self {
             Self::Selection(selector)
-                if !selector.contains_unknown() && !selector.contains_trusted()
-                    && !selector.observes_live(None) => Some(selector),
+                if !selector.contains_unknown() && !selector.contains_trusted() && !selector.observes_live(None) =>
+            {
+                Some(selector)
+            }
             _ => None,
         }
     }
 
-    pub(in crate::analysis) fn incoming_block(graph: &super::super::super::super::model::ControlFlowGraph, block: AnalysisBlockId) -> Self {
-        if graph.is_loop_header(block) { Self::LoopHeader(block) } else { Self::Block(block) }
+    pub(in crate::analysis) fn incoming_block(
+        graph: &super::super::super::super::model::ControlFlowGraph,
+        block: AnalysisBlockId,
+    ) -> Self {
+        if graph.is_loop_header(block) {
+            Self::LoopHeader(block)
+        } else {
+            Self::Block(block)
+        }
     }
 
     fn block(self) -> Option<AnalysisBlockId> {
@@ -81,7 +92,8 @@ impl<'result> ExecutionJoin<'result> {
         'result: 'state,
     {
         if let Self::Result { expression: produced, sources, .. } = self
-            && expression == produced {
+            && expression == produced
+        {
             return sources.map(Some);
         }
 
@@ -119,7 +131,11 @@ pub(in crate::analysis) fn merge(
     join_states(target, incoming, join)
 }
 
-pub(in crate::analysis::guarantee::flow) fn join_states(target: &mut ExecutionState, incoming: &ExecutionState, join: ExecutionJoin) -> bool {
+pub(in crate::analysis::guarantee::flow) fn join_states(
+    target: &mut ExecutionState,
+    incoming: &ExecutionState,
+    join: ExecutionJoin,
+) -> bool {
     let (incoming_joined, mut changed) = join_observations(target, incoming, join);
 
     let incoming = &incoming_joined;
@@ -127,16 +143,21 @@ pub(in crate::analysis::guarantee::flow) fn join_states(target: &mut ExecutionSt
     changed |= target.completion_dependencies.union_with(&incoming.completion_dependencies);
 
     // Intersection reports changed retained evidence. It can also edit values in place without a report.
-    let entries = target.entries.differences(&incoming.entries).into_iter().filter_map(|difference| match difference {
-        Difference::Left(..) => None,
-        Difference::Right(site, evidence) => Some((*site, evidence.clone(), true)),
-        Difference::Both(site, previous, evidence) => {
-            let mut intersected = previous.clone();
-            let reported = std::sync::Arc::make_mut(&mut intersected).intersect(evidence, &target.proofs);
+    let entries = target
+        .entries
+        .differences(&incoming.entries)
+        .into_iter()
+        .filter_map(|difference| match difference {
+            Difference::Left(..) => None,
+            Difference::Right(site, evidence) => Some((*site, evidence.clone(), true)),
+            Difference::Both(site, previous, evidence) => {
+                let mut intersected = previous.clone();
+                let reported = std::sync::Arc::make_mut(&mut intersected).intersect(evidence, &target.proofs);
 
-            (reported || intersected != *previous).then_some((*site, intersected, reported))
-        }
-    }).collect::<Vec<_>>();
+                (reported || intersected != *previous).then_some((*site, intersected, reported))
+            }
+        })
+        .collect::<Vec<_>>();
 
     for (site, evidence, reported) in entries {
         changed |= reported;
@@ -155,7 +176,10 @@ pub(in crate::analysis::guarantee::flow) fn join_states(target: &mut ExecutionSt
     target.assumptions.intersect_with(&incoming.assumptions);
 
     if let Some(alternatives) = alternatives
-        && !matches!(alternatives.kind(), crate::ExecutionConditionKind::Boolean(_) | crate::ExecutionConditionKind::Unknown)
+        && !matches!(
+            alternatives.kind(),
+            crate::ExecutionConditionKind::Boolean(_) | crate::ExecutionConditionKind::Unknown
+        )
     {
         alternatives.assume(true, &mut target.assumptions);
     }
@@ -163,15 +187,20 @@ pub(in crate::analysis::guarantee::flow) fn join_states(target: &mut ExecutionSt
     changed |= before != target.assumptions;
 
     // Proven truth is intersected below; retain every possible carrier obligation.
-    let witnesses = target.witnesses.differences(&incoming.witnesses).into_iter().filter_map(|difference| match difference {
-        Difference::Left(..) => None,
-        Difference::Right(carrier, witness) => Some((carrier.clone(), std::sync::Arc::clone(witness))),
-        Difference::Both(carrier, previous, witness) => {
-            let mut merged = std::sync::Arc::clone(previous);
+    let witnesses = target
+        .witnesses
+        .differences(&incoming.witnesses)
+        .into_iter()
+        .filter_map(|difference| match difference {
+            Difference::Left(..) => None,
+            Difference::Right(carrier, witness) => Some((carrier.clone(), std::sync::Arc::clone(witness))),
+            Difference::Both(carrier, previous, witness) => {
+                let mut merged = std::sync::Arc::clone(previous);
 
-            merged.merge(witness).then(|| (carrier.clone(), merged))
-        }
-    }).collect::<Vec<_>>();
+                merged.merge(witness).then(|| (carrier.clone(), merged))
+            }
+        })
+        .collect::<Vec<_>>();
 
     changed |= !witnesses.is_empty();
     target.witnesses.extend(witnesses);
@@ -281,13 +310,16 @@ fn join_observations<'a>(
 
     for expression in pending_results {
         if let Some(place) = published {
-            let joined = joined_values.get(place).expect("the published result has a joined storage value");
+            let joined = joined_values
+                .get(place)
+                .expect("the published result has a joined storage value");
 
             results.push((expression, joined.clone()));
             continue;
         }
 
-        let [value, other] = join.result_inputs(expression, [target, incoming])
+        let [value, other] = join
+            .result_inputs(expression, [target, incoming])
             .map(|source| source.unwrap_or(&unknown));
 
         let root = match join {
@@ -299,7 +331,10 @@ fn join_observations<'a>(
             value,
             other,
             Some(root),
-            (&target.proofs.ordinary_proof(&target.assumptions), &incoming.proofs.ordinary_proof(&incoming.assumptions)),
+            (
+                &target.proofs.ordinary_proof(&target.assumptions),
+                &incoming.proofs.ordinary_proof(&incoming.assumptions),
+            ),
             &mut joined_facts,
             &mut { ExecutionCondition::WORK_LIMIT },
         );
@@ -324,8 +359,10 @@ fn join_observations<'a>(
             &mut right_identities,
         );
 
-        if join.explicit_result().is_some() || value != other
-            || target.owned_results.get(value) != incoming.owned_results.get(other) {
+        if join.explicit_result().is_some()
+            || value != other
+            || target.owned_results.get(value) != incoming.owned_results.get(other)
+        {
             owned_results.insert(
                 joined.clone(),
                 super::super::witnesses::owned_alternatives((target, value), (incoming, other), &joined),
@@ -358,19 +395,24 @@ fn join_observations<'a>(
         let right_substitution = ExecutionSubstitution::new(&right, &right_identities);
 
         joined_facts.extend(common_join_conditions(
-            (target, &left_substitution), (incoming, &right_substitution), &joined_values,
+            (target, &left_substitution),
+            (incoming, &right_substitution),
+            &joined_values,
         ));
 
         let conditional = super::super::witnesses::conditional_facts(
             (target, &left_substitution),
             (incoming_joined.as_ref(), &right_substitution),
             &joined_values,
-            results.iter().filter(|_| published.is_none()).map(|(expression, joined)| (
-                join.result_inputs(*expression, [target, incoming]),
-                joined,
-            )),
+            results
+                .iter()
+                .filter(|_| published.is_none())
+                .map(|(expression, joined)| (join.result_inputs(*expression, [target, incoming]), joined)),
             &availability_guards,
-            match join { ExecutionJoin::Selection(condition) => Some(condition), _ => None },
+            match join {
+                ExecutionJoin::Selection(condition) => Some(condition),
+                _ => None,
+            },
             collected_places.as_ref(),
             &mut joined_facts,
         );
@@ -405,10 +447,16 @@ fn merge_values<K: Ord + Clone + std::hash::Hash>(
     target: &mut PersistentMap<K, ExecutionCondition>,
     incoming: &PersistentMap<K, ExecutionCondition>,
 ) -> bool {
-    let unknown = target.differences(incoming).into_iter().filter_map(|difference| match difference {
-        Difference::Left(key, value) | Difference::Both(key, value, _) => (!value.is_unknown()).then(|| key.clone()),
-        Difference::Right(key, _) => Some(key.clone()),
-    }).collect::<Vec<_>>();
+    let unknown = target
+        .differences(incoming)
+        .into_iter()
+        .filter_map(|difference| match difference {
+            Difference::Left(key, value) | Difference::Both(key, value, _) => {
+                (!value.is_unknown()).then(|| key.clone())
+            }
+            Difference::Right(key, _) => Some(key.clone()),
+        })
+        .collect::<Vec<_>>();
 
     let changed = !unknown.is_empty();
 
@@ -425,22 +473,28 @@ mod tests {
     fn copies_with_shared_contents_keep_their_own_evidence() {
         use bray_bound_tree::BoundUnitId;
 
-        let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(ordinal)));
+        let input =
+            |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(ordinal)));
 
         let [first, second] = [0, 1].map(crate::ExecutionPlace::slot);
 
         let predicate = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>("ValidRead");
         let substitution = crate::test_support::empty_substitution(predicate.into());
 
-        let claim = |value: &ExecutionCondition| ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(
-            std::sync::Arc::new(ExecutionCondition::predicate(predicate.into(), substitution, vec![value.clone().borrowed()])),
-        ));
+        let claim = |value: &ExecutionCondition| {
+            ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(std::sync::Arc::new(
+                ExecutionCondition::predicate(predicate.into(), substitution, vec![value.clone().borrowed()]),
+            )))
+        };
 
         let [mut left, right] = [2, 3].map(|contents| {
             let mut state = ExecutionState::default();
 
             for (place, owner) in [(&first, 4), (&second, 5)] {
-                state.assign(place.clone(), ExecutionCondition::scalar_observation(input(owner), input(contents)));
+                state.assign(
+                    place.clone(),
+                    ExecutionCondition::scalar_observation(input(owner), input(contents)),
+                );
             }
 
             let value = state.current.live_value(&first).expect("the first copy is initialized");
@@ -455,7 +509,8 @@ mod tests {
 
         super::join_states(&mut left, &right, super::ExecutionJoin::Block(block));
 
-        let [first, second] = [first, second].map(|place| left.current.live_value(&place).expect("both paths initialize the copies"));
+        let [first, second] =
+            [first, second].map(|place| left.current.live_value(&place).expect("both paths initialize the copies"));
 
         assert_eq!(first.computed_value(), second.computed_value());
         assert_ne!(first.owner_identity(), second.owner_identity());
@@ -465,15 +520,16 @@ mod tests {
 
     #[test]
     fn copies_do_not_share_a_name_that_already_exists() {
-        use crate::ExecutionPlace;
         use super::super::current::joined_observation;
         use super::{AnalysisBlockId, ExecutionJoin};
+        use crate::ExecutionPlace;
 
         let block = ExecutionJoin::Block(AnalysisBlockId::from_slot(bray_bound_tree::BoundUnitId::new(0), 1));
 
         let [retired, copy, other] = [0, 1, 2].map(ExecutionPlace::slot);
 
-        let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(ordinal)));
+        let input =
+            |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(ordinal)));
 
         // An earlier iteration of this join created the name.
         let existing = joined_observation(block.observation_site().expect("a block names its joins"), &retired);
@@ -482,7 +538,10 @@ mod tests {
             let mut state = ExecutionState::default();
 
             for ((place, owner), contents) in [(&retired, 3), (&copy, 4), (&other, 5)].into_iter().zip(contents) {
-                state.assign(place.clone(), ExecutionCondition::scalar_observation(input(owner), contents.clone()));
+                state.assign(
+                    place.clone(),
+                    ExecutionCondition::scalar_observation(input(owner), contents.clone()),
+                );
             }
 
             state
@@ -495,15 +554,16 @@ mod tests {
 
         super::join_states(&mut left, &right, block);
 
-        let [copy, other] = [copy, other].map(|place| left.current.live_value(&place).expect("both paths initialize the copies"));
+        let [copy, other] =
+            [copy, other].map(|place| left.current.live_value(&place).expect("both paths initialize the copies"));
 
         assert_ne!(copy.computed_value(), other.computed_value());
     }
 
     #[test]
     fn a_join_reports_changed_current_storage_before_it_stabilizes() {
-        use crate::ExecutionPlace;
         use crate::ExecutionConditionKind::Input;
+        use crate::ExecutionPlace;
 
         let place = ExecutionPlace::slot(0);
 
@@ -537,12 +597,21 @@ mod tests {
         let value = crate::ExecutionPlace::slot(0);
         let stored = crate::ExecutionPlace::slot(1);
 
-        let literal = |kind| ExecutionCondition::new(crate::ExecutionConditionKind::Literal(std::sync::Arc::new(
-            bray_symbols::ConstantValueData::new(crate::test_support::error_type(), kind))));
+        let literal = |kind| {
+            ExecutionCondition::new(crate::ExecutionConditionKind::Literal(std::sync::Arc::new(
+                bray_symbols::ConstantValueData::new(crate::test_support::error_type(), kind),
+            )))
+        };
 
         let integer = |value| literal(ConstantValueKind::Integer(bray_symbols::IntegerConstant::from_u64(value)));
-        let below = |value: ExecutionCondition| ExecutionCondition::operation(bray_bound_tree::BoundOperator::Less, vec![value, integer(2)]);
-        let owner = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(ordinal)));
+
+        let below = |value: ExecutionCondition| {
+            ExecutionCondition::operation(bray_bound_tree::BoundOperator::Less, vec![value, integer(2)])
+        };
+
+        let owner =
+            |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(ordinal)));
+
         let header = super::AnalysisBlockId::from_slot(bray_bound_tree::BoundUnitId::new(0), 1);
         let element = StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(0));
 
@@ -550,7 +619,10 @@ mod tests {
         let cases = [
             (None, None),
             (None, Some(element)),
-            (Some(literal(ConstantValueKind::NullableAbsent)), Some(StorageProjection::NullableValue)),
+            (
+                Some(literal(ConstantValueKind::NullableAbsent)),
+                Some(StorageProjection::NullableValue),
+            ),
         ];
 
         for ((entry, field), observed) in cases.into_iter().flat_map(|case| [(case.clone(), false), (case, true)]) {
@@ -565,25 +637,52 @@ mod tests {
 
             for number in [6, 7] {
                 let mut next = joined.clone();
-                let before = joined.current.live_value(&value).expect("the value is initialized").computed_value().clone();
+
+                let before = joined
+                    .current
+                    .live_value(&value)
+                    .expect("the value is initialized")
+                    .computed_value()
+                    .clone();
 
                 next.assign(value.clone(), ExecutionCondition::scalar_observation(owner(4), integer(number)));
 
                 if number == 7 {
-                    let condition = |owner| if observed { ExecutionCondition::scalar_observation(owner, below(before)) } else { below(before) };
+                    let condition = |owner| {
+                        if observed {
+                            ExecutionCondition::scalar_observation(owner, below(before))
+                        } else {
+                            below(before)
+                        }
+                    };
 
-                    next.assign(stored.clone(), match field {
-                        None => condition(owner(5)),
-                        Some(StorageProjection::NullableValue) => ExecutionCondition::new(crate::ExecutionConditionKind::Present(
-                            std::sync::Arc::new(condition(owner(5).project(StorageProjection::NullableValue))))),
-                        Some(field) => ExecutionCondition::constructed(owner(5), [(field, condition(owner(5).project(field)))].into()),
-                    });
+                    next.assign(
+                        stored.clone(),
+                        match field {
+                            None => condition(owner(5)),
+                            Some(StorageProjection::NullableValue) => {
+                                ExecutionCondition::new(crate::ExecutionConditionKind::Present(std::sync::Arc::new(
+                                    condition(owner(5).project(StorageProjection::NullableValue)),
+                                )))
+                            }
+                            Some(field) => ExecutionCondition::constructed(
+                                owner(5),
+                                [(field, condition(owner(5).project(field)))].into(),
+                            ),
+                        },
+                    );
                 }
 
                 super::join_states(&mut joined, &next, super::ExecutionJoin::LoopHeader(header));
             }
 
-            let current = joined.current.live_value(&value).expect("the value is initialized").computed_value().clone();
+            let current = joined
+                .current
+                .live_value(&value)
+                .expect("the value is initialized")
+                .computed_value()
+                .clone();
+
             let kept = stored.value_in(&joined.current).expect("the loop stored a condition");
             let kept = field.map_or(kept.clone(), |field| kept.project(field));
 
@@ -595,7 +694,11 @@ mod tests {
 
     #[test]
     fn joined_owner_witnesses_observe_the_value_published_with_captures() {
-        use bray_bound_tree::{BoundUnitId, StorageCapturedValue, StorageIdentity, StoragePath, StoragePlanBuilder, StorageProjection, StorageTarget};
+        use bray_bound_tree::{
+            BoundUnitId, StorageCapturedValue, StorageIdentity, StoragePath, StoragePlanBuilder, StorageProjection,
+            StorageTarget,
+        };
+
         use bray_symbols::SymbolOrdinal;
 
         let unit_id = BoundUnitId::new(0);
@@ -614,20 +717,39 @@ mod tests {
             )))
         };
 
-        let owners = expressions.iter().enumerate().map(|(index, expression)| {
-            let slot = storage.push_identity(StorageIdentity::Temporary(*expression)).expect("a produced owner has a slot");
-            let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Expression(*expression));
-            let contents = ExecutionCondition::constructed(owner.clone(), [(field, owner.clone().project(field))].into());
-            let value = if index == 0 { contents } else { ExecutionCondition::owned_value(owner, contents) };
+        let owners = expressions
+            .iter()
+            .enumerate()
+            .map(|(index, expression)| {
+                let slot = storage
+                    .push_identity(StorageIdentity::Temporary(*expression))
+                    .expect("a produced owner has a slot");
 
-            value.captured_value(StorageCapturedValue::new(StorageTarget::storage(StoragePath::root(slot)), Default::default()))
-        }).collect::<Vec<_>>();
+                let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Expression(*expression));
+
+                let contents =
+                    ExecutionCondition::constructed(owner.clone(), [(field, owner.clone().project(field))].into());
+
+                let value = if index == 0 {
+                    contents
+                } else {
+                    ExecutionCondition::owned_value(owner, contents)
+                };
+
+                value.captured_value(StorageCapturedValue::new(
+                    StorageTarget::storage(StoragePath::root(slot)),
+                    Default::default(),
+                ))
+            })
+            .collect::<Vec<_>>();
 
         for holds_on_backedge in [false, true] {
             let mut left = ExecutionState::default();
             let mut right = ExecutionState::default();
 
-            for ((state, has_witness), owner) in [(&mut left, true), (&mut right, holds_on_backedge)].into_iter().zip(&owners) {
+            for ((state, has_witness), owner) in
+                [(&mut left, true), (&mut right, holds_on_backedge)].into_iter().zip(&owners)
+            {
                 state.assign(place.clone(), owner.clone());
 
                 if has_witness {
@@ -656,8 +778,9 @@ mod tests {
         let place = crate::ExecutionPlace::slot(1);
         let value = ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(0)));
 
-        let layout = DependencyOwnedResult::Transfer(DependencyOwnedTransfer::new(value.clone(), [])
-            .with_preservation(DependencyValuePreservation::all()));
+        let layout = DependencyOwnedResult::Transfer(
+            DependencyOwnedTransfer::new(value.clone(), []).with_preservation(DependencyValuePreservation::all()),
+        );
 
         for availability in [ValueAvailability::Absent, ValueAvailability::Present] {
             let mut left = ExecutionState::default();
@@ -667,12 +790,17 @@ mod tests {
                 state.owned_results.insert(value.clone(), layout.clone());
             }
 
-            left.current.write(place.clone(), CurrentValue {
-                value: ExecutionCondition::unknown(),
-                availability: ValueAvailability::Absent,
-            });
+            left.current.write(
+                place.clone(),
+                CurrentValue {
+                    value: ExecutionCondition::unknown(),
+                    availability: ValueAvailability::Absent,
+                },
+            );
 
-            right.current.write(place.clone(), CurrentValue { value: value.clone(), availability });
+            right
+                .current
+                .write(place.clone(), CurrentValue { value: value.clone(), availability });
 
             let mut joined = Some(left);
 
@@ -697,20 +825,29 @@ mod tests {
         let mutation = StorageMutation::Operation(sites[0].into());
         let loan = origin.clone().borrowed();
 
-        let refreshed_owned = ExecutionCondition::owned_value(origin.clone(),
-            ExecutionCondition::constructed(ExecutionCondition::post_state(mutation, origin.clone()),
-                [(updated, ExecutionCondition::boolean(false))].into()));
+        let refreshed_owned = ExecutionCondition::owned_value(
+            origin.clone(),
+            ExecutionCondition::constructed(
+                ExecutionCondition::post_state(mutation, origin.clone()),
+                [(updated, ExecutionCondition::boolean(false))].into(),
+            ),
+        );
 
         let refreshed = loan.with_referent(refreshed_owned.clone());
 
         let predicate = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>("ValidWrite");
         let substitution = crate::test_support::empty_substitution(predicate.into());
 
-        let held = |value: ExecutionCondition| ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(
-            ExecutionCondition::predicate(predicate.into(), substitution, vec![value.project(marker).borrowed()]),
-        )));
+        let held = |value: ExecutionCondition| {
+            ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(ExecutionCondition::predicate(
+                predicate.into(),
+                substitution,
+                vec![value.project(marker).borrowed()],
+            ))))
+        };
 
-        let boundary = super::ExecutionJoin::Block(crate::analysis::id::AnalysisBlockId::from_slot(BoundUnitId::new(0), 1));
+        let boundary =
+            super::ExecutionJoin::Block(crate::analysis::id::AnalysisBlockId::from_slot(BoundUnitId::new(0), 1));
 
         for valid in [false, true] {
             let mut left = ExecutionState::default();
@@ -735,11 +872,23 @@ mod tests {
             let state = joined.as_ref().expect("reachable joined loan");
             let value = place.value_in(&state.current).expect("initialized joined reference");
 
-            assert_eq!(held(value.clone()).prove_trusted(&state.trusted_assumptions, &state.assumptions) == Some(true), valid,
-                "valid={valid}, value={value:?}, facts={:?}", state.trusted_assumptions);
+            assert_eq!(
+                held(value.clone()).prove_trusted(&state.trusted_assumptions, &state.assumptions) == Some(true),
+                valid,
+                "valid={valid}, value={value:?}, facts={:?}",
+                state.trusted_assumptions
+            );
 
-            assert_eq!(value.owned_components().count(), 0, "a loan cannot acquire its pointee's ownership");
-            assert!(!super::merge(&mut joined, &incoming, boundary), "the same predecessor must stabilize");
+            assert_eq!(
+                value.owned_components().count(),
+                0,
+                "a loan cannot acquire its pointee's ownership"
+            );
+
+            assert!(
+                !super::merge(&mut joined, &incoming, boundary),
+                "the same predecessor must stabilize"
+            );
         }
 
         let second_owned = ExecutionCondition::owned_value(
@@ -764,7 +913,8 @@ mod tests {
 
         let mut storage = bray_bound_tree::StoragePlanBuilder::new(unit.unit(), unit.key().kind());
 
-        let slot = storage.push_identity(bray_bound_tree::StorageIdentity::Temporary(sites[0]))
+        let slot = storage
+            .push_identity(bray_bound_tree::StorageIdentity::Temporary(sites[0]))
             .expect("owned join has a captured storage coordinate");
 
         let capture = bray_bound_tree::StorageCapturedValue::new(
@@ -776,7 +926,11 @@ mod tests {
         let captured_second = second_owned.clone().captured_value(capture.clone());
         let captured_third = third_owned.clone().captured_value(capture);
 
-        for (first, second) in [(&refreshed, &second), (&refreshed_owned, &second_owned), (&captured_first, &captured_second)] {
+        for (first, second) in [
+            (&refreshed, &second),
+            (&refreshed_owned, &second_owned),
+            (&captured_first, &captured_second),
+        ] {
             for valid in [false, true] {
                 let mut left = ExecutionState::default();
                 let mut right = ExecutionState::default();
@@ -796,12 +950,16 @@ mod tests {
 
                 let joined = place.value_in(&left.current).expect("both edges retain the value");
 
-                assert_eq!(left.proof().decide(&held(joined)) == Some(true), valid,
-                    "a sibling change must neither lose nor invent the marker");
+                assert_eq!(
+                    left.proof().decide(&held(joined)) == Some(true),
+                    valid,
+                    "a sibling change must neither lose nor invent the marker"
+                );
             }
         }
 
-        let next_boundary = super::ExecutionJoin::Block(crate::analysis::id::AnalysisBlockId::from_slot(BoundUnitId::new(0), 2));
+        let next_boundary =
+            super::ExecutionJoin::Block(crate::analysis::id::AnalysisBlockId::from_slot(BoundUnitId::new(0), 2));
 
         for (first, second, third) in [
             (&refreshed, &second, &third),
@@ -839,8 +997,11 @@ mod tests {
 
                 let joined = place.value_in(&candidate.current).expect("repeated join retains the value");
 
-                assert_eq!(candidate.proof().decide(&held(joined)) == Some(true), valid,
-                    "a repeated join must preserve only the marker held by both predecessors");
+                assert_eq!(
+                    candidate.proof().decide(&held(joined)) == Some(true),
+                    valid,
+                    "a repeated join must preserve only the marker held by both predecessors"
+                );
             }
         }
     }
@@ -849,7 +1010,9 @@ mod tests {
     fn ordinary_branch_constraints_compose_without_reviving_forgotten_paths() {
         use bray_bound_tree::BoundOperator;
 
-        let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(ordinal)));
+        let input =
+            |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(ordinal)));
+
         let first = input(0);
         let second = input(1);
         let rejected = ExecutionCondition::operation(BoundOperator::LogicalAnd, vec![first.clone(), second.clone()]);
@@ -866,10 +1029,25 @@ mod tests {
         let incoming = Some(evaluated);
 
         assert!(super::merge(&mut joined, &incoming, super::ExecutionJoin::Boundary));
-        assert_eq!(joined.as_ref().expect("reachable join").ordinary_proof().decide(&rejected), Some(false));
+
+        assert_eq!(
+            joined.as_ref().expect("reachable join").ordinary_proof().decide(&rejected),
+            Some(false)
+        );
+
         assert!(!super::merge(&mut joined, &incoming, super::ExecutionJoin::Boundary));
-        assert!(super::merge(&mut joined, &Some(ExecutionState::default()), super::ExecutionJoin::Boundary));
-        assert_eq!(joined.as_ref().expect("reachable join").ordinary_proof().decide(&rejected), None);
+
+        assert!(super::merge(
+            &mut joined,
+            &Some(ExecutionState::default()),
+            super::ExecutionJoin::Boundary
+        ));
+
+        assert_eq!(
+            joined.as_ref().expect("reachable join").ordinary_proof().decide(&rejected),
+            None
+        );
+
         assert!(!super::merge(&mut joined, &incoming, super::ExecutionJoin::Boundary));
     }
 }

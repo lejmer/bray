@@ -1,11 +1,9 @@
 use bray_diagnostics::DiagnosticInterfaceSymbolIdentity;
 use bray_package_interface::{
-    InterfaceSemanticCommitError, PackageInterfaceExportBuildError,
-    PackageInterfaceExportSurfaceError,
+    InterfaceSemanticCommitError, PackageInterfaceExportBuildError, PackageInterfaceExportSurfaceError,
 };
 use bray_symbols::{
-    CallableSignatureTemplateError, SemanticValueStoreCreateError, SemanticValueStoreError,
-    SymbolKind,
+    CallableSignatureTemplateError, SemanticValueStoreCreateError, SemanticValueStoreError, SymbolKind,
 };
 
 use crate::fact::FactQueryError;
@@ -14,7 +12,10 @@ use crate::fact::FactQueryError;
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum PackageInterfaceInvalidCompilationCause {
     /// One compact package-interface field cannot represent the requested value.
-    Capacity { field: &'static str, actual: u128 },
+    Capacity {
+        field: &'static str,
+        actual: u128,
+    },
     /// Runtime requirements selected by executable templates are mutually incompatible.
     RuntimeRequirements(bray_runtime_interface::RuntimeRequirementsMergeError),
     /// The requested library identity or product differs from the selected compilation.
@@ -53,11 +54,9 @@ pub(in crate::compilation::export) fn export_contract_error(
     contract: PackageInterfaceExportContract,
 ) -> PackageInterfaceExportError {
     match contract {
-        PackageInterfaceExportContract::RequestMismatch => {
-            PackageInterfaceExportError::InvalidCompilationCause(
-                PackageInterfaceInvalidCompilationCause::ExportRequestMismatch,
-            )
-        }
+        PackageInterfaceExportContract::RequestMismatch => PackageInterfaceExportError::InvalidCompilationCause(
+            PackageInterfaceInvalidCompilationCause::ExportRequestMismatch,
+        ),
         _ => panic!("checked interface export contract failed: {contract:?}"),
     }
 }
@@ -66,14 +65,12 @@ pub(in crate::compilation::export) fn capacity_export_error(
     field: &'static str,
     actual: impl TryInto<u128>,
 ) -> PackageInterfaceExportError {
-    PackageInterfaceExportError::InvalidCompilationCause(
-        PackageInterfaceInvalidCompilationCause::Capacity {
-            field,
-            actual: actual
-                .try_into()
-                .unwrap_or_else(|_| panic!("export capacity values fit in u128")),
-        },
-    )
+    PackageInterfaceExportError::InvalidCompilationCause(PackageInterfaceInvalidCompilationCause::Capacity {
+        field,
+        actual: actual
+            .try_into()
+            .unwrap_or_else(|_| panic!("export capacity values fit in u128")),
+    })
 }
 
 /// Failure while producing the current library product's public interface.
@@ -126,8 +123,9 @@ pub(in crate::compilation::export) fn constant_callable_evaluation_export_error(
     declaration: DiagnosticInterfaceSymbolIdentity,
     cause: FactQueryError,
 ) -> PackageInterfaceExportError {
-    contextual_fact_query_export_error(cause, |cause| {
-        PackageInterfaceExportError::ConstantCallableEvaluation { declaration, cause }
+    contextual_fact_query_export_error(cause, |cause| PackageInterfaceExportError::ConstantCallableEvaluation {
+        declaration,
+        cause,
     })
 }
 
@@ -135,8 +133,9 @@ pub(in crate::compilation::export) fn executable_template_evaluation_export_erro
     declaration: DiagnosticInterfaceSymbolIdentity,
     cause: FactQueryError,
 ) -> PackageInterfaceExportError {
-    contextual_fact_query_export_error(cause, |cause| {
-        PackageInterfaceExportError::ExecutableTemplateEvaluation { declaration, cause }
+    contextual_fact_query_export_error(cause, |cause| PackageInterfaceExportError::ExecutableTemplateEvaluation {
+        declaration,
+        cause,
     })
 }
 
@@ -162,9 +161,7 @@ pub(in crate::compilation::export) fn callable_signature_export_error(
     fact_query_export_error(error.into())
 }
 
-pub(in crate::compilation::export) fn fact_query_export_error(
-    error: FactQueryError,
-) -> PackageInterfaceExportError {
+pub(in crate::compilation::export) fn fact_query_export_error(error: FactQueryError) -> PackageInterfaceExportError {
     match error {
         FactQueryError::Cancelled => PackageInterfaceExportError::Cancelled,
         error => PackageInterfaceExportError::Query(error),
@@ -181,9 +178,7 @@ where
 }
 
 #[track_caller]
-pub(in crate::compilation::export) fn commit_error(
-    cause: InterfaceSemanticCommitError,
-) -> PackageInterfaceExportError {
+pub(in crate::compilation::export) fn commit_error(cause: InterfaceSemanticCommitError) -> PackageInterfaceExportError {
     match cause {
         InterfaceSemanticCommitError::IdentityOverflow(table) => {
             capacity_export_error(table.as_str(), u64::from(u32::MAX) + 1)
@@ -216,12 +211,8 @@ pub(in crate::compilation::export) fn bundle_error(
 ) -> PackageInterfaceExportError {
     match cause {
         PackageInterfaceExportBuildError::Validation(
-            cause @ (bray_package_interface::InterfaceValidationError::ResourceLimitExceeded {
-                ..
-            }
-            | bray_package_interface::InterfaceValidationError::AllocationUnavailable {
-                ..
-            }),
+            cause @ (bray_package_interface::InterfaceValidationError::ResourceLimitExceeded { .. }
+            | bray_package_interface::InterfaceValidationError::AllocationUnavailable { .. }),
         ) => fact_query_export_error(cause.into()),
         _ => panic!("compiler-assembled interface bundle failed: {cause:?}"),
     }
@@ -233,21 +224,18 @@ mod tests {
     use bray_symbols::{SemanticValueKind, SemanticValueStoreCreateError, SemanticValueStoreError};
 
     use super::{
-        PackageInterfaceExportError, binding_query_export_error,
-        constant_callable_evaluation_export_error, executable_template_evaluation_export_error,
-        fact_query_export_error, fragment_coordination_export_error,
+        PackageInterfaceExportError, binding_query_export_error, constant_callable_evaluation_export_error,
+        executable_template_evaluation_export_error, fact_query_export_error, fragment_coordination_export_error,
     };
     use crate::fact::{CompilationFactKey, FactCycle, FactQueryError, FactRuntimeFailure};
 
     #[test]
     fn semantic_commit_invariants_fail_at_the_export_boundary() {
         let panic = std::panic::catch_unwind(|| {
-            super::commit_error(
-                bray_package_interface::InterfaceSemanticCommitError::MissingReference {
-                    table: bray_package_interface::InterfaceSemanticTableKind::Type,
-                    reference: 7,
-                },
-            )
+            super::commit_error(bray_package_interface::InterfaceSemanticCommitError::MissingReference {
+                table: bray_package_interface::InterfaceSemanticTableKind::Type,
+                reference: 7,
+            })
         })
         .expect_err("compiler invariant must panic");
 
@@ -260,9 +248,7 @@ mod tests {
 
     #[test]
     fn fact_query_export_preserves_direct_and_nested_semantic_value_failures() {
-        let semantic = SemanticValueStoreError::CapacityExhausted {
-            kind: SemanticValueKind::Type,
-        };
+        let semantic = SemanticValueStoreError::CapacityExhausted { kind: SemanticValueKind::Type };
 
         let expected = |error| PackageInterfaceExportError::Query(error);
 
@@ -271,25 +257,21 @@ mod tests {
             expected(FactQueryError::SemanticValueStore(semantic))
         );
 
-        let binding =
-            crate::compilation::binder::binding_query_error(bray_binder::BindingQueryError::<
-                FactQueryError,
-            >::SemanticValue(semantic));
+        let binding = crate::compilation::binder::binding_query_error(
+            bray_binder::BindingQueryError::<FactQueryError>::SemanticValue(semantic),
+        );
 
         assert_eq!(fact_query_export_error(binding.clone()), expected(binding));
 
-        let create = FactQueryError::SemanticValueStoreCreate(
-            SemanticValueStoreCreateError::IdentitySpaceExhausted,
-        );
+        let create = FactQueryError::SemanticValueStoreCreate(SemanticValueStoreCreateError::IdentitySpaceExhausted);
 
         assert_eq!(fact_query_export_error(create.clone()), expected(create));
     }
 
     #[test]
     fn fact_query_export_preserves_coordination_failures_and_cancellation() {
-        let runtime = FactQueryError::from(FactRuntimeFailure::UnitSourceCapacityExhausted {
-            source_count: usize::MAX,
-        });
+        let runtime =
+            FactQueryError::from(FactRuntimeFailure::UnitSourceCapacityExhausted { source_count: usize::MAX });
 
         assert_eq!(
             fact_query_export_error(runtime.clone()),
@@ -313,24 +295,19 @@ mod tests {
         );
 
         assert_eq!(
-            binding_query_export_error(
-                bray_binder::BindingQueryError::<std::convert::Infallible>::Cancelled,
-            ),
+            binding_query_export_error(bray_binder::BindingQueryError::<std::convert::Infallible>::Cancelled,),
             PackageInterfaceExportError::Cancelled
         );
     }
 
     #[test]
     fn contextual_query_export_errors_normalize_cancellation() {
-        let declaration = bray_diagnostics::DiagnosticInterfaceSymbolIdentity::Package(
-            bray_testing::diagnostic_name("example.package"),
-        );
+        let declaration = bray_diagnostics::DiagnosticInterfaceSymbolIdentity::Package(bray_testing::diagnostic_name(
+            "example.package",
+        ));
 
         assert_eq!(
-            constant_callable_evaluation_export_error(
-                declaration.clone(),
-                FactQueryError::Cancelled,
-            ),
+            constant_callable_evaluation_export_error(declaration.clone(), FactQueryError::Cancelled,),
             PackageInterfaceExportError::Cancelled
         );
 
@@ -350,8 +327,9 @@ mod tests {
 
         let warning = Diagnostic::new(DiagnosticId::new(1), DiagnosticKind::BindingUnusedUsing, SeverityKind::Warning);
 
-        let expected = Diagnostic::new(DiagnosticId::new(2), DiagnosticKind::BindingUnresolvedName, SeverityKind::Error)
-            .with_arg(DiagnosticArg::declaration_name(bray_testing::diagnostic_name("missing")));
+        let expected =
+            Diagnostic::new(DiagnosticId::new(2), DiagnosticKind::BindingUnresolvedName, SeverityKind::Error)
+                .with_arg(DiagnosticArg::declaration_name(bray_testing::diagnostic_name("missing")));
 
         let later = Diagnostic::new(DiagnosticId::new(3), DiagnosticKind::BindingUnresolvedName, SeverityKind::Error)
             .with_arg(DiagnosticArg::declaration_name(bray_testing::diagnostic_name("other")));
@@ -366,9 +344,7 @@ mod tests {
 
         assert_eq!(
             super::source_diagnostic_export_error(&diagnostics),
-            Some(super::PackageInterfaceExportError::SourceDiagnostic(
-                Box::new(expected)
-            ))
+            Some(super::PackageInterfaceExportError::SourceDiagnostic(Box::new(expected)))
         );
     }
 }

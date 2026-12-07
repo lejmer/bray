@@ -24,8 +24,7 @@ pub(crate) fn render_source_inspection(
 
     match output_format {
         OutputFormat::Text => Ok(render_text_report(&report)),
-        OutputFormat::Json => render_pretty_json(&report)
-            .map_err(|error| SourceInspectionRenderError::Json(error)),
+        OutputFormat::Json => render_pretty_json(&report).map_err(|error| SourceInspectionRenderError::Json(error)),
     }
 }
 
@@ -69,11 +68,8 @@ struct SourceInspection<'source> {
 }
 
 impl<'source> SourceInspection<'source> {
-    fn from_snapshot(
-        snapshot: &'source SourceSnapshot,
-    ) -> Result<Self, SourceInspectionRenderError> {
-        let line_index = LineIndex::new(snapshot.text())
-            .map_err(SourceInspectionRenderError::SourceIndexOverflow)?;
+    fn from_snapshot(snapshot: &'source SourceSnapshot) -> Result<Self, SourceInspectionRenderError> {
+        let line_index = LineIndex::new(snapshot.text()).map_err(SourceInspectionRenderError::SourceIndexOverflow)?;
 
         Ok(Self {
             source_id: snapshot.source_id().raw(),
@@ -94,10 +90,8 @@ fn line_start_offsets(index: &LineIndex) -> Result<Vec<u32>, SourceInspectionRen
     let mut starts = Vec::with_capacity(index.line_count());
 
     for line in 0..index.line_count() {
-        let line = u32::try_from(line).map_err(|_| SourceInspectionRenderError::Capacity {
-            resource: "source_line_count",
-            actual: line,
-        })?;
+        let line = u32::try_from(line)
+            .map_err(|_| SourceInspectionRenderError::Capacity { resource: "source_line_count", actual: line })?;
 
         let start = index
             .line_start(line)
@@ -134,11 +128,7 @@ fn push_text_source(output: &mut String, source: &SourceInspection) {
     push_indented_report_value(output, "byte_len", source.byte_len);
     push_indented_report_value(output, "line_count", source.line_count);
 
-    push_indented_report_value(
-        output,
-        "line_starts",
-        format_line_starts(&source.line_starts),
-    );
+    push_indented_report_value(output, "line_starts", format_line_starts(&source.line_starts));
 
     push_indented_report_value(output, "newline_policy", source.newline_policy);
 
@@ -242,17 +232,13 @@ mod tests {
         assert_eq!(output_json["sources"][0]["byte_len"], 12);
         assert_eq!(output_json["sources"][0]["line_count"], 2);
 
-        assert_eq!(
-            output_json["sources"][0]["line_starts"],
-            serde_json::json!([0, 12])
-        );
+        assert_eq!(output_json["sources"][0]["line_starts"], serde_json::json!([0, 12]));
 
         assert_eq!(output_json["sources"][0]["text"], "module main\n");
     }
 
     fn compilation_from_text(text: &str) -> Compilation {
-        let input =
-            SourceInput::virtual_text(SourceIdentity::new(0), "main", SourceVersion::new(0), text);
+        let input = SourceInput::virtual_text(SourceIdentity::new(0), "main", SourceVersion::new(0), text);
 
         match Compilation::load_sources(package_identity(), vec![input]) {
             Ok(compilation) => compilation,

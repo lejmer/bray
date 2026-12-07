@@ -1,7 +1,7 @@
-use bray_diagnostics::{DiagnosticKind};
-use crate::compilation::result_dependencies::{callable_dependencies};
-use crate::test_support::{compilation, source_function_body_key};
 use super::fixtures::{assert_lowers_without_errors, production_host_compilation, production_sync_compilation};
+use crate::compilation::result_dependencies::callable_dependencies;
+use crate::test_support::{compilation, source_function_body_key};
+use bray_diagnostics::DiagnosticKind;
 
 #[test]
 fn callable_fields_borrow_their_owning_context_in_contracts() {
@@ -15,10 +15,7 @@ fn callable_fields_borrow_their_owning_context_in_contracts() {
             subject
         };
 
-        for (body, valid) in [
-            ("owner.bind(owner);", true),
-            ("owner.bind(other);", false),
-        ] {
+        for (body, valid) in [("owner.bind(owner);", true), ("owner.bind(other);", false)] {
             let source = format!(
                 r#"
                 trusted module app;
@@ -329,9 +326,12 @@ fn a_trust_boundary_does_not_hide_wrapper_requirements() {
 
         assert_eq!(diagnostic.kind(), DiagnosticKind::CheckingTrustedObligationNotProven);
 
-        assert!(diagnostic.primary_span().is_some_and(|span| {
-            crate::test_support::diagnostic_at_call(diagnostic, span.source_id(), &source, "observe(&value)")
-        }), "{diagnostic:?}");
+        assert!(
+            diagnostic.primary_span().is_some_and(|span| {
+                crate::test_support::diagnostic_at_call(diagnostic, span.source_id(), &source, "observe(&value)")
+            }),
+            "{diagnostic:?}"
+        );
     }
 }
 
@@ -503,11 +503,7 @@ trusted func production_probe(pos pointer: FunctionPointer<Callback>) -> Callbac
             .lowered_unit(key.clone())
             .expect("callback reconstruction must retain its checked result");
 
-        assert_eq!(
-            !checked.diagnostics().has_errors(),
-            valid,
-            "{requirement}: {checked:#?}"
-        );
+        assert_eq!(!checked.diagnostics().has_errors(), valid, "{requirement}: {checked:#?}");
 
         if valid {
             let properties = compilation

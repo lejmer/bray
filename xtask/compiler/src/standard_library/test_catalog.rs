@@ -6,14 +6,10 @@ use bray_compilation::{Compilation, CompilationOptions, SelectedTarget, WorkerBu
 use bray_declarations::{DeclarationKind, DeclarationName, SyntaxAnchor};
 use bray_project::ProjectProduct;
 use bray_source::{LineIndex, SourceSpan};
-use bray_symbols::{
-    CallableExecution, ModulePathKey, ProductIdentity, SymbolName, TestExecutionConstraint,
-};
+use bray_symbols::{CallableExecution, ModulePathKey, ProductIdentity, SymbolName, TestExecutionConstraint};
 use bray_syntax::{SyntaxKind, TestDirectiveSyntax};
 use bray_target::NativeTarget;
-use bray_test_protocol::{
-    TestCatalogDigest, TestDeclarationPath, TestIdentity, TestSourceAnchor, decode_test_catalog,
-};
+use bray_test_protocol::{TestCatalogDigest, TestDeclarationPath, TestIdentity, TestSourceAnchor, decode_test_catalog};
 
 use super::command::BuildError;
 use crate::native_test_report::{NativeOutcome, NativeTestReport};
@@ -33,9 +29,7 @@ struct SourceTest {
 
 /// Renders a product source declaration as a workspace-relative `path:line:column`.
 fn declaration_location(compilation: &Compilation, workspace: &Path, span: SourceSpan) -> String {
-    let source = compilation
-        .source(span.source_id())
-        .expect("declaring source must exist");
+    let source = compilation.source(span.source_id()).expect("declaring source must exist");
 
     let path = source
         .origin()
@@ -49,12 +43,7 @@ fn declaration_location(compilation: &Compilation, workspace: &Path, span: Sourc
         .line_column(span.start())
         .expect("declaration span must lie inside its source");
 
-    format!(
-        "{}:{}:{}",
-        path.display(),
-        start.line(),
-        start.column()
-    )
+    format!("{}:{}:{}", path.display(), start.line(), start.column())
 }
 
 /// A published catalog whose identities and source metadata match source facts.
@@ -65,11 +54,7 @@ pub(super) struct VerifiedTestCatalog {
 }
 
 impl SourceTestInventory {
-    pub(super) fn load(
-        workspace: &Path,
-        product: &ProjectProduct,
-        target: NativeTarget,
-    ) -> Result<Self, BuildError> {
+    pub(super) fn load(workspace: &Path, product: &ProjectProduct, target: NativeTarget) -> Result<Self, BuildError> {
         if !product.targets().contains(&target.identity()) {
             return Err(failure(format!(
                 "{} is unavailable for {}",
@@ -81,17 +66,13 @@ impl SourceTestInventory {
         let request = bray_tooling::compilation_request_from_file_arguments(
             product.identity().package().clone(),
             product.sources().iter().map(|path| path.beneath(workspace)),
-            CompilationOptions::new(
-                WorkerBudget::default(),
-                product.kind(),
-                SelectedTarget::for_native(target),
-            ),
+            CompilationOptions::new(WorkerBudget::default(), product.kind(), SelectedTarget::for_native(target)),
         )
         .map_err(|error| failure(format!("could not load product sources: {error:?}")))?
         .with_standard_library_source_authority();
 
-        let compilation = Compilation::load(request)
-            .map_err(|error| failure(format!("could not load source facts: {error:?}")))?;
+        let compilation =
+            Compilation::load(request).map_err(|error| failure(format!("could not load source facts: {error:?}")))?;
 
         let inventory = Self::from_compilation(&compilation, product.identity().clone())?;
 
@@ -114,10 +95,7 @@ impl SourceTestInventory {
         Ok(inventory)
     }
 
-    fn from_compilation(
-        compilation: &Compilation,
-        product: ProductIdentity,
-    ) -> Result<Self, BuildError> {
+    fn from_compilation(compilation: &Compilation, product: ProductIdentity) -> Result<Self, BuildError> {
         let table = compilation.declaration_table();
 
         if compilation.declaration_diagnostics().has_errors() {
@@ -137,9 +115,7 @@ impl SourceTestInventory {
                 .declarations()
                 .iter()
                 .filter_map(|id| {
-                    let declaration = table
-                        .declaration(*id)
-                        .expect("module declaration ID must resolve");
+                    let declaration = table.declaration(*id).expect("module declaration ID must resolve");
 
                     (declaration.kind() == DeclarationKind::Function).then_some(declaration)
                 })
@@ -159,15 +135,10 @@ impl SourceTestInventory {
 
             let gate = compilation
                 .module_contribution_gate(part.id())
-                .map_err(|error| {
-                    failure(format!("could not evaluate module availability: {error:?}"))
-                })?;
+                .map_err(|error| failure(format!("could not evaluate module availability: {error:?}")))?;
 
             if gate.diagnostics().has_errors() {
-                return Err(failure(format!(
-                    "invalid module availability: {:?}",
-                    gate.diagnostics()
-                )));
+                return Err(failure(format!("invalid module availability: {:?}", gate.diagnostics())));
             }
 
             let module = table
@@ -185,25 +156,17 @@ impl SourceTestInventory {
                     .and_then(SymbolName::try_new)
                     .expect("valid test declaration must have a name");
 
-                let identity = TestIdentity::new(
-                    product.clone(),
-                    TestDeclarationPath::new(module.clone(), name),
-                );
+                let identity = TestIdentity::new(product.clone(), TestDeclarationPath::new(module.clone(), name));
 
                 let anchor = declaration.syntax_anchor();
 
                 if !gate.value().is_enabled() {
-                    excluded.push((
-                        identity,
-                        SourceSpan::new(anchor.source_id(), anchor.range()),
-                    ));
+                    excluded.push((identity, SourceSpan::new(anchor.source_id(), anchor.range())));
 
                     continue;
                 }
 
-                let source = compilation
-                    .source(anchor.source_id())
-                    .expect("declaring source must exist");
+                let source = compilation.source(anchor.source_id()).expect("declaring source must exist");
 
                 let test = SourceTest {
                     source: TestSourceAnchor::new(
@@ -211,11 +174,7 @@ impl SourceTestInventory {
                         SourceSpan::new(anchor.source_id(), anchor.range()),
                         source.version(),
                     ),
-                    execution: if declaration
-                        .surface()
-                        .modifiers()
-                        .contains(&SyntaxKind::AsyncKeyword)
-                    {
+                    execution: if declaration.surface().modifiers().contains(&SyntaxKind::AsyncKeyword) {
                         CallableExecution::Asynchronous
                     } else {
                         CallableExecution::Synchronous
@@ -250,11 +209,7 @@ impl SourceTestInventory {
             )));
         }
 
-        Ok(Self {
-            product,
-            tests,
-            excluded,
-        })
+        Ok(Self { product, tests, excluded })
     }
 
     pub(super) fn verify(self, bytes: &[u8]) -> Result<VerifiedTestCatalog, BuildError> {
@@ -273,23 +228,13 @@ impl SourceTestInventory {
             )));
         }
 
-        let actual = catalog
-            .entries()
-            .iter()
-            .map(|entry| entry.identity())
-            .collect::<BTreeSet<_>>();
+        let actual = catalog.entries().iter().map(|entry| entry.identity()).collect::<BTreeSet<_>>();
 
         let expected = self.tests.keys().collect::<BTreeSet<_>>();
 
-        let missing = expected
-            .difference(&actual)
-            .map(ToString::to_string)
-            .collect::<Vec<_>>();
+        let missing = expected.difference(&actual).map(ToString::to_string).collect::<Vec<_>>();
 
-        let unexpected = actual
-            .difference(&expected)
-            .map(ToString::to_string)
-            .collect::<Vec<_>>();
+        let unexpected = actual.difference(&expected).map(ToString::to_string).collect::<Vec<_>>();
 
         if !missing.is_empty() || !unexpected.is_empty() {
             return Err(failure(format!(
@@ -316,20 +261,13 @@ impl SourceTestInventory {
 
         Ok(VerifiedTestCatalog {
             product: catalog.product().clone(),
-            identities: catalog
-                .entries()
-                .iter()
-                .map(|entry| entry.identity().to_string())
-                .collect(),
+            identities: catalog.entries().iter().map(|entry| entry.identity().to_string()).collect(),
             digest,
         })
     }
 }
 
-fn source_test_constraint(
-    compilation: &Compilation,
-    anchor: SyntaxAnchor,
-) -> TestExecutionConstraint {
+fn source_test_constraint(compilation: &Compilation, anchor: SyntaxAnchor) -> TestExecutionConstraint {
     let directive = anchor
         .find_descendant::<TestDirectiveSyntax>(compilation.syntax_tree())
         .expect("test directive anchor must resolve in its source syntax");
@@ -351,19 +289,10 @@ impl VerifiedTestCatalog {
         &self.identities
     }
 
-    pub(super) fn focused<'catalog>(
-        &'catalog self,
-        declarations: &[&str],
-    ) -> Result<Vec<&'catalog str>, BuildError> {
+    pub(super) fn focused<'catalog>(&'catalog self, declarations: &[&str]) -> Result<Vec<&'catalog str>, BuildError> {
         let expected = declarations
             .iter()
-            .map(|declaration| {
-                format!(
-                    "{}/{}::{declaration}",
-                    self.product.package().as_str(),
-                    self.product.name()
-                )
-            })
+            .map(|declaration| format!("{}/{}::{declaration}", self.product.package().as_str(), self.product.name()))
             .collect::<BTreeSet<_>>();
 
         if expected.len() != declarations.len() {
@@ -385,9 +314,7 @@ impl VerifiedTestCatalog {
             .collect::<Vec<_>>();
 
         if !missing.is_empty() {
-            return Err(failure(format!(
-                "focused plan names absent tests: {missing:?}"
-            )));
+            return Err(failure(format!("focused plan names absent tests: {missing:?}")));
         }
 
         Ok(selected)
@@ -396,11 +323,7 @@ impl VerifiedTestCatalog {
     pub(super) fn require_plan_coverage(&self, identities: &[&str]) -> Result<(), BuildError> {
         let actual = identities.iter().copied().collect::<BTreeSet<_>>();
 
-        let expected = self
-            .identities
-            .iter()
-            .map(String::as_str)
-            .collect::<BTreeSet<_>>();
+        let expected = self.identities.iter().map(String::as_str).collect::<BTreeSet<_>>();
 
         if actual.len() != identities.len() || actual != expected {
             return Err(failure(format!(
@@ -425,15 +348,10 @@ impl VerifiedTestCatalog {
         };
 
         if report.format != 1 {
-            return Err(failure(format!(
-                "{plan} report format is {}, expected 1",
-                report.format
-            )));
+            return Err(failure(format!("{plan} report format is {}, expected 1", report.format)));
         }
 
-        if product.package != self.product.package().as_str()
-            || product.product != self.product.name()
-        {
+        if product.package != self.product.package().as_str() || product.product != self.product.name() {
             return Err(failure(format!(
                 "{plan} reports product {}/{}, expected {}",
                 product.package, product.product, self.product
@@ -449,11 +367,7 @@ impl VerifiedTestCatalog {
             )));
         }
 
-        let actual = product
-            .tests
-            .iter()
-            .map(|test| test.identity.as_str())
-            .collect::<Vec<_>>();
+        let actual = product.tests.iter().map(|test| test.identity.as_str()).collect::<Vec<_>>();
 
         let expected = selected;
 
@@ -504,9 +418,7 @@ fn failure(message: impl Into<String>) -> BuildError {
 
 #[cfg(test)]
 mod tests {
-    use bray_compilation::{
-        Compilation, CompilationOptions, CompilationRequest, SelectedTarget, WorkerBudget,
-    };
+    use bray_compilation::{Compilation, CompilationOptions, CompilationRequest, SelectedTarget, WorkerBudget};
     use bray_project::load_standard_library_project_graph;
     use bray_source::{SourceIdentity, SourceInput, SourceVersion};
     use bray_symbols::{PackageIdentity, ProductIdentity, ProductKind, TestResultShape};
@@ -515,10 +427,7 @@ mod tests {
 
     use super::SourceTestInventory;
 
-    fn fixture_compilation(
-        sources: &[&str],
-        target: NativeTarget,
-    ) -> (Compilation, ProductIdentity) {
+    fn fixture_compilation(sources: &[&str], target: NativeTarget) -> (Compilation, ProductIdentity) {
         let package = PackageIdentity::try_new("fixture").expect("fixture package");
         let product = ProductIdentity::try_new(package.clone(), "tests").expect("fixture product");
 
@@ -538,21 +447,14 @@ mod tests {
         let compilation = Compilation::load(CompilationRequest::with_options(
             package,
             sources,
-            CompilationOptions::new(
-                WorkerBudget::default(),
-                ProductKind::Test,
-                SelectedTarget::for_native(target),
-            ),
+            CompilationOptions::new(WorkerBudget::default(), ProductKind::Test, SelectedTarget::for_native(target)),
         ))
         .expect("source compilation loads");
 
         (compilation, product)
     }
 
-    fn try_inventory(
-        sources: &[&str],
-        target: NativeTarget,
-    ) -> Result<SourceTestInventory, super::BuildError> {
+    fn try_inventory(sources: &[&str], target: NativeTarget) -> Result<SourceTestInventory, super::BuildError> {
         let (compilation, product) = fixture_compilation(sources, target);
 
         SourceTestInventory::from_compilation(&compilation, product)
@@ -580,12 +482,9 @@ mod tests {
     }
 
     fn catalog(inventory: &SourceTestInventory, entries: Vec<TestEntryMetadata>) -> Vec<u8> {
-        let catalog =
-            TestCatalog::try_new(inventory.product.clone(), entries).expect("fixture catalog");
+        let catalog = TestCatalog::try_new(inventory.product.clone(), entries).expect("fixture catalog");
 
-        encode_test_catalog(&catalog)
-            .expect("fixture catalog encoding")
-            .0
+        encode_test_catalog(&catalog).expect("fixture catalog encoding").0
     }
 
     #[test]
@@ -661,11 +560,7 @@ mod tests {
 
         let bytes = catalog(&source, published);
 
-        let error = source
-            .verify(&bytes)
-            .err()
-            .expect("missing module must fail")
-            .to_string();
+        let error = source.verify(&bytes).err().expect("missing module must fail").to_string();
 
         assert!(error.contains("missing"));
         assert!(error.contains("second.two"));
@@ -692,9 +587,7 @@ mod tests {
 
     #[test]
     fn all_native_target_inventories_account_for_the_windows_only_file_test() {
-        let root = xtask::workspace::root()
-            .expect("workspace root")
-            .join("standard-library");
+        let root = xtask::workspace::root().expect("workspace root").join("standard-library");
 
         let graph = load_standard_library_project_graph(&root).expect("standard library graph");
         let package = PackageIdentity::try_new("std").expect("standard library package");
@@ -708,20 +601,13 @@ mod tests {
             .expect("API product");
 
         for target in NativeTarget::ALL {
-            let source =
-                SourceTestInventory::load(&root, product, target).expect("real source inventory");
+            let source = SourceTestInventory::load(&root, product, target).expect("real source inventory");
 
             let matches = source.tests.keys().any(|identity| {
-                identity.declaration().name().as_str()
-                    == "failed_file_close_retains_the_native_handle_for_retry"
+                identity.declaration().name().as_str() == "failed_file_close_retains_the_native_handle_for_retry"
             });
 
-            assert_eq!(
-                matches,
-                target.as_str().contains("windows"),
-                "{}",
-                target.as_str()
-            );
+            assert_eq!(matches, target.as_str().contains("windows"), "{}", target.as_str());
 
             let bytes = catalog(&source, entries(&source));
             let catalog = source.verify(&bytes).expect("source fixture catalog");
@@ -735,8 +621,7 @@ mod tests {
                 "concurrency-model",
                 "no-build",
             ] {
-                super::super::native::api_selection(&catalog, plan)
-                    .expect("API intent names real applicable tests");
+                super::super::native::api_selection(&catalog, plan).expect("API intent names real applicable tests");
             }
 
             let outcomes = graph
@@ -747,14 +632,12 @@ mod tests {
                 .find(|product| product.identity().name() == "outcomes")
                 .expect("outcomes product");
 
-            let source = SourceTestInventory::load(&root, outcomes, target)
-                .expect("outcome source inventory");
+            let source = SourceTestInventory::load(&root, outcomes, target).expect("outcome source inventory");
 
             let bytes = self::catalog(&source, entries(&source));
             let catalog = source.verify(&bytes).expect("outcome fixture catalog");
 
-            super::super::native::outcome_plan_identities(&catalog)
-                .expect("outcome oracles cover real declared tests");
+            super::super::native::outcome_plan_identities(&catalog).expect("outcome oracles cover real declared tests");
         }
     }
 
@@ -765,10 +648,7 @@ mod tests {
         source.verify(&bytes).expect("fixture catalog verifies")
     }
 
-    fn report(
-        catalog: &super::VerifiedTestCatalog,
-        selected: &[&str],
-    ) -> crate::native_test_report::NativeTestReport {
+    fn report(catalog: &super::VerifiedTestCatalog, selected: &[&str]) -> crate::native_test_report::NativeTestReport {
         let tests = selected.iter().map(|identity| serde_json::json!({
             "identity": identity, "outcome": {"kind": "passed"},
             "stdout": {"policy":"captured", "bytes":[], "truncated":false, "discarded_byte_count":0, "failure":null},
@@ -786,10 +666,7 @@ mod tests {
 
     #[test]
     fn unexpected_same_count_catalog_identity_fails_completeness() {
-        let source = inventory(
-            &["module checks; @test func expected() {}"],
-            NativeTarget::X86_64LinuxGnu,
-        );
+        let source = inventory(&["module checks; @test func expected() {}"], NativeTarget::X86_64LinuxGnu);
 
         let original = entries(&source).pop().expect("one entry");
 
@@ -812,11 +689,7 @@ mod tests {
 
         let bytes = catalog(&source, vec![wrong]);
 
-        let error = source
-            .verify(&bytes)
-            .err()
-            .expect("substituted catalog must fail")
-            .to_string();
+        let error = source.verify(&bytes).err().expect("substituted catalog must fail").to_string();
 
         assert!(error.contains("checks.expected"));
         assert!(error.contains("checks.substituted"));
@@ -838,11 +711,7 @@ mod tests {
 
         bytes[index..index + 3].copy_from_slice(b"one");
 
-        let error = source
-            .verify(&bytes)
-            .err()
-            .expect("duplicate catalog must fail")
-            .to_string();
+        let error = source.verify(&bytes).err().expect("duplicate catalog must fail").to_string();
 
         assert!(error.contains("duplicate published test fixture/tests::checks.one"));
     }
@@ -896,12 +765,9 @@ mod tests {
 
     #[test]
     fn focused_startup_rejects_wrong_product_digest_and_same_count_substitution() {
-        let catalog =
-            verified(&["module checks; @test func expected() {} @test func unrelated() {}"]);
+        let catalog = verified(&["module checks; @test func expected() {} @test func unrelated() {}"]);
 
-        let selected = catalog
-            .focused(&["checks.expected"])
-            .expect("focused selection");
+        let selected = catalog.focused(&["checks.expected"]).expect("focused selection");
 
         assert!(
             catalog
@@ -915,55 +781,31 @@ mod tests {
             match change {
                 "product" => report.products[0].product = "other".to_owned(),
                 "digest" => report.products[0].catalog_digest = "0".repeat(64),
-                "substitution" => {
-                    report.products[0].tests[0].identity =
-                        "fixture/tests::checks.unrelated".to_owned()
-                }
+                "substitution" => report.products[0].tests[0].identity = "fixture/tests::checks.unrelated".to_owned(),
                 "unexecuted" => report.products[0].tests.clear(),
                 _ => unreachable!(),
             }
 
-            assert!(
-                catalog
-                    .require_report("focused", &report, &selected)
-                    .is_err(),
-                "{change}"
-            );
+            assert!(catalog.require_report("focused", &report, &selected).is_err(), "{change}");
         }
     }
 
     #[test]
     fn an_unintended_focused_match_fails_despite_valid_source_and_catalog() {
-        let catalog =
-            verified(&["module checks; @test func wanted() {} @test func wanted_extra() {}"]);
+        let catalog = verified(&["module checks; @test func wanted() {} @test func wanted_extra() {}"]);
 
         let intended = catalog.focused(&["checks.wanted"]).expect("focused intent");
 
-        let actual = report(
-            &catalog,
-            &catalog
-                .identities()
-                .iter()
-                .map(String::as_str)
-                .collect::<Vec<_>>(),
-        );
+        let actual = report(&catalog, &catalog.identities().iter().map(String::as_str).collect::<Vec<_>>());
 
-        assert!(
-            catalog
-                .require_report("focused", &actual, &intended)
-                .is_err()
-        );
+        assert!(catalog.require_report("focused", &actual, &intended).is_err());
     }
 
     #[test]
     fn complete_plans_reject_duplicate_missing_and_reordered_results() {
         let catalog = verified(&["module checks; @test func alpha() {} @test func beta() {}"]);
 
-        let selected = catalog
-            .identities()
-            .iter()
-            .map(String::as_str)
-            .collect::<Vec<_>>();
+        let selected = catalog.identities().iter().map(String::as_str).collect::<Vec<_>>();
 
         for change in ["duplicate", "missing", "reordered", "summary", "selection"] {
             let mut report = report(&catalog, &selected);
@@ -979,12 +821,7 @@ mod tests {
                 _ => unreachable!(),
             }
 
-            assert!(
-                catalog
-                    .require_report("complete", &report, &selected)
-                    .is_err(),
-                "{change}"
-            );
+            assert!(catalog.require_report("complete", &report, &selected).is_err(), "{change}");
         }
     }
 
@@ -992,11 +829,7 @@ mod tests {
     fn outcome_plan_union_rejects_omitted_duplicate_and_unexpected_tests() {
         let catalog = verified(&["module checks; @test func alpha() {} @test func beta() {}"]);
 
-        let mut identities = catalog
-            .identities()
-            .iter()
-            .map(String::as_str)
-            .collect::<Vec<_>>();
+        let mut identities = catalog.identities().iter().map(String::as_str).collect::<Vec<_>>();
 
         assert!(catalog.require_plan_coverage(&identities).is_ok());
         identities.pop();
@@ -1008,13 +841,10 @@ mod tests {
     }
     #[test]
     fn zero_discovery_and_duplicate_declared_test_identities_fail_with_context() {
-        let error = try_inventory(
-            &["module checks; func helper() {}"],
-            NativeTarget::X86_64LinuxGnu,
-        )
-        .err()
-        .expect("zero discovery fails")
-        .to_string();
+        let error = try_inventory(&["module checks; func helper() {}"], NativeTarget::X86_64LinuxGnu)
+            .err()
+            .expect("zero discovery fails")
+            .to_string();
 
         assert!(error.contains("no applicable declared tests"));
 
@@ -1044,18 +874,11 @@ mod tests {
             NativeTarget::X86_64LinuxGnu,
         );
 
-        let source = SourceTestInventory::from_compilation(&compilation, product.clone())
-            .expect("source inventory");
+        let source = SourceTestInventory::from_compilation(&compilation, product.clone()).expect("source inventory");
 
-        let discovery = compilation
-            .test_discovery(product)
-            .expect("checked discovery");
+        let discovery = compilation.test_discovery(product).expect("checked discovery");
 
-        assert!(
-            discovery.diagnostics().is_empty(),
-            "{:?}",
-            discovery.diagnostics()
-        );
+        assert!(discovery.diagnostics().is_empty(), "{:?}", discovery.diagnostics());
 
         let bytes = encode_test_catalog(discovery.value().catalog())
             .expect("checked catalog encoding")

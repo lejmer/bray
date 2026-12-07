@@ -55,15 +55,9 @@ pub(crate) const fn format_english_link_optimization_report_problem(
 ) -> &'static str {
     match problem {
         DiagnosticLinkOptimizationReportProblem::Missing => "the report was not produced",
-        DiagnosticLinkOptimizationReportProblem::Inaccessible => {
-            "the report could not be read or removed"
-        }
-        DiagnosticLinkOptimizationReportProblem::Malformed => {
-            "its JSON or required fields are malformed"
-        }
-        DiagnosticLinkOptimizationReportProblem::UnsupportedFormat => {
-            "its format number is unsupported"
-        }
+        DiagnosticLinkOptimizationReportProblem::Inaccessible => "the report could not be read or removed",
+        DiagnosticLinkOptimizationReportProblem::Malformed => "its JSON or required fields are malformed",
+        DiagnosticLinkOptimizationReportProblem::UnsupportedFormat => "its format number is unsupported",
         DiagnosticLinkOptimizationReportProblem::ToolchainMismatch => {
             "its LLVM toolchain revision differs from the selected linker"
         }
@@ -109,12 +103,8 @@ pub(crate) fn format_english_link_requirement(requirement: &DiagnosticLinkRequir
         Requirement::LinkModelDynamic => "dynamic linkage".to_owned(),
         Requirement::DeadStripPreserve => "preserve unreachable code".to_owned(),
         Requirement::DeadStripRemoveUnreachable => "remove unreachable code".to_owned(),
-        Requirement::SectionGarbageCollectionPreserve => {
-            "preserve unreferenced sections".to_owned()
-        }
-        Requirement::SectionGarbageCollectionRemoveUnreferenced => {
-            "remove unreferenced sections".to_owned()
-        }
+        Requirement::SectionGarbageCollectionPreserve => "preserve unreferenced sections".to_owned(),
+        Requirement::SectionGarbageCollectionRemoveUnreferenced => "remove unreferenced sections".to_owned(),
         Requirement::DebugNone => "omit debug information".to_owned(),
         Requirement::DebugEmbedded => "embed debug information".to_owned(),
         Requirement::DebugCompanion => "emit separate debug information".to_owned(),
@@ -142,14 +132,13 @@ mod tests {
 
     #[test]
     fn native_link_input_failures_translate_machine_keys() {
-        let requirement = format_english_native_link_input_failure(
-            &DiagnosticNativeLinkInputFailure::InvalidRequirement {
+        let requirement =
+            format_english_native_link_input_failure(&DiagnosticNativeLinkInputFailure::InvalidRequirement {
                 name: crate::test_support::snippet("ssl"),
                 link_kind: bray_diagnostics::DiagnosticNativeLinkKind::Dynamic,
                 provenance_kind: "platform_provider",
                 provenance_identity: Some(crate::test_support::name("system")),
-            },
-        );
+            });
 
         assert!(requirement.contains("ssl"));
         assert!(requirement.contains("system"));

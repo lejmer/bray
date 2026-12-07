@@ -2,16 +2,15 @@ use super::super::super::conversion::convert_scalar;
 use super::super::super::diagnostic::diagnostic_operation;
 use super::super::super::operation::{fold_binary, fold_unary};
 use super::super::support::{
-    TemplateEvaluationFailure, integer_index, operation_failure, target_integer_width,
-    template_index,
+    TemplateEvaluationFailure, integer_index, operation_failure, target_integer_width, template_index,
 };
 use crate::CheckerRequestContext;
 use crate::constant::operator::{binary_operator, unary_operator};
 use crate::representation::type_representation_for_context;
 use bray_bound_tree::{CheckedTemplateInputKind, CheckedTemplateNodeId, CheckedTemplateOperation};
 use bray_symbols::{
-    AnySymbolId, ConstantBinaryOperation, ConstantUnaryOperation, ConstantValueId,
-    ConstantValueKind, GenericArgument, GenericParameterSymbolId, TypeId,
+    AnySymbolId, ConstantBinaryOperation, ConstantUnaryOperation, ConstantValueId, ConstantValueKind, GenericArgument,
+    GenericParameterSymbolId, TypeId,
 };
 
 use super::control::TemplateEvaluator;
@@ -53,7 +52,11 @@ where
         let value = self.evaluate_node(node)?;
         let value = self.context.semantic_values().constant_value_data(value);
 
-        Ok(integer_index(value.kind()).unwrap_or_else(|| panic!("checked constant index bound at {node:?} must be a nonnegative host-sized integer, actual: {value:?}")))
+        Ok(integer_index(value.kind()).unwrap_or_else(|| {
+            panic!(
+                "checked constant index bound at {node:?} must be a nonnegative host-sized integer, actual: {value:?}"
+            )
+        }))
     }
 
     pub(super) fn evaluate_slice(
@@ -70,20 +73,13 @@ where
             panic!("constant slice must receive an array, actual: {subject:?}");
         };
 
-        let lower = lower
-            .map(|bound| self.evaluate_index_bound(bound))
-            .transpose()?;
+        let lower = lower.map(|bound| self.evaluate_index_bound(bound)).transpose()?;
 
-        let upper = upper
-            .map(|bound| self.evaluate_index_bound(bound))
-            .transpose()?;
+        let upper = upper.map(|bound| self.evaluate_index_bound(bound)).transpose()?;
 
-        let elements =
-            crate::constant::array::slice_elements(elements, lower, upper).ok_or_else(|| {
-                TemplateEvaluationFailure::invalid_expression(
-                    bray_diagnostics::DiagnosticExpressionCategory::Indexing,
-                )
-            })?;
+        let elements = crate::constant::array::slice_elements(elements, lower, upper).ok_or_else(|| {
+            TemplateEvaluationFailure::invalid_expression(bray_diagnostics::DiagnosticExpressionCategory::Indexing)
+        })?;
 
         self.budget
             .try_charge_elements(elements.len())
@@ -109,11 +105,7 @@ where
         let Some(CheckedTemplateOperation::Declaration {
             declaration: AnySymbolId::Static(declaration),
             substitution: Some(substitution),
-        }) = self
-            .template()
-            .nodes()
-            .get(index)
-            .map(|node| node.operation())
+        }) = self.template().nodes().get(index).map(|node| node.operation())
         else {
             panic!("static address operand {operand:?} must be a static declaration node");
         };
@@ -158,26 +150,36 @@ where
     ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
         let index = template_index(input.raw());
 
-        let input = self
-            .template()
-            .inputs()
-            .get(index).unwrap_or_else(|| panic!("evaluate_input requires constant template input, input: {input:?}, index: {index:?}"));
+        let input = self.template().inputs().get(index).unwrap_or_else(|| {
+            panic!("evaluate_input requires constant template input, input: {input:?}, index: {index:?}")
+        });
 
         match input.kind() {
             CheckedTemplateInputKind::Parameter(ordinal) => Ok(ordinal
                 .to_index()
-                .and_then(|index| self.arguments.get(index + usize::from(self.template().inputs().iter()
-                    .any(|input| input.kind() == &CheckedTemplateInputKind::Receiver))))
-                .copied().unwrap_or_else(|| panic!("checked constant parameter ordinal {ordinal:?} must exist in the application"))),
+                .and_then(|index| {
+                    self.arguments.get(
+                        index
+                            + usize::from(
+                                self.template()
+                                    .inputs()
+                                    .iter()
+                                    .any(|input| input.kind() == &CheckedTemplateInputKind::Receiver),
+                            ),
+                    )
+                })
+                .copied()
+                .unwrap_or_else(|| {
+                    panic!("checked constant parameter ordinal {ordinal:?} must exist in the application")
+                })),
             CheckedTemplateInputKind::GenericConstant(parameter) => {
                 let AnySymbolId::GenericConstParameter(parameter) = *parameter else {
                     panic!("constant template parameter must name a generic constant, actual: {parameter:?}");
                 };
 
-                let substitution = self
-                    .context
-                    .semantic_values()
-                    .generic_substitution_data(self.substitution.expect("generic input nodes retain their environment"));
+                let substitution = self.context.semantic_values().generic_substitution_data(
+                    self.substitution.expect("generic input nodes retain their environment"),
+                );
 
                 let Some(GenericArgument::Constant(term)) =
                     substitution.argument_for(GenericParameterSymbolId::Const(parameter))
@@ -197,10 +199,11 @@ where
 
                 Ok(value)
             }
-            CheckedTemplateInputKind::Receiver => Ok(*self.arguments.first()
+            CheckedTemplateInputKind::Receiver => Ok(*self
+                .arguments
+                .first()
                 .expect("checked constant method application supplies its receiver")),
-            CheckedTemplateInputKind::GenericType(_)
-            | CheckedTemplateInputKind::PostconditionResult => {
+            CheckedTemplateInputKind::GenericType(_) | CheckedTemplateInputKind::PostconditionResult => {
                 panic!("constant template input kind must be evaluable at compile time, actual: {input:?}")
             }
         }
@@ -213,10 +216,7 @@ where
         ty: TypeId,
     ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
         if operation == ConstantUnaryOperation::BorrowObservation {
-            return Ok(self
-                .context
-                .semantic_values()
-                .observed_constant_value(operand));
+            return Ok(self.context.semantic_values().observed_constant_value(operand));
         }
 
         if matches!(
@@ -230,11 +230,10 @@ where
             return Ok(operand);
         }
 
-        let operand = self.context.semantic_values().constant_value_data(
-            self.context
-                .semantic_values()
-                .observed_constant_value(operand),
-        );
+        let operand = self
+            .context
+            .semantic_values()
+            .constant_value_data(self.context.semantic_values().observed_constant_value(operand));
 
         let representation = type_representation_for_context(self.context, ty);
 
@@ -244,9 +243,7 @@ where
             representation,
             target_integer_width(self.context, &self.budget, representation),
         )
-        .map_err(|error| {
-            operation_failure(diagnostic_operation(unary_operator(operation)), error)
-        })?;
+        .map_err(|error| operation_failure(diagnostic_operation(unary_operator(operation)), error))?;
 
         Ok(self.intern_value(ty, kind))
     }
@@ -257,18 +254,15 @@ where
         operand: ConstantValueId,
         ty: TypeId,
     ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
-        let data = self.context.semantic_values().constant_value_data(
-            self.context
-                .semantic_values()
-                .observed_constant_value(operand),
-        );
+        let data = self
+            .context
+            .semantic_values()
+            .constant_value_data(self.context.semantic_values().observed_constant_value(operand));
 
         let role = type_representation_for_context(self.context, ty);
 
-        if matches!(
-            operation,
-            ConstantUnaryOperation::Negate | ConstantUnaryOperation::BitwiseNot
-        ) && let ConstantValueKind::Integer(value) = data.kind()
+        if matches!(operation, ConstantUnaryOperation::Negate | ConstantUnaryOperation::BitwiseNot)
+            && let ConstantValueKind::Integer(value) = data.kind()
             && let Some(role) = role.filter(|role| role.integer_representation().is_some())
         {
             let kind = super::super::super::machine::fold_machine_integer_unary(
@@ -309,18 +303,16 @@ where
 
         let right = self.evaluate_node(right)?;
 
-        let right_data = self.context.semantic_values().constant_value_data(
-            self.context
-                .semantic_values()
-                .observed_constant_value(right),
-        );
+        let right_data = self
+            .context
+            .semantic_values()
+            .constant_value_data(self.context.semantic_values().observed_constant_value(right));
 
         if machine
             && let (ConstantValueKind::Integer(left), ConstantValueKind::Integer(right)) =
                 (left_data.kind(), right_data.kind())
-            && let Some(representation) =
-                type_representation_for_context(self.context, left_data.ty())
-                    .and_then(bray_compiler_known::RepresentationRole::integer_representation)
+            && let Some(representation) = type_representation_for_context(self.context, left_data.ty())
+                .and_then(bray_compiler_known::RepresentationRole::integer_representation)
         {
             if let Some(kind) = super::super::super::machine::fold_machine_integer_binary(
                 binary_operator(operation),
@@ -342,10 +334,7 @@ where
             .err()
             .unwrap_or(super::super::super::operation::ConstantOperationError::Invalid);
 
-            return Err(operation_failure(
-                diagnostic_operation(binary_operator(operation)),
-                cause,
-            ));
+            return Err(operation_failure(diagnostic_operation(binary_operator(operation)), cause));
         }
 
         let kind = fold_binary(
@@ -354,9 +343,7 @@ where
             right_data.kind(),
             self.limits.integer_bits(),
         )
-        .map_err(|error| {
-            operation_failure(diagnostic_operation(binary_operator(operation)), error)
-        })?;
+        .map_err(|error| operation_failure(diagnostic_operation(binary_operator(operation)), error))?;
 
         Ok(self.intern_value(ty, kind))
     }
@@ -371,12 +358,7 @@ where
             error,
         );
 
-        match problem.render(
-            self.context,
-            bray_diagnostics::DiagnosticId::new(0),
-            None,
-            || Ok(target),
-        ) {
+        match problem.render(self.context, bray_diagnostics::DiagnosticId::new(0), None, || Ok(target)) {
             Ok(diagnostic) => {
                 self.diagnostics.add(diagnostic);
 
@@ -405,26 +387,17 @@ where
             let observed = if data.ty() == *referent {
                 value
             } else {
-                self.context
-                    .semantic_values()
-                    .observed_constant_value(value)
+                self.context.semantic_values().observed_constant_value(value)
             };
 
             return Ok(self.intern_value(target, ConstantValueKind::Borrowed(observed)));
         }
 
         if let ConstantValueKind::Borrowed(_) = data.kind() {
-            return self.evaluate_conversion(
-                self.context
-                    .semantic_values()
-                    .observed_constant_value(value),
-                target,
-            );
+            return self.evaluate_conversion(self.context.semantic_values().observed_constant_value(value), target);
         }
 
-        if let bray_symbols::TypeData::ExactInteger { .. } =
-            self.context.semantic_values().type_data(target)
-        {
+        if let bray_symbols::TypeData::ExactInteger { .. } = self.context.semantic_values().type_data(target) {
             let ConstantValueKind::Integer(integer) = data.kind() else {
                 panic!("checked exact-integer conversion has an integer operand");
             };
@@ -442,11 +415,7 @@ where
 
         let composite = match (data.kind(), target_data) {
             (ConstantValueKind::Tuple(elements), bray_symbols::TypeData::Tuple(types)) => {
-                assert_eq!(
-                    elements.len(),
-                    types.len(),
-                    "checked tuple conversion preserves arity"
-                );
+                assert_eq!(elements.len(), types.len(), "checked tuple conversion preserves arity");
 
                 Some(ConstantValueKind::tuple(
                     elements
@@ -467,12 +436,9 @@ where
             (ConstantValueKind::NullableAbsent, bray_symbols::TypeData::Nullable(_)) => {
                 Some(ConstantValueKind::NullableAbsent)
             }
-            (
-                ConstantValueKind::NullablePresent(value),
-                bray_symbols::TypeData::Nullable(contained),
-            ) => Some(ConstantValueKind::NullablePresent(
-                self.evaluate_conversion(*value, *contained)?,
-            )),
+            (ConstantValueKind::NullablePresent(value), bray_symbols::TypeData::Nullable(contained)) => Some(
+                ConstantValueKind::NullablePresent(self.evaluate_conversion(*value, *contained)?),
+            ),
             _ => None,
         };
 
@@ -481,9 +447,7 @@ where
         }
 
         let Some(representation) = type_representation_for_context(self.context, target) else {
-            panic!(
-                "checked constant conversion must have a scalar target representation, target: {target:?}"
-            );
+            panic!("checked constant conversion must have a scalar target representation, target: {target:?}");
         };
 
         if representation.complex_component().is_some()
@@ -502,10 +466,8 @@ where
             return Ok(self.intern_value(target, kind));
         }
 
-        let kind = convert_scalar(data.kind(), representation, || {
-            self.budget.pointer_width_bits(self.context)
-        })
-        .map_err(|error| self.conversion_failure(error, target))?;
+        let kind = convert_scalar(data.kind(), representation, || self.budget.pointer_width_bits(self.context))
+            .map_err(|error| self.conversion_failure(error, target))?;
 
         Ok(self.intern_value(target, kind))
     }
@@ -519,18 +481,17 @@ where
         let subject = self.observed_value(subject)?;
 
         let value = match (subject.kind(), member) {
-            (ConstantValueKind::Product(fields), AnySymbolId::StructField(field)) => fields
-                .iter()
-                .find(|entry| entry.0 == field)
-                .map(|entry| entry.1),
+            (ConstantValueKind::Product(fields), AnySymbolId::StructField(field)) => {
+                fields.iter().find(|entry| entry.0 == field).map(|entry| entry.1)
+            }
             (ConstantValueKind::Union { fields, .. }, AnySymbolId::UnionPayloadField(field)) => {
-                fields
-                    .iter()
-                    .find(|entry| entry.0 == field)
-                    .map(|entry| entry.1)
+                fields.iter().find(|entry| entry.0 == field).map(|entry| entry.1)
             }
             _ => None,
-        }.unwrap_or_else(|| panic!("evaluate_projection requires constant projection field, subject: {subject:?}, ty: {ty:?}"));
+        }
+        .unwrap_or_else(|| {
+            panic!("evaluate_projection requires constant projection field, subject: {subject:?}, ty: {ty:?}")
+        });
 
         let value_data = self.context.semantic_values().constant_value_data(value);
 
@@ -576,12 +537,10 @@ where
 
                 ConstantValueKind::union(variant, fields)
             }
-            None => {
-                ConstantValueKind::product(self.evaluate_fields(fields, |symbol| match symbol {
-                    AnySymbolId::StructField(field) => Some(field),
-                    _ => None,
-                })?)
-            }
+            None => ConstantValueKind::product(self.evaluate_fields(fields, |symbol| match symbol {
+                AnySymbolId::StructField(field) => Some(field),
+                _ => None,
+            })?),
         };
 
         Ok(self.intern_value(ty, kind))
@@ -600,10 +559,7 @@ where
             panic!("checked variant test retains its union variant");
         };
 
-        let ConstantValueKind::Union {
-            variant: active, ..
-        } = subject.kind()
-        else {
+        let ConstantValueKind::Union { variant: active, .. } = subject.kind() else {
             panic!("checked variant test observes a union value");
         };
 
@@ -626,8 +582,6 @@ where
             .to_index()
             .and_then(|index| elements.get(index))
             .copied()
-            .unwrap_or_else(|| {
-                panic!("checked constant tuple index {index:?} must exist in the tuple")
-            }))
+            .unwrap_or_else(|| panic!("checked constant tuple index {index:?} must exist in the tuple")))
     }
 }

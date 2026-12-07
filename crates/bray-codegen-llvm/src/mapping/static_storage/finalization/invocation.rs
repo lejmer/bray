@@ -1,6 +1,5 @@
 use bray_codegen::{
-    CodegenFailure, CodegenMappings, CodegenResultMapping, CodegenStaticStorageMapping,
-    CodegenTypeKind,
+    CodegenFailure, CodegenMappings, CodegenResultMapping, CodegenStaticStorageMapping, CodegenTypeKind,
 };
 use bray_runtime_interface::ExecutableEntryResult;
 use inkwell::module::Module;
@@ -97,10 +96,7 @@ fn declare_static_finalizer_start<'context>(
             .into_int_value();
 
         let (destination, future_type) = match (finalization.execution(), finalization.result()) {
-            (
-                bray_symbols::CallableExecution::Synchronous,
-                ExecutableEntryResult::Fallible { ty, .. },
-            ) => (
+            (bray_symbols::CallableExecution::Synchronous, ExecutableEntryResult::Fallible { ty, .. }) => (
                 builder
                     .build_alloca(types.map(ty)?, "static.finalize.result")
                     .map_err(CodegenFailure::backend_library)?,
@@ -156,10 +152,7 @@ fn declare_static_finalizer_start<'context>(
 
         builder.position_at_end(continued);
 
-        if matches!(
-            symbol.signature().result(),
-            CodegenResultMapping::Direct { .. }
-        ) {
+        if matches!(symbol.signature().result(), CodegenResultMapping::Direct { .. }) {
             let result = call
                 .try_as_basic_value()
                 .basic()
@@ -186,13 +179,8 @@ fn declare_static_finalizer_start<'context>(
                 .map_err(CodegenFailure::backend_library)?
                 .into_pointer_value();
 
-            let token = crate::native::activation::inactive_token(
-                context,
-                types.target(),
-                &builder,
-                frame,
-                descriptor,
-            )?;
+            let token =
+                crate::native::activation::inactive_token(context, types.target(), &builder, frame, descriptor)?;
 
             let output = builder
                 .build_int_to_ptr(
@@ -202,16 +190,11 @@ fn declare_static_finalizer_start<'context>(
                 )
                 .map_err(CodegenFailure::backend_library)?;
 
-            builder
-                .build_store(output, token)
-                .map_err(CodegenFailure::backend_library)?;
+            builder.build_store(output, token).map_err(CodegenFailure::backend_library)?;
         }
 
         if finalization.execution() == bray_symbols::CallableExecution::Synchronous
-            && matches!(
-                finalization.result(),
-                ExecutableEntryResult::Fallible { .. }
-            )
+            && matches!(finalization.result(), ExecutableEntryResult::Fallible { .. })
         {
             let completion = builder
                 .build_ptr_to_int(destination, usize, "static.finalize.completion")
@@ -232,9 +215,7 @@ fn declare_static_finalizer_start<'context>(
                 .basic()
                 .expect("static-storage realization requires an established mapping or value");
 
-            builder
-                .build_return(Some(&status))
-                .map_err(CodegenFailure::backend_library)?;
+            builder.build_return(Some(&status)).map_err(CodegenFailure::backend_library)?;
 
             return Ok(callback);
         }
@@ -293,12 +274,7 @@ fn declare_static_finalizer_resolver<'context>(
         return Ok(callback);
     };
 
-    let ExecutableEntryResult::Fallible {
-        ty,
-        error,
-        success_variant,
-    } = finalization.result()
-    else {
+    let ExecutableEntryResult::Fallible { ty, error, success_variant } = finalization.result() else {
         builder
             .build_return(Some(&context.i32_type().const_zero()))
             .map_err(CodegenFailure::backend_library)?;
@@ -317,11 +293,7 @@ fn declare_static_finalizer_resolver<'context>(
         .into_int_value();
 
     let result = builder
-        .build_int_to_ptr(
-            result,
-            context.ptr_type(AddressSpace::default()),
-            "static.finalize.completion",
-        )
+        .build_int_to_ptr(result, context.ptr_type(AddressSpace::default()), "static.finalize.completion")
         .map_err(CodegenFailure::backend_library)?;
 
     let result_mapping = mappings
@@ -372,9 +344,7 @@ fn declare_static_finalizer_resolver<'context>(
 
     builder.position_at_end(failure_block);
 
-    let (_, error_field) = result_mapping
-        .kind()
-        .fallible_error_field(success_variant, error);
+    let (_, error_field) = result_mapping.kind().fallible_error_field(success_variant, error);
 
     let error_address = builder
         .build_ptr_to_int(result, usize, "static.finalize.error.base")
@@ -394,9 +364,7 @@ fn declare_static_finalizer_resolver<'context>(
 
     let pointer = context.ptr_type(AddressSpace::default());
 
-    let selected = finalization
-        .selected()
-        .expect("fallible finalization has a selected callable");
+    let selected = finalization.selected().expect("fallible finalization has a selected callable");
 
     let requirement = mapping
         .outgoing_requirements()
@@ -404,17 +372,14 @@ fn declare_static_finalizer_resolver<'context>(
         .find(|requirement| requirement.callable() == selected)
         .expect("fallible finalization has its admitted requirement");
 
-    let (backing, payload) =
-        crate::mapping::incident::claim_storage(module, &builder, requirement, types)?;
+    let (backing, payload) = crate::mapping::incident::claim_storage(module, &builder, requirement, types)?;
 
     let error_pointer = builder
         .build_int_to_ptr(error_address, pointer, "static.finalize.error.pointer")
         .map_err(CodegenFailure::backend_library)?;
 
-    let alignment = crate::conversion::target_value(
-        error_layout.alignment().get(),
-        "static_finalization_error_alignment",
-    )?;
+    let alignment =
+        crate::conversion::target_value(error_layout.alignment().get(), "static_finalization_error_alignment")?;
 
     builder
         .build_memcpy(
@@ -437,9 +402,7 @@ fn declare_static_finalizer_resolver<'context>(
         module,
         Some((
             cleanup,
-            bray_ir::MirGeneratedLifecycleRole::Cleanup(
-                bray_ir::MirCleanupPhase::LifecycleResolution,
-            ),
+            bray_ir::MirGeneratedLifecycleRole::Cleanup(bray_ir::MirCleanupPhase::LifecycleResolution),
         )),
         types,
     )?;
@@ -468,11 +431,7 @@ fn declare_static_finalizer_resolver<'context>(
     )?;
 
     let incident_destination = builder
-        .build_int_to_ptr(
-            incident_destination,
-            pointer,
-            "static.finalize.incident.destination",
-        )
+        .build_int_to_ptr(incident_destination, pointer, "static.finalize.incident.destination")
         .map_err(CodegenFailure::backend_library)?;
 
     builder

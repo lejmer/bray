@@ -1,8 +1,8 @@
 use bray_bound_tree::{InlineAssemblyContract, InlineAssemblyOperand, InlineAssemblyOperandKind};
 use bray_codegen::{CodegenCallSite, CodegenFailure, CodegenTypeKind};
 use bray_ir::{
-    MirBlockId, MirCallableReference, MirInlineAssemblyTerminator, MirMemoryOperation, MirOperand,
-    MirOperation, MirOperationId,
+    MirBlockId, MirCallableReference, MirInlineAssemblyTerminator, MirMemoryOperation, MirOperand, MirOperation,
+    MirOperationId,
 };
 use bray_symbols::{ConstantValueId, ConstantValueKind};
 use bray_target::{InlineAssemblyOptions, TargetControlSupport};
@@ -28,9 +28,7 @@ enum AssemblySite {
 impl AssemblySite {
     const fn call_site(self, symbol: usize) -> CodegenCallSite {
         match self {
-            Self::Operation(operation) => {
-                CodegenCallSite::InlineAssemblyOperation { operation, symbol }
-            }
+            Self::Operation(operation) => CodegenCallSite::InlineAssemblyOperation { operation, symbol },
             Self::Terminator(block) => CodegenCallSite::InlineAssemblyTerminator { block, symbol },
         }
     }
@@ -141,15 +139,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let descriptors = contract.operands().collect::<Vec<_>>();
         let mut constraints = assembly_constraints(control, &constraint_text, &descriptors);
 
-        for clobber in clobbers
-            .split(',')
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-        {
+        for clobber in clobbers.split(',').map(str::trim).filter(|value| !value.is_empty()) {
             if let Some(abi) = clobber.strip_prefix("abi:") {
-                let registers = control.abi_clobbers(abi).expect(
-                    "checked MIR memory translation requires an established mapping or value",
-                );
+                let registers = control
+                    .abi_clobbers(abi)
+                    .expect("checked MIR memory translation requires an established mapping or value");
 
                 for register in registers {
                     append_clobber(&mut constraints, register);
@@ -168,46 +162,45 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         if options.pure() {
             // Memory descriptors are inputs. Pure assembly cannot clobber memory.
-            attributes.push((
-                AttributeLoc::Function,
-                read_only_memory_attribute(self.types.context())?,
-            ));
+            attributes.push((AttributeLoc::Function, read_only_memory_attribute(self.types.context())?));
         }
 
         let mut symbol_index = 0_usize;
 
         for descriptor in descriptors.iter().copied() {
             let argument = if descriptor.kind() == InlineAssemblyOperandKind::Immediate {
-                let constant = descriptor.constant().expect(
-                    "checked MIR memory translation requires an established mapping or value",
-                );
+                let constant = descriptor
+                    .constant()
+                    .expect("checked MIR memory translation requires an established mapping or value");
 
                 self.constant(constant)?
             } else if descriptor.kind() == InlineAssemblyOperandKind::Symbol {
-                let reference = symbols.get(symbol_index).copied().expect(
-                    "checked MIR memory translation requires an established mapping or value",
-                );
+                let reference = symbols
+                    .get(symbol_index)
+                    .copied()
+                    .expect("checked MIR memory translation requires an established mapping or value");
 
                 let mapping = self
                     .request
                     .mappings()
                     .callable(self.instance.key(), site.call_site(symbol_index))
                     .filter(|mapping| mapping.reference() == reference)
-                    .expect(
-                        "checked MIR memory translation requires an established mapping or value",
-                    );
+                    .expect("checked MIR memory translation requires an established mapping or value");
 
-                let instance = mapping.instance().expect(
-                    "checked MIR memory translation requires an established mapping or value",
-                );
+                let instance = mapping
+                    .instance()
+                    .expect("checked MIR memory translation requires an established mapping or value");
 
-                let symbol = self.request.mappings().instance_symbol(instance).expect(
-                    "checked MIR memory translation requires an established mapping or value",
-                );
+                let symbol = self
+                    .request
+                    .mappings()
+                    .instance_symbol(instance)
+                    .expect("checked MIR memory translation requires an established mapping or value");
 
-                let function = self.module.get_function(symbol.name().as_str()).expect(
-                    "checked MIR memory translation requires an established mapping or value",
-                );
+                let function = self
+                    .module
+                    .get_function(symbol.name().as_str())
+                    .expect("checked MIR memory translation requires an established mapping or value");
 
                 symbol_index += 1;
 
@@ -218,15 +211,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 continue;
             };
 
-            let parameter =
-                crate::conversion::resource_limit(arguments.len(), "assembly_parameter_count")?;
+            let parameter = crate::conversion::resource_limit(arguments.len(), "assembly_parameter_count")?;
 
             if descriptor.kind() == InlineAssemblyOperandKind::Memory {
                 let target = match self
                     .type_mapping(descriptor.ty())
-                    .expect(
-                        "checked MIR memory translation requires an established mapping or value",
-                    )
+                    .expect("checked MIR memory translation requires an established mapping or value")
                     .kind()
                 {
                     CodegenTypeKind::Pointer { target, .. } => *target,
@@ -252,15 +242,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let outputs = output_descriptors(&descriptors);
 
         let function_type = match outputs.as_slice() {
-            [] => self
-                .types
-                .context()
-                .void_type()
-                .fn_type(&parameter_types, false),
-            [output] => self
-                .types
-                .map(output.ty())?
-                .fn_type(&parameter_types, false),
+            [] => self.types.context().void_type().fn_type(&parameter_types, false),
+            [output] => self.types.map(output.ty())?.fn_type(&parameter_types, false),
             outputs => {
                 let fields = outputs
                     .iter()
@@ -306,9 +289,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 "target.inline_assembly",
             )
             .map_err(|error| match error {
-                CallBrError::ResourceLimit { resource, actual } => {
-                    CodegenFailure::resource_limit(resource, actual)
-                }
+                CallBrError::ResourceLimit { resource, actual } => CodegenFailure::resource_limit(resource, actual),
                 error => panic!("compiler-built callbr input violated its contract: {error:?}"),
             })?,
             None => {
@@ -336,15 +317,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 Some(output) => {
                     let zero = self.types.map(output)?.const_zero();
 
-                    self.initialize_value(zero, output, "assembly.empty")
-                        .map(Some)
+                    self.initialize_value(zero, output, "assembly.empty").map(Some)
                 }
                 None => Ok(None),
             };
         };
 
-        let output_type = output_type
-            .expect("checked MIR memory translation requires an established mapping or value");
+        let output_type = output_type.expect("checked MIR memory translation requires an established mapping or value");
 
         let output = self.assembly_output(raw_output, output_type, &outputs)?;
 
@@ -378,8 +357,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let fields = fields.clone();
 
-        let mut result =
-            self.initialize_value(mapped.const_zero(), output_type, "assembly.result")?;
+        let mut result = self.initialize_value(mapped.const_zero(), output_type, "assembly.result")?;
 
         for (ordinal, _) in outputs.iter().enumerate() {
             let value = if outputs.len() == 1 {
@@ -416,10 +394,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             false,
         );
 
-        llvm(
-            self.builder
-                .build_indirect_call(function_type, assembly, &[], "target.control"),
-        )?;
+        llvm(self.builder.build_indirect_call(function_type, assembly, &[], "target.control"))?;
 
         Ok(())
     }
@@ -449,9 +424,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic!("checked MIR memory translation violated an established compiler contract");
         };
 
-        value
-            .to_u64()
-            .expect("inline-assembly options must fit the native contract")
+        value.to_u64().expect("inline-assembly options must fit the native contract")
     }
 }
 
@@ -476,10 +449,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("test assembly type must intern: {error:?}"));
 
         let constant = values
-            .intern_constant_value(ConstantValueData::new(
-                ty,
-                ConstantValueKind::Boolean(false),
-            ))
+            .intern_constant_value(ConstantValueData::new(ty, ConstantValueKind::Boolean(false)))
             .unwrap_or_else(|error| panic!("test assembly constant must intern: {error:?}"));
 
         let operands = [
@@ -505,17 +475,7 @@ mod tests {
                 5,
                 5,
             ),
-            InlineAssemblyOperand::new(
-                InlineAssemblyOperandKind::Output,
-                ty,
-                None,
-                None,
-                Some(2),
-                None,
-                None,
-                11,
-                5,
-            ),
+            InlineAssemblyOperand::new(InlineAssemblyOperandKind::Output, ty, None, None, Some(2), None, None, 11, 5),
             InlineAssemblyOperand::new(
                 InlineAssemblyOperandKind::LateOutput,
                 ty,
@@ -527,17 +487,7 @@ mod tests {
                 17,
                 4,
             ),
-            InlineAssemblyOperand::new(
-                InlineAssemblyOperandKind::Input,
-                ty,
-                Some(2),
-                Some(2),
-                None,
-                None,
-                None,
-                22,
-                3,
-            ),
+            InlineAssemblyOperand::new(InlineAssemblyOperandKind::Input, ty, Some(2), Some(2), None, None, None, 22, 3),
             InlineAssemblyOperand::new(
                 InlineAssemblyOperandKind::Immediate,
                 ty,
@@ -549,17 +499,7 @@ mod tests {
                 26,
                 1,
             ),
-            InlineAssemblyOperand::new(
-                InlineAssemblyOperandKind::Symbol,
-                ty,
-                Some(4),
-                None,
-                None,
-                None,
-                None,
-                28,
-                1,
-            ),
+            InlineAssemblyOperand::new(InlineAssemblyOperandKind::Symbol, ty, Some(4), None, None, None, None, 28, 1),
             InlineAssemblyOperand::new(
                 InlineAssemblyOperandKind::Memory,
                 ty,
@@ -571,17 +511,7 @@ mod tests {
                 30,
                 1,
             ),
-            InlineAssemblyOperand::new(
-                InlineAssemblyOperandKind::Label,
-                ty,
-                None,
-                None,
-                None,
-                None,
-                None,
-                32,
-                5,
-            ),
+            InlineAssemblyOperand::new(InlineAssemblyOperandKind::Label, ty, None, None, None, None, None, 32, 5),
         ];
 
         let control = TargetControlSupport::for_architecture(TargetArchitecture::X86_64);
@@ -603,17 +533,7 @@ mod tests {
                 0,
                 6,
             ),
-            InlineAssemblyOperand::new(
-                InlineAssemblyOperandKind::Input,
-                ty,
-                Some(1),
-                Some(1),
-                None,
-                None,
-                None,
-                7,
-                5,
-            ),
+            InlineAssemblyOperand::new(InlineAssemblyOperandKind::Input, ty, Some(1), Some(1), None, None, None, 7, 5),
         ];
 
         assert_eq!(
@@ -645,15 +565,8 @@ mod tests {
         let integer = context.i32_type();
         let function_type = integer.fn_type(&[integer.into()], false);
 
-        let assembly = context.create_inline_asm(
-            function_type,
-            String::new(),
-            "=r,0".to_owned(),
-            false,
-            false,
-            None,
-            false,
-        );
+        let assembly =
+            context.create_inline_asm(function_type, String::new(), "=r,0".to_owned(), false, false, None, false);
 
         let function = module.add_function("test", function_type, None);
         let block = context.append_basic_block(function, "entry");
@@ -690,15 +603,8 @@ mod tests {
         let integer = context.i32_type();
         let function_type = integer.fn_type(&[integer.into()], false);
 
-        let assembly = context.create_inline_asm(
-            function_type,
-            String::new(),
-            "=r,0,!i".to_owned(),
-            false,
-            false,
-            None,
-            false,
-        );
+        let assembly =
+            context.create_inline_asm(function_type, String::new(), "=r,0,!i".to_owned(), false, false, None, false);
 
         let function = module.add_function("test", function_type, None);
         let entry = context.append_basic_block(function, "entry");
@@ -728,12 +634,7 @@ mod tests {
         builder.position_at_end(fallthrough);
 
         let outputs = builder
-            .build_insert_value(
-                context.struct_type(&[integer.into()], false).const_zero(),
-                output,
-                0,
-                "outputs",
-            )
+            .build_insert_value(context.struct_type(&[integer.into()], false).const_zero(), output, 0, "outputs")
             .unwrap_or_else(|error| panic!("output tuple must reconstruct: {error}"))
             .into_struct_value();
 
@@ -783,9 +684,6 @@ mod tests {
         assert!(fallthrough_ir.contains("insertvalue"), "{ir}");
         assert!(fallthrough_ir.contains("br label %normal"), "{ir}");
 
-        assert!(
-            ir.contains("phi { i32 } [ %outputs, %fallthrough ]"),
-            "{ir}"
-        );
+        assert!(ir.contains("phi { i32 } [ %outputs, %fallthrough ]"), "{ir}");
     }
 }

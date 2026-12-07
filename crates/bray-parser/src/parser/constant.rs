@@ -1,7 +1,7 @@
 use bray_syntax::{
-    ConstantDeclarationSyntax, ConstantDeclarationSyntaxBuilder, ConstantModifiersSyntax,
-    ExpressionSyntax, SyntaxKind, SyntaxToken, TraitConstantMemberDeclarationSyntax,
-    TraitConstantMemberDeclarationSyntaxBuilder, TypedIdentifierSyntax,
+    ConstantDeclarationSyntax, ConstantDeclarationSyntaxBuilder, ConstantModifiersSyntax, ExpressionSyntax, SyntaxKind,
+    SyntaxToken, TraitConstantMemberDeclarationSyntax, TraitConstantMemberDeclarationSyntaxBuilder,
+    TypedIdentifierSyntax,
 };
 
 use super::module::MODULE_ITEM_START_KINDS;
@@ -62,13 +62,10 @@ impl Parser {
         builder.build()
     }
 
-    pub(super) fn parse_trait_constant_member_declaration(
-        &mut self,
-    ) -> TraitConstantMemberDeclarationSyntax {
+    pub(super) fn parse_trait_constant_member_declaration(&mut self) -> TraitConstantMemberDeclarationSyntax {
         let start = self.peek().full_range().start();
 
-        let mut builder =
-            TraitConstantMemberDeclarationSyntax::builder(self.syntax_source(), start);
+        let mut builder = TraitConstantMemberDeclarationSyntax::builder(self.syntax_source(), start);
 
         self.parse_constant_declaration_core(&mut builder, ConstantInitializerPolicy::Optional);
 
@@ -133,10 +130,7 @@ impl Parser {
         builder.push_expression(self.parse_non_assignment_expression_until(&mut at_value_boundary));
     }
 
-    fn recover_until_constant_declaration_end(
-        &mut self,
-        builder: &mut impl ConstantDeclarationSyntaxSink,
-    ) {
+    fn recover_until_constant_declaration_end(&mut self, builder: &mut impl ConstantDeclarationSyntaxSink) {
         self.recover_until_predicate(builder, Parser::at_constant_declaration_end);
     }
 
@@ -241,9 +235,7 @@ mod tests {
     use bray_testing::test_source_store as source_store;
 
     use crate::parser::parse_compilation_unit;
-    use crate::test_support::{
-        assert_missing_semicolon_diagnostic, marker_offset, parse_diagnostic_kinds, source,
-    };
+    use crate::test_support::{assert_missing_semicolon_diagnostic, marker_offset, parse_diagnostic_kinds, source};
 
     use super::super::state::Parser;
 
@@ -269,10 +261,7 @@ mod tests {
         assert_eq!(declaration.full_text(), "public const Answer: Int = 42;");
 
         assert_eq!(
-            declaration
-                .constant_modifiers()
-                .visibility_token()
-                .map(|token| token.kind()),
+            declaration.constant_modifiers().visibility_token().map(|token| token.kind()),
             Some(SyntaxKind::PublicKeyword)
         );
 
@@ -307,9 +296,7 @@ mod tests {
         assert_eq!(declaration.full_text(), "const Answer: Int = 42; ");
 
         assert_eq!(
-            declaration
-                .expression()
-                .map(|expression| expression.full_text()),
+            declaration.expression().map(|expression| expression.full_text()),
             Some(String::from("42"))
         );
 
@@ -342,9 +329,7 @@ mod tests {
         assert_eq!(declaration.full_text(), "const Answer: Int = 42\n");
 
         assert_eq!(
-            declaration
-                .expression()
-                .map(|expression| expression.full_text()),
+            declaration.expression().map(|expression| expression.full_text()),
             Some(String::from("42\n"))
         );
 
@@ -388,10 +373,7 @@ mod tests {
         assert_eq!(equals_token.kind(), SyntaxKind::EqualsToken);
         assert_eq!(equals_token.range(), TextRange::empty(insertion));
 
-        assert_eq!(
-            parse_diagnostic_kinds(&result),
-            [DiagnosticKind::SyntaxExpectedToken]
-        );
+        assert_eq!(parse_diagnostic_kinds(&result), [DiagnosticKind::SyntaxExpectedToken]);
     }
 
     #[test]

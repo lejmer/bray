@@ -9,8 +9,7 @@ use bray_declarations::SyntaxAnchor;
 use bray_source::TextSize;
 use bray_symbols::CallableDefinitionId;
 use bray_syntax::{
-    ArgumentListSyntax, CallOperationSyntax, SyntaxKind, SyntaxWalkControl, SyntaxWalkEvent,
-    walk_syntax_node,
+    ArgumentListSyntax, CallOperationSyntax, SyntaxKind, SyntaxWalkControl, SyntaxWalkEvent, walk_syntax_node,
 };
 
 pub(super) fn signature_help(
@@ -48,18 +47,13 @@ pub(super) fn signature_help(
 
     let graph = document.compilation.symbol_graph()?;
 
-    if graph
-        .callable_parameters_and_receiver(definition.callable_symbol())
-        .is_none()
-    {
+    if graph.callable_parameters_and_receiver(definition.callable_symbol()).is_none() {
         return Ok(None);
     }
 
     let (parameter_ids, _) = graph
         .callable_parameters_and_receiver(definition.callable_symbol())
-        .ok_or(QueryError::MissingCallableParameters(
-            definition.callable_symbol(),
-        ))?;
+        .ok_or(QueryError::MissingCallableParameters(definition.callable_symbol()))?;
 
     let parameters = parameter_ids
         .iter()
@@ -121,17 +115,13 @@ fn callable_definition_before_call(
         return Ok(None);
     };
 
-    let definition = document.compilation.definition_at(
-        document.source_id,
-        callable,
-        cancellation,
-        QueryPriority::Interactive,
-    )?;
+    let definition =
+        document
+            .compilation
+            .definition_at(document.source_id, callable, cancellation, QueryPriority::Interactive)?;
 
     let anchor = match definition {
-        SemanticAvailability::Available(anchor) | SemanticAvailability::Recovered(Some(anchor)) => {
-            anchor
-        }
+        SemanticAvailability::Available(anchor) | SemanticAvailability::Recovered(Some(anchor)) => anchor,
         SemanticAvailability::Recovered(None) | SemanticAvailability::Unavailable => {
             return Ok(None);
         }

@@ -39,23 +39,15 @@ impl DiagnosticRuntimeArtifactProblemJson {
             Problem::UnknownComponentCapability(capability) => {
                 output.capability = Some((*capability).to_owned());
             }
-            Problem::DuplicateComponent(component)
-            | Problem::TestRoleInProductComponent(component) => {
+            Problem::DuplicateComponent(component) | Problem::TestRoleInProductComponent(component) => {
                 output.component = Some(component.as_str().to_owned());
             }
-            Problem::MissingRoleOwner { purpose, role }
-            | Problem::DuplicateRoleOwner { purpose, role } => {
+            Problem::MissingRoleOwner { purpose, role } | Problem::DuplicateRoleOwner { purpose, role } => {
                 output.purpose = Some(purpose.as_str());
                 output.role = Some((*role).to_owned());
             }
-            Problem::MissingCapabilityOwner {
-                purpose,
-                capability,
-            }
-            | Problem::DuplicateCapabilityOwner {
-                purpose,
-                capability,
-            } => {
+            Problem::MissingCapabilityOwner { purpose, capability }
+            | Problem::DuplicateCapabilityOwner { purpose, capability } => {
                 output.purpose = Some(purpose.as_str());
                 output.capability = Some((*capability).to_owned());
             }

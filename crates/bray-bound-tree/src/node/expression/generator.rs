@@ -2,8 +2,7 @@ use bray_declarations::SyntaxAnchor;
 use bray_symbols::TypeId;
 
 use crate::{
-    BoundBlockId, BoundExpressionId, BoundIterationSource, BoundNodeOrigin, BoundPatternId,
-    IterationSourceMode,
+    BoundBlockId, BoundExpressionId, BoundIterationSource, BoundNodeOrigin, BoundPatternId, IterationSourceMode,
 };
 
 /// One generator iteration with its exact source, pattern, body, and region.

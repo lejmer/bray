@@ -7,15 +7,12 @@ use super::contract;
 pub(crate) fn build(manifest: &Path) {
     let provider = manifest.join("native/dynamic");
 
-    let out = PathBuf::from(
-        env::var_os("OUT_DIR").unwrap_or_else(|| panic!("Cargo must provide OUT_DIR")),
-    );
+    let out = PathBuf::from(env::var_os("OUT_DIR").unwrap_or_else(|| panic!("Cargo must provide OUT_DIR")));
 
     let header = out.join("bray_dynamic_contract.h");
 
-    fs::write(&header, contract::declarations()).unwrap_or_else(|error| {
-        panic!("could not write dynamic-library ABI declarations: {error}")
-    });
+    fs::write(&header, contract::declarations())
+        .unwrap_or_else(|error| panic!("could not write dynamic-library ABI declarations: {error}"));
 
     let mut native = cc::Build::new();
 

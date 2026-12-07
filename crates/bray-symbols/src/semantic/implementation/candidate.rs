@@ -3,8 +3,8 @@ use std::{collections::BTreeMap, collections::btree_map::Entry, sync::Arc};
 use bray_base::{shared_slice, sorted_unique_shared_slice};
 
 use crate::{
-    GenericConstraintTemplate, GenericSubstitutionId, ImplementationRequirementKey,
-    ImplementationSymbolId, SymbolKey, TargetDependency,
+    GenericConstraintTemplate, GenericSubstitutionId, ImplementationRequirementKey, ImplementationSymbolId, SymbolKey,
+    TargetDependency,
 };
 
 /// Reports malformed evidence for one exact implementation coherence key.
@@ -28,10 +28,7 @@ impl ImplementationCoherenceParticipant {
     ///
     /// `key` must be the stable semantic key for `implementation`.
     pub const fn new(key: SymbolKey, implementation: ImplementationSymbolId) -> Self {
-        Self {
-            key,
-            implementation,
-        }
+        Self { key, implementation }
     }
 
     /// Returns the participant's stable semantic key.
@@ -79,14 +76,11 @@ impl ImplementationCoherenceEvidence {
             return Err(ImplementationCoherenceEvidenceError::NoImplementations);
         }
 
-        let participants = canonical.into_iter().map(|(key, implementation)| {
-            ImplementationCoherenceParticipant::new(key, implementation)
-        });
+        let participants = canonical
+            .into_iter()
+            .map(|(key, implementation)| ImplementationCoherenceParticipant::new(key, implementation));
 
-        Ok(Self {
-            key,
-            participants: shared_slice(participants),
-        })
+        Ok(Self { key, participants: shared_slice(participants) })
     }
 
     /// Returns the exact coherence key supported by this evidence.
@@ -254,9 +248,7 @@ impl ImplementationCandidateSet {
             canonical.push(candidate);
         }
 
-        Ok(Self {
-            candidates: canonical.into(),
-        })
+        Ok(Self { candidates: canonical.into() })
     }
 
     /// Returns retained candidates in canonical semantic-key order.
@@ -270,19 +262,18 @@ mod tests {
     use bray_declarations::DeclarationId;
 
     use crate::{
-        AnySymbolId, CheckedConstraint, ConstantSymbolId, ConstantValueData, ConstantValueId,
-        ConstantValueKind, DependencyContractTemplateData, DependencyRequirement,
-        DependencyRequirementKind, DependencySubject, DependencySubjectRoot, GenericConstraintTemplate,
-        GenericOwnerId, GenericSubstitutionData, GenericSubstitutionId, ImplementationRequirementKey,
-        NamedTraitImplementationSymbolId, PackageIdentity, PredicateSemanticSummary,
-        SemanticValueStore, SymbolId, SymbolKey, SymbolKind, SymbolOrdinal, TargetDependency, TargetPropertyDependency,
-        TraitApplicationData, TraitSymbolId, TypeData,
+        AnySymbolId, CheckedConstraint, ConstantSymbolId, ConstantValueData, ConstantValueId, ConstantValueKind,
+        DependencyContractTemplateData, DependencyRequirement, DependencyRequirementKind, DependencySubject,
+        DependencySubjectRoot, GenericConstraintTemplate, GenericOwnerId, GenericSubstitutionData,
+        GenericSubstitutionId, ImplementationRequirementKey, NamedTraitImplementationSymbolId, PackageIdentity,
+        PredicateSemanticSummary, SemanticValueStore, SymbolId, SymbolKey, SymbolKind, SymbolOrdinal, TargetDependency,
+        TargetPropertyDependency, TraitApplicationData, TraitSymbolId, TypeData,
     };
 
     use super::{
         ImplementationCandidate, ImplementationCandidateError, ImplementationCandidateSet,
-        ImplementationCandidateSetError, ImplementationCoherenceEvidence,
-        ImplementationCoherenceEvidenceError, ImplementationCoherenceParticipant,
+        ImplementationCandidateSetError, ImplementationCoherenceEvidence, ImplementationCoherenceEvidenceError,
+        ImplementationCoherenceParticipant,
     };
 
     struct CandidateFixture {
@@ -315,24 +306,20 @@ mod tests {
             let trait_definition = TraitSymbolId::from_symbol_id(SymbolId::new(10));
             let trait_substitution = empty_substitution(&store, trait_definition.into());
 
-            let Ok(trait_application) = store.intern_trait_application(TraitApplicationData::new(
-                trait_definition,
-                trait_substitution,
-            )) else {
+            let Ok(trait_application) =
+                store.intern_trait_application(TraitApplicationData::new(trait_definition, trait_substitution))
+            else {
                 panic!("trait application must be internable");
             };
 
-            let first_definition =
-                NamedTraitImplementationSymbolId::from_symbol_id(SymbolId::new(20));
+            let first_definition = NamedTraitImplementationSymbolId::from_symbol_id(SymbolId::new(20));
 
-            let second_definition =
-                NamedTraitImplementationSymbolId::from_symbol_id(SymbolId::new(21));
+            let second_definition = NamedTraitImplementationSymbolId::from_symbol_id(SymbolId::new(21));
 
             let first_substitution = empty_substitution(&store, first_definition.into());
             let second_substitution = empty_substitution(&store, second_definition.into());
 
-            let Ok(dependencies) =
-                store.intern_dependency_contract_template(DependencyContractTemplateData::new([]))
+            let Ok(dependencies) = store.intern_dependency_contract_template(DependencyContractTemplateData::new([]))
             else {
                 panic!("empty dependency contract must be internable");
             };
@@ -343,24 +330,20 @@ mod tests {
             );
 
             let Ok(other_dependencies) =
-                store.intern_dependency_contract_template(DependencyContractTemplateData::new([
-                    dependency,
-                ]))
+                store.intern_dependency_contract_template(DependencyContractTemplateData::new([dependency]))
             else {
                 panic!("non-empty dependency contract must be internable");
             };
 
-            let Ok(first_value) = store.intern_constant_value(ConstantValueData::new(
-                subject,
-                ConstantValueKind::Boolean(true),
-            )) else {
+            let Ok(first_value) =
+                store.intern_constant_value(ConstantValueData::new(subject, ConstantValueKind::Boolean(true)))
+            else {
                 panic!("first target value must be internable");
             };
 
-            let Ok(second_value) = store.intern_constant_value(ConstantValueData::new(
-                subject,
-                ConstantValueKind::Boolean(false),
-            )) else {
+            let Ok(second_value) =
+                store.intern_constant_value(ConstantValueData::new(subject, ConstantValueKind::Boolean(false)))
+            else {
                 panic!("second target value must be internable");
             };
 
@@ -382,18 +365,9 @@ mod tests {
             let Ok(evidence) = ImplementationCoherenceEvidence::try_new(
                 self.lookup,
                 [
-                    ImplementationCoherenceParticipant::new(
-                        implementation_key(2),
-                        self.first_definition.into(),
-                    ),
-                    ImplementationCoherenceParticipant::new(
-                        implementation_key(1),
-                        self.second_definition.into(),
-                    ),
-                    ImplementationCoherenceParticipant::new(
-                        implementation_key(2),
-                        self.first_definition.into(),
-                    ),
+                    ImplementationCoherenceParticipant::new(implementation_key(2), self.first_definition.into()),
+                    ImplementationCoherenceParticipant::new(implementation_key(1), self.second_definition.into()),
+                    ImplementationCoherenceParticipant::new(implementation_key(2), self.first_definition.into()),
                 ],
             ) else {
                 panic!("fixture coherence evidence must be valid");
@@ -418,15 +392,11 @@ mod tests {
         let fixture = CandidateFixture::new();
         let coherence = fixture.coherence();
 
-        let later_constraint = GenericConstraintTemplate::Resolved(CheckedConstraint::new(
-            SymbolOrdinal::new(2),
-            fixture.predicate,
-        ));
+        let later_constraint =
+            GenericConstraintTemplate::Resolved(CheckedConstraint::new(SymbolOrdinal::new(2), fixture.predicate));
 
-        let earlier_constraint = GenericConstraintTemplate::Resolved(CheckedConstraint::new(
-            SymbolOrdinal::new(1),
-            fixture.predicate,
-        ));
+        let earlier_constraint =
+            GenericConstraintTemplate::Resolved(CheckedConstraint::new(SymbolOrdinal::new(1), fixture.predicate));
 
         let first_target = target_dependency(30, fixture.first_value);
         let second_target = target_dependency(31, fixture.second_value);
@@ -457,10 +427,9 @@ mod tests {
             panic!("second retained candidate must be valid");
         };
 
-        let Ok(candidates) = ImplementationCandidateSet::try_new(
-            fixture.lookup,
-            [first.clone(), second.clone(), first],
-        ) else {
+        let Ok(candidates) =
+            ImplementationCandidateSet::try_new(fixture.lookup, [first.clone(), second.clone(), first])
+        else {
             panic!("candidate set must canonicalize exact duplicates");
         };
 
@@ -469,14 +438,8 @@ mod tests {
         assert_eq!(
             coherence.participants(),
             &[
-                ImplementationCoherenceParticipant::new(
-                    implementation_key(1),
-                    fixture.second_definition.into(),
-                ),
-                ImplementationCoherenceParticipant::new(
-                    implementation_key(2),
-                    fixture.first_definition.into(),
-                ),
+                ImplementationCoherenceParticipant::new(implementation_key(1), fixture.second_definition.into(),),
+                ImplementationCoherenceParticipant::new(implementation_key(2), fixture.first_definition.into(),),
             ]
         );
 
@@ -484,25 +447,16 @@ mod tests {
         assert_eq!(candidates.candidates()[0], second);
         assert_eq!(candidates.candidates()[1].key(), &implementation_key(2));
 
-        assert_eq!(
-            candidates.candidates()[1].implementation(),
-            fixture.first_definition.into()
-        );
+        assert_eq!(candidates.candidates()[1].implementation(), fixture.first_definition.into());
 
-        assert_eq!(
-            candidates.candidates()[1].substitution(),
-            fixture.first_substitution
-        );
+        assert_eq!(candidates.candidates()[1].substitution(), fixture.first_substitution);
 
         assert_eq!(
             candidates.candidates()[1].constraints(),
             &[earlier_constraint, later_constraint]
         );
 
-        assert_eq!(
-            candidates.candidates()[1].target_dependencies(),
-            &[first_target, second_target]
-        );
+        assert_eq!(candidates.candidates()[1].target_dependencies(), &[first_target, second_target]);
 
         assert_eq!(candidates.candidates()[1].coherence(), &coherence);
     }
@@ -511,15 +465,11 @@ mod tests {
     fn candidate_constraints_are_ordered_and_exact_duplicates_are_removed() {
         let fixture = CandidateFixture::new();
 
-        let later = GenericConstraintTemplate::Resolved(CheckedConstraint::new(
-            SymbolOrdinal::new(2),
-            fixture.predicate,
-        ));
+        let later =
+            GenericConstraintTemplate::Resolved(CheckedConstraint::new(SymbolOrdinal::new(2), fixture.predicate));
 
-        let earlier = GenericConstraintTemplate::Resolved(CheckedConstraint::new(
-            SymbolOrdinal::new(1),
-            fixture.predicate,
-        ));
+        let earlier =
+            GenericConstraintTemplate::Resolved(CheckedConstraint::new(SymbolOrdinal::new(1), fixture.predicate));
 
         let Ok(candidate) = ImplementationCandidate::try_new(
             implementation_key(2),
@@ -539,15 +489,11 @@ mod tests {
     fn candidate_constraints_reject_conflicting_entries_at_one_ordinal() {
         let fixture = CandidateFixture::new();
 
-        let first = GenericConstraintTemplate::Resolved(CheckedConstraint::new(
-            SymbolOrdinal::new(1),
-            fixture.predicate,
-        ));
+        let first =
+            GenericConstraintTemplate::Resolved(CheckedConstraint::new(SymbolOrdinal::new(1), fixture.predicate));
 
-        let conflicting = GenericConstraintTemplate::Resolved(CheckedConstraint::new(
-            SymbolOrdinal::new(1),
-            fixture.other_predicate,
-        ));
+        let conflicting =
+            GenericConstraintTemplate::Resolved(CheckedConstraint::new(SymbolOrdinal::new(1), fixture.other_predicate));
 
         assert_eq!(
             ImplementationCandidate::try_new(
@@ -575,14 +521,8 @@ mod tests {
             ImplementationCoherenceEvidence::try_new(
                 fixture.lookup,
                 [
-                    ImplementationCoherenceParticipant::new(
-                        implementation_key(1),
-                        fixture.first_definition.into(),
-                    ),
-                    ImplementationCoherenceParticipant::new(
-                        implementation_key(1),
-                        fixture.second_definition.into(),
-                    ),
+                    ImplementationCoherenceParticipant::new(implementation_key(1), fixture.first_definition.into(),),
+                    ImplementationCoherenceParticipant::new(implementation_key(1), fixture.second_definition.into(),),
                 ],
             ),
             Err(ImplementationCoherenceEvidenceError::ConflictingParticipantKey)
@@ -640,14 +580,8 @@ mod tests {
         let expanded = coherence_for(
             fixture.lookup,
             [
-                ImplementationCoherenceParticipant::new(
-                    implementation_key(1),
-                    fixture.first_definition.into(),
-                ),
-                ImplementationCoherenceParticipant::new(
-                    implementation_key(2),
-                    fixture.second_definition.into(),
-                ),
+                ImplementationCoherenceParticipant::new(implementation_key(1), fixture.first_definition.into()),
+                ImplementationCoherenceParticipant::new(implementation_key(2), fixture.second_definition.into()),
             ],
         );
 
@@ -655,10 +589,7 @@ mod tests {
         let conflicting_candidate = candidate(&fixture, expanded);
 
         assert_eq!(
-            ImplementationCandidateSet::try_new(
-                fixture.lookup,
-                [first_candidate, conflicting_candidate],
-            ),
+            ImplementationCandidateSet::try_new(fixture.lookup, [first_candidate, conflicting_candidate],),
             Err(ImplementationCandidateSetError::ConflictingCandidateKey)
         );
 
@@ -678,10 +609,7 @@ mod tests {
         );
     }
 
-    fn candidate(
-        fixture: &CandidateFixture,
-        coherence: ImplementationCoherenceEvidence,
-    ) -> ImplementationCandidate {
+    fn candidate(fixture: &CandidateFixture, coherence: ImplementationCoherenceEvidence) -> ImplementationCandidate {
         let Ok(candidate) = ImplementationCandidate::try_new(
             implementation_key(1),
             fixture.first_definition.into(),
@@ -725,8 +653,7 @@ mod tests {
 
         let owner = SymbolKey::package(package);
 
-        let Some(key) = SymbolKey::source_declaration(owner, kind, DeclarationId::new(declaration))
-        else {
+        let Some(key) = SymbolKey::source_declaration(owner, kind, DeclarationId::new(declaration)) else {
             panic!("fixture kind must support source declaration keys");
         };
 

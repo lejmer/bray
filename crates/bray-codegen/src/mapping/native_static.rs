@@ -1,7 +1,5 @@
 use bray_runtime_interface::BinarySymbolName;
-use bray_symbols::{
-    ForeignCallableDirection, NativeSymbolBinding, NativeSymbolPresence, StaticStorageDuration,
-};
+use bray_symbols::{ForeignCallableDirection, NativeSymbolBinding, NativeSymbolPresence, StaticStorageDuration};
 
 use crate::CodegenInstanceKey;
 

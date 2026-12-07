@@ -1,14 +1,12 @@
 use bray_diagnostics::{
-    DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticArtifactKind,
-    DiagnosticCallableOverloadArm, DiagnosticCallableOverloadProblem,
-    DiagnosticInterfaceDeclarationIdentity, DiagnosticInterfaceLimit,
-    DiagnosticInterfaceSymbolIdentity, DiagnosticInterfaceSymbolKind,
-    DiagnosticInterfaceSynthesizedIdentity, DiagnosticIoErrorKind, DiagnosticLinkInputKind,
-    DiagnosticLinkRequirement, DiagnosticType,
+    DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticArtifactKind, DiagnosticCallableOverloadArm,
+    DiagnosticCallableOverloadProblem, DiagnosticInterfaceDeclarationIdentity, DiagnosticInterfaceLimit,
+    DiagnosticInterfaceSymbolIdentity, DiagnosticInterfaceSymbolKind, DiagnosticInterfaceSynthesizedIdentity,
+    DiagnosticIoErrorKind, DiagnosticLinkInputKind, DiagnosticLinkRequirement, DiagnosticType,
 };
 use bray_source::{
-    LineIndex, SourceId, SourceIdentity, SourceInputKind, SourceLocation, SourceOrigin,
-    SourceSnapshot, SourceSpan, SourceVersion, TextRange, TextSize,
+    LineIndex, SourceId, SourceIdentity, SourceInputKind, SourceLocation, SourceOrigin, SourceSnapshot, SourceSpan,
+    SourceVersion, TextRange, TextSize,
 };
 use bray_syntax::SyntaxKind;
 
@@ -39,17 +37,11 @@ fn bitcode_labels_do_not_assume_a_backend() {
 
 #[test]
 fn argument_formatter_formats_representative_english_values() {
-    let span = SourceSpan::new(
-        SourceId::new(2),
-        TextRange::new(TextSize::new(3), TextSize::new(8)),
-    );
+    let span = SourceSpan::new(SourceId::new(2), TextRange::new(TextSize::new(3), TextSize::new(8)));
 
     let args = vec![
         DiagnosticArg::new(DiagnosticArgName::Byte, DiagnosticArgValue::Byte(0xff)),
-        DiagnosticArg::new(
-            DiagnosticArgName::Character,
-            DiagnosticArgValue::Character('x'),
-        ),
+        DiagnosticArg::new(DiagnosticArgName::Character, DiagnosticArgValue::Character('x')),
         DiagnosticArg::new(
             DiagnosticArgName::IoErrorKind,
             DiagnosticArgValue::IoErrorKind(DiagnosticIoErrorKind::PermissionDenied),
@@ -61,14 +53,8 @@ fn argument_formatter_formats_representative_english_values() {
         DiagnosticArg::expected_syntax_kind(SyntaxKind::FuncKeyword),
         DiagnosticArg::trait_member_kind(SyntaxKind::EnterKeyword),
         DiagnosticArg::token_text(crate::test_support::snippet("main\n")),
-        DiagnosticArg::new(
-            DiagnosticArgName::SourceSpan,
-            DiagnosticArgValue::SourceSpan(span),
-        ),
-        DiagnosticArg::new(
-            DiagnosticArgName::WorkerCount,
-            DiagnosticArgValue::WorkerCount(4),
-        ),
+        DiagnosticArg::new(DiagnosticArgName::SourceSpan, DiagnosticArgValue::SourceSpan(span)),
+        DiagnosticArg::new(DiagnosticArgName::WorkerCount, DiagnosticArgValue::WorkerCount(4)),
         DiagnosticArg::new(
             DiagnosticArgName::InterfaceLimit,
             DiagnosticArgValue::InterfaceLimit(DiagnosticInterfaceLimit::ImplementationEntryCount),
@@ -77,15 +63,9 @@ fn argument_formatter_formats_representative_english_values() {
 
     let formatter = ArgumentFormatter::new(DiagnosticLocale::English);
 
-    assert_eq!(
-        formatter.format_named_arg(&args, DiagnosticArgName::Byte),
-        "0xFF"
-    );
+    assert_eq!(formatter.format_named_arg(&args, DiagnosticArgName::Byte), "0xFF");
 
-    assert_eq!(
-        formatter.format_named_arg(&args, DiagnosticArgName::Character),
-        "'x'"
-    );
+    assert_eq!(formatter.format_named_arg(&args, DiagnosticArgName::Character), "'x'");
 
     assert_eq!(
         formatter.format_named_arg(&args, DiagnosticArgName::IoErrorKind),
@@ -102,25 +82,16 @@ fn argument_formatter_formats_representative_english_values() {
         "func keyword"
     );
 
-    assert_eq!(
-        formatter.format_named_arg(&args, DiagnosticArgName::TraitMemberName),
-        "'enter'"
-    );
+    assert_eq!(formatter.format_named_arg(&args, DiagnosticArgName::TraitMemberName), "'enter'");
 
-    assert_eq!(
-        formatter.format_named_arg(&args, DiagnosticArgName::TokenText),
-        "'main…'"
-    );
+    assert_eq!(formatter.format_named_arg(&args, DiagnosticArgName::TokenText), "'main…'");
 
     assert_eq!(
         formatter.format_named_arg(&args, DiagnosticArgName::SourceSpan),
         "source 2:3..8"
     );
 
-    assert_eq!(
-        formatter.format_named_arg(&args, DiagnosticArgName::WorkerCount),
-        "4"
-    );
+    assert_eq!(formatter.format_named_arg(&args, DiagnosticArgName::WorkerCount), "4");
 
     assert_eq!(
         formatter.format_named_arg(&args, DiagnosticArgName::InterfaceLimit),
@@ -132,9 +103,9 @@ fn argument_formatter_formats_representative_english_values() {
 fn nested_interface_symbol_identities_render_as_one_semantic_path() {
     let identity = DiagnosticInterfaceSymbolIdentity::Synthesized {
         owner: Box::new(DiagnosticInterfaceSymbolIdentity::Declaration {
-            owner: Box::new(DiagnosticInterfaceSymbolIdentity::Package(
-                crate::test_support::name("example.math"),
-            )),
+            owner: Box::new(DiagnosticInterfaceSymbolIdentity::Package(crate::test_support::name(
+                "example.math",
+            ))),
             kind: DiagnosticInterfaceSymbolKind::Function,
             identity: DiagnosticInterfaceDeclarationIdentity::Name(crate::test_support::name("sum")),
         }),
@@ -169,9 +140,10 @@ fn callable_overload_problems_render_exact_arm_signatures() {
     assert_eq!(
         format_value(
             DiagnosticArgName::CallableOverloadProblem,
-            &DiagnosticArgValue::CallableOverloadProblem(
-                DiagnosticCallableOverloadProblem::ConflictingSignatures { arm, conflicting },
-            ),
+            &DiagnosticArgValue::CallableOverloadProblem(DiagnosticCallableOverloadProblem::ConflictingSignatures {
+                arm,
+                conflicting
+            },),
         ),
         "'example.first' with signature (bool) -> unit has the same call surface as 'example.second' with signature (bool) -> unit"
     );
@@ -195,18 +167,12 @@ fn source_locations_format_as_line_column_ranges() {
         Err(error) => panic!("test source should index: {error:?}"),
     };
 
-    let span = SourceSpan::new(
-        snapshot.source_id(),
-        TextRange::new(TextSize::new(3), TextSize::new(4)),
-    );
+    let span = SourceSpan::new(snapshot.source_id(), TextRange::new(TextSize::new(3), TextSize::new(4)));
 
     let location = match SourceLocation::resolve(&snapshot, &line_index, span) {
         Some(location) => location,
         None => panic!("test span should resolve"),
     };
 
-    assert_eq!(
-        super::format_source_location(location),
-        "main.bray:2:1..2:1"
-    );
+    assert_eq!(super::format_source_location(location), "main.bray:2:1..2:1");
 }

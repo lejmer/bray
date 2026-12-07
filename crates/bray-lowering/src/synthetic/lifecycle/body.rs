@@ -1,8 +1,8 @@
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    MirBlockKind, MirCleanupEdge, MirEdge, MirHelperReference, MirOperand, MirPlace, MirProjection,
-    MirProjectionKind, MirSourceAnchor, MirStorageKind, MirTargetContract, MirTerminatorKind,
-    MirUnit, MirUnitBuilder, MirUnitId, MirUnitKey,
+    MirBlockKind, MirCleanupEdge, MirEdge, MirHelperReference, MirOperand, MirPlace, MirProjection, MirProjectionKind,
+    MirSourceAnchor, MirStorageKind, MirTargetContract, MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitId,
+    MirUnitKey,
 };
 use bray_symbols::{BorrowKind, TypeData, TypeId};
 
@@ -55,10 +55,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         let values = self.context.semantic_values();
 
         let pointer = values
-            .intern_type(TypeData::Borrow {
-                kind: BorrowKind::Mutable,
-                target: ty,
-            })
+            .intern_type(TypeData::Borrow { kind: BorrowKind::Mutable, target: ty })
             .map_err(SyntheticLoweringError::SemanticValue)?;
 
         let source = MirSourceAnchor::generated_helper(reference.clone());
@@ -68,10 +65,8 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             unit,
             key,
             reference.clone(),
-            self.frame.map_or(
-                bray_ir::MirUnitKind::Synchronous,
-                bray_ir::MirUnitKind::ProtectedAsyncFrame,
-            ),
+            self.frame
+                .map_or(bray_ir::MirUnitKind::Synchronous, bray_ir::MirUnitKind::ProtectedAsyncFrame),
             target.clone(),
         );
 
@@ -104,9 +99,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         };
 
         if let Some(disposition) = destruction {
-            let boolean = self
-                .context
-                .representation_type(RepresentationRole::ScalarBool)?;
+            let boolean = self.context.representation_type(RepresentationRole::ScalarBool)?;
 
             self.abandoned = Some(match disposition {
                 bray_ir::MirDestructionDisposition::Dynamic => {
@@ -143,36 +136,19 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
         match role {
             bray_ir::MirGeneratedLifecycleRole::Cleanup(phase) => {
-                self.lower_cleanup_body(
-                    &mut builder,
-                    entry,
-                    &source,
-                    reference,
-                    phase,
-                    place,
-                    target.runtime_abi(),
-                )?;
+                self.lower_cleanup_body(&mut builder, entry, &source, reference, phase, place, target.runtime_abi())?;
             }
             bray_ir::MirGeneratedLifecycleRole::StaticFinalize => {
                 let end;
 
-                let action = self
-                    .context
-                    .lifecycle_action(ty, bray_bound_tree::LifecyclePhase::Finalize)?;
+                let action = self.context.lifecycle_action(ty, bray_bound_tree::LifecyclePhase::Finalize)?;
 
-                let return_value = if let bray_bound_tree::LifecycleAction::Call(callable) = action
-                {
-                    let returns_void = callable.result.execution()
-                        == bray_symbols::CallableExecution::Synchronous
+                let return_value = if let bray_bound_tree::LifecycleAction::Call(callable) = action {
+                    let returns_void = callable.result.execution() == bray_symbols::CallableExecution::Synchronous
                         && self.is_void_result(callable.result.ty());
 
-                    let (completed, value) = self.push_checked_lifecycle_call(
-                        &mut builder,
-                        entry,
-                        &source,
-                        place,
-                        callable,
-                    )?;
+                    let (completed, value) =
+                        self.push_checked_lifecycle_call(&mut builder, entry, &source, place, callable)?;
 
                     end = completed;
 
@@ -216,20 +192,12 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                     target.runtime_abi(),
                 )?;
 
-                builder.set_terminator(
-                    end,
-                    source.clone(),
-                    MirTerminatorKind::Return {
-                        value: None,
-                        report: None,
-                    },
-                );
+                builder.set_terminator(end, source.clone(), MirTerminatorKind::Return { value: None, report: None });
             }
         }
 
         if matches!(role, bray_ir::MirGeneratedLifecycleRole::Destroy(_)) {
-            super::outgoing::discharge_owner(&mut builder, ty)
-                .map_err(|cause| self.capacity_error(cause))?;
+            super::outgoing::discharge_owner(&mut builder, ty).map_err(|cause| self.capacity_error(cause))?;
         }
 
         if framed {
@@ -252,10 +220,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         )
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "cleanup lowering retains its body, phase, target, and entry place"
-    )]
+    #[expect(clippy::too_many_arguments, reason = "cleanup lowering retains its body, phase, target, and entry place")]
     fn lower_cleanup_body(
         &mut self,
         builder: &mut MirUnitBuilder,
@@ -285,26 +250,12 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
         let (broadcast_end, lifecycle_end) = match phase {
             bray_ir::MirCleanupPhase::TaskCancellation => (
-                self.push_generated_lifecycle_operations(
-                    builder,
-                    broadcast,
-                    source,
-                    reference,
-                    place,
-                    runtime_abi,
-                )?,
+                self.push_generated_lifecycle_operations(builder, broadcast, source, reference, place, runtime_abi)?,
                 lifecycle,
             ),
             bray_ir::MirCleanupPhase::LifecycleResolution => (
                 broadcast,
-                self.push_generated_lifecycle_operations(
-                    builder,
-                    lifecycle,
-                    source,
-                    reference,
-                    place,
-                    runtime_abi,
-                )?,
+                self.push_generated_lifecycle_operations(builder, lifecycle, source, reference, place, runtime_abi)?,
             ),
         };
 
@@ -320,10 +271,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         builder.set_terminator(
             lifecycle_end,
             source.clone(),
-            MirTerminatorKind::Return {
-                value: None,
-                report: None,
-            },
+            MirTerminatorKind::Return { value: None, report: None },
         );
 
         Ok(())
@@ -334,12 +282,12 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 mod tests {
     use bray_compiler_known::RepresentationRole;
     use bray_ir::{
-        MirCleanupPhase, MirGeneratedLifecycleKey, MirGeneratedLifecycleRole, MirHelperReference,
-        MirOperationKind, MirProjectionKind, MirStandardLibraryHelper, MirUnitId, MirUnitKey,
+        MirCleanupPhase, MirGeneratedLifecycleKey, MirGeneratedLifecycleRole, MirHelperReference, MirOperationKind,
+        MirProjectionKind, MirStandardLibraryHelper, MirUnitId, MirUnitKey,
     };
     use bray_symbols::{
-        AvailableCompilerKnownSymbols, CallableInstanceData, ConstantTermId, NamedTypeSymbolId,
-        SemanticValueStore, TypeData, TypeId,
+        AvailableCompilerKnownSymbols, CallableInstanceData, ConstantTermId, NamedTypeSymbolId, SemanticValueStore,
+        TypeData, TypeId,
     };
 
     use super::lower_lifecycle;
@@ -386,14 +334,9 @@ mod tests {
             }
 
             Ok(match self.0.type_data(ty) {
-                TypeData::Tuple(members) => {
-                    LifecycleAction::Members(std::sync::Arc::clone(members))
-                }
+                TypeData::Tuple(members) => LifecycleAction::Members(std::sync::Arc::clone(members)),
                 TypeData::Nullable(target) => LifecycleAction::Nullable(*target),
-                TypeData::Array { element, length } => LifecycleAction::Array {
-                    element: *element,
-                    length: *length,
-                },
+                TypeData::Array { element, length } => LifecycleAction::Array { element: *element, length: *length },
                 _ => panic!("unexpected test lifecycle type"),
             })
         }
@@ -420,25 +363,18 @@ mod tests {
         fn array_length(&self, length: ConstantTermId) -> Result<u64, Self::Error> {
             let length = self.0.constant_term_data(length);
 
-            let bray_symbols::ConstantTermData::IntegerLiteral { value, .. } = length
-            else {
+            let bray_symbols::ConstantTermData::IntegerLiteral { value, .. } = length else {
                 panic!("test extent must be an integer literal");
             };
 
             Ok(value.to_u64().expect("fixture `to_u64` call must succeed"))
         }
 
-        fn standard_library_callable(
-            &self,
-            _: MirStandardLibraryHelper,
-        ) -> Result<CallableInstanceData, Self::Error> {
+        fn standard_library_callable(&self, _: MirStandardLibraryHelper) -> Result<CallableInstanceData, Self::Error> {
             panic!("tuple lowering must not resolve standard-library helpers");
         }
 
-        fn callable_completion_reports(
-            &self,
-            _: CallableInstanceData,
-        ) -> Result<bool, Self::Error> {
+        fn callable_completion_reports(&self, _: CallableInstanceData) -> Result<bool, Self::Error> {
             panic!("tuple lowering selects no source invocation")
         }
 
@@ -452,9 +388,7 @@ mod tests {
 
     #[test]
     fn array_cleanup_mir_size_is_independent_of_the_extent() {
-        let context = TupleContext(
-            SemanticValueStore::try_new().expect("fixture semantic value store must be valid"),
-        );
+        let context = TupleContext(SemanticValueStore::try_new().expect("fixture semantic value store must be valid"));
 
         let leaf = context
             .0
@@ -474,28 +408,18 @@ mod tests {
 
             let array = context
                 .0
-                .intern_type(TypeData::Array {
-                    element: leaf,
-                    length,
-                })
+                .intern_type(TypeData::Array { element: leaf, length })
                 .expect("fixture type must be interned");
 
-            let reference =
-                MirHelperReference::Destroy(array, bray_ir::MirDestructionDisposition::Dynamic);
+            let reference = MirHelperReference::Destroy(array, bray_ir::MirDestructionDisposition::Dynamic);
 
             let key = MirUnitKey::GeneratedLifecycle(MirGeneratedLifecycleKey::new(
                 MirGeneratedLifecycleRole::Destroy(bray_ir::MirDestructionDisposition::Dynamic),
                 [9; 32],
             ));
 
-            let mir = lower_lifecycle(
-                &context,
-                key,
-                &reference,
-                MirUnitId::new(7),
-                &bray_testing::test_mir_target(),
-            )
-            .expect("fixture `lower_lifecycle` call must succeed");
+            let mir = lower_lifecycle(&context, key, &reference, MirUnitId::new(7), &bray_testing::test_mir_target())
+                .expect("fixture `lower_lifecycle` call must succeed");
 
             assert!(
                 context
@@ -526,9 +450,7 @@ mod tests {
 
     #[test]
     fn tuple_destruction_lowers_reverse_order_without_compilation_queries() {
-        let context = TupleContext(
-            SemanticValueStore::try_new().expect("fixture semantic value store must be valid"),
-        );
+        let context = TupleContext(SemanticValueStore::try_new().expect("fixture semantic value store must be valid"));
 
         let leaf = context
             .0
@@ -540,8 +462,7 @@ mod tests {
             .intern_type(TypeData::tuple([leaf, leaf]))
             .expect("fixture type must be interned");
 
-        let reference =
-            MirHelperReference::Destroy(pair, bray_ir::MirDestructionDisposition::Dynamic);
+        let reference = MirHelperReference::Destroy(pair, bray_ir::MirDestructionDisposition::Dynamic);
 
         let key = MirUnitKey::GeneratedLifecycle(MirGeneratedLifecycleKey::new(
             MirGeneratedLifecycleRole::Destroy(bray_ir::MirDestructionDisposition::Dynamic),
@@ -587,9 +508,7 @@ mod tests {
 
     #[test]
     fn nullable_cleanup_lowers_both_phases_with_generated_provenance() {
-        let context = TupleContext(
-            SemanticValueStore::try_new().expect("fixture semantic value store must be valid"),
-        );
+        let context = TupleContext(SemanticValueStore::try_new().expect("fixture semantic value store must be valid"));
 
         let leaf = context
             .0
@@ -605,27 +524,22 @@ mod tests {
             MirCleanupPhase::TaskCancellation,
             MirCleanupPhase::LifecycleResolution,
         ] {
-            let reference = MirHelperReference::Cleanup {
-                phase,
-                ty: nullable,
-            };
+            let reference = MirHelperReference::Cleanup { phase, ty: nullable };
 
             let key = MirUnitKey::GeneratedLifecycle(MirGeneratedLifecycleKey::new(
                 MirGeneratedLifecycleRole::Cleanup(phase),
                 [7; 32],
             ));
 
-            let mir = lower_lifecycle(
-                &context,
-                key,
-                &reference,
-                MirUnitId::new(5),
-                &bray_testing::test_mir_target(),
-            )
-            .expect("fixture `lower_lifecycle` call must succeed");
+            let mir = lower_lifecycle(&context, key, &reference, MirUnitId::new(5), &bray_testing::test_mir_target())
+                .expect("fixture `lower_lifecycle` call must succeed");
 
-            assert!(mir.operations().iter().all(|operation| operation.source()
-                == &bray_ir::MirSourceAnchor::generated_helper(reference.clone())));
+            assert!(
+                mir.operations()
+                    .iter()
+                    .all(|operation| operation.source()
+                        == &bray_ir::MirSourceAnchor::generated_helper(reference.clone()))
+            );
 
             assert!(
                 mir.blocks()

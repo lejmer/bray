@@ -1,19 +1,17 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_binder::{
-    NameAccess, SymbolQueryProvider, access_path_tokens, can_access_symbol, using_covers_path,
-    using_scope_contains,
+    NameAccess, SymbolQueryProvider, access_path_tokens, can_access_symbol, using_covers_path, using_scope_contains,
 };
 use bray_bound_tree::BoundReferenceTarget;
 use bray_declarations::{DeclarationKind, SyntaxAnchor};
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel,
-    DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
+    DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AnySymbolId, ImplementationCoherenceDomainKey, ModuleSurfaceQuery, SymbolOrigin,
-    SymbolQueryRequest,
+    AnySymbolId, ImplementationCoherenceDomainKey, ModuleSurfaceQuery, SymbolOrigin, SymbolQueryRequest,
 };
 use bray_syntax::{AccessExpressionSyntax, PathSyntax, SourceSyntaxNode, SyntaxKind};
 
@@ -41,11 +39,7 @@ impl Compilation {
 
         for source in self.sources() {
             let index = self
-                .source_reference_index(
-                    source.source_id(),
-                    cancellation,
-                    QueryPriority::Background,
-                )?
+                .source_reference_index(source.source_id(), cancellation, QueryPriority::Background)?
                 .expect("loaded source has a reference index");
 
             for (target, references) in &index.references {
@@ -62,10 +56,8 @@ impl Compilation {
                         continue;
                     };
 
-                    if matches!(
-                        declaration.kind(),
-                        DeclarationKind::Using | DeclarationKind::Module
-                    ) || syntax == declaration.syntax_anchor()
+                    if matches!(declaration.kind(), DeclarationKind::Using | DeclarationKind::Module)
+                        || syntax == declaration.syntax_anchor()
                     {
                         continue;
                     }
@@ -87,20 +79,13 @@ impl Compilation {
         // Participation retains this Arc-backed package identity and its exact source evidence.
         let domain = ImplementationCoherenceDomainKey::new(self.package_identity().clone());
 
-        let participation =
-            self.implementation_participation_with_cancellation(domain, cancellation)?;
+        let participation = self.implementation_participation_with_cancellation(domain, cancellation)?;
 
         let activating_usings = participation
             .value()
             .implementations()
             .iter()
-            .flat_map(|implementation| {
-                implementation
-                    .evidence()
-                    .using_declarations()
-                    .iter()
-                    .copied()
-            })
+            .flat_map(|implementation| implementation.evidence().using_declarations().iter().copied())
             .collect::<BTreeSet<_>>();
 
         for module in symbols
@@ -137,29 +122,22 @@ impl Compilation {
                     None
                 };
 
-                let used = references_by_module
-                    .get(&module.id())
-                    .is_some_and(|references| {
-                        references.iter().any(|(target, path)| {
-                            if internal_scope
-                                && !can_access_symbol(
-                                    Some(symbols),
-                                    imported,
-                                    *target,
-                                    NameAccess::Local,
-                                )
-                                && using_scope_contains(symbols, imported, using.target(), *target)
-                            {
-                                return true;
-                            }
+                let used = references_by_module.get(&module.id()).is_some_and(|references| {
+                    references.iter().any(|(target, path)| {
+                        if internal_scope
+                            && !can_access_symbol(Some(symbols), imported, *target, NameAccess::Local)
+                            && using_scope_contains(symbols, imported, using.target(), *target)
+                        {
+                            return true;
+                        }
 
-                            let components = path.iter().map(String::as_str).collect::<Vec<_>>();
+                        let components = path.iter().map(String::as_str).collect::<Vec<_>>();
 
-                            (matches!(target, AnySymbolId::Module(_) | AnySymbolId::Package(_))
-                                || *target == using.target())
-                                && using_covers_path(declaration, &components)
-                        })
-                    });
+                        (matches!(target, AnySymbolId::Module(_) | AnySymbolId::Package(_))
+                            || *target == using.target())
+                            && using_covers_path(declaration, &components)
+                    })
+                });
 
                 if used {
                     continue;
@@ -181,10 +159,7 @@ impl Compilation {
                     )
                     .with_primary_span(span)
                     .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(name)))
-                    .with_label(DiagnosticLabel::primary(
-                        DiagnosticLabelKind::NameReference,
-                        span,
-                    ))
+                    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::NameReference, span))
                     .with_note(DiagnosticNote::new(DiagnosticNoteKind::RemoveUnusedUsing)),
                 );
             }

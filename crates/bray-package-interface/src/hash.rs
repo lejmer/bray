@@ -82,10 +82,7 @@ pub(crate) fn compute_section_hash(entry: &DirectoryEntry, payload: &[u8]) -> In
     InterfaceSectionHash::from_bytes(*hasher.finalize().as_bytes())
 }
 
-pub(crate) fn compute_section_content_hash(
-    tag: InterfaceSectionTag,
-    payload: &[u8],
-) -> InterfaceSectionContentHash {
+pub(crate) fn compute_section_content_hash(tag: InterfaceSectionTag, payload: &[u8]) -> InterfaceSectionContentHash {
     let mut prefix = WireEncoder::new();
 
     prefix.write_u32(tag.wire_value());
@@ -143,17 +140,12 @@ pub(crate) fn compute_artifact_hash(bytes: &[u8]) -> Option<InterfaceArtifactHas
     hasher.update(&[0; InterfaceArtifactHash::LENGTH]);
     hasher.update(after);
 
-    Some(InterfaceArtifactHash::from_bytes(
-        *hasher.finalize().as_bytes(),
-    ))
+    Some(InterfaceArtifactHash::from_bytes(*hasher.finalize().as_bytes()))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        InterfaceArtifactHash, InterfaceContentHash, InterfaceSectionContentHash,
-        InterfaceSectionHash,
-    };
+    use super::{InterfaceArtifactHash, InterfaceContentHash, InterfaceSectionContentHash, InterfaceSectionHash};
 
     #[test]
     fn interface_hashes_preserve_exact_digest_bytes() {
@@ -162,16 +154,10 @@ mod tests {
         assert_eq!(InterfaceArtifactHash::from_bytes(bytes).as_bytes(), &bytes);
         assert_eq!(InterfaceContentHash::from_bytes(bytes).as_bytes(), &bytes);
 
-        assert_eq!(
-            InterfaceSectionContentHash::from_bytes(bytes).as_bytes(),
-            &bytes
-        );
+        assert_eq!(InterfaceSectionContentHash::from_bytes(bytes).as_bytes(), &bytes);
 
         assert_eq!(InterfaceSectionHash::from_bytes(bytes).as_bytes(), &bytes);
 
-        assert_eq!(
-            InterfaceContentHash::from_bytes(bytes).to_string(),
-            "5a".repeat(32)
-        );
+        assert_eq!(InterfaceContentHash::from_bytes(bytes).to_string(), "5a".repeat(32));
     }
 }

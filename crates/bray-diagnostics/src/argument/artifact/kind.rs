@@ -3,18 +3,12 @@ use super::super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue};
 impl DiagnosticArg {
     /// Creates an artifact-kind argument.
     pub const fn artifact_kind(kind: DiagnosticArtifactKind) -> Self {
-        Self::new(
-            DiagnosticArgName::ArtifactKind,
-            DiagnosticArgValue::ArtifactKind(kind),
-        )
+        Self::new(DiagnosticArgName::ArtifactKind, DiagnosticArgValue::ArtifactKind(kind))
     }
 
     /// Creates a same-kind artifact ordinal argument.
     pub const fn artifact_ordinal(ordinal: u32) -> Self {
-        Self::new(
-            DiagnosticArgName::ArtifactOrdinal,
-            DiagnosticArgValue::ArtifactOrdinal(ordinal),
-        )
+        Self::new(DiagnosticArgName::ArtifactOrdinal, DiagnosticArgValue::ArtifactOrdinal(ordinal))
     }
 }
 

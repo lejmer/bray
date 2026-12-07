@@ -1,11 +1,7 @@
-use super::super::source::{
-    format_english_io_error_kind, format_english_path, format_english_quoted_text,
-};
+use super::super::source::{format_english_io_error_kind, format_english_path, format_english_quoted_text};
 use bray_diagnostics::{DiagnosticLinkerDriverIdentity, DiagnosticLinkerDriverKind};
 
-pub(crate) fn format_english_linker_driver_identity(
-    identity: &DiagnosticLinkerDriverIdentity,
-) -> String {
+pub(crate) fn format_english_linker_driver_identity(identity: &DiagnosticLinkerDriverIdentity) -> String {
     let kind = match identity.kind() {
         DiagnosticLinkerDriverKind::EmbeddedLld => "embedded LLD",
         DiagnosticLinkerDriverKind::ExternalLld => "external LLD",
@@ -51,12 +47,15 @@ pub(crate) fn format_english_unsupported_emission_reason(
         ),
         Reason::InvalidHostEnvironment { variable, value } => format!(
             "the host environment variable {} requires an absolute path but contains {}",
-            format_english_quoted_text(variable.as_str()), format_english_path(value)
+            format_english_quoted_text(variable.as_str()),
+            format_english_path(value)
         ),
-        Reason::MissingHostEnvironment(variable) => format!(
-            "the host environment does not define {}",
-            format_english_quoted_text(variable.as_str())
-        ),
+        Reason::MissingHostEnvironment(variable) => {
+            format!(
+                "the host environment does not define {}",
+                format_english_quoted_text(variable.as_str())
+            )
+        }
     }
 }
 

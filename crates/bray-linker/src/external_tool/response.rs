@@ -18,11 +18,7 @@ pub fn encode_response_arguments(
 ) -> Result<Vec<u8>, ResponseFileEncodingError> {
     let arguments = arguments
         .iter()
-        .map(|argument| {
-            argument
-                .to_str()
-                .ok_or(ResponseFileEncodingError::NonUnicodeArgument)
-        })
+        .map(|argument| argument.to_str().ok_or(ResponseFileEncodingError::NonUnicodeArgument))
         .collect::<Result<Vec<_>, _>>()?;
 
     match encoding {
@@ -31,10 +27,7 @@ pub fn encode_response_arguments(
     }
 }
 
-pub(crate) fn response_file_materialization_path(
-    reference: &Path,
-    current_directory: Option<&Path>,
-) -> PathBuf {
+pub(crate) fn response_file_materialization_path(reference: &Path, current_directory: Option<&Path>) -> PathBuf {
     match current_directory {
         Some(directory) if reference.is_relative() => directory.join(reference),
         _ => reference.to_path_buf(),
@@ -182,9 +175,8 @@ mod tests {
     fn microsoft_response_files_use_utf16_little_endian_with_a_bom() {
         let arguments = [OsString::from("plain"), OsString::from(r#"space \"name\""#)];
 
-        let encoded =
-            encode_response_arguments(&arguments, ResponseFileEncoding::Utf16LittleEndian)
-                .unwrap_or_else(|error| panic!("test arguments must encode: {error:?}"));
+        let encoded = encode_response_arguments(&arguments, ResponseFileEncoding::Utf16LittleEndian)
+            .unwrap_or_else(|error| panic!("test arguments must encode: {error:?}"));
 
         assert_eq!(&encoded[..2], &[0xff, 0xfe]);
 
@@ -198,30 +190,17 @@ mod tests {
 
         assert_eq!(
             decoded,
-            format!(
-                "{}\r\n{}\r\n",
-                quote_microsoft("plain"),
-                quote_microsoft(r#"space \"name\""#)
-            )
+            format!("{}\r\n{}\r\n", quote_microsoft("plain"), quote_microsoft(r#"space \"name\""#))
         );
     }
 
     #[test]
     fn response_encoders_reject_line_breaks() {
-        assert!(
-            encode_response_arguments(
-                &[OsString::from("first\nsecond")],
-                ResponseFileEncoding::Utf8,
-            )
-            .is_err()
-        );
+        assert!(encode_response_arguments(&[OsString::from("first\nsecond")], ResponseFileEncoding::Utf8,).is_err());
 
         assert!(
-            encode_response_arguments(
-                &[OsString::from("first\rsecond")],
-                ResponseFileEncoding::Utf16LittleEndian,
-            )
-            .is_err()
+            encode_response_arguments(&[OsString::from("first\rsecond")], ResponseFileEncoding::Utf16LittleEndian,)
+                .is_err()
         );
     }
 }

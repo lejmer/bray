@@ -1,8 +1,6 @@
 use super::problem::format_english_interface_symbol_graph_problem;
 use super::{format_english_interface_limit, format_english_interface_section};
-use crate::catalog::english::argument::source::{
-    format_english_artifact_digest, format_english_io_error_kind,
-};
+use crate::catalog::english::argument::source::{format_english_artifact_digest, format_english_io_error_kind};
 
 pub(crate) fn format_english_interface_validation_failure(
     failure: &bray_diagnostics::DiagnosticInterfaceValidationFailure,
@@ -14,15 +12,15 @@ pub(crate) fn format_english_interface_validation_failure(
             "package interface has file identity 0x{}, which is not a Bray package interface",
             hex_bytes(actual)
         ),
-        Failure::UnsupportedFormatRevision { expected, actual } => format!(
-            "package interface uses format revision {actual}, but this compiler requires {expected}"
-        ),
-        Failure::UnsupportedLanguageRevision { expected, actual } => format!(
-            "package interface uses language revision {actual}, but this compiler requires {expected}"
-        ),
-        Failure::UnsupportedByteOrder { expected, actual } => format!(
-            "package interface has byte-order marker 0x{actual:08X}, but 0x{expected:08X} is required"
-        ),
+        Failure::UnsupportedFormatRevision { expected, actual } => {
+            format!("package interface uses format revision {actual}, but this compiler requires {expected}")
+        }
+        Failure::UnsupportedLanguageRevision { expected, actual } => {
+            format!("package interface uses language revision {actual}, but this compiler requires {expected}")
+        }
+        Failure::UnsupportedByteOrder { expected, actual } => {
+            format!("package interface has byte-order marker 0x{actual:08X}, but 0x{expected:08X} is required")
+        }
         Failure::UnsupportedRequiredFlags { actual } => {
             format!("package interface requires unsupported compatibility flags 0x{actual:016X}")
         }
@@ -37,71 +35,53 @@ pub(crate) fn format_english_interface_validation_failure(
             format_context(context),
             format_field(*field),
         ),
-        Failure::TrailingBytes {
-            context,
-            offset,
-            count,
-        } => format!(
-            "{} has {count} trailing bytes starting at byte {offset}",
-            format_context(context)
-        ),
+        Failure::TrailingBytes { context, offset, count } => {
+            format!(
+                "{} has {count} trailing bytes starting at byte {offset}",
+                format_context(context)
+            )
+        }
         Failure::Malformed { context, cause } => format_malformed(context, *cause),
-        Failure::InvalidUtf8 {
-            context,
-            field,
-            offset,
-            length,
-            cause,
-        } => format!(
+        Failure::InvalidUtf8 { context, field, offset, length, cause } => format!(
             "{} has invalid UTF-8 in {} at byte {offset} within a {length}-byte value: {}",
             format_context(context),
             format_field(*field),
             format_utf8_failure(*cause),
         ),
-        Failure::Compression { context, cause } => format!(
-            "{} has invalid compressed data: {}",
-            format_context(context),
-            format_compression_failure(*cause),
-        ),
+        Failure::Compression { context, cause } => {
+            format!(
+                "{} has invalid compressed data: {}",
+                format_context(context),
+                format_compression_failure(*cause),
+            )
+        }
         Failure::DigestUnavailable { context, field } => format!(
             "cannot compute {} for {} because its retained bytes are structurally invalid",
             format_field(*field),
             format_context(context),
         ),
-        Failure::AllocationUnavailable {
-            context,
-            field,
-            requested,
-        } => format!(
-            "cannot reserve {requested} bytes for {} in {}",
-            format_field(*field),
-            format_context(context),
-        ),
+        Failure::AllocationUnavailable { context, field, requested } => {
+            format!(
+                "cannot reserve {requested} bytes for {} in {}",
+                format_field(*field),
+                format_context(context),
+            )
+        }
         Failure::SurfaceBuild { cause } => format!(
             "package-interface declaration surface is invalid: {}",
             format_english_interface_symbol_graph_problem(cause)
         ),
-        Failure::ArtifactHashMismatch { expected, actual } => {
-            format_digest_mismatch("artifact hash", expected, actual)
-        }
+        Failure::ArtifactHashMismatch { expected, actual } => format_digest_mismatch("artifact hash", expected, actual),
         Failure::ContentHashMismatch { expected, actual } => {
             format_digest_mismatch("semantic content hash", expected, actual)
         }
-        Failure::PayloadChecksumMismatch {
-            context,
-            expected,
-            actual,
-        } => format!(
+        Failure::PayloadChecksumMismatch { context, expected, actual } => format!(
             "{} declares checksum {}, but its encoded bytes have checksum {}",
             format_context(context),
             format_english_artifact_digest(expected),
             format_english_artifact_digest(actual),
         ),
-        Failure::PayloadContentHashMismatch {
-            context,
-            expected,
-            actual,
-        } => format!(
+        Failure::PayloadContentHashMismatch { context, expected, actual } => format!(
             "{} declares content hash {}, but its decoded content has hash {}",
             format_context(context),
             format_english_artifact_digest(expected),
@@ -122,39 +102,23 @@ pub(crate) fn format_english_interface_validation_failure(
             format_package_interface_identity(actual),
             format_package_interface_identity(expected),
         ),
-        Failure::ImplementationDependencyMismatch {
-            index,
-            expected,
-            actual,
-        } => format!(
+        Failure::ImplementationDependencyMismatch { index, expected, actual } => format!(
             "implementation dependency {index} is {}, but {} is required",
             format_interface_dependency(actual.as_deref()),
             format_interface_dependency(expected.as_deref()),
         ),
-        Failure::SectionChecksumMismatch {
-            section,
-            expected,
-            actual,
-        } => format!(
+        Failure::SectionChecksumMismatch { section, expected, actual } => format!(
             "package-interface {} section declares checksum {}, but its bytes have checksum {}",
             format_english_interface_section(*section),
             format_english_artifact_digest(expected),
             format_english_artifact_digest(actual),
         ),
-        Failure::UnknownSectionChecksumMismatch {
-            raw_tag,
-            expected,
-            actual,
-        } => format!(
+        Failure::UnknownSectionChecksumMismatch { raw_tag, expected, actual } => format!(
             "package-interface section tag {raw_tag} declares checksum {}, but its bytes have checksum {}",
             format_english_artifact_digest(expected),
             format_english_artifact_digest(actual),
         ),
-        Failure::SectionContentHashMismatch {
-            section,
-            expected,
-            actual,
-        } => format!(
+        Failure::SectionContentHashMismatch { section, expected, actual } => format!(
             "decoded package-interface {} section declares content hash {}, but its content has hash {}",
             format_english_interface_section(*section),
             format_english_artifact_digest(expected),
@@ -182,9 +146,7 @@ pub(crate) fn format_english_interface_validation_failure(
                 Cause::IndexInvalidSymbol => "native index symbol is invalid",
                 Cause::IndexInvalidLink => "native index link requirement is invalid",
                 Cause::IndexDigestMismatch => "native index digest differs from its commitment",
-                Cause::PayloadDigestMismatch => {
-                    "native unit bytes differ from their content identity"
-                }
+                Cause::PayloadDigestMismatch => "native unit bytes differ from their content identity",
                 Cause::WrongTarget => "native index targets another platform",
                 Cause::WrongProducer => "native index uses another code generation policy",
                 Cause::ReadFailure => "native unit could not be read",
@@ -235,11 +197,7 @@ pub(crate) fn format_english_interface_validation_failure(
 
             message
         }
-        Failure::ResourceLimitExceeded {
-            limit,
-            actual,
-            maximum,
-        } => format!(
+        Failure::ResourceLimitExceeded { limit, actual, maximum } => format!(
             "package interface requires {} of {actual}, but the configured maximum is {maximum}",
             format_english_interface_limit(*limit)
         ),
@@ -261,50 +219,36 @@ fn format_malformed(
         Cause::InvalidValue { field } => {
             format!("{context} has invalid {}", format_field(field))
         }
-        Cause::InvalidDiscriminant { field, actual } => format!(
-            "{context} has unknown {} value {actual}",
-            format_field(field)
-        ),
-        Cause::CountMismatch {
-            field,
-            expected,
-            actual,
-        } => format!(
-            "{context} declares {} of {expected}, but contains {actual}",
-            format_field(field)
-        ),
-        Cause::InvalidReference {
-            field,
-            index,
-            available,
-        } => format!(
+        Cause::InvalidDiscriminant { field, actual } => {
+            format!("{context} has unknown {} value {actual}", format_field(field))
+        }
+        Cause::CountMismatch { field, expected, actual } => {
+            format!(
+                "{context} declares {} of {expected}, but contains {actual}",
+                format_field(field)
+            )
+        }
+        Cause::InvalidReference { field, index, available } => format!(
             "{context} has {} reference {index}, but only {available} entries are available",
             format_field(field)
         ),
-        Cause::OrderingViolation {
-            field,
-            previous,
-            actual,
-        } => format!(
-            "{context} has out-of-order {} values {previous} then {actual}",
-            format_field(field)
-        ),
+        Cause::OrderingViolation { field, previous, actual } => {
+            format!(
+                "{context} has out-of-order {} values {previous} then {actual}",
+                format_field(field)
+            )
+        }
         Cause::Duplicate { field, index } => {
             format!("{context} repeats {} value {index}", format_field(field))
         }
-        Cause::Cycle { field, index } => format!(
-            "{context} has a cycle in {} at record {index}",
-            format_field(field)
-        ),
-        Cause::NumericOverflow {
-            field,
-            value,
-            target,
-        } => format!(
-            "{context} has {} value {value}, which does not fit {}",
-            format_field(field),
-            target.as_str()
-        ),
+        Cause::Cycle { field, index } => format!("{context} has a cycle in {} at record {index}", format_field(field)),
+        Cause::NumericOverflow { field, value, target } => {
+            format!(
+                "{context} has {} value {value}, which does not fit {}",
+                format_field(field),
+                target.as_str()
+            )
+        }
         Cause::RangeOverflow { offset, length } => {
             format!("{context} has byte range {offset} + {length}, which overflows")
         }
@@ -316,36 +260,28 @@ fn format_malformed(
         } => format!(
             "{context} has overlapping byte ranges {offset} + {length} and {conflicting_offset} + {conflicting_length}"
         ),
-        Cause::ValueMismatch {
-            field,
-            expected,
-            actual,
-        } => format!(
-            "{context} has {} value {actual}, but {expected} is required",
-            format_field(field)
-        ),
-        Cause::InvalidAlignment {
-            field,
-            value,
-            alignment,
-        } => format!(
-            "{context} has {} value {value}, which is not aligned to {alignment} bytes",
-            format_field(field)
-        ),
-        Cause::LengthMismatch {
-            field,
-            expected,
-            actual,
-        } => format!(
-            "{context} declares {} length {expected}, but contains {actual} bytes",
-            format_field(field)
-        ),
+        Cause::ValueMismatch { field, expected, actual } => {
+            format!(
+                "{context} has {} value {actual}, but {expected} is required",
+                format_field(field)
+            )
+        }
+        Cause::InvalidAlignment { field, value, alignment } => {
+            format!(
+                "{context} has {} value {value}, which is not aligned to {alignment} bytes",
+                format_field(field)
+            )
+        }
+        Cause::LengthMismatch { field, expected, actual } => {
+            format!(
+                "{context} declares {} length {expected}, but contains {actual} bytes",
+                format_field(field)
+            )
+        }
     }
 }
 
-fn format_compression_failure(
-    failure: bray_diagnostics::DiagnosticInterfaceCompressionFailure,
-) -> String {
+fn format_compression_failure(failure: bray_diagnostics::DiagnosticInterfaceCompressionFailure) -> String {
     use bray_diagnostics::DiagnosticInterfaceCompressionFailure as Failure;
 
     match failure {
@@ -358,9 +294,7 @@ fn format_compression_failure(
         }
         Failure::ContentSize => "decoded content size cannot be read".to_owned(),
         Failure::ContentSizeMismatch { expected, actual } => match actual {
-            Some(actual) => format!(
-                "decoded content size is {actual} bytes, but {expected} bytes were declared"
-            ),
+            Some(actual) => format!("decoded content size is {actual} bytes, but {expected} bytes were declared"),
             None => format!("decoded content size is absent, but {expected} bytes were declared"),
         },
         Failure::MissingHeaderByte { offset } => {
@@ -372,9 +306,9 @@ fn format_compression_failure(
         Failure::WindowSizeOverflow { descriptor } => {
             format!("compressed frame window overflows for descriptor 0x{descriptor:02X}")
         }
-        Failure::WindowSizeExceeded { actual, maximum } => format!(
-            "compressed frame window is {actual} bytes, but the configured maximum is {maximum}"
-        ),
+        Failure::WindowSizeExceeded { actual, maximum } => {
+            format!("compressed frame window is {actual} bytes, but the configured maximum is {maximum}")
+        }
         Failure::DecoderInitialization => "decompressor initialization failed".to_owned(),
         Failure::DecoderConfiguration => "decompressor configuration failed".to_owned(),
         Failure::Decoding => "decompression failed".to_owned(),
@@ -388,12 +322,8 @@ fn format_utf8_failure(failure: bray_diagnostics::DiagnosticInterfaceUtf8Failure
     use bray_diagnostics::DiagnosticInterfaceUtf8Failure as Failure;
 
     match failure {
-        Failure::InvalidSequence {
-            error_length: Some(length),
-        } => format!("invalid byte sequence has length {length}"),
-        Failure::InvalidSequence { error_length: None } => {
-            "invalid byte sequence length is unavailable".to_owned()
-        }
+        Failure::InvalidSequence { error_length: Some(length) } => format!("invalid byte sequence has length {length}"),
+        Failure::InvalidSequence { error_length: None } => "invalid byte sequence length is unavailable".to_owned(),
         Failure::IncompleteSequence => "input ends within a character".to_owned(),
     }
 }
@@ -411,18 +341,18 @@ fn format_context(context: &bray_diagnostics::DiagnosticInterfaceValidationConte
         Context::ImplementationEntry { index, raw_kind } => {
             format!("package-interface implementation entry {index} with category {raw_kind}")
         }
-        Context::Section(section) => format!(
-            "package-interface {} section",
-            format_english_interface_section(*section)
-        ),
-        Context::Record { section, index } => format!(
-            "record {index} in package-interface {} section",
-            format_english_interface_section(*section)
-        ),
-        Context::SemanticRecord { kind, index } => format!(
-            "package-interface {} semantic record {index}",
-            format_key(kind.as_str())
-        ),
+        Context::Section(section) => {
+            format!("package-interface {} section", format_english_interface_section(*section))
+        }
+        Context::Record { section, index } => {
+            format!(
+                "record {index} in package-interface {} section",
+                format_english_interface_section(*section)
+            )
+        }
+        Context::SemanticRecord { kind, index } => {
+            format!("package-interface {} semantic record {index}", format_key(kind.as_str()))
+        }
         Context::ExternalSymbolKey { component } => {
             format!("package-interface external symbol key component {component}")
         }
@@ -449,9 +379,7 @@ fn format_digest_mismatch(
     )
 }
 
-fn format_package_interface_identity(
-    identity: &bray_diagnostics::DiagnosticPackageInterfaceIdentity,
-) -> String {
+fn format_package_interface_identity(identity: &bray_diagnostics::DiagnosticPackageInterfaceIdentity) -> String {
     format!(
         "{} product '{}/{}' at version '{}' with public surface '{}'",
         identity.product_kind().as_str(),
@@ -462,9 +390,7 @@ fn format_package_interface_identity(
     )
 }
 
-fn format_interface_dependency(
-    dependency: Option<&bray_diagnostics::DiagnosticInterfaceDependency>,
-) -> String {
+fn format_interface_dependency(dependency: Option<&bray_diagnostics::DiagnosticInterfaceDependency>) -> String {
     let Some(dependency) = dependency else {
         return "absent".to_owned();
     };

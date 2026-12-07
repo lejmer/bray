@@ -1,9 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel,
-    DiagnosticLabelKind, DiagnosticModuleTrust, DiagnosticRelatedLocation,
-    DiagnosticRelatedLocationKind, DiagnosticVisibility, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
+    DiagnosticModuleTrust, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticVisibility,
+    SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_syntax::SyntaxKind;
@@ -25,10 +25,7 @@ impl DirectiveDiagnostics {
     }
 }
 
-pub(crate) fn declaration_diagnostics(
-    table: &DeclarationTable,
-    directives: DirectiveDiagnostics,
-) -> DiagnosticBag {
+pub(crate) fn declaration_diagnostics(table: &DeclarationTable, directives: DirectiveDiagnostics) -> DiagnosticBag {
     let mut diagnostics = duplicate_name_diagnostics(table, directives);
 
     diagnostics.extend(module_surface_diagnostics(table, directives));
@@ -43,22 +40,13 @@ pub(crate) fn declaration_diagnostics(
         )
     });
 
-    DiagnosticBag::from(
-        diagnostics
-            .into_iter()
-            .map(|pending| pending.diagnostic)
-            .collect::<Vec<_>>(),
-    )
+    DiagnosticBag::from(diagnostics.into_iter().map(|pending| pending.diagnostic).collect::<Vec<_>>())
 }
 
-fn duplicate_name_diagnostics(
-    table: &DeclarationTable,
-    directives: DirectiveDiagnostics,
-) -> Vec<PendingDiagnostic> {
+fn duplicate_name_diagnostics(table: &DeclarationTable, directives: DirectiveDiagnostics) -> Vec<PendingDiagnostic> {
     let mut diagnostics = Vec::new();
 
-    let (excluded_declarations, excluded_containers) =
-        declaration_diagnostic_exclusions(table, directives);
+    let (excluded_declarations, excluded_containers) = declaration_diagnostic_exclusions(table, directives);
 
     for container in table.containers() {
         if excluded_containers.contains(&container.id()) {
@@ -91,9 +79,7 @@ fn duplicate_name_diagnostics(
             }
 
             match first_by_name.get(&(domain, name)) {
-                Some(first) => {
-                    diagnostics.push(duplicate_name_diagnostic(first, declaration, name))
-                }
+                Some(first) => diagnostics.push(duplicate_name_diagnostic(first, declaration, name)),
                 None => {
                     first_by_name.insert((domain, name), declaration);
                 }
@@ -132,11 +118,7 @@ fn declaration_diagnostic_exclusions(
         let descendants = table
             .containers()
             .iter()
-            .filter(|container| {
-                container
-                    .parent()
-                    .is_some_and(|id| containers.contains(&id))
-            })
+            .filter(|container| container.parent().is_some_and(|id| containers.contains(&id)))
             .map(|container| container.id())
             .collect::<Vec<_>>();
 
@@ -154,8 +136,7 @@ pub(crate) fn declaration_diagnostics_are_indeterminate(
     declaration: &DeclarationRecord,
     directives: DirectiveDiagnostics,
 ) -> bool {
-    declaration.is_recovered()
-        || (!directives.validates() && !declaration.surface().directives().is_empty())
+    declaration.is_recovered() || (!directives.validates() && !declaration.surface().directives().is_empty())
 }
 
 pub(crate) fn module_part_diagnostics_are_indeterminate(
@@ -165,10 +146,7 @@ pub(crate) fn module_part_diagnostics_are_indeterminate(
     part.is_recovered() || (!directives.validates() && !part.surface().directives().is_empty())
 }
 
-fn module_surface_diagnostics(
-    table: &DeclarationTable,
-    directives: DirectiveDiagnostics,
-) -> Vec<PendingDiagnostic> {
+fn module_surface_diagnostics(table: &DeclarationTable, directives: DirectiveDiagnostics) -> Vec<PendingDiagnostic> {
     let mut diagnostics = Vec::new();
 
     for module in table.module_containers() {
@@ -230,10 +208,7 @@ enum DeclarationNameDomain {
     VariantPayload,
 }
 
-fn declaration_name_domain(
-    container: ContainerKind,
-    declaration: DeclarationKind,
-) -> Option<DeclarationNameDomain> {
+fn declaration_name_domain(container: ContainerKind, declaration: DeclarationKind) -> Option<DeclarationNameDomain> {
     match declaration {
         DeclarationKind::GenericTypeParameter | DeclarationKind::GenericConstParameter => {
             return Some(DeclarationNameDomain::GenericParameter);
@@ -362,20 +337,17 @@ fn conflicting_module_diagnostic(
     let first_span = module_part_span(first);
     let conflicting_span = module_part_span(conflicting);
 
-    let mut diagnostic = Diagnostic::new(
-        DiagnosticId::new(conflicting_span.start().bytes()),
-        kind,
-        SeverityKind::Error,
-    )
-    .with_primary_span(conflicting_span)
-    .with_label(DiagnosticLabel::primary(
-        DiagnosticLabelKind::ConflictingModuleDeclaration,
-        conflicting_span,
-    ))
-    .with_related_location(DiagnosticRelatedLocation::new(
-        DiagnosticRelatedLocationKind::FirstDeclaration,
-        first_span,
-    ));
+    let mut diagnostic =
+        Diagnostic::new(DiagnosticId::new(conflicting_span.start().bytes()), kind, SeverityKind::Error)
+            .with_primary_span(conflicting_span)
+            .with_label(DiagnosticLabel::primary(
+                DiagnosticLabelKind::ConflictingModuleDeclaration,
+                conflicting_span,
+            ))
+            .with_related_location(DiagnosticRelatedLocation::new(
+                DiagnosticRelatedLocationKind::FirstDeclaration,
+                first_span,
+            ));
 
     for arg in args {
         diagnostic = diagnostic.with_arg(arg);
@@ -401,21 +373,14 @@ fn module_visibility(part: &ModulePartRecord) -> DiagnosticVisibility {
 }
 
 fn module_trust(part: &ModulePartRecord) -> DiagnosticModuleTrust {
-    if part
-        .surface()
-        .modifiers()
-        .contains(&SyntaxKind::TrustedKeyword)
-    {
+    if part.surface().modifiers().contains(&SyntaxKind::TrustedKeyword) {
         DiagnosticModuleTrust::Trusted
     } else {
         DiagnosticModuleTrust::Ordinary
     }
 }
 
-pub(crate) fn declaration(
-    table: &DeclarationTable,
-    id: crate::DeclarationId,
-) -> &DeclarationRecord {
+pub(crate) fn declaration(table: &DeclarationTable, id: crate::DeclarationId) -> &DeclarationRecord {
     match table.declaration(id) {
         Some(declaration) => declaration,
         None => panic!("container declaration ID must exist: {id:?}"),
@@ -451,21 +416,15 @@ impl PendingDiagnostic {
 #[cfg(test)]
 mod tests {
     use bray_diagnostics::{
-        DiagnosticArgName, DiagnosticArgValue, DiagnosticKind, DiagnosticLabelKind,
-        DiagnosticLabelStyle, DiagnosticModuleTrust, DiagnosticVisibility,
+        DiagnosticArgName, DiagnosticArgValue, DiagnosticKind, DiagnosticLabelKind, DiagnosticLabelStyle,
+        DiagnosticModuleTrust, DiagnosticVisibility,
     };
     use bray_testing::{
-        assert_goal_state_diagnostics, diagnostics_of_kind, test_source_at as source,
-        test_source_store as source_store,
+        assert_goal_state_diagnostics, diagnostics_of_kind, test_source_at as source, test_source_store as source_store,
     };
 
-    use crate::test_support::{
-        parse_recovered_source_unit_for_test, parse_valid_source_unit_for_test,
-    };
-    use crate::{
-        discover_source_unit_declarations, merge_declaration_chunks,
-        merge_selected_declaration_chunks,
-    };
+    use crate::test_support::{parse_recovered_source_unit_for_test, parse_valid_source_unit_for_test};
+    use crate::{discover_source_unit_declarations, merge_declaration_chunks, merge_selected_declaration_chunks};
 
     #[test]
     fn table_validation_reports_duplicate_names_in_each_declaration_domain() {
@@ -480,13 +439,9 @@ mod tests {
             ),
         ]);
 
-        let first = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(
-            &sources, 0,
-        )));
+        let first = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(&sources, 0)));
 
-        let second = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(
-            &sources, 1,
-        )));
+        let second = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(&sources, 1)));
 
         let forward = merge_declaration_chunks([&first, &second]);
         let reverse = merge_declaration_chunks([&second, &first]);
@@ -512,11 +467,7 @@ mod tests {
         );
 
         assert_eq!(
-            result
-                .diagnostics()
-                .iter()
-                .map(declaration_name)
-                .collect::<Vec<_>>(),
+            result.diagnostics().iter().map(declaration_name).collect::<Vec<_>>(),
             ["Point", "T", "left", "value"]
         );
 
@@ -532,10 +483,7 @@ mod tests {
                 panic!("expected the first declaration as a related location: {diagnostic:?}");
             };
 
-            assert_eq!(
-                first.kind(),
-                bray_diagnostics::DiagnosticRelatedLocationKind::FirstDeclaration
-            );
+            assert_eq!(first.kind(), bray_diagnostics::DiagnosticRelatedLocationKind::FirstDeclaration);
 
             assert!(first.span() < duplicate.span());
         }
@@ -545,13 +493,9 @@ mod tests {
     fn table_validation_reports_conflicting_split_module_surfaces() {
         let sources = source_store(["trusted module core;", "internal module core {}"]);
 
-        let first = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(
-            &sources, 0,
-        )));
+        let first = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(&sources, 0)));
 
-        let second = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(
-            &sources, 1,
-        )));
+        let second = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(&sources, 1)));
 
         let forward = merge_declaration_chunks([&first, &second]);
         let reverse = merge_declaration_chunks([&second, &first]);
@@ -565,21 +509,13 @@ mod tests {
         let diagnostics = result.diagnostics().iter().collect::<Vec<_>>();
 
         let [visibility, trust] = diagnostics.as_slice() else {
-            panic!(
-                "expected visibility and trust diagnostics: {:?}",
-                result.diagnostics()
-            );
+            panic!("expected visibility and trust diagnostics: {:?}", result.diagnostics());
         };
 
-        assert_eq!(
-            visibility.kind(),
-            DiagnosticKind::DeclarationConflictingModuleVisibility
-        );
+        assert_eq!(visibility.kind(), DiagnosticKind::DeclarationConflictingModuleVisibility);
 
-        let visibility_diagnostics = diagnostics_of_kind(
-            result.diagnostics(),
-            DiagnosticKind::DeclarationConflictingModuleVisibility,
-        );
+        let visibility_diagnostics =
+            diagnostics_of_kind(result.diagnostics(), DiagnosticKind::DeclarationConflictingModuleVisibility);
 
         bray_testing::assert_goal_state_diagnostic_kind(
             &visibility_diagnostics,
@@ -597,15 +533,10 @@ mod tests {
             ]
         );
 
-        assert_eq!(
-            trust.kind(),
-            DiagnosticKind::DeclarationConflictingModuleTrust
-        );
+        assert_eq!(trust.kind(), DiagnosticKind::DeclarationConflictingModuleTrust);
 
-        let trust_diagnostics = diagnostics_of_kind(
-            result.diagnostics(),
-            DiagnosticKind::DeclarationConflictingModuleTrust,
-        );
+        let trust_diagnostics =
+            diagnostics_of_kind(result.diagnostics(), DiagnosticKind::DeclarationConflictingModuleTrust);
 
         bray_testing::assert_goal_state_diagnostic_kind(
             &trust_diagnostics,
@@ -616,12 +547,8 @@ mod tests {
             trust.args(),
             &[
                 bray_diagnostics::DiagnosticArg::declaration_name(bray_testing::diagnostic_name("core")),
-                bray_diagnostics::DiagnosticArg::expected_module_trust(
-                    DiagnosticModuleTrust::Trusted
-                ),
-                bray_diagnostics::DiagnosticArg::actual_module_trust(
-                    DiagnosticModuleTrust::Ordinary
-                ),
+                bray_diagnostics::DiagnosticArg::expected_module_trust(DiagnosticModuleTrust::Trusted),
+                bray_diagnostics::DiagnosticArg::actual_module_trust(DiagnosticModuleTrust::Ordinary),
             ]
         );
 
@@ -637,19 +564,13 @@ mod tests {
                 panic!("expected one conflicting-module label: {diagnostic:?}");
             };
 
-            assert_eq!(
-                conflicting.kind(),
-                DiagnosticLabelKind::ConflictingModuleDeclaration
-            );
+            assert_eq!(conflicting.kind(), DiagnosticLabelKind::ConflictingModuleDeclaration);
 
             let [first] = diagnostic.related_locations() else {
                 panic!("expected the first module declaration as a related location");
             };
 
-            assert_eq!(
-                first.kind(),
-                bray_diagnostics::DiagnosticRelatedLocationKind::FirstDeclaration
-            );
+            assert_eq!(first.kind(), bray_diagnostics::DiagnosticRelatedLocationKind::FirstDeclaration);
 
             assert_eq!(first.span().source_id(), source(&sources, 0).source_id());
         }
@@ -679,58 +600,38 @@ mod tests {
             "}\n",
         )]);
 
-        let chunk = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(
-            &sources, 0,
-        )));
+        let chunk = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(&sources, 0)));
 
         let result = merge_selected_declaration_chunks([&chunk], |_| true, |_| true);
 
         assert_goal_state_diagnostics(result.diagnostics());
 
-        let duplicate_modifier = diagnostics_of_kind(
-            result.diagnostics(),
-            DiagnosticKind::DeclarationDuplicateModifier,
-        );
+        let duplicate_modifier =
+            diagnostics_of_kind(result.diagnostics(), DiagnosticKind::DeclarationDuplicateModifier);
 
         bray_testing::assert_goal_state_diagnostic_kind(
             &duplicate_modifier,
             DiagnosticKind::DeclarationDuplicateModifier,
         );
 
-        let duplicate_directive = diagnostics_of_kind(
-            result.diagnostics(),
-            DiagnosticKind::DeclarationDuplicateDirective,
-        );
+        let duplicate_directive =
+            diagnostics_of_kind(result.diagnostics(), DiagnosticKind::DeclarationDuplicateDirective);
 
         bray_testing::assert_goal_state_diagnostic_kind(
             &duplicate_directive,
             DiagnosticKind::DeclarationDuplicateDirective,
         );
 
-        let body_not_allowed = diagnostics_of_kind(
-            result.diagnostics(),
-            DiagnosticKind::DeclarationBodyNotAllowed,
-        );
+        let body_not_allowed = diagnostics_of_kind(result.diagnostics(), DiagnosticKind::DeclarationBodyNotAllowed);
 
-        bray_testing::assert_goal_state_diagnostic_kind(
-            &body_not_allowed,
-            DiagnosticKind::DeclarationBodyNotAllowed,
-        );
+        bray_testing::assert_goal_state_diagnostic_kind(&body_not_allowed, DiagnosticKind::DeclarationBodyNotAllowed);
 
-        let body_required = diagnostics_of_kind(
-            result.diagnostics(),
-            DiagnosticKind::DeclarationBodyRequired,
-        );
+        let body_required = diagnostics_of_kind(result.diagnostics(), DiagnosticKind::DeclarationBodyRequired);
 
-        bray_testing::assert_goal_state_diagnostic_kind(
-            &body_required,
-            DiagnosticKind::DeclarationBodyRequired,
-        );
+        bray_testing::assert_goal_state_diagnostic_kind(&body_required, DiagnosticKind::DeclarationBodyRequired);
 
-        let incompatible_modifiers = diagnostics_of_kind(
-            result.diagnostics(),
-            DiagnosticKind::DeclarationIncompatibleModifiers,
-        );
+        let incompatible_modifiers =
+            diagnostics_of_kind(result.diagnostics(), DiagnosticKind::DeclarationIncompatibleModifiers);
 
         bray_testing::assert_goal_state_diagnostic_kind(
             &incompatible_modifiers,
@@ -765,17 +666,11 @@ mod tests {
             "static EXPORTED_VALUE: i32 = 41;\n",
         )]);
 
-        let chunk = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(
-            &sources, 0,
-        )));
+        let chunk = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(&sources, 0)));
 
         let result = merge_selected_declaration_chunks([&chunk], |_| true, |_| true);
 
-        assert!(
-            result.diagnostics().is_empty(),
-            "{:#?}",
-            result.diagnostics()
-        );
+        assert!(result.diagnostics().is_empty(), "{:#?}", result.diagnostics());
     }
 
     #[test]
@@ -793,9 +688,7 @@ mod tests {
             "}\n",
         )]);
 
-        let chunk = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(
-            &sources, 0,
-        )));
+        let chunk = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(&sources, 0)));
 
         let result = merge_declaration_chunks([&chunk]);
 
@@ -804,16 +697,10 @@ mod tests {
         let diagnostics = result.diagnostics().iter().collect::<Vec<_>>();
 
         let [diagnostic] = diagnostics.as_slice() else {
-            panic!(
-                "expected one lifecycle-slot diagnostic: {:?}",
-                result.diagnostics()
-            );
+            panic!("expected one lifecycle-slot diagnostic: {:?}", result.diagnostics());
         };
 
-        assert_eq!(
-            diagnostic.kind(),
-            DiagnosticKind::DeclarationDuplicateLifecycleSlot
-        );
+        assert_eq!(diagnostic.kind(), DiagnosticKind::DeclarationDuplicateLifecycleSlot);
 
         bray_testing::assert_goal_state_diagnostic_kind(
             result.diagnostics(),
@@ -830,10 +717,7 @@ mod tests {
             panic!("expected the first lifecycle declaration as a related location");
         };
 
-        assert_eq!(
-            first.kind(),
-            bray_diagnostics::DiagnosticRelatedLocationKind::FirstDeclaration
-        );
+        assert_eq!(first.kind(), bray_diagnostics::DiagnosticRelatedLocationKind::FirstDeclaration);
     }
 
     #[test]
@@ -863,58 +747,42 @@ mod tests {
             "}\n",
         )]);
 
-        let chunk = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(
-            &sources, 0,
-        )));
+        let chunk = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(&sources, 0)));
 
         let result = merge_selected_declaration_chunks([&chunk], |_| true, |_| true);
 
         assert_goal_state_diagnostics(result.diagnostics());
 
-        let invalid_directive_target = diagnostics_of_kind(
-            result.diagnostics(),
-            DiagnosticKind::DeclarationInvalidDirectiveTarget,
-        );
+        let invalid_directive_target =
+            diagnostics_of_kind(result.diagnostics(), DiagnosticKind::DeclarationInvalidDirectiveTarget);
 
         bray_testing::assert_goal_state_diagnostic_kind(
             &invalid_directive_target,
             DiagnosticKind::DeclarationInvalidDirectiveTarget,
         );
 
-        let incompatible_directives = diagnostics_of_kind(
-            result.diagnostics(),
-            DiagnosticKind::DeclarationIncompatibleDirectives,
-        );
+        let incompatible_directives =
+            diagnostics_of_kind(result.diagnostics(), DiagnosticKind::DeclarationIncompatibleDirectives);
 
         bray_testing::assert_goal_state_diagnostic_kind(
             &incompatible_directives,
             DiagnosticKind::DeclarationIncompatibleDirectives,
         );
 
-        let invalid_parameter_order = diagnostics_of_kind(
-            result.diagnostics(),
-            DiagnosticKind::DeclarationInvalidParameterOrder,
-        );
+        let invalid_parameter_order =
+            diagnostics_of_kind(result.diagnostics(), DiagnosticKind::DeclarationInvalidParameterOrder);
 
         bray_testing::assert_goal_state_diagnostic_kind(
             &invalid_parameter_order,
             DiagnosticKind::DeclarationInvalidParameterOrder,
         );
 
-        let invalid_modifier = diagnostics_of_kind(
-            result.diagnostics(),
-            DiagnosticKind::DeclarationInvalidModifier,
-        );
+        let invalid_modifier = diagnostics_of_kind(result.diagnostics(), DiagnosticKind::DeclarationInvalidModifier);
 
-        bray_testing::assert_goal_state_diagnostic_kind(
-            &invalid_modifier,
-            DiagnosticKind::DeclarationInvalidModifier,
-        );
+        bray_testing::assert_goal_state_diagnostic_kind(&invalid_modifier, DiagnosticKind::DeclarationInvalidModifier);
 
-        let invalid_member_placement = diagnostics_of_kind(
-            result.diagnostics(),
-            DiagnosticKind::DeclarationInvalidMemberPlacement,
-        );
+        let invalid_member_placement =
+            diagnostics_of_kind(result.diagnostics(), DiagnosticKind::DeclarationInvalidMemberPlacement);
 
         bray_testing::assert_goal_state_diagnostic_kind(
             &invalid_member_placement,
@@ -946,20 +814,15 @@ mod tests {
             "module callable; func run(value: Int value: Bool) {}",
         ]);
 
-        let recovered = discover_source_unit_declarations(&parse_recovered_source_unit_for_test(
-            source(&sources, 0),
-        ));
+        let recovered = discover_source_unit_declarations(&parse_recovered_source_unit_for_test(source(&sources, 0)));
 
-        let distinct_domains = discover_source_unit_declarations(
-            &parse_valid_source_unit_for_test(source(&sources, 1)),
-        );
+        let distinct_domains =
+            discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(&sources, 1)));
 
-        let recovered_signature = discover_source_unit_declarations(
-            &parse_recovered_source_unit_for_test(source(&sources, 2)),
-        );
+        let recovered_signature =
+            discover_source_unit_declarations(&parse_recovered_source_unit_for_test(source(&sources, 2)));
 
-        let result =
-            merge_declaration_chunks([&recovered, &distinct_domains, &recovered_signature]);
+        let result = merge_declaration_chunks([&recovered, &distinct_domains, &recovered_signature]);
 
         assert!(result.diagnostics().is_empty());
     }
@@ -977,17 +840,12 @@ mod tests {
             ),
         ]);
 
-        let ordinary = discover_source_unit_declarations(&parse_valid_source_unit_for_test(
-            source(&sources, 0),
-        ));
+        let ordinary = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(&sources, 0)));
 
-        let directed_module = discover_source_unit_declarations(&parse_valid_source_unit_for_test(
-            source(&sources, 1),
-        ));
+        let directed_module = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(&sources, 1)));
 
-        let directed_declaration = discover_source_unit_declarations(
-            &parse_valid_source_unit_for_test(source(&sources, 2)),
-        );
+        let directed_declaration =
+            discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(&sources, 2)));
 
         let [ordinary_value, directed_value, _] = directed_declaration.chunk().module_parts()[0].declarations() else {
             panic!("the module has two value declarations and one missing-body declaration");

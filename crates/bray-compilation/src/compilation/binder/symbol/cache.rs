@@ -3,22 +3,18 @@ use std::sync::Arc;
 
 use bray_binder::{SymbolQueryErrorProvider, SymbolQueryProvider};
 use bray_symbols::{
-    CallableContractTemplateQuery, CallableContractTypeQuery, CallableContractsQuery,
-    CallableOverloadTemplateQuery, CallableParameterDefaultQuery,
-    CallableParameterDefaultTemplateQuery, CallablePredicateContractsQuery,
-    CallableResultDependenciesQuery, CallableSignatureQuery, ConstantDeclaredTypeQuery,
-    ConstantDefinitionQuery, DeclarationDirectivesQuery, GenericConstParameterDeclaredTypeQuery,
-    GenericConstraintsQuery, GenericDeclarationTemplateQuery, GenericTypeConstraintsQuery,
-    ImplementationCoherenceQuery, ImplementationHeadTemplateQuery,
-    ImplementationOverloadTemplateQuery, ImplementationSubjectQuery,
-    ImplementedTraitApplicationQuery, InherentTypeMemberValueQuery, ModuleSurfaceQuery,
-    PredicateDefinitionQuery, PredicateSignatureTemplateQuery, StaticDeclaredTypeQuery,
-    StaticInstanceTemplateQuery, StructFieldDefaultQuery, StructFieldDefaultTemplateQuery,
-    StructFieldTypeQuery, SymbolQueryContract, SymbolQueryRequest,
+    CallableContractTemplateQuery, CallableContractTypeQuery, CallableContractsQuery, CallableOverloadTemplateQuery,
+    CallableParameterDefaultQuery, CallableParameterDefaultTemplateQuery, CallablePredicateContractsQuery,
+    CallableResultDependenciesQuery, CallableSignatureQuery, ConstantDeclaredTypeQuery, ConstantDefinitionQuery,
+    DeclarationDirectivesQuery, GenericConstParameterDeclaredTypeQuery, GenericConstraintsQuery,
+    GenericDeclarationTemplateQuery, GenericTypeConstraintsQuery, ImplementationCoherenceQuery,
+    ImplementationHeadTemplateQuery, ImplementationOverloadTemplateQuery, ImplementationSubjectQuery,
+    ImplementedTraitApplicationQuery, InherentTypeMemberValueQuery, ModuleSurfaceQuery, PredicateDefinitionQuery,
+    PredicateSignatureTemplateQuery, StaticDeclaredTypeQuery, StaticInstanceTemplateQuery, StructFieldDefaultQuery,
+    StructFieldDefaultTemplateQuery, StructFieldTypeQuery, SymbolQueryContract, SymbolQueryRequest,
     TraitConstantFulfillmentDeclaredTypeQuery, TraitConstantFulfillmentDefinitionQuery,
-    TraitConstantMemberDeclaredTypeQuery, TraitConstantMemberDefinitionQuery,
-    TraitPredicateFulfillmentDefinitionQuery, TraitPredicateMemberDefinitionQuery,
-    TraitTypeFulfillmentValueQuery, UnionPayloadFieldDefaultQuery,
+    TraitConstantMemberDeclaredTypeQuery, TraitConstantMemberDefinitionQuery, TraitPredicateFulfillmentDefinitionQuery,
+    TraitPredicateMemberDefinitionQuery, TraitTypeFulfillmentValueQuery, UnionPayloadFieldDefaultQuery,
     UnionPayloadFieldDefaultTemplateQuery, UnionPayloadFieldTypeQuery,
 };
 
@@ -107,19 +103,15 @@ where
     fn resolve_symbol_query(
         &self,
         request: SymbolQueryRequest<C>,
-    ) -> BindingQueryResult<
-        Arc<bray_diagnostics::DiagnosticResult<<C as bray_symbols::SymbolQueryContract>::Value>>,
-    > {
+    ) -> BindingQueryResult<Arc<bray_diagnostics::DiagnosticResult<<C as bray_symbols::SymbolQueryContract>::Value>>>
+    {
         let semantics = self.symbol_semantics;
         let cache = semantics.cache();
 
         cache
-            .get_or_compute(
-                &self.compilation.state.fact_runtime,
-                self.cancellation,
-                request,
-                || semantics.bind(self, request).map_err(binding_query_error),
-            )
+            .get_or_compute(&self.compilation.state.fact_runtime, self.cancellation, request, || {
+                semantics.bind(self, request).map_err(binding_query_error)
+            })
             .map_err(binder_error)
     }
 }

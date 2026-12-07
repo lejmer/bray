@@ -53,15 +53,15 @@ impl From<bray_native_artifact::NativeUnitKind> for LinkInputKind {
 impl LinkInputKind {
     const fn accepts(self, source: &LinkInputSource) -> bool {
         match self {
-            Self::RelocatableObject
-            | Self::Bitcode
-            | Self::Archive
-            | Self::StartupObject
-            | Self::TerminationObject => matches!(source, LinkInputSource::File(_)),
-            Self::NativeLibrary => matches!(
-                source,
-                LinkInputSource::NativeLibrary(_) | LinkInputSource::StaticNativeLibrary(_)
-            ),
+            Self::RelocatableObject | Self::Bitcode | Self::Archive | Self::StartupObject | Self::TerminationObject => {
+                matches!(source, LinkInputSource::File(_))
+            }
+            Self::NativeLibrary => {
+                matches!(
+                    source,
+                    LinkInputSource::NativeLibrary(_) | LinkInputSource::StaticNativeLibrary(_)
+                )
+            }
             Self::Framework => matches!(source, LinkInputSource::Framework(_)),
         }
     }
@@ -151,19 +151,11 @@ impl LinkInputSpec {
     ) -> Result<Self, LinkInputBuildError> {
         validate_input(kind, &source, mode)?;
 
-        Ok(Self {
-            kind,
-            source,
-            provenance,
-            mode,
-        })
+        Ok(Self { kind, source, provenance, mode })
     }
 
     /// Creates an ordinary native-library input unless its canonical name is empty.
-    pub fn try_native_library(
-        name: impl Into<Arc<str>>,
-        provenance: LinkInputProvenance,
-    ) -> Option<Self> {
+    pub fn try_native_library(name: impl Into<Arc<str>>, provenance: LinkInputProvenance) -> Option<Self> {
         Some(Self {
             kind: LinkInputKind::NativeLibrary,
             source: LinkInputSource::try_native_library(name)?,
@@ -173,10 +165,7 @@ impl LinkInputSpec {
     }
 
     /// Creates a named static-archive input unless its canonical name is empty.
-    pub fn try_static_native_library(
-        name: impl Into<Arc<str>>,
-        provenance: LinkInputProvenance,
-    ) -> Option<Self> {
+    pub fn try_static_native_library(name: impl Into<Arc<str>>, provenance: LinkInputProvenance) -> Option<Self> {
         Some(Self {
             kind: LinkInputKind::NativeLibrary,
             source: LinkInputSource::StaticNativeLibrary(NonEmptySharedStr::try_new(name)?),
@@ -186,10 +175,7 @@ impl LinkInputSpec {
     }
 
     /// Creates an ordinary platform-framework input unless its canonical name is empty.
-    pub fn try_framework(
-        name: impl Into<Arc<str>>,
-        provenance: LinkInputProvenance,
-    ) -> Option<Self> {
+    pub fn try_framework(name: impl Into<Arc<str>>, provenance: LinkInputProvenance) -> Option<Self> {
         Some(Self {
             kind: LinkInputKind::Framework,
             source: LinkInputSource::try_framework(name)?,
@@ -315,33 +301,24 @@ pub enum LinkInputBuildError {
 #[cfg(test)]
 mod tests {
     use super::{
-        LinkInput, LinkInputBuildError, LinkInputId, LinkInputKind, LinkInputMode,
-        LinkInputProvenance, LinkInputSource, LinkInputSpec,
+        LinkInput, LinkInputBuildError, LinkInputId, LinkInputKind, LinkInputMode, LinkInputProvenance,
+        LinkInputSource, LinkInputSpec,
     };
 
     #[test]
     fn named_inputs_select_their_source_kinds_and_reject_empty_names() {
-        let library = LinkInput::try_native_library(
-            LinkInputId::new(4),
-            "pthread",
-            LinkInputProvenance::HostConfiguration,
-        )
-        .unwrap_or_else(|| panic!("test native library name must be valid"));
+        let library =
+            LinkInput::try_native_library(LinkInputId::new(4), "pthread", LinkInputProvenance::HostConfiguration)
+                .unwrap_or_else(|| panic!("test native library name must be valid"));
 
-        let framework =
-            LinkInputSpec::try_framework("Foundation", LinkInputProvenance::TargetProfile)
-                .unwrap_or_else(|| panic!("test framework name must be valid"));
+        let framework = LinkInputSpec::try_framework("Foundation", LinkInputProvenance::TargetProfile)
+            .unwrap_or_else(|| panic!("test framework name must be valid"));
 
         assert_eq!(library.kind(), LinkInputKind::NativeLibrary);
         assert_eq!(framework.kind(), LinkInputKind::Framework);
 
         assert!(
-            LinkInput::try_native_library(
-                LinkInputId::new(5),
-                "",
-                LinkInputProvenance::HostConfiguration,
-            )
-            .is_none()
+            LinkInput::try_native_library(LinkInputId::new(5), "", LinkInputProvenance::HostConfiguration,).is_none()
         );
 
         assert!(LinkInputSpec::try_framework("", LinkInputProvenance::TargetProfile).is_none());

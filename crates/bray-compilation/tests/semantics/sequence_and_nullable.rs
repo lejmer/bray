@@ -26,9 +26,7 @@ func inspect(pos slice: &[u8]) -> usize
 
     let key = source_callable_body_key(&compilation);
 
-    let lowered = compilation
-        .lowered_unit(key)
-        .expect("invalid source must retain diagnostics");
+    let lowered = compilation.lowered_unit(key).expect("invalid source must retain diagnostics");
 
     assert!(lowered.diagnostics().has_errors());
     assert!(lowered.value().is_none());
@@ -53,11 +51,7 @@ func inspect(pos slice: &[u8], pos array: [u8; 4]) -> (usize, bool, usize, bool)
         .semantic_selections(key.clone())
         .unwrap_or_else(|error| panic!("sequence operations must be selectable: {error:?}"));
 
-    assert!(
-        selections.diagnostics().is_empty(),
-        "{:#?}",
-        selections.diagnostics()
-    );
+    assert!(selections.diagnostics().is_empty(), "{:#?}", selections.diagnostics());
 
     let hooks = selections
         .value()
@@ -83,11 +77,7 @@ func inspect(pos slice: &[u8], pos array: [u8; 4]) -> (usize, bool, usize, bool)
         .lowered_unit(key)
         .unwrap_or_else(|error| panic!("sequence operations must lower: {error:?}"));
 
-    assert!(
-        lowered.diagnostics().is_empty(),
-        "{:#?}",
-        lowered.diagnostics()
-    );
+    assert!(lowered.diagnostics().is_empty(), "{:#?}", lowered.diagnostics());
 
     let Some(mir) = lowered.value().as_ref().and_then(|unit| unit.mir()) else {
         panic!("sequence operations must produce MIR");
@@ -110,10 +100,7 @@ func inspect(pos slice: &[u8], pos array: [u8; 4]) -> (usize, bool, usize, bool)
             .iter()
             .filter(|operation| matches!(
                 operation.kind(),
-                MirOperationKind::Binary {
-                    operator: MirBinaryOperator::Equal,
-                    ..
-                }
+                MirOperationKind::Binary { operator: MirBinaryOperator::Equal, .. }
             ))
             .count(),
         2
@@ -143,11 +130,7 @@ func inspect<T>(pos value: T?, pos borrowed: &(T?)) -> (bool, bool, bool, bool)
         .semantic_selections(key.clone())
         .unwrap_or_else(|error| panic!("nullable queries must be selectable: {error:?}"));
 
-    assert!(
-        selections.diagnostics().is_empty(),
-        "{:#?}",
-        selections.diagnostics()
-    );
+    assert!(selections.diagnostics().is_empty(), "{:#?}", selections.diagnostics());
 
     let hooks = selections
         .value()
@@ -173,11 +156,7 @@ func inspect<T>(pos value: T?, pos borrowed: &(T?)) -> (bool, bool, bool, bool)
         .lowered_unit(key)
         .unwrap_or_else(|error| panic!("nullable queries must lower: {error:?}"));
 
-    assert!(
-        lowered.diagnostics().is_empty(),
-        "{:#?}",
-        lowered.diagnostics()
-    );
+    assert!(lowered.diagnostics().is_empty(), "{:#?}", lowered.diagnostics());
 
     let Some(mir) = lowered.value().as_ref().and_then(|unit| unit.mir()) else {
         panic!("nullable queries must produce MIR");
@@ -187,9 +166,7 @@ func inspect<T>(pos value: T?, pos borrowed: &(T?)) -> (bool, bool, bool, bool)
         .operations()
         .iter()
         .filter_map(|operation| match operation.kind() {
-            MirOperationKind::NullableQuery(query) => {
-                Some((query.kind(), query.operand_type(), query.nullable_type()))
-            }
+            MirOperationKind::NullableQuery(query) => Some((query.kind(), query.operand_type(), query.nullable_type())),
             _ => None,
         })
         .collect::<Vec<_>>();
@@ -200,11 +177,7 @@ func inspect<T>(pos value: T?, pos borrowed: &(T?)) -> (bool, bool, bool, bool)
     assert_eq!(queries[2].0, MirNullableQueryKind::IsPresent);
     assert_eq!(queries[3].0, MirNullableQueryKind::IsAbsent);
 
-    assert!(
-        queries
-            .iter()
-            .all(|(_, operand, nullable)| operand != nullable)
-    );
+    assert!(queries.iter().all(|(_, operand, nullable)| operand != nullable));
 }
 
 #[test]

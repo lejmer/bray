@@ -3,10 +3,9 @@ use std::borrow::Cow;
 use crate::{AvailabilityRule, ImplementationHook, RepresentationRole};
 
 use super::{
-    CatalogDeclarationSurface, CatalogPath, CatalogTokenSpelling, CatalogTypeSurface,
-    CompilerKnownDeclarationId, CompilerKnownDeclarationKey, CompilerKnownScopeId,
-    CompilerKnownScopeKey, CompilerKnownValueId, CompilerKnownValueKey,
-    RecognizedStandardLibraryDeclarationId, RecognizedStandardLibraryDeclarationKey,
+    CatalogDeclarationSurface, CatalogPath, CatalogTokenSpelling, CatalogTypeSurface, CompilerKnownDeclarationId,
+    CompilerKnownDeclarationKey, CompilerKnownScopeId, CompilerKnownScopeKey, CompilerKnownValueId,
+    CompilerKnownValueKey, RecognizedStandardLibraryDeclarationId, RecognizedStandardLibraryDeclarationKey,
     RecognizedStandardLibraryScopeId, RecognizedStandardLibraryScopeKey,
 };
 
@@ -383,9 +382,7 @@ impl RecognizedStandardLibraryDeclarationDescriptor {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        CatalogDeclarationKind, CompilerKnownDeclarationDescriptor, CompilerKnownDeclarationOwner,
-    };
+    use super::{CatalogDeclarationKind, CompilerKnownDeclarationDescriptor, CompilerKnownDeclarationOwner};
     use crate::catalog::CompilerKnownDeclarationId;
     use crate::catalog::test_support::{declaration_key, declaration_surface};
     use crate::{AvailabilityRule, ImplementationHook, RepresentationRole};
@@ -409,15 +406,9 @@ mod tests {
         assert_eq!(descriptor.kind(), CatalogDeclarationKind::Function);
         assert_eq!(descriptor.surface().anchor().source().raw(), 0);
 
-        assert_eq!(
-            descriptor.representation_role(),
-            Some(RepresentationRole::RawPointer)
-        );
+        assert_eq!(descriptor.representation_role(), Some(RepresentationRole::RawPointer));
 
-        assert_eq!(
-            descriptor.implementation_hook(),
-            Some(ImplementationHook::RawPointerRead)
-        );
+        assert_eq!(descriptor.implementation_hook(), Some(ImplementationHook::RawPointerRead));
 
         assert_eq!(descriptor.availability_rule(), AvailabilityRule::RawMemory);
     }

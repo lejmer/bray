@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 
 use bray_symbols::{
-    DependencyContractTemplateId, DependencyRequirement, DependencyRequirementKind,
-    GenericArgument, GenericSubstitutionId, SemanticValueStore,
-    TraitApplicationId, TraitTypeMemberSymbolId, TypeData, TypeExpressionTemplate, TypeId,
+    DependencyContractTemplateId, DependencyRequirement, DependencyRequirementKind, GenericArgument,
+    GenericSubstitutionId, SemanticValueStore, TraitApplicationId, TraitTypeMemberSymbolId, TypeData,
+    TypeExpressionTemplate, TypeId,
 };
 
 use crate::fact::FactQueryError;
@@ -39,13 +39,8 @@ pub(super) fn type_templates_are_compatible(
 
     match requirement {
         TypeExpressionTemplate::Resolved(requirement) => {
-            let requirement = substitute_requirement_type(
-                values,
-                subject,
-                trait_application,
-                generic_substitution,
-                *requirement,
-            )?;
+            let requirement =
+                substitute_requirement_type(values, subject, trait_application, generic_substitution, *requirement)?;
 
             let requirement_data = values.type_data(requirement);
 
@@ -126,22 +121,14 @@ pub(super) fn type_templates_are_compatible(
                 );
             }
 
-            if let TypeData::Borrow {
-                kind: requirement_kind,
-                target: requirement,
-            } = requirement_data
-            {
+            if let TypeData::Borrow { kind: requirement_kind, target: requirement } = requirement_data {
                 let Some(fulfillment) = fulfillment.resolved_type() else {
                     return Ok(false);
                 };
 
                 let fulfillment_data = values.type_data(fulfillment);
 
-                let TypeData::Borrow {
-                    kind: fulfillment_kind,
-                    target: fulfillment,
-                } = fulfillment_data
-                else {
+                let TypeData::Borrow { kind: fulfillment_kind, target: fulfillment } = fulfillment_data else {
                     return Ok(false);
                 };
 
@@ -293,12 +280,7 @@ pub(super) fn dependency_contracts_are_compatible(
     requirement: DependencyContractTemplateId,
     fulfillment: DependencyContractTemplateId,
 ) -> Result<bool, FactQueryError> {
-    let requirement = substituted_dependency_requirement(
-        values,
-        trait_application,
-        generic_substitution,
-        requirement,
-    )?;
+    let requirement = substituted_dependency_requirement(values, trait_application, generic_substitution, requirement)?;
 
     Ok(requirement == fulfillment)
 }
@@ -311,12 +293,7 @@ pub(super) fn phase_dependencies_are_compatible(
     requirement: DependencyContractTemplateId,
     fulfillment: DependencyContractTemplateId,
 ) -> Result<bool, FactQueryError> {
-    let requirement = substituted_dependency_requirement(
-        values,
-        trait_application,
-        generic_substitution,
-        requirement,
-    )?;
+    let requirement = substituted_dependency_requirement(values, trait_application, generic_substitution, requirement)?;
 
     let required = values.dependency_contract_template_data(requirement);
     let provided = values.dependency_contract_template_data(fulfillment);
@@ -325,10 +302,7 @@ pub(super) fn phase_dependencies_are_compatible(
         .requirements()
         .iter()
         .filter(|item| !is_static_access(item))
-        .eq(provided
-            .requirements()
-            .iter()
-            .filter(|item| !is_static_access(item))))
+        .eq(provided.requirements().iter().filter(|item| !is_static_access(item))))
 }
 
 fn is_static_access(requirement: &DependencyRequirement) -> bool {
@@ -345,9 +319,7 @@ fn substituted_dependency_requirement(
     generic_substitution: Option<GenericSubstitutionId>,
     requirement: DependencyContractTemplateId,
 ) -> Result<DependencyContractTemplateId, FactQueryError> {
-    let trait_substitution = values
-        .trait_application_data(trait_application)
-        .substitution();
+    let trait_substitution = values.trait_application_data(trait_application).substitution();
 
     let requirement = values
         .substitute_dependency_contract(requirement, trait_substitution)

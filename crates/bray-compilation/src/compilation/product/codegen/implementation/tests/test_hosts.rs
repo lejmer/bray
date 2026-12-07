@@ -1,7 +1,5 @@
 use super::support::artifacts::generated_artifacts;
-use super::support::compilation::{
-    codegen_compilation, source_request_with_runtime, test_product_identity,
-};
+use super::support::compilation::{codegen_compilation, source_request_with_runtime, test_product_identity};
 use super::support::linker::test_linker;
 use super::support::runtime::runtime_artifact;
 use crate::{CompilationOptions, SelectedTarget, WorkerBudget};
@@ -35,11 +33,7 @@ fn native_test_products_emit_every_entry_in_catalog_order() {
 
     let (backend, compilation) = codegen_compilation(source_request_with_runtime(
         &[source],
-        CompilationOptions::new(
-            WorkerBudget::serial(),
-            ProductKind::Test,
-            SelectedTarget::baseline(),
-        ),
+        CompilationOptions::new(WorkerBudget::serial(), ProductKind::Test, SelectedTarget::baseline()),
     ));
 
     let archive = TemporaryFile::write("libbray_runtime.a", b"!<arch>\n");
@@ -77,18 +71,12 @@ fn native_test_products_emit_every_entry_in_catalog_order() {
 
     assert_eq!(host.entries().len(), catalog.entries().len());
 
-    assert!(
-        host.requirements()
-            .requires_role(RuntimeAbiRole::ExecutionShutdown)
-    );
+    assert!(host.requirements().requires_role(RuntimeAbiRole::ExecutionShutdown));
 
     assert_eq!(host.entries()[0].root(), RootExecution::Synchronous);
     assert_eq!(host.entries()[1].root(), RootExecution::Synchronous);
 
-    assert!(matches!(
-        host.entries()[2].root(),
-        RootExecution::Asynchronous { .. }
-    ));
+    assert!(matches!(host.entries()[2].root(), RootExecution::Asynchronous { .. }));
 
     let host_mir = plan
         .units()
@@ -101,20 +89,14 @@ fn native_test_products_emit_every_entry_in_catalog_order() {
         .operations()
         .iter()
         .filter_map(|operation| match operation.kind() {
-            MirOperationKind::Host(MirHostOperation::ExecuteRoot { entry, .. }) => {
-                Some(entry.slot())
-            }
+            MirOperationKind::Host(MirHostOperation::ExecuteRoot { entry, .. }) => Some(entry.slot()),
             _ => None,
         })
         .collect::<Vec<_>>();
 
     assert_eq!(executed_entries, [0, 1, 2]);
 
-    assert!(
-        generated_artifacts(&backend, &plan)
-            .iter()
-            .all(|artifact| !artifact.is_empty())
-    );
+    assert!(generated_artifacts(&backend, &plan).iter().all(|artifact| !artifact.is_empty()));
 }
 
 #[test]
@@ -122,11 +104,7 @@ fn native_test_products_emit_every_entry_in_catalog_order() {
 fn empty_native_test_products_emit_a_successful_host() {
     let (backend, compilation) = codegen_compilation(source_request_with_runtime(
         &["module app.tests;\n"],
-        CompilationOptions::new(
-            WorkerBudget::serial(),
-            ProductKind::Test,
-            SelectedTarget::baseline(),
-        ),
+        CompilationOptions::new(WorkerBudget::serial(), ProductKind::Test, SelectedTarget::baseline()),
     ));
 
     let plan = compilation
@@ -177,9 +155,5 @@ fn empty_native_test_products_emit_a_successful_host() {
         host_mir.operations()
     );
 
-    assert!(
-        generated_artifacts(&backend, &plan)
-            .iter()
-            .all(|artifact| !artifact.is_empty())
-    );
+    assert!(generated_artifacts(&backend, &plan).iter().all(|artifact| !artifact.is_empty()));
 }

@@ -25,7 +25,9 @@ mod tests {
     use bray_bound_tree::BoundOperator::LogicalOr;
 
     fn tree(depth: usize) -> C {
-        if depth == 0 { return C::boolean(false); }
+        if depth == 0 {
+            return C::boolean(false);
+        }
 
         C::new(K::Operation(LogicalOr, vec![tree(depth - 1), tree(depth - 1)].into()))
     }

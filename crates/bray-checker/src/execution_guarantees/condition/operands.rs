@@ -1,5 +1,5 @@
-use std::sync::Arc;
 use std::ops::Deref;
+use std::sync::Arc;
 
 use super::ExecutionCondition;
 
@@ -15,9 +15,13 @@ struct Operands {
 }
 
 impl ExecutionOperands {
-    pub(super) fn contains_trusted(&self) -> bool { self.0.contains_trusted }
+    pub(super) fn contains_trusted(&self) -> bool {
+        self.0.contains_trusted
+    }
 
-    pub(super) fn contains_unknown(&self) -> bool { self.0.contains_unknown }
+    pub(super) fn contains_unknown(&self) -> bool {
+        self.0.contains_unknown
+    }
 }
 
 impl From<Vec<ExecutionCondition>> for ExecutionOperands {
@@ -25,12 +29,18 @@ impl From<Vec<ExecutionCondition>> for ExecutionOperands {
         let contains_trusted = values.iter().any(ExecutionCondition::contains_trusted);
         let contains_unknown = values.iter().any(ExecutionCondition::contains_unknown);
 
-        Self(Arc::new(Operands { values: values.into_boxed_slice(), contains_trusted, contains_unknown }))
+        Self(Arc::new(Operands {
+            values: values.into_boxed_slice(),
+            contains_trusted,
+            contains_unknown,
+        }))
     }
 }
 
 impl<const N: usize> From<[ExecutionCondition; N]> for ExecutionOperands {
-    fn from(values: [ExecutionCondition; N]) -> Self { Vec::from(values).into() }
+    fn from(values: [ExecutionCondition; N]) -> Self {
+        Vec::from(values).into()
+    }
 }
 
 impl FromIterator<ExecutionCondition> for ExecutionOperands {
@@ -42,9 +52,13 @@ impl FromIterator<ExecutionCondition> for ExecutionOperands {
 impl Deref for ExecutionOperands {
     type Target = [ExecutionCondition];
 
-    fn deref(&self) -> &Self::Target { &self.0.values }
+    fn deref(&self) -> &Self::Target {
+        &self.0.values
+    }
 }
 
 impl AsRef<[ExecutionCondition]> for ExecutionOperands {
-    fn as_ref(&self) -> &[ExecutionCondition] { self }
+    fn as_ref(&self) -> &[ExecutionCondition] {
+        self
+    }
 }

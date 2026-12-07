@@ -52,33 +52,44 @@ impl AnalysisOperationKind {
 
     /// Selects physical accesses at their checked phase. Output definitions are
     /// successful publications, never reads that consume their own result slot.
-    pub(crate) fn storage_plans(self, storage: &bray_bound_tree::StoragePlan) -> impl Iterator<Item = bray_bound_tree::StorageAccessPlan> + '_ {
+    pub(crate) fn storage_plans(
+        self,
+        storage: &bray_bound_tree::StoragePlan,
+    ) -> impl Iterator<Item = bray_bound_tree::StorageAccessPlan> + '_ {
         use bray_bound_tree::{StorageAccessPlanRole as Role, StorageAccessPurpose as Purpose};
 
         storage.occurrence_plans(self.occurrence()).filter(move |plan| {
             let role = storage.access_plan_role(*plan);
 
-            if role == Role::OutputDefinition { return false; }
+            if role == Role::OutputDefinition {
+                return false;
+            }
 
             let produced = storage.access_is_produced_at(plan.access(), self.occurrence());
             let replacement = matches!(plan.purpose(), Purpose::Assignment | Purpose::Write);
 
             match self {
                 Self::AssignmentInstall(_) => replacement,
-                Self::Call { phase: AnalysisCallPhase::Input, .. } => matches!(plan.purpose(), Purpose::Borrow(_))
-                    && !produced,
-                Self::Call { phase: AnalysisCallPhase::Attempt, .. } => !produced
-                    && !replacement
-                    && !matches!(plan.purpose(), Purpose::Borrow(_) | Purpose::Initialize),
+                Self::Call { phase: AnalysisCallPhase::Input, .. } => {
+                    matches!(plan.purpose(), Purpose::Borrow(_)) && !produced
+                }
+                Self::Call { phase: AnalysisCallPhase::Attempt, .. } => {
+                    !produced && !replacement && !matches!(plan.purpose(), Purpose::Borrow(_) | Purpose::Initialize)
+                }
                 Self::Call { phase: AnalysisCallPhase::Completion, .. } => {
-                    !replacement && (produced
-                        || role == Role::PrivateInputInitialization
-                        || role == Role::Observation && !matches!(plan.purpose(), Purpose::Borrow(_)))
+                    !replacement
+                        && (produced
+                            || role == Role::PrivateInputInitialization
+                            || role == Role::Observation && !matches!(plan.purpose(), Purpose::Borrow(_)))
                 }
                 Self::Bound(_) | Self::Recovery(_) => role != Role::PrivateInputInitialization,
-                Self::Result { .. } | Self::ScopedResult(_) | Self::PatternObservation(_) | Self::ScopeExit { .. } => false,
-                Self::Suspension { kind: AnalysisSuspensionKind::Await | AnalysisSuspensionKind::Yield, .. } =>
-                    !matches!(plan.purpose(), Purpose::Borrow(_) | Purpose::Initialize),
+                Self::Result { .. } | Self::ScopedResult(_) | Self::PatternObservation(_) | Self::ScopeExit { .. } => {
+                    false
+                }
+                Self::Suspension {
+                    kind: AnalysisSuspensionKind::Await | AnalysisSuspensionKind::Yield,
+                    ..
+                } => !matches!(plan.purpose(), Purpose::Borrow(_) | Purpose::Initialize),
                 Self::Suspension { kind: AnalysisSuspensionKind::ScopedCall, .. } => false,
             }
         })
@@ -90,37 +101,40 @@ impl AnalysisOperationKind {
 
         match self {
             Self::Call { phase: AnalysisCallPhase::Attempt, .. }
-                | Self::Suspension { kind: AnalysisSuspensionKind::Await, .. } => Some(StorageValueConsumptionPhase::Admission),
+            | Self::Suspension { kind: AnalysisSuspensionKind::Await, .. } => {
+                Some(StorageValueConsumptionPhase::Admission)
+            }
             Self::Bound(_)
-                | Self::AssignmentInstall(_)
-                | Self::Call { phase: AnalysisCallPhase::Completion, .. }
-                | Self::Result { phase: AnalysisResultPhase::Completion, .. } => Some(StorageValueConsumptionPhase::Completion),
+            | Self::AssignmentInstall(_)
+            | Self::Call { phase: AnalysisCallPhase::Completion, .. }
+            | Self::Result { phase: AnalysisResultPhase::Completion, .. } => {
+                Some(StorageValueConsumptionPhase::Completion)
+            }
             Self::Call { phase: AnalysisCallPhase::Input, .. }
-                | Self::Result { phase: AnalysisResultPhase::Begin | AnalysisResultPhase::Production, .. }
-                | Self::ScopedResult(_)
-                | Self::PatternObservation(_)
-                | Self::Suspension { kind: AnalysisSuspensionKind::Yield | AnalysisSuspensionKind::ScopedCall, .. }
-                | Self::ScopeExit { .. }
-                | Self::Recovery(_) => None,
+            | Self::Result {
+                phase: AnalysisResultPhase::Begin | AnalysisResultPhase::Production,
+                ..
+            }
+            | Self::ScopedResult(_)
+            | Self::PatternObservation(_)
+            | Self::Suspension {
+                kind: AnalysisSuspensionKind::Yield | AnalysisSuspensionKind::ScopedCall,
+                ..
+            }
+            | Self::ScopeExit { .. }
+            | Self::Recovery(_) => None,
         }
     }
 
     pub(crate) const fn is_normal_cleanup(self) -> bool {
         matches!(
             self,
-            Self::ScopeExit {
-                preserves_exit_value: true,
-                ..
-            } | Self::Bound(AnyBoundNodeId::Expression(_))
+            Self::ScopeExit { preserves_exit_value: true, .. }
+                | Self::Bound(AnyBoundNodeId::Expression(_))
                 | Self::AssignmentInstall(_)
-                | Self::Result {
-                    phase: AnalysisResultPhase::Completion,
-                    ..
-                }
+                | Self::Result { phase: AnalysisResultPhase::Completion, .. }
                 | Self::Call {
-                    invocation: bray_bound_tree::BoundExecutionSite::Node(
-                        AnyBoundNodeId::Expression(_)
-                    ),
+                    invocation: bray_bound_tree::BoundExecutionSite::Node(AnyBoundNodeId::Expression(_)),
                     phase: AnalysisCallPhase::Completion,
                 }
         )
@@ -143,7 +157,9 @@ impl AnalysisOperationKind {
             Self::Call { invocation, .. } => invocation.node(),
             Self::ScopedResult(transfer) => transfer.invocation.node(),
             Self::Suspension { occurrence, .. } => occurrence.node(),
-            Self::Result { expression, .. } | Self::AssignmentInstall(expression) => AnyBoundNodeId::Expression(expression),
+            Self::Result { expression, .. } | Self::AssignmentInstall(expression) => {
+                AnyBoundNodeId::Expression(expression)
+            }
             Self::ScopeExit { scope, .. } => scope.node(),
         }
     }
@@ -174,7 +190,9 @@ pub(crate) enum ScopedResultDestination {
         slot: bray_bound_tree::StorageIdentityId,
         displaced: Option<bray_bound_tree::StorageIdentityId>,
     },
-    Incident { pending: bool },
+    Incident {
+        pending: bool,
+    },
     Discard,
 }
 
@@ -392,7 +410,10 @@ pub(crate) enum AnalysisPropagationOutcome {
 }
 
 impl AnalysisPropagationOutcome {
-    pub(crate) fn variant(self, selection: &bray_bound_tree::SelectedPropagation) -> Option<(bray_symbols::UnionVariantSymbolId, bool)> {
+    pub(crate) fn variant(
+        self,
+        selection: &bray_bound_tree::SelectedPropagation,
+    ) -> Option<(bray_symbols::UnionVariantSymbolId, bool)> {
         match self {
             Self::Success | Self::Failure => selection.success().map(|(variant, _)| (variant, self == Self::Success)),
             Self::RunFailure(kind) => {
@@ -400,10 +421,13 @@ impl AnalysisPropagationOutcome {
                     panic!("run failure has no checked RunResult selection");
                 };
 
-                Some((match kind {
-                    bray_symbols::DependencyFailureKind::Panic => panicked.0,
-                    bray_symbols::DependencyFailureKind::Cancellation => *cancelled,
-                }, true))
+                Some((
+                    match kind {
+                        bray_symbols::DependencyFailureKind::Panic => panicked.0,
+                        bray_symbols::DependencyFailureKind::Cancellation => *cancelled,
+                    },
+                    true,
+                ))
             }
         }
     }
@@ -426,13 +450,7 @@ impl AnalysisEdge {
         kind: AnalysisEdgeKind,
         refinement: Option<AnalysisRefinement>,
     ) -> Self {
-        Self {
-            id,
-            source,
-            target,
-            kind,
-            refinement,
-        }
+        Self { id, source, target, kind, refinement }
     }
 
     pub(crate) const fn id(self) -> AnalysisEdgeId {
@@ -620,10 +638,7 @@ impl ControlFlowGraph {
                 AnalysisOperationKind::Bound(AnyBoundNodeId::Expression(expression)) => {
                     replacements.contains(&expression) || inputs.contains_key(&expression)
                 }
-                AnalysisOperationKind::Call {
-                    invocation,
-                    phase: AnalysisCallPhase::Attempt,
-                } => invocation
+                AnalysisOperationKind::Call { invocation, phase: AnalysisCallPhase::Attempt } => invocation
                     .expression()
                     .is_some_and(|expression| inputs.contains_key(&expression)),
                 AnalysisOperationKind::AssignmentInstall(expression) => replacements.contains(&expression),
@@ -660,18 +675,15 @@ impl ControlFlowGraph {
             "control-flow graph construction violated its invariants for {unit:?}"
         );
 
-        let components = bray_base::strongly_connected_components(
-            graph.blocks.iter().map(|block| block.id()),
-            |id| {
-                graph
-                    .block(id)
-                    .expect("graph member exists")
-                    .successors()
-                    .iter()
-                    .map(|edge| graph.edge(*edge).expect("successor exists").target())
-                    .collect::<Vec<_>>()
-            },
-        );
+        let components = bray_base::strongly_connected_components(graph.blocks.iter().map(|block| block.id()), |id| {
+            graph
+                .block(id)
+                .expect("graph member exists")
+                .successors()
+                .iter()
+                .map(|edge| graph.edge(*edge).expect("successor exists").target())
+                .collect::<Vec<_>>()
+        });
 
         let mut order = vec![0; graph.blocks.len()];
 
@@ -708,11 +720,16 @@ impl ControlFlowGraph {
         self
     }
 
-    pub(crate) const fn scoped_uses(&self) -> &std::collections::BTreeMap<bray_bound_tree::StorageScope, BoundExpressionId> {
+    pub(crate) const fn scoped_uses(
+        &self,
+    ) -> &std::collections::BTreeMap<bray_bound_tree::StorageScope, BoundExpressionId> {
         &self.scoped_uses
     }
 
-    pub(super) fn with_generator_yields(mut self, yields: std::collections::BTreeMap<BoundExpressionId, BoundExpressionId>) -> Self {
+    pub(super) fn with_generator_yields(
+        mut self,
+        yields: std::collections::BTreeMap<BoundExpressionId, BoundExpressionId>,
+    ) -> Self {
         self.generator_yields = yields;
 
         self
@@ -726,10 +743,7 @@ impl ControlFlowGraph {
         self.generator_yields.iter().map(|(&element, &generator)| (element, generator))
     }
 
-    pub(crate) fn exited_report_boundaries(
-        &self,
-        edge: &AnalysisEdge,
-    ) -> impl Iterator<Item = BoundExpressionId> + '_ {
+    pub(crate) fn exited_report_boundaries(&self, edge: &AnalysisEdge) -> impl Iterator<Item = BoundExpressionId> + '_ {
         let source = self
             .block(edge.source())
             .expect("report source belongs to its graph")
@@ -740,12 +754,9 @@ impl ControlFlowGraph {
             .expect("report destination belongs to its graph")
             .report_boundary();
 
-        std::iter::successors(source, |boundary| self.report_parent(*boundary)).take_while(
-            move |boundary| {
-                !std::iter::successors(target, |parent| self.report_parent(*parent))
-                    .any(|parent| parent == *boundary)
-            },
-        )
+        std::iter::successors(source, |boundary| self.report_parent(*boundary)).take_while(move |boundary| {
+            !std::iter::successors(target, |parent| self.report_parent(*parent)).any(|parent| parent == *boundary)
+        })
     }
 
     /// Components precede every successor outside their own cycle.
@@ -764,10 +775,15 @@ impl ControlFlowGraph {
     }
 
     pub(super) fn is_loop_header(&self, block: AnalysisBlockId) -> bool {
-        self.block(block).expect("the loop header query retains its graph block")
-            .predecessors().iter().any(|edge| {
-                matches!(self.edge(*edge).expect("the predecessor belongs to its graph").kind(),
-                    AnalysisEdgeKind::LoopBack | AnalysisEdgeKind::LoopContinue)
+        self.block(block)
+            .expect("the loop header query retains its graph block")
+            .predecessors()
+            .iter()
+            .any(|edge| {
+                matches!(
+                    self.edge(*edge).expect("the predecessor belongs to its graph").kind(),
+                    AnalysisEdgeKind::LoopBack | AnalysisEdgeKind::LoopContinue
+                )
             })
     }
 
@@ -858,9 +874,7 @@ impl ControlFlowGraph {
             block.id().unit() == self.unit
                 && block.operations().iter().all(|operation| {
                     operation.unit() == self.unit
-                        && self
-                            .operation(*operation)
-                            .is_some_and(|record| record.id() == *operation)
+                        && self.operation(*operation).is_some_and(|record| record.id() == *operation)
                 })
         });
 
@@ -898,10 +912,11 @@ impl ControlFlowGraph {
             }
             Some(AnalysisRefinement::BeginCleanup(_)) => true,
             Some(AnalysisRefinement::CaughtResult { expression, outcome }) => {
-                expression.unit() == self.unit && match outcome {
-                    AnalysisCaughtResult::Completed(Some(operand)) => operand.unit() == self.unit,
-                    _ => true,
-                }
+                expression.unit() == self.unit
+                    && match outcome {
+                        AnalysisCaughtResult::Completed(Some(operand)) => operand.unit() == self.unit,
+                        _ => true,
+                    }
             }
             Some(
                 AnalysisRefinement::Condition { expression, .. }
@@ -909,19 +924,21 @@ impl ControlFlowGraph {
                 | AnalysisRefinement::GeneratorStorageFailure(expression)
                 | AnalysisRefinement::TrustBoundary(expression),
             ) => expression.unit() == self.unit,
-            Some(AnalysisRefinement::PatternOutcome {
-                subject, pattern, ..
-            }) => subject.unit() == self.unit && pattern.unit() == self.unit,
+            Some(AnalysisRefinement::PatternOutcome { subject, pattern, .. }) => {
+                subject.unit() == self.unit && pattern.unit() == self.unit
+            }
             None => true,
         });
 
-        let loops_are_valid = self.loop_expressions.iter().all(|(header, expression)| {
-            self.block(*header).is_some() && expression.unit() == self.unit
-        });
+        let loops_are_valid = self
+            .loop_expressions
+            .iter()
+            .all(|(header, expression)| self.block(*header).is_some() && expression.unit() == self.unit);
 
-        let exits_are_valid = self.exits.iter().all(|exit| {
-            exit.node().unit() == self.unit && self.block(exit.block()).is_some()
-        });
+        let exits_are_valid = self
+            .exits
+            .iter()
+            .all(|exit| exit.node().unit() == self.unit && self.block(exit.block()).is_some());
 
         blocks_are_valid
             && operations_are_valid

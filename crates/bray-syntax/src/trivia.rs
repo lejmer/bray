@@ -98,15 +98,9 @@ mod tests {
 
     #[test]
     fn documentation_comment_trivia_has_distinct_kinds() {
-        let line = SyntaxTrivia::documentation_line_comment(TextRange::new(
-            TextSize::new(0),
-            TextSize::new(8),
-        ));
+        let line = SyntaxTrivia::documentation_line_comment(TextRange::new(TextSize::new(0), TextSize::new(8)));
 
-        let block = SyntaxTrivia::documentation_block_comment(TextRange::new(
-            TextSize::new(9),
-            TextSize::new(20),
-        ));
+        let block = SyntaxTrivia::documentation_block_comment(TextRange::new(TextSize::new(9), TextSize::new(20)));
 
         assert_eq!(line.kind(), SyntaxKind::DocumentationLineCommentTrivia);
         assert_eq!(block.kind(), SyntaxKind::DocumentationBlockCommentTrivia);

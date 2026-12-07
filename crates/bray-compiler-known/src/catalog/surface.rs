@@ -1,13 +1,9 @@
 use std::borrow::Cow;
 
 use bray_source::{SourceId, SourceIdentity};
-use bray_syntax::{
-    PreparsedSyntaxEvent, PreparsedSyntaxFragment, PreparsedSyntaxFragmentError, SyntaxKind,
-};
+use bray_syntax::{PreparsedSyntaxEvent, PreparsedSyntaxFragment, PreparsedSyntaxFragmentError, SyntaxKind};
 
-use super::{
-    CatalogDeclarationKind, CatalogDeclarationSurface, CatalogSourceAnchor, CatalogTypeSurface,
-};
+use super::{CatalogDeclarationKind, CatalogDeclarationSurface, CatalogSourceAnchor, CatalogTypeSurface};
 
 /// One pre-parsed token in a generated catalog surface.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -26,10 +22,7 @@ impl CatalogSurfaceToken {
     }
 
     pub(super) const fn from_static(kind: SyntaxKind, spelling: &'static str) -> Self {
-        Self {
-            kind,
-            spelling: Cow::Borrowed(spelling),
-        }
+        Self { kind, spelling: Cow::Borrowed(spelling) }
     }
 
     /// Returns the token's stable Bray syntax kind.
@@ -206,18 +199,16 @@ fn preparsed_fragment(
 ) -> Result<PreparsedSyntaxFragment, PreparsedSyntaxFragmentError> {
     let source = anchor.source().raw();
 
-    let source_id = SourceId::generated(source)
-        .ok_or(PreparsedSyntaxFragmentError::GeneratedSourceIdOutOfRange)?;
+    let source_id = SourceId::generated(source).ok_or(PreparsedSyntaxFragmentError::GeneratedSourceIdOutOfRange)?;
 
-    let identity = SourceIdentity::generated(source)
-        .ok_or(PreparsedSyntaxFragmentError::GeneratedSourceIdOutOfRange)?;
+    let identity =
+        SourceIdentity::generated(source).ok_or(PreparsedSyntaxFragmentError::GeneratedSourceIdOutOfRange)?;
 
     let events = elements.iter().map(|element| match element {
         CatalogSurfaceElement::EnterNode(kind) => PreparsedSyntaxEvent::EnterNode(*kind),
-        CatalogSurfaceElement::Token(token) => PreparsedSyntaxEvent::Token {
-            kind: token.kind(),
-            text: token.spelling(),
-        },
+        CatalogSurfaceElement::Token(token) => {
+            PreparsedSyntaxEvent::Token { kind: token.kind(), text: token.spelling() }
+        }
         CatalogSurfaceElement::ExitNode(kind) => PreparsedSyntaxEvent::ExitNode(*kind),
     });
 
@@ -263,18 +254,14 @@ fn declaration_signature(elements: &[CatalogSurfaceElement]) -> CatalogDeclarati
                         generic_argument_depth = Some(depth);
                     }
                     (SyntaxKind::TypeExpression, _)
-                        if generic_argument_depth.is_some()
-                            && implementation_parameter_kind.is_none() =>
+                        if generic_argument_depth.is_some() && implementation_parameter_kind.is_none() =>
                     {
-                        implementation_parameter_kind =
-                            Some((CatalogGenericParameterKind::Type, depth));
+                        implementation_parameter_kind = Some((CatalogGenericParameterKind::Type, depth));
                     }
                     (SyntaxKind::Expression, _)
-                        if generic_argument_depth.is_some()
-                            && implementation_parameter_kind.is_none() =>
+                        if generic_argument_depth.is_some() && implementation_parameter_kind.is_none() =>
                     {
-                        implementation_parameter_kind =
-                            Some((CatalogGenericParameterKind::Const, depth));
+                        implementation_parameter_kind = Some((CatalogGenericParameterKind::Const, depth));
                     }
                     (SyntaxKind::ParameterList, 2) => parameter_list_depth = Some(depth),
                     (SyntaxKind::PredicateParameterList, 2) => {
@@ -292,9 +279,7 @@ fn declaration_signature(elements: &[CatalogSurfaceElement]) -> CatalogDeclarati
                     (SyntaxKind::Parameter, 3) if parameter_list_depth == Some(2) => {
                         callable_parameter_depth = Some(depth);
                     }
-                    (SyntaxKind::PredicateParameter, 3)
-                        if predicate_parameter_list_depth == Some(2) =>
-                    {
+                    (SyntaxKind::PredicateParameter, 3) if predicate_parameter_list_depth == Some(2) => {
                         predicate_parameter_depth = Some(depth);
                     }
                     _ => {}
@@ -303,19 +288,14 @@ fn declaration_signature(elements: &[CatalogSurfaceElement]) -> CatalogDeclarati
             CatalogSurfaceElement::Token(token) => {
                 is_static |= depth <= 2 && token.kind() == SyntaxKind::StaticKeyword;
 
-                is_mutable |=
-                    mutable_modifier_depth == Some(depth) && token.kind() == SyntaxKind::MutKeyword;
+                is_mutable |= mutable_modifier_depth == Some(depth) && token.kind() == SyntaxKind::MutKeyword;
 
-                is_positional |=
-                    mutable_modifier_depth == Some(depth) && token.kind() == SyntaxKind::PosKeyword;
+                is_positional |= mutable_modifier_depth == Some(depth) && token.kind() == SyntaxKind::PosKeyword;
 
                 if token.is_identifier()
                     && let Some((kind, _)) = generic_parameter.take()
                 {
-                    generic_parameters.push(CatalogGenericParameter {
-                        kind,
-                        name: token.spelling().to_owned(),
-                    });
+                    generic_parameters.push(CatalogGenericParameter { kind, name: token.spelling().to_owned() });
                 }
 
                 if token.is_identifier() && callable_parameter_depth.is_some() {
@@ -330,16 +310,14 @@ fn declaration_signature(elements: &[CatalogSurfaceElement]) -> CatalogDeclarati
 
                 if token.is_identifier()
                     && let Some((kind, _)) = implementation_parameter_kind
-                    && !implementation_parameter_candidates.iter().any(
-                        |candidate: &CatalogGenericParameter| {
+                    && !implementation_parameter_candidates
+                        .iter()
+                        .any(|candidate: &CatalogGenericParameter| {
                             candidate.kind == kind && candidate.name == token.spelling()
-                        },
-                    )
+                        })
                 {
-                    implementation_parameter_candidates.push(CatalogGenericParameter {
-                        kind,
-                        name: token.spelling().to_owned(),
-                    });
+                    implementation_parameter_candidates
+                        .push(CatalogGenericParameter { kind, name: token.spelling().to_owned() });
                 }
             }
             CatalogSurfaceElement::ExitNode(kind) => {
@@ -355,22 +333,16 @@ fn declaration_signature(elements: &[CatalogSurfaceElement]) -> CatalogDeclarati
                     callable_parameter_depth = None;
                 }
 
-                if *kind == SyntaxKind::PredicateParameter
-                    && predicate_parameter_depth == Some(depth)
-                {
+                if *kind == SyntaxKind::PredicateParameter && predicate_parameter_depth == Some(depth) {
                     predicate_parameter_depth = None;
                 }
 
-                if *kind == SyntaxKind::PredicateParameterList
-                    && predicate_parameter_list_depth == Some(depth)
-                {
+                if *kind == SyntaxKind::PredicateParameterList && predicate_parameter_list_depth == Some(depth) {
                     predicate_parameter_list_depth = None;
                 }
 
-                if matches!(
-                    kind,
-                    SyntaxKind::FieldModifiers | SyntaxKind::PayloadFieldModifiers
-                ) && mutable_modifier_depth == Some(depth)
+                if matches!(kind, SyntaxKind::FieldModifiers | SyntaxKind::PayloadFieldModifiers)
+                    && mutable_modifier_depth == Some(depth)
                 {
                     mutable_modifier_depth = None;
                 }
@@ -380,9 +352,7 @@ fn declaration_signature(elements: &[CatalogSurfaceElement]) -> CatalogDeclarati
                     implementation_parameter_kind = None;
                 }
 
-                if implementation_parameter_kind
-                    .is_some_and(|(_, parameter_depth)| parameter_depth == depth)
-                {
+                if implementation_parameter_kind.is_some_and(|(_, parameter_depth)| parameter_depth == depth) {
                     implementation_parameter_kind = None;
                 }
 
@@ -408,10 +378,7 @@ fn declaration_signature(elements: &[CatalogSurfaceElement]) -> CatalogDeclarati
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        CatalogGenericParameterKind, CatalogSurfaceElement, CatalogSurfaceToken,
-        declaration_signature,
-    };
+    use super::{CatalogGenericParameterKind, CatalogSurfaceElement, CatalogSurfaceToken, declaration_signature};
     use bray_syntax::SyntaxKind;
 
     use crate::COMPILER_KNOWN_CATALOG;
@@ -496,17 +463,11 @@ mod tests {
         assert_eq!(signature.generic_parameters().len(), 2);
         assert_eq!(signature.generic_parameters()[0].name(), "T");
 
-        assert_eq!(
-            signature.generic_parameters()[0].kind(),
-            CatalogGenericParameterKind::Type
-        );
+        assert_eq!(signature.generic_parameters()[0].kind(), CatalogGenericParameterKind::Type);
 
         assert_eq!(signature.generic_parameters()[1].name(), "N");
 
-        assert_eq!(
-            signature.generic_parameters()[1].kind(),
-            CatalogGenericParameterKind::Const
-        );
+        assert_eq!(signature.generic_parameters()[1].kind(), CatalogGenericParameterKind::Const);
     }
 
     #[test]

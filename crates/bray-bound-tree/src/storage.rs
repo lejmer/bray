@@ -22,38 +22,43 @@ mod target;
 mod transition;
 mod value;
 
-pub use value::{ReportDependencies, StorageAddressValue, StorageDependencyCompleteness, StorageMutationTarget, StorageValueBinding, StorageValueRetirement};
-pub use capture::{StorageCapturedEffects, StorageCapturedTransition, StorageDeferredProducer, StorageDeferredTransition, StorageContents, StorageDischarge, StorageEffect, StorageEffectRow,
-    StorageCapturedValue, merge_storage_bindings, merge_storage_contents,
-    selected_storage_values, storage_selector_parent, storage_value_subtree};
+pub use capture::{
+    StorageCapturedEffects, StorageCapturedTransition, StorageCapturedValue, StorageContents, StorageDeferredProducer,
+    StorageDeferredTransition, StorageDischarge, StorageEffect, StorageEffectRow, merge_storage_bindings,
+    merge_storage_contents, selected_storage_values, storage_selector_parent, storage_value_subtree,
+};
+pub use value::{
+    ReportDependencies, StorageAddressValue, StorageDependencyCompleteness, StorageMutationTarget, StorageValueBinding,
+    StorageValueRetirement,
+};
 
 pub use target::{StorageOrigin, StorageTarget};
-pub use transition::{StorageSnapshotRoot, StorageValueBoundary, StorageValueCapture, StorageValueDestination, StorageValueInput, StorageValueTransition, merge_storage_value_captures, merge_storage_value_transitions};
+pub use transition::{
+    StorageSnapshotRoot, StorageValueBoundary, StorageValueCapture, StorageValueDestination, StorageValueInput,
+    StorageValueTransition, merge_storage_value_captures, merge_storage_value_transitions,
+};
 
 pub use builder::{StoragePlanBuildError, StoragePlanBuilder};
 pub use flow::{
-    StorageOutcomeRows,
-    AnalysisEdgeId, AnalysisOperationId, StorageCleanupEntry, StorageCleanupRemainder, StorageCleanupSchedule, StorageExitDecision, StorageExitPoint, StorageFlow, StorageFlowBuildError,
-    StorageOperationDecision, StorageOperationStatus, StorageStateTarget, StorageSuspensionState,
+    AnalysisEdgeId, AnalysisOperationId, StorageCleanupEntry, StorageCleanupRemainder, StorageCleanupSchedule,
+    StorageExitDecision, StorageExitPoint, StorageFlow, StorageFlowBuildError, StorageOperationDecision,
+    StorageOperationStatus, StorageOutcomeRows, StorageStateTarget, StorageSuspensionState,
 };
-pub use liveness::{
-    LastUse, LiveAcrossScope, LiveAcrossSuspension, Liveness, LivenessBuildError, OwnerRetention,
-};
+pub use liveness::{LastUse, LiveAcrossScope, LiveAcrossSuspension, Liveness, LivenessBuildError, OwnerRetention};
 pub use model::{
-    BorrowCapabilityId, StorageAccess, StorageAccessId, StorageAccessRoot, StorageAlternativeId,
-    StorageIdentity, StorageIdentityId, StorageProjection, StorageRelationship,
+    BorrowCapabilityId, StorageAccess, StorageAccessId, StorageAccessRoot, StorageAlternativeId, StorageIdentity,
+    StorageIdentityId, StorageProjection, StorageRelationship,
 };
-pub use observation::{StorageCleanupAction, StorageCleanupActionKind, StorageCompletion, StorageFailureWrites, StorageMutation, StorageObservationKind, StorageObservationTransition, StorageObservedTarget, StorageTaskOutcome};
-pub use parts::{
-    StorageCleanupPart, StorageCleanupProjection, StorageCleanupProjectionKind, StorageProtocolCall,
+pub use observation::{
+    StorageCleanupAction, StorageCleanupActionKind, StorageCompletion, StorageFailureWrites, StorageMutation,
+    StorageObservationKind, StorageObservationTransition, StorageObservedTarget, StorageTaskOutcome,
 };
+pub use parts::{StorageCleanupPart, StorageCleanupProjection, StorageCleanupProjectionKind, StorageProtocolCall};
 pub use plan::{
-    BorrowCapabilityOrigin, PlannedBorrowCapability, StorageAccessPlan, StorageAccessPlanRole, StorageAccessPurpose, StorageValueConsumptionPhase,
-    StorageAlternative, StorageBinding, StorageBindingTarget, StoragePlan,
+    BorrowCapabilityOrigin, PlannedBorrowCapability, StorageAccessPlan, StorageAccessPlanRole, StorageAccessPurpose,
+    StorageAlternative, StorageBinding, StorageBindingTarget, StoragePlan, StorageValueConsumptionPhase,
 };
-pub use replacement::{
-    StorageReplacementDecision, StorageReplacementState,
-};
+pub use replacement::{StorageReplacementDecision, StorageReplacementState};
 pub use scope::{
     StorageScope, StorageScopeBuildError, StorageScopeOwners, scoped_exit_completes_result,
     storage_expression_republishes_destructor_receiver, storage_identity_is_destructor_receiver,

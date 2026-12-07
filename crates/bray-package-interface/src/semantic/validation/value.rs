@@ -1,6 +1,5 @@
 use bray_symbols::{
-    DependencyCallOutput, DependencyRequirement, DependencySubjectRoot, SemanticValue,
-    SemanticReference,
+    DependencyCallOutput, DependencyRequirement, DependencySubjectRoot, SemanticReference, SemanticValue,
 };
 
 use crate::{
@@ -74,20 +73,30 @@ impl InterfaceSemantics {
                 validate_owned_result(&outcome.ownership, limits)?;
             }
 
-            let storage_rows = contract.captured_values().iter().map(|outcome| {
-                (outcome.references.as_ref(), outcome.stored_values.as_ref())
-            }).chain(contract.failure_outcomes().into_iter().flatten().map(|outcome| {
-                (outcome.references.as_ref(), outcome.stored_values.as_ref())
-            }));
+            let storage_rows = contract
+                .captured_values()
+                .iter()
+                .map(|outcome| (outcome.references.as_ref(), outcome.stored_values.as_ref()))
+                .chain(
+                    contract
+                        .failure_outcomes()
+                        .into_iter()
+                        .flatten()
+                        .map(|outcome| (outcome.references.as_ref(), outcome.stored_values.as_ref())),
+                );
 
             // Decoding sorts these sets but does not merge them, so a repeated destination or a
             // relation repeated with another provenance is a contradiction.
             for (references, stored_values) in storage_rows.clone() {
                 let origin = |relation: &bray_symbols::DependencyBorrowRelation<_, _>| {
-                    relation.clone().with_provenance(bray_symbols::DependencyReferenceProvenance::Alternatives)
+                    relation
+                        .clone()
+                        .with_provenance(bray_symbols::DependencyReferenceProvenance::Alternatives)
                 };
 
-                if stored_values.windows(2).any(|pair| pair[0].destination() == pair[1].destination())
+                if stored_values
+                    .windows(2)
+                    .any(|pair| pair[0].destination() == pair[1].destination())
                     || references.windows(2).any(|pair| origin(&pair[0]) == origin(&pair[1]))
                 {
                     return Err(invalid_dependency());
@@ -96,33 +105,52 @@ impl InterfaceSemantics {
 
             for stored in storage_rows.clone().flat_map(|(_, stored)| stored) {
                 for (endpoint, destination) in std::iter::once((stored.destination(), true))
-                    .chain(stored.sources().iter().map(|source| (source, false))) {
+                    .chain(stored.sources().iter().map(|source| (source, false)))
+                {
                     let root = endpoint.subject().subject_root();
 
-                    if !(matches!(root, DependencySubjectRoot::Receiver | DependencySubjectRoot::Parameter(_)
-                            | DependencySubjectRoot::ProductStatic(_) | DependencySubjectRoot::ExactThreadStatic(_)
-                            | DependencySubjectRoot::StaticInstance(..))
-                        || destination && matches!(root, DependencySubjectRoot::Result)) {
-                        return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Dependency));
+                    if !(matches!(
+                        root,
+                        DependencySubjectRoot::Receiver
+                            | DependencySubjectRoot::Parameter(_)
+                            | DependencySubjectRoot::ProductStatic(_)
+                            | DependencySubjectRoot::ExactThreadStatic(_)
+                            | DependencySubjectRoot::StaticInstance(..)
+                    ) || destination && matches!(root, DependencySubjectRoot::Result))
+                    {
+                        return Err(crate::semantic::codec::invalid_value(
+                            crate::InterfaceValidationField::Dependency,
+                        ));
                     }
 
                     limits.check(InterfaceLimit::SemanticTypeDepth, u64::from(endpoint.dereferences()))?;
 
                     if u64::from(endpoint.dereferences()) > bray_symbols::EXECUTION_CONDITION_WORK_LIMIT as u64 {
-                        return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Dependency));
+                        return Err(crate::semantic::codec::invalid_value(
+                            crate::InterfaceValidationField::Dependency,
+                        ));
                     }
                 }
             }
 
-            if !contract.cell_changes().all(bray_symbols::DependencyStorageEffect::is_cell_change)
-                || contract.effects().iter().any(bray_symbols::DependencyStorageEffect::is_discharge)
+            if !contract
+                .cell_changes()
+                .all(bray_symbols::DependencyStorageEffect::is_cell_change)
+                || contract
+                    .effects()
+                    .iter()
+                    .any(bray_symbols::DependencyStorageEffect::is_discharge)
             {
-                return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Dependency));
+                return Err(crate::semantic::codec::invalid_value(
+                    crate::InterfaceValidationField::Dependency,
+                ));
             }
 
             for effect in contract.effects().iter().chain(contract.cell_changes()) {
                 if !effect.is_valid_route() {
-                    return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Dependency));
+                    return Err(crate::semantic::codec::invalid_value(
+                        crate::InterfaceValidationField::Dependency,
+                    ));
                 }
             }
         }
@@ -181,7 +209,9 @@ impl InterfaceSemantics {
         symbol_count: usize,
         dependency_count: usize,
     ) -> Result<(), InterfaceValidationError> {
-        values.iter().try_for_each(|value| self.validate_references(value, symbol_count, dependency_count))
+        values
+            .iter()
+            .try_for_each(|value| self.validate_references(value, symbol_count, dependency_count))
     }
 }
 
@@ -213,9 +243,9 @@ fn validate_dependency_requirement(
     limits.check(InterfaceLimit::SemanticTypeDepth, depth)?;
 
     let nested = |requirements: &[DependencyRequirement<InterfaceIds>], scopes: &mut Vec<usize>| {
-        requirements.iter().try_for_each(|nested| {
-            validate_dependency_requirement(nested, depth.saturating_add(1), limits, scopes)
-        })
+        requirements
+            .iter()
+            .try_for_each(|nested| validate_dependency_requirement(nested, depth.saturating_add(1), limits, scopes))
     };
 
     match requirement {
@@ -256,7 +286,10 @@ fn validate_dependency_requirement(
             }
 
             for input in inputs.iter() {
-                if !matches!(input.root(), DependencySubjectRoot::Receiver | DependencySubjectRoot::Parameter(_)) {
+                if !matches!(
+                    input.root(),
+                    DependencySubjectRoot::Receiver | DependencySubjectRoot::Parameter(_)
+                ) {
                     return Err(invalid_dependency());
                 }
 
@@ -279,9 +312,8 @@ fn validate_type_depth(
     semantics: &InterfaceSemantics,
     limits: InterfaceValidationLimits,
 ) -> Result<(), InterfaceValidationError> {
-    let depth = interface_type_graph_depth(&semantics.types).map_err(|_| {
-        crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Constant)
-    })?;
+    let depth = interface_type_graph_depth(&semantics.types)
+        .map_err(|_| crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Constant))?;
 
     limits.check(InterfaceLimit::SemanticTypeDepth, depth)
 }
@@ -292,9 +324,7 @@ pub(in crate::semantic) enum InterfaceTypeGraphError {
     Cycle,
 }
 
-pub(in crate::semantic) fn interface_type_graph_depth(
-    types: &[InterfaceType],
-) -> Result<u64, InterfaceTypeGraphError> {
+pub(in crate::semantic) fn interface_type_graph_depth(types: &[InterfaceType]) -> Result<u64, InterfaceTypeGraphError> {
     #[derive(Clone, Copy)]
     enum VisitState {
         Unvisited,
@@ -378,9 +408,7 @@ fn direct_type_children(ty: &InterfaceType) -> Vec<InterfaceTypeId> {
         | InterfaceType::Slice(element)
         | InterfaceType::Generator(element)
         | InterfaceType::Nullable(element)
-        | InterfaceType::Borrow {
-            target: element, ..
-        } => vec![*element],
+        | InterfaceType::Borrow { target: element, .. } => vec![*element],
         InterfaceType::OwnedIndirection { storage, target } => vec![*storage, *target],
         InterfaceType::Callable(callable) => callable
             .parameters()
@@ -401,16 +429,13 @@ fn direct_type_children(ty: &InterfaceType) -> Vec<InterfaceTypeId> {
 #[cfg(test)]
 mod tests {
     use crate::{
-        InterfaceConstantProjection, InterfaceConstantTerm, InterfaceConstantTermId,
-        InterfaceConstantValue, InterfaceConstantValueId, InterfaceConstantValueKind, InterfaceType,
-        InterfaceTypeId,
+        InterfaceConstantProjection, InterfaceConstantTerm, InterfaceConstantTermId, InterfaceConstantValue,
+        InterfaceConstantValueId, InterfaceConstantValueKind, InterfaceType, InterfaceTypeId,
     };
-    use bray_symbols::{DependencyWitnessCarrier, IntegerConstant};
     use crate::{InterfaceDependencyContract, InterfaceSemantics, InterfaceValidationLimits};
+    use bray_symbols::{DependencyProjection, DependencyRequirement, DependencySubject, DependencySubjectRoot as Root};
     use bray_symbols::{DependencyStoredValue, DependencyStoredValuePath, SymbolOrdinal};
-    use bray_symbols::{
-        DependencyProjection, DependencyRequirement, DependencySubject, DependencySubjectRoot as Root,
-    };
+    use bray_symbols::{DependencyWitnessCarrier, IntegerConstant};
 
     #[test]
     fn stored_values_require_physical_input_and_output_roots() {
@@ -423,16 +448,32 @@ mod tests {
             let path = |root| DependencyStoredValuePath::new(DependencySubject::new(root, []), 0);
 
             let semantics = InterfaceSemantics {
-                dependency_contracts: vec![InterfaceDependencyContract::new([])
-                    .with_captured_values([crate::InterfaceNormalOutcome::new(None, [])
-                        .with_storage([], [DependencyStoredValue::new(path(destination), [path(source)], true)])])].into(),
+                dependency_contracts: vec![InterfaceDependencyContract::new([]).with_captured_values([
+                    crate::InterfaceNormalOutcome::new(None, []).with_storage(
+                        [],
+                        [DependencyStoredValue::new(
+                            path(destination),
+                            [path(source)],
+                            true,
+                        )],
+                    ),
+                ])]
+                .into(),
                 ..InterfaceSemantics::default()
             };
 
             let result = semantics.validate_value_graph(0, 0, InterfaceValidationLimits::default());
 
-            if valid { assert_eq!(result, Ok(())); }
-            else { assert_eq!(result, Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Dependency))); }
+            if valid {
+                assert_eq!(result, Ok(()));
+            } else {
+                assert_eq!(
+                    result,
+                    Err(crate::semantic::codec::invalid_value(
+                        crate::InterfaceValidationField::Dependency
+                    ))
+                );
+            }
         }
     }
 
@@ -447,13 +488,23 @@ mod tests {
         let result = DependencySubject::new(Root::Result, []);
         let path = |subject| DependencyStoredValuePath::new(subject, 0);
         let stored = |source| DependencyStoredValue::new(path(result.clone()), [path(parameter(source))], true);
-        let relation = DependencyBorrowRelation::new(Some(parameter(0)), result.clone(), DependencyReferenceKind::Borrow);
-        let payload = |complete| CapturedReportPayload { destination: result.clone(), requirements: [].into(), complete };
 
-        let validate = |outcome: crate::InterfaceNormalOutcome| InterfaceSemantics {
-            dependency_contracts: vec![InterfaceDependencyContract::new([]).with_captured_values([outcome])].into(),
-            ..InterfaceSemantics::default()
-        }.validate_value_graph(0, 0, InterfaceValidationLimits::default());
+        let relation =
+            DependencyBorrowRelation::new(Some(parameter(0)), result.clone(), DependencyReferenceKind::Borrow);
+
+        let payload = |complete| CapturedReportPayload {
+            destination: result.clone(),
+            requirements: [].into(),
+            complete,
+        };
+
+        let validate = |outcome: crate::InterfaceNormalOutcome| {
+            InterfaceSemantics {
+                dependency_contracts: vec![InterfaceDependencyContract::new([]).with_captured_values([outcome])].into(),
+                ..InterfaceSemantics::default()
+            }
+            .validate_value_graph(0, 0, InterfaceValidationLimits::default())
+        };
 
         let valid = crate::InterfaceNormalOutcome::new(None, [])
             .with_report_payloads([payload(true)])
@@ -465,8 +516,12 @@ mod tests {
 
         writes.bindings = [
             (parameter(0), CapturedValueTemplate::Unknown),
-            (parameter(0), CapturedValueTemplate::Deferred { alternatives: [].into(), unknown: true }),
-        ].into();
+            (
+                parameter(0),
+                CapturedValueTemplate::Deferred { alternatives: [].into(), unknown: true },
+            ),
+        ]
+        .into();
 
         let mut payloads = valid.clone();
 
@@ -478,7 +533,11 @@ mod tests {
 
         let mut references = valid.clone();
 
-        references.references = [relation.clone().with_provenance(DependencyReferenceProvenance::Exact), relation].into();
+        references.references = [
+            relation.clone().with_provenance(DependencyReferenceProvenance::Exact),
+            relation,
+        ]
+        .into();
 
         let mut ownership = valid;
 
@@ -487,46 +546,38 @@ mod tests {
         for outcome in [writes, payloads, stored_values, references, ownership] {
             assert_eq!(
                 validate(outcome),
-                Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Dependency)),
+                Err(crate::semantic::codec::invalid_value(
+                    crate::InterfaceValidationField::Dependency
+                )),
             );
         }
     }
 
     #[test]
     fn owned_transfer_outputs_reject_computation_even_without_a_callable() {
-
         let input = InterfaceConstantTermId::new(0);
 
         for (projection, valid) in [
-            (
-                InterfaceConstantProjection::TupleElement(SymbolOrdinal::new(0)),
-                true,
-            ),
-            (
-                InterfaceConstantProjection::ArrayElementOrdinal(SymbolOrdinal::new(0)),
-                true,
-            ),
+            (InterfaceConstantProjection::TupleElement(SymbolOrdinal::new(0)), true),
+            (InterfaceConstantProjection::ArrayElementOrdinal(SymbolOrdinal::new(0)), true),
             (InterfaceConstantProjection::NullableValue, true),
             (InterfaceConstantProjection::ArrayElement(input), false),
-            (
-                InterfaceConstantProjection::ArraySlice {
-                    lower: None,
-                    upper: None,
-                },
-                false,
-            ),
+            (InterfaceConstantProjection::ArraySlice { lower: None, upper: None }, false),
         ] {
             let semantics = InterfaceSemantics {
                 constant_terms: vec![InterfaceConstantTerm::CallableArgument(SymbolOrdinal::new(
                     0,
                 ))]
                 .into(),
-                dependency_contracts: vec![InterfaceDependencyContract::new([])
-                    .with_captured_values([crate::InterfaceNormalOutcome::new(None, []).with_ownership(
-                        bray_symbols::DependencyOwnedResult::Transfer(
-                            bray_symbols::DependencyOwnedTransfer::new(input, [projection]),
-                        ),
-                    )])].into(),
+                dependency_contracts: vec![InterfaceDependencyContract::new([]).with_captured_values([
+                    crate::InterfaceNormalOutcome::new(None, []).with_ownership(
+                        bray_symbols::DependencyOwnedResult::Transfer(bray_symbols::DependencyOwnedTransfer::new(
+                            input,
+                            [projection],
+                        )),
+                    ),
+                ])]
+                .into(),
                 ..InterfaceSemantics::default()
             };
 
@@ -541,31 +592,20 @@ mod tests {
 
     #[test]
     fn carrier_array_paths_require_fixed_unsigned_ordinals() {
-
         for (kind, dynamic, valid) in [
-            (
-                InterfaceConstantValueKind::Integer(IntegerConstant::from_u64(0)),
-                false,
-                true,
-            ),
+            (InterfaceConstantValueKind::Integer(IntegerConstant::from_u64(0)), false, true),
             (
                 InterfaceConstantValueKind::Integer(IntegerConstant::from_u64(u64::from(u32::MAX))),
                 false,
                 true,
             ),
             (
-                InterfaceConstantValueKind::Integer(IntegerConstant::from_u64(
-                    u64::from(u32::MAX) + 1,
-                )),
+                InterfaceConstantValueKind::Integer(IntegerConstant::from_u64(u64::from(u32::MAX) + 1)),
                 false,
                 false,
             ),
             (InterfaceConstantValueKind::Boolean(false), false, false),
-            (
-                InterfaceConstantValueKind::Integer(IntegerConstant::from_u64(0)),
-                true,
-                false,
-            ),
+            (InterfaceConstantValueKind::Integer(IntegerConstant::from_u64(0)), true, false),
         ] {
             let term = if dynamic {
                 InterfaceConstantTerm::CallableArgument(SymbolOrdinal::new(0))
@@ -575,17 +615,16 @@ mod tests {
 
             let semantics = InterfaceSemantics {
                 types: vec![InterfaceType::Tuple([].into())].into(),
-                constant_values: vec![InterfaceConstantValue::new(InterfaceTypeId::new(0), kind)]
-                    .into(),
+                constant_values: vec![InterfaceConstantValue::new(InterfaceTypeId::new(0), kind)].into(),
                 constant_terms: vec![term].into(),
-                dependency_contracts: vec![InterfaceDependencyContract::new([]).with_captured_values([crate::InterfaceNormalOutcome::new(None, []).with_carriers([
-                    DependencyWitnessCarrier::new(
+                dependency_contracts: vec![InterfaceDependencyContract::new([]).with_captured_values([
+                    crate::InterfaceNormalOutcome::new(None, []).with_carriers([DependencyWitnessCarrier::new(
                         InterfaceConstantTermId::new(0),
-                        [DependencyProjection::Element(
-                            InterfaceConstantTermId::new(0),
-                        )],
-                    ),
-                ])])]
+                        [DependencyProjection::Element(InterfaceConstantTermId::new(
+                            0,
+                        ))],
+                    )]),
+                ])]
                 .into(),
                 ..InterfaceSemantics::default()
             };
@@ -602,15 +641,11 @@ mod tests {
     #[test]
     fn dependency_variables_must_address_an_enclosing_equation() {
         for (depth, ordinal, valid) in [(0, 0, true), (1, 0, false), (0, 1, false)] {
-            let variable =
-                DependencyRequirement::variable(depth, SymbolOrdinal::new(ordinal));
+            let variable = DependencyRequirement::variable(depth, SymbolOrdinal::new(ordinal));
 
             let semantics = InterfaceSemantics {
                 dependency_contracts: vec![InterfaceDependencyContract::new([
-                    DependencyRequirement::fixed_point(
-                        [vec![variable.clone()]],
-                        [variable],
-                    ),
+                    DependencyRequirement::fixed_point([vec![variable.clone()]], [variable]),
                 ])]
                 .into(),
                 ..InterfaceSemantics::default()
@@ -659,7 +694,9 @@ fn validate_owned_result(
         match result {
             bray_symbols::DependencyOwnedResult::Transfer(transfer) => {
                 if transfer.output().iter().any(selects_element) {
-                    return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference));
+                    return Err(crate::semantic::codec::invalid_value(
+                        crate::InterfaceValidationField::Reference,
+                    ));
                 }
 
                 let mut masks = vec![(transfer.preservation(), depth.saturating_add(1))];
@@ -670,18 +707,17 @@ fn validate_owned_result(
 
                     for (projection, child) in mask.children() {
                         if selects_element(projection) {
-                            return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference));
+                            return Err(crate::semantic::codec::invalid_value(
+                                crate::InterfaceValidationField::Reference,
+                            ));
                         }
 
                         masks.push((child, depth.saturating_add(1)));
                     }
                 }
             }
-            bray_symbols::DependencyOwnedResult::Case { result, .. } => {
-                pending.push((result, depth.saturating_add(1)))
-            }
-            bray_symbols::DependencyOwnedResult::All(values)
-            | bray_symbols::DependencyOwnedResult::Choice(values) => {
+            bray_symbols::DependencyOwnedResult::Case { result, .. } => pending.push((result, depth.saturating_add(1))),
+            bray_symbols::DependencyOwnedResult::All(values) | bray_symbols::DependencyOwnedResult::Choice(values) => {
                 pending.extend(values.iter().map(|value| (value, depth.saturating_add(1))))
             }
         }
@@ -691,5 +727,8 @@ fn validate_owned_result(
 }
 
 const fn selects_element(projection: &InterfaceConstantProjection) -> bool {
-    matches!(projection, InterfaceConstantProjection::ArrayElement(_) | InterfaceConstantProjection::ArraySlice { .. })
+    matches!(
+        projection,
+        InterfaceConstantProjection::ArrayElement(_) | InterfaceConstantProjection::ArraySlice { .. }
+    )
 }

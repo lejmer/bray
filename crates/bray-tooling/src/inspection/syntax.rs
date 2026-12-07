@@ -1,20 +1,16 @@
 use bray_compilation::Compilation;
 use bray_parser::SourceUnitSyntaxResult;
 use bray_source::{LineIndex, SourceSnapshot, SourceStore, TextSizeOverflow};
-use bray_syntax::{
-    SourceUnitSyntax, SyntaxToken, SyntaxWalkControl, SyntaxWalkEvent, walk_source_unit,
-};
+use bray_syntax::{SourceUnitSyntax, SyntaxToken, SyntaxWalkControl, SyntaxWalkEvent, walk_source_unit};
 use serde::Serialize;
 
 use crate::OutputFormat;
 use crate::inspection::{
-    InspectionOutput, InspectionTrivia, TreeWriter, escaped_text, location_for_range,
-    location_range_text, push_indented_report_value, push_report_value, push_text_diagnostic,
-    quoted_text, range_text, render_pretty_json, trivia_entries, trivia_summary,
+    InspectionOutput, InspectionTrivia, TreeWriter, escaped_text, location_for_range, location_range_text,
+    push_indented_report_value, push_report_value, push_text_diagnostic, quoted_text, range_text, render_pretty_json,
+    trivia_entries, trivia_summary,
 };
-use crate::output::{
-    DiagnosticJson, SourceLocationOutput, SourceOriginOutput, TextRangeOutput, diagnostic_jsons,
-};
+use crate::output::{DiagnosticJson, SourceLocationOutput, SourceOriginOutput, TextRangeOutput, diagnostic_jsons};
 
 #[derive(Debug)]
 pub(crate) enum SyntaxInspectionRenderError {
@@ -31,8 +27,7 @@ pub(crate) fn render_syntax_inspection(
 
     let stdout = match output_format {
         OutputFormat::Text => render_text_report(&report),
-        OutputFormat::Json => render_pretty_json(&report)
-            .map_err(|error| SyntaxInspectionRenderError::Json(error))?,
+        OutputFormat::Json => render_pretty_json(&report).map_err(|error| SyntaxInspectionRenderError::Json(error))?,
     };
 
     Ok(InspectionOutput::new(stdout, diagnostics))
@@ -55,11 +50,7 @@ impl SyntaxInspectionReport {
                 .source_unit_syntax(snapshot.source_id())
                 .expect("retained syntax.rs relationships must provide SourceMismatch");
 
-            sources.push(SyntaxInspectionSource::from_result(
-                snapshot,
-                result,
-                compilation.sources(),
-            )?);
+            sources.push(SyntaxInspectionSource::from_result(snapshot, result, compilation.sources())?);
         }
 
         Ok(Self {
@@ -98,11 +89,9 @@ impl SyntaxInspectionSource {
             "syntax inspection must retain its parsed source"
         );
 
-        let line_index = LineIndex::new(snapshot.text())
-            .map_err(SyntaxInspectionRenderError::SourceIndexOverflow)?;
+        let line_index = LineIndex::new(snapshot.text()).map_err(SyntaxInspectionRenderError::SourceIndexOverflow)?;
 
-        let (tree, node_count, token_count) =
-            syntax_tree_elements(snapshot, &line_index, result.source_unit());
+        let (tree, node_count, token_count) = syntax_tree_elements(snapshot, &line_index, result.source_unit());
 
         let origin = SourceOriginOutput::from_origin(snapshot.origin());
         let display_name = origin.display_name().to_owned();
@@ -148,11 +137,7 @@ enum SyntaxInspectionElement {
 }
 
 impl SyntaxInspectionElement {
-    fn node(
-        snapshot: &SourceSnapshot,
-        line_index: &LineIndex,
-        node: bray_syntax::SyntaxNodeView<'_>,
-    ) -> Self {
+    fn node(snapshot: &SourceSnapshot, line_index: &LineIndex, node: bray_syntax::SyntaxNodeView<'_>) -> Self {
         let range = node.full_range();
 
         let location = location_for_range(snapshot, line_index, range)
@@ -213,20 +198,14 @@ impl SyntaxInspectionElement {
 
     fn text_line(&self) -> String {
         match self {
-            Self::Node {
-                kind,
-                span,
-                location,
-                recovered,
-                ..
-            } => {
-                let recovery = if *recovered { " [recovered]" } else { "" };
+            Self::Node { kind, span, location, recovered, .. } => {
+                let recovery = if *recovered {
+                    " [recovered]"
+                } else {
+                    ""
+                };
 
-                format!(
-                    "{kind} {} @{}{recovery}",
-                    location_range_text(*location),
-                    range_text(*span)
-                )
+                format!("{kind} {} @{}{recovery}", location_range_text(*location), range_text(*span))
             }
             Self::Token {
                 kind,
@@ -238,7 +217,12 @@ impl SyntaxInspectionElement {
                 trailing_trivia,
                 ..
             } => {
-                let recovery = if *missing { " [missing]" } else { "" };
+                let recovery = if *missing {
+                    " [missing]"
+                } else {
+                    ""
+                };
+
                 let trivia = trivia_summary(leading_trivia, trailing_trivia);
 
                 format!(
@@ -284,20 +268,14 @@ fn syntax_tree_elements(
         SyntaxWalkControl::Continue
     });
 
-    assert!(
-        stack.is_empty(),
-        "syntax traversal must exit every entered node"
-    );
+    assert!(stack.is_empty(), "syntax traversal must exit every entered node");
 
     let root = root.expect("syntax traversal must produce its source root");
 
     (root, node_count, token_count)
 }
 
-fn finish_node(
-    stack: &mut Vec<SyntaxInspectionElement>,
-    root: &mut Option<SyntaxInspectionElement>,
-) {
+fn finish_node(stack: &mut Vec<SyntaxInspectionElement>, root: &mut Option<SyntaxInspectionElement>) {
     let node = stack
         .pop()
         .expect("retained syntax.rs relationships must provide TreeStructure");
@@ -399,8 +377,8 @@ mod tests {
 
         assert!(diagnostics.has_errors());
 
-        let json: serde_json::Value = serde_json::from_str(&stdout)
-            .unwrap_or_else(|error| panic!("syntax inspection should be JSON: {error:?}"));
+        let json: serde_json::Value =
+            serde_json::from_str(&stdout).unwrap_or_else(|error| panic!("syntax inspection should be JSON: {error:?}"));
 
         let tree = &json["sources"][0]["tree"];
         let tokens = descendant_tokens(tree);
@@ -441,8 +419,8 @@ mod tests {
 
         assert!(diagnostics.has_errors());
 
-        let json: serde_json::Value = serde_json::from_str(&stdout)
-            .unwrap_or_else(|error| panic!("syntax inspection should be JSON: {error:?}"));
+        let json: serde_json::Value =
+            serde_json::from_str(&stdout).unwrap_or_else(|error| panic!("syntax inspection should be JSON: {error:?}"));
 
         let tree = &json["sources"][0]["tree"];
 

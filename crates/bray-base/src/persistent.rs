@@ -26,7 +26,14 @@ struct Node<K, V> {
 
 impl<K: Ord, V> Node<K, V> {
     fn leaf(key: K, value: V, priority: u64) -> Self {
-        Self { key, value, priority, size: 1, left: None, right: None }
+        Self {
+            key,
+            value,
+            priority,
+            size: 1,
+            left: None,
+            right: None,
+        }
     }
 
     /// Whether this node sits above a node with the given priority and key.
@@ -99,7 +106,9 @@ fn priority<K: Hash + ?Sized>(key: &K) -> u64 {
 
 /// Splits a subtree that does not contain the key into its smaller and larger keys.
 fn split<K: Ord + Clone, V: Clone>(link: Link<K, V>, key: &K) -> (Link<K, V>, Link<K, V>) {
-    let Some(mut node) = link else { return (None, None) };
+    let Some(mut node) = link else {
+        return (None, None);
+    };
 
     let edited = Arc::make_mut(&mut node);
 
@@ -232,7 +241,10 @@ fn find<'a, K: Borrow<Q>, V, Q: Ord + ?Sized>(mut link: &'a Link<K, V>, key: &Q)
     None
 }
 
-fn find_mut<'a, K: Ord + Clone + Borrow<Q>, V: Clone, Q: Ord + ?Sized>(link: &'a mut Link<K, V>, key: &Q) -> Option<&'a mut V> {
+fn find_mut<'a, K: Ord + Clone + Borrow<Q>, V: Clone, Q: Ord + ?Sized>(
+    link: &'a mut Link<K, V>,
+    key: &Q,
+) -> Option<&'a mut V> {
     find(link, key)?;
 
     let mut link = link;
@@ -295,7 +307,9 @@ impl<'a, K: Ord> Window<'a, K> {
     }
 
     fn each<V>(self, link: &'a Link<K, V>, visit: &mut dyn FnMut(&'a K, &'a V) -> bool) -> bool {
-        let Some(node) = self.root(link) else { return true };
+        let Some(node) = self.root(link) else {
+            return true;
+        };
 
         self.below(&node.key).each(&node.left, visit)
             && visit(&node.key, &node.value)
@@ -452,11 +466,16 @@ impl<K: Ord, V: PartialEq> PersistentMap<K, V> {
     pub fn differences<'a>(&'a self, other: &'a Self) -> Vec<Difference<'a, K, V>> {
         let mut found = Vec::new();
 
-        differences(Window { lower: None, upper: None }, &self.root, &other.root, &mut |difference| {
-            found.push(difference);
+        differences(
+            Window { lower: None, upper: None },
+            &self.root,
+            &other.root,
+            &mut |difference| {
+                found.push(difference);
 
-            true
-        });
+                true
+            },
+        );
 
         found
     }
@@ -505,15 +524,18 @@ impl<K: Ord + Clone + Hash, V: Clone> PersistentMap<K, V> {
     where
         V: PartialEq,
     {
-        let edits = self.iter().filter_map(|(key, value)| {
-            let mut edited = value.clone();
+        let edits = self
+            .iter()
+            .filter_map(|(key, value)| {
+                let mut edited = value.clone();
 
-            if !keep(key, &mut edited) {
-                return Some((key.clone(), None));
-            }
+                if !keep(key, &mut edited) {
+                    return Some((key.clone(), None));
+                }
 
-            (edited != *value).then(|| (key.clone(), Some(edited)))
-        }).collect::<Vec<_>>();
+                (edited != *value).then(|| (key.clone(), Some(edited)))
+            })
+            .collect::<Vec<_>>();
 
         for (key, edited) in edits {
             match edited {
@@ -584,7 +606,9 @@ impl<K: Hash, V: Hash> Hash for PersistentMap<K, V> {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
         self.len().hash(state);
 
-        for entry in self { entry.hash(state); }
+        for entry in self {
+            entry.hash(state);
+        }
     }
 }
 
@@ -627,7 +651,11 @@ struct Pending<'a, K, V> {
 
 impl<K, V> Clone for Pending<'_, K, V> {
     fn clone(&self) -> Self {
-        Self { inline: self.inline, length: self.length, spilled: self.spilled.clone() }
+        Self {
+            inline: self.inline,
+            length: self.length,
+            spilled: self.spilled.clone(),
+        }
     }
 }
 
@@ -664,7 +692,10 @@ pub struct Iter<'a, K, V> {
 
 impl<K, V> Clone for Iter<'_, K, V> {
     fn clone(&self) -> Self {
-        Self { stack: self.stack.clone(), remaining: self.remaining }
+        Self {
+            stack: self.stack.clone(),
+            remaining: self.remaining,
+        }
     }
 }
 
@@ -694,7 +725,11 @@ impl<'a, K, V> Iterator for Iter<'a, K, V> {
     }
 
     fn size_hint(&self) -> (usize, Option<usize>) {
-        if self.remaining == usize::MAX { (0, None) } else { (self.remaining, Some(self.remaining)) }
+        if self.remaining == usize::MAX {
+            (0, None)
+        } else {
+            (self.remaining, Some(self.remaining))
+        }
     }
 }
 
@@ -724,7 +759,9 @@ impl<K: Clone, V: Clone> IntoIterator for PersistentMap<K, V> {
                 stack.push((node.key, node.value, node.right));
             }
 
-            let Some((key, value, right)) = stack.pop() else { break };
+            let Some((key, value, right)) = stack.pop() else {
+                break;
+            };
 
             entries.push((key, value));
             link = right;
@@ -777,10 +814,13 @@ impl<K> PersistentSet<K> {
 impl<K: Ord> PersistentSet<K> {
     /// Keys of this set that the other set lacks.
     pub fn difference<'a>(&'a self, other: &'a Self) -> impl Iterator<Item = &'a K> {
-        self.0.differences(&other.0).into_iter().filter_map(|difference| match difference {
-            Difference::Left(key, _) => Some(key),
-            Difference::Right(..) | Difference::Both(..) => None,
-        })
+        self.0
+            .differences(&other.0)
+            .into_iter()
+            .filter_map(|difference| match difference {
+                Difference::Left(key, _) => Some(key),
+                Difference::Right(..) | Difference::Both(..) => None,
+            })
     }
 }
 
@@ -805,10 +845,15 @@ impl<K: Ord + Clone + Hash> PersistentSet<K> {
 
     /// Adds the keys of the other set and reports whether any was missing.
     pub fn union_with(&mut self, other: &Self) -> bool {
-        let added = self.0.differences(&other.0).into_iter().filter_map(|difference| match difference {
-            Difference::Right(key, ()) => Some(key.clone()),
-            Difference::Left(..) | Difference::Both(..) => None,
-        }).collect::<Vec<_>>();
+        let added = self
+            .0
+            .differences(&other.0)
+            .into_iter()
+            .filter_map(|difference| match difference {
+                Difference::Right(key, ()) => Some(key.clone()),
+                Difference::Left(..) | Difference::Both(..) => None,
+            })
+            .collect::<Vec<_>>();
 
         let changed = !added.is_empty();
 
@@ -904,8 +949,14 @@ mod tests {
         assert_eq!(*map, rebuilt);
     }
 
-    fn expected_differences(left: &BTreeMap<u64, u64>, right: &BTreeMap<u64, u64>) -> Vec<(u64, Option<u64>, Option<u64>)> {
-        left.keys().chain(right.keys()).collect::<BTreeSet<_>>().into_iter()
+    fn expected_differences(
+        left: &BTreeMap<u64, u64>,
+        right: &BTreeMap<u64, u64>,
+    ) -> Vec<(u64, Option<u64>, Option<u64>)> {
+        left.keys()
+            .chain(right.keys())
+            .collect::<BTreeSet<_>>()
+            .into_iter()
             .map(|key| (*key, left.get(key).copied(), right.get(key).copied()))
             .filter(|(_, left, right)| left != right)
             .collect()
@@ -959,11 +1010,15 @@ mod tests {
             assert_matches(&original, &original_model);
             assert_matches(&map, &model);
 
-            let differences = original.differences(&map).into_iter().map(|difference| match difference {
-                Difference::Left(key, value) => (*key, Some(*value), None),
-                Difference::Right(key, value) => (*key, None, Some(*value)),
-                Difference::Both(key, left, right) => (*key, Some(*left), Some(*right)),
-            }).collect::<Vec<_>>();
+            let differences = original
+                .differences(&map)
+                .into_iter()
+                .map(|difference| match difference {
+                    Difference::Left(key, value) => (*key, Some(*value), None),
+                    Difference::Right(key, value) => (*key, None, Some(*value)),
+                    Difference::Both(key, left, right) => (*key, Some(*left), Some(*right)),
+                })
+                .collect::<Vec<_>>();
 
             assert_eq!(differences, expected_differences(&original_model, &model));
 

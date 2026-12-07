@@ -6,11 +6,7 @@ impl FormatterRule {
         let mut rules = Self::ALL
             .iter()
             .copied()
-            .filter(|rule| {
-                rule.descriptor()
-                    .stages()
-                    .any(|candidate| candidate == stage)
-            })
+            .filter(|rule| rule.descriptor().stages().any(|candidate| candidate == stage))
             .collect::<Vec<_>>();
 
         rules.sort_unstable_by_key(|rule| rule.descriptor().order);
@@ -97,17 +93,10 @@ mod tests {
                 );
             }
 
-            for other in FormatterRule::ALL
-                .iter()
-                .copied()
-                .filter(|other| *other != rule)
-            {
+            for other in FormatterRule::ALL.iter().copied().filter(|other| *other != rule) {
                 for decision in descriptor.decisions {
                     if other.descriptor().decisions.contains(decision) {
-                        assert_eq!(
-                            rule.preferred_for(other, *decision),
-                            other.preferred_for(rule, *decision),
-                        );
+                        assert_eq!(rule.preferred_for(other, *decision), other.preferred_for(rule, *decision),);
                     }
                 }
             }
@@ -129,10 +118,8 @@ mod tests {
         assert!(FormatterRule::in_stage(FormatterStage::RecoveryPreservation).is_empty());
 
         assert_eq!(
-            FormatterRule::BlockBraces.preferred_for(
-                FormatterRule::MatchArmBodyLayout,
-                FormatterDecision::BracePlacement,
-            ),
+            FormatterRule::BlockBraces
+                .preferred_for(FormatterRule::MatchArmBodyLayout, FormatterDecision::BracePlacement,),
             FormatterRule::MatchArmBodyLayout,
         );
     }

@@ -60,9 +60,7 @@ fn execute_callback_boundary(
         .and_then(|_| super::scope::Scope::enter(true));
 
     let outcome = match (&thread, &execution) {
-        (Ok(_), Ok(_))
-            if !main_thread || crate::bootstrap::mark_current_runtime_thread_as_main() =>
-        {
+        (Ok(_), Ok(_)) if !main_thread || crate::bootstrap::mark_current_runtime_thread_as_main() => {
             execute_synchronous_root(
                 || {
                     published = NativeRunOutcome::new(NativeRunState::COMPLETED, 0);
@@ -93,9 +91,7 @@ fn execute_callback_boundary(
 
     // Restore the complete Source context while this bridge still owns the
     // attachment and native callbacks needed by its terminal cleanup.
-    let execution_incidents = execution
-        .map(|scope| usize::from(!scope.finish().is_success()))
-        .unwrap_or(0);
+    let execution_incidents = execution.map(|scope| usize::from(!scope.finish().is_success())).unwrap_or(0);
 
     let cleanup_incidents = execution_incidents + thread.map_or(0, super::bridge::Scope::finish);
 
@@ -185,9 +181,8 @@ mod tests {
     }
 
     extern "C-unwind" fn propagate_report(_: usize, outcome: &mut NativeRunOutcome) {
-        *outcome = NativeRunOutcome::panicked(crate::frame::native_report(
-            bray_runtime_abi::NativePanicPrimary::empty(),
-        ));
+        *outcome =
+            NativeRunOutcome::panicked(crate::frame::native_report(bray_runtime_abi::NativePanicPrimary::empty()));
     }
 
     extern "C-unwind" fn write_then_cancel(context: usize, outcome: &mut NativeRunOutcome) {
@@ -265,8 +260,7 @@ mod tests {
 
     #[test]
     fn callback_report_outlives_its_producer_and_keeps_written_then_caught_incidents() {
-        let mut outcome =
-            execute_native_thread(write_then_unwind, 0, cancellation_not_requested, 0);
+        let mut outcome = execute_native_thread(write_then_unwind, 0, cancellation_not_requested, 0);
 
         let mut report = outcome.take_report();
 
@@ -286,13 +280,8 @@ mod tests {
     fn native_thread_execution_uses_typed_cancellation_observation() {
         let mut payload = std::mem::MaybeUninit::uninit();
 
-        let state = bray_runtime_native_thread_execution(
-            observe_cancellation,
-            0,
-            cancellation_requested,
-            0,
-            &mut payload,
-        );
+        let state =
+            bray_runtime_native_thread_execution(observe_cancellation, 0, cancellation_requested, 0, &mut payload);
 
         assert_eq!(state, NativeRunState::COMPLETED.code());
     }
@@ -309,13 +298,8 @@ mod tests {
     fn native_thread_execution_returns_propagated_cancellation() {
         let mut payload = std::mem::MaybeUninit::uninit();
 
-        let state = bray_runtime_native_thread_execution(
-            propagate_cancellation,
-            0,
-            cancellation_requested,
-            0,
-            &mut payload,
-        );
+        let state =
+            bray_runtime_native_thread_execution(propagate_cancellation, 0, cancellation_requested, 0, &mut payload);
 
         assert_eq!(state, NativeRunState::CANCELLED.code());
     }

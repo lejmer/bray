@@ -1,6 +1,5 @@
 use bray_codegen::{
-    CodegenFailure, CodegenMappings, CodegenProductHostMapping, CodegenStaticStorageMapping,
-    CodegenTarget,
+    CodegenFailure, CodegenMappings, CodegenProductHostMapping, CodegenStaticStorageMapping, CodegenTarget,
 };
 use inkwell::module::{Linkage, Module};
 use inkwell::types::{BasicTypeEnum, PointerType};
@@ -12,8 +11,8 @@ use super::boundary::{mapped_instance_function, static_outcome};
 use super::constant::static_initializer;
 use super::finalization::declare_static_finalizer;
 use super::host::{
-    StaticLifecycleCallbacks, declare_product_descriptor, declare_product_host,
-    declare_static_host_entry, declare_thread_static_registration,
+    StaticLifecycleCallbacks, declare_product_descriptor, declare_product_host, declare_static_host_entry,
+    declare_thread_static_registration,
 };
 
 pub(in crate::mapping) fn declare_static_storages<'context, 'mappings>(
@@ -101,11 +100,7 @@ fn declare_static_import<'context>(
     types: &mut LlvmTypeMappings<'context, '_>,
 ) -> Result<(), CodegenFailure> {
     if mapping.native_binding().is_some() {
-        let storage = physical_static_global(
-            module,
-            mapping.symbol().as_str(),
-            types.map(mapping.ty())?.const_zero(),
-        );
+        let storage = physical_static_global(module, mapping.symbol().as_str(), types.map(mapping.ty())?.const_zero());
 
         storage.set_linkage(Linkage::External);
 
@@ -121,9 +116,7 @@ fn declare_static_import<'context>(
         .get_function(&name)
         .unwrap_or_else(|| module.add_function(&name, pointer.fn_type(&[], false), None));
 
-    accessor
-        .as_global_value()
-        .set_visibility(GlobalVisibility::Hidden);
+    accessor.as_global_value().set_visibility(GlobalVisibility::Hidden);
 
     Ok(())
 }
@@ -176,9 +169,7 @@ fn physical_static_global<'context>(
 
             let physical = module.add_global(initializer.get_type(), None, name);
 
-            existing
-                .as_pointer_value()
-                .replace_all_uses_with(physical.as_pointer_value());
+            existing.as_pointer_value().replace_all_uses_with(physical.as_pointer_value());
 
             physical
         }
@@ -214,12 +205,7 @@ fn declare_static_attachment<'context>(
         attachment.set_visibility(GlobalVisibility::Hidden);
         attachment.set_thread_local(true);
 
-        crate::comdat::attach(
-            module,
-            attachment,
-            &name,
-            types.target().machine().object_format(),
-        );
+        crate::comdat::attach(module, attachment, &name, types.target().machine().object_format());
 
         attachment
     });
@@ -255,9 +241,7 @@ fn declare_static_accessor<'context>(
 
     accessor.set_linkage(Linkage::WeakODR);
 
-    accessor
-        .as_global_value()
-        .set_visibility(GlobalVisibility::Hidden);
+    accessor.as_global_value().set_visibility(GlobalVisibility::Hidden);
 
     crate::comdat::attach_any(
         module,
@@ -273,23 +257,13 @@ fn declare_static_accessor<'context>(
     builder.position_at_end(entry);
 
     if let Some(attachment) = attachment {
-        let product_host = product_host
-            .expect("static-storage realization requires an established mapping or value");
+        let product_host = product_host.expect("static-storage realization requires an established mapping or value");
 
         // Storage without cleanup is only reinitialized for each new attachment. It has
         // nothing for the attachment to finalize, so it never enrolls for cleanup.
         let registration = mapping
             .has_lifecycle()
-            .then(|| {
-                declare_thread_static_registration(
-                    module,
-                    product_host,
-                    mapping,
-                    callbacks,
-                    pointer,
-                    types,
-                )
-            })
+            .then(|| declare_thread_static_registration(module, product_host, mapping, callbacks, pointer, types))
             .transpose()?;
 
         let descriptor = module
@@ -304,11 +278,7 @@ fn declare_static_accessor<'context>(
         )?;
 
         let current = builder
-            .build_call(
-                identity,
-                &[descriptor.as_pointer_value().into()],
-                "static.attachment.current",
-            )
+            .build_call(identity, &[descriptor.as_pointer_value().into()], "static.attachment.current")
             .map_err(CodegenFailure::backend_library)?
             .try_as_basic_value()
             .basic()
@@ -321,12 +291,7 @@ fn declare_static_accessor<'context>(
             .into_int_value();
 
         let changed = builder
-            .build_int_compare(
-                IntPredicate::NE,
-                current,
-                previous,
-                "static.attachment.changed",
-            )
+            .build_int_compare(IntPredicate::NE, current, previous, "static.attachment.changed")
             .map_err(CodegenFailure::backend_library)?;
 
         let cleaning = builder
@@ -385,11 +350,7 @@ fn declare_static_accessor<'context>(
             )?;
 
             let status = builder
-                .build_call(
-                    register,
-                    &[registration.as_pointer_value().into()],
-                    "static.register",
-                )
+                .build_call(register, &[registration.as_pointer_value().into()], "static.register")
                 .map_err(CodegenFailure::backend_library)?
                 .try_as_basic_value()
                 .basic()
@@ -397,16 +358,10 @@ fn declare_static_accessor<'context>(
                 .into_int_value();
 
             let registered = builder
-                .build_int_compare(
-                    IntPredicate::EQ,
-                    status,
-                    context.i32_type().const_zero(),
-                    "static.registered",
-                )
+                .build_int_compare(IntPredicate::EQ, status, context.i32_type().const_zero(), "static.registered")
                 .map_err(CodegenFailure::backend_library)?;
 
-            let registered_block =
-                context.append_basic_block(accessor, "static.attachment.registered");
+            let registered_block = context.append_basic_block(accessor, "static.attachment.registered");
 
             builder
                 .build_conditional_branch(registered, registered_block, unavailable)
@@ -425,9 +380,7 @@ fn declare_static_accessor<'context>(
 
         builder.position_at_end(ready);
 
-        builder
-            .build_return(Some(&storage))
-            .map_err(CodegenFailure::backend_library)?;
+        builder.build_return(Some(&storage)).map_err(CodegenFailure::backend_library)?;
 
         builder.position_at_end(unavailable);
 
@@ -438,9 +391,7 @@ fn declare_static_accessor<'context>(
         return Ok(accessor);
     }
 
-    builder
-        .build_return(Some(&storage))
-        .map_err(CodegenFailure::backend_library)?;
+    builder.build_return(Some(&storage)).map_err(CodegenFailure::backend_library)?;
 
     Ok(accessor)
 }
@@ -470,12 +421,7 @@ fn declare_static_lifecycle_callbacks<'context>(
 
     let detach = declare_static_detach(module, mapping, storage, attachment, initializer, types)?;
 
-    Ok(StaticLifecycleCallbacks {
-        prepare,
-        finalizer,
-        destroy,
-        detach,
-    })
+    Ok(StaticLifecycleCallbacks { prepare, finalizer, destroy, detach })
 }
 
 fn declare_static_prepare<'context>(
@@ -506,9 +452,7 @@ fn declare_static_prepare<'context>(
             .map_err(CodegenFailure::backend_library)?;
     }
 
-    builder
-        .build_return(None)
-        .map_err(CodegenFailure::backend_library)?;
+    builder.build_return(None).map_err(CodegenFailure::backend_library)?;
 
     Ok(prepare)
 }
@@ -565,12 +509,7 @@ fn declare_static_lifecycle_phase<'context>(
     if let Some(instance) = instance {
         let (function, signature) = mapped_instance_function(module, mappings, instance);
 
-        let collection = crate::mapping::cleanup::begin_collection(
-            module,
-            &builder,
-            static_outcome(callback),
-            types,
-        )?;
+        let collection = crate::mapping::cleanup::begin_collection(module, &builder, static_outcome(callback), types)?;
 
         crate::mapping::invoke_with_outcome(
             &builder,
@@ -590,9 +529,7 @@ fn declare_static_lifecycle_phase<'context>(
         crate::mapping::cleanup::publish_collection(module, &builder, collection[0], types)?;
     }
 
-    builder
-        .build_return(None)
-        .map_err(CodegenFailure::backend_library)?;
+    builder.build_return(None).map_err(CodegenFailure::backend_library)?;
 
     Ok(callback)
 }
@@ -635,9 +572,7 @@ fn declare_static_detach<'context>(
             .map_err(CodegenFailure::backend_library)?;
     }
 
-    builder
-        .build_return(None)
-        .map_err(CodegenFailure::backend_library)?;
+    builder.build_return(None).map_err(CodegenFailure::backend_library)?;
 
     Ok(detach)
 }
@@ -695,10 +630,7 @@ mod tests {
         exported.set_initializer(&context.i64_type().const_int(9, false));
 
         assert_eq!(
-            exported
-                .get_name()
-                .to_str()
-                .expect("fixture path must contain UTF-8"),
+            exported.get_name().to_str().expect("fixture path must contain UTF-8"),
             "counter.unresolved"
         );
 
@@ -715,14 +647,8 @@ mod tests {
 
     #[test]
     fn native_static_definitions_preserve_the_selected_binding_strength() {
-        assert_eq!(
-            native_static_definition_linkage(NativeSymbolBinding::Strong),
-            Linkage::External
-        );
+        assert_eq!(native_static_definition_linkage(NativeSymbolBinding::Strong), Linkage::External);
 
-        assert_eq!(
-            native_static_definition_linkage(NativeSymbolBinding::Weak),
-            Linkage::WeakAny
-        );
+        assert_eq!(native_static_definition_linkage(NativeSymbolBinding::Weak), Linkage::WeakAny);
     }
 }

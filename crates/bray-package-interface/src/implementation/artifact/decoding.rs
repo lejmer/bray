@@ -20,59 +20,49 @@ pub(super) fn decode_directory_entry(
     index: u64,
     limits: InterfaceValidationLimits,
 ) -> Result<ImplementationDirectoryEntry, InterfaceValidationError> {
-    let provisional_context =
-        InterfaceValidationContext::ImplementationEntry { index, raw_kind: 0 };
+    let provisional_context = InterfaceValidationContext::ImplementationEntry { index, raw_kind: 0 };
 
-    let owner = InterfaceSymbolId::new(reader.read_u32().map_err(wire_error(
-        provisional_context,
-        InterfaceValidationField::Owner,
-    ))?);
+    let owner = InterfaceSymbolId::new(
+        reader
+            .read_u32()
+            .map_err(wire_error(provisional_context, InterfaceValidationField::Owner))?,
+    );
 
-    let raw_kind = reader.read_u8().map_err(wire_error(
-        provisional_context,
-        InterfaceValidationField::EntryKind,
-    ))?;
+    let raw_kind = reader
+        .read_u8()
+        .map_err(wire_error(provisional_context, InterfaceValidationField::EntryKind))?;
 
     let context = InterfaceValidationContext::ImplementationEntry { index, raw_kind };
 
-    let compatibility =
-        crate::InterfaceSectionCompatibility::from_wire_value(reader.read_u8().map_err(
-            wire_error(context, InterfaceValidationField::SectionCompatibility),
-        )?)
-        .ok_or_else(|| invalid_value(context, InterfaceValidationField::SectionCompatibility))?;
+    let compatibility = crate::InterfaceSectionCompatibility::from_wire_value(
+        reader
+            .read_u8()
+            .map_err(wire_error(context, InterfaceValidationField::SectionCompatibility))?,
+    )
+    .ok_or_else(|| invalid_value(context, InterfaceValidationField::SectionCompatibility))?;
 
     let raw_encoding = reader
         .read_u8()
         .map_err(wire_error(context, InterfaceValidationField::EntryEncoding))?;
 
-    let reserved = reader
-        .read_u8()
-        .map_err(wire_error(context, InterfaceValidationField::Value))?;
+    let reserved = reader.read_u8().map_err(wire_error(context, InterfaceValidationField::Value))?;
 
     if reserved != 0 {
-        return Err(value_mismatch(
-            context,
-            InterfaceValidationField::Value,
-            0,
-            u64::from(reserved),
-        ));
+        return Err(value_mismatch(context, InterfaceValidationField::Value, 0, u64::from(reserved)));
     }
 
-    let section_revision = crate::InterfaceSectionRevision::new(reader.read_u16().map_err(
-        wire_error(context, InterfaceValidationField::SectionRevision),
-    )?);
+    let section_revision = crate::InterfaceSectionRevision::new(
+        reader
+            .read_u16()
+            .map_err(wire_error(context, InterfaceValidationField::SectionRevision))?,
+    );
 
     let reserved = reader
         .read_u16()
         .map_err(wire_error(context, InterfaceValidationField::Value))?;
 
     if reserved != 0 {
-        return Err(value_mismatch(
-            context,
-            InterfaceValidationField::Value,
-            0,
-            u64::from(reserved),
-        ));
+        return Err(value_mismatch(context, InterfaceValidationField::Value, 0, u64::from(reserved)));
     }
 
     let discriminator = reader
@@ -83,10 +73,7 @@ pub(super) fn decode_directory_entry(
         .read_u32()
         .map_err(wire_error(context, InterfaceValidationField::RecordCount))?;
 
-    let platform_service = match reader
-        .read_u32()
-        .map_err(wire_error(context, InterfaceValidationField::Role))?
-    {
+    let platform_service = match reader.read_u32().map_err(wire_error(context, InterfaceValidationField::Role))? {
         0 => None,
         id => Some(
             bray_runtime_interface::PlatformServiceRole::from_id(id)
@@ -139,23 +126,16 @@ pub(super) fn decode_directory_entry(
     let offset = usize::try_from(offset)
         .map_err(|_| numeric_overflow(context, InterfaceValidationField::EntryOffset, offset))?;
 
-    let encoded_length = usize::try_from(encoded_length).map_err(|_| {
-        numeric_overflow(
-            context,
-            InterfaceValidationField::EncodedLength,
-            encoded_length,
-        )
-    })?;
+    let encoded_length = usize::try_from(encoded_length)
+        .map_err(|_| numeric_overflow(context, InterfaceValidationField::EncodedLength, encoded_length))?;
 
-    let end = offset
-        .checked_add(encoded_length)
-        .ok_or(InterfaceValidationError::Malformed {
-            context,
-            cause: InterfaceMalformedCause::RangeOverflow {
-                offset: offset as u64,
-                length: encoded_length as u64,
-            },
-        })?;
+    let end = offset.checked_add(encoded_length).ok_or(InterfaceValidationError::Malformed {
+        context,
+        cause: InterfaceMalformedCause::RangeOverflow {
+            offset: offset as u64,
+            length: encoded_length as u64,
+        },
+    })?;
 
     if offset != expected_offset {
         return Err(InterfaceValidationError::Malformed {
@@ -188,29 +168,14 @@ pub(super) fn decode_directory_entry(
             return Err(invalid_value(context, InterfaceValidationField::Value));
         }
     } else if compatibility == crate::InterfaceSectionCompatibility::Required {
-        return Err(invalid_value(
-            context,
-            InterfaceValidationField::SectionCompatibility,
-        ));
+        return Err(invalid_value(context, InterfaceValidationField::SectionCompatibility));
     }
 
-    validate_payload_address(
-        kind,
-        owner,
-        discriminator,
-        family_size,
-        platform_service,
-        limits,
-    )?;
+    validate_payload_address(kind, owner, discriminator, family_size, platform_service, limits)?;
 
-    let encoding =
-        crate::InterfaceSectionEncoding::from_wire_value(raw_encoding).ok_or_else(|| {
-            invalid_discriminant(
-                context,
-                InterfaceValidationField::EntryEncoding,
-                u64::from(raw_encoding),
-            )
-        })?;
+    let encoding = crate::InterfaceSectionEncoding::from_wire_value(raw_encoding).ok_or_else(|| {
+        invalid_discriminant(context, InterfaceValidationField::EntryEncoding, u64::from(raw_encoding))
+    })?;
 
     if encoding == crate::InterfaceSectionEncoding::Raw
         && encoded_length != usize::try_from(decoded_length).unwrap_or(usize::MAX)
@@ -250,10 +215,7 @@ pub(super) fn decode_entry_payload(
     entry: &ImplementationDirectoryEntry,
     limits: InterfaceValidationLimits,
 ) -> Result<Arc<[u8]>, InterfaceValidationError> {
-    let context = InterfaceValidationContext::ImplementationEntry {
-        index: entry.index,
-        raw_kind: entry.raw_kind,
-    };
+    let context = InterfaceValidationContext::ImplementationEntry { index: entry.index, raw_kind: entry.raw_kind };
 
     limits.check(InterfaceLimit::DecodedAllocation, entry.decoded_length)?;
 
@@ -274,8 +236,7 @@ pub(super) fn decode_entry_payload(
         }
     };
 
-    let content_hash =
-        compute_payload_content_hash(entry.owner, entry.raw_kind, entry.discriminator, &decoded);
+    let content_hash = compute_payload_content_hash(entry.owner, entry.raw_kind, entry.discriminator, &decoded);
 
     if content_hash != entry.content_hash {
         return Err(InterfaceValidationError::PayloadContentHashMismatch {
@@ -286,14 +247,11 @@ pub(super) fn decode_entry_payload(
     }
 
     if entry.kind == Some(ImplementationPayloadKind::NativeUnit) {
-        let actual = bray_base::sha256_reader(decoded.as_ref())
-            .expect("reading in-memory native unit bytes cannot fail");
+        let actual =
+            bray_base::sha256_reader(decoded.as_ref()).expect("reading in-memory native unit bytes cannot fail");
 
         if actual != entry.discriminator {
-            return Err(InterfaceValidationError::NativeUnitDigestMismatch {
-                expected: entry.discriminator,
-                actual,
-            });
+            return Err(InterfaceValidationError::NativeUnitDigestMismatch { expected: entry.discriminator, actual });
         }
     }
 
@@ -329,11 +287,7 @@ const fn value_mismatch(
 ) -> InterfaceValidationError {
     InterfaceValidationError::Malformed {
         context,
-        cause: InterfaceMalformedCause::ValueMismatch {
-            field,
-            expected,
-            actual,
-        },
+        cause: InterfaceMalformedCause::ValueMismatch { field, expected, actual },
     }
 }
 
@@ -371,24 +325,13 @@ fn validate_payload_address(
                 discriminator[3],
             ]);
 
-            if family_size == 0
-                || raw >= family_size
-                || discriminator[4..].iter().any(|byte| *byte != 0)
-            {
-                return Err(crate::implementation::invalid_value(
-                    InterfaceValidationField::Value,
-                ));
+            if family_size == 0 || raw >= family_size || discriminator[4..].iter().any(|byte| *byte != 0) {
+                return Err(crate::implementation::invalid_value(InterfaceValidationField::Value));
             }
         }
         Some(ImplementationPayloadKind::Identity) => {
-            if owner.raw() != 0
-                || discriminator != [0; 32]
-                || family_size != 0
-                || platform_service.is_some()
-            {
-                return Err(crate::implementation::invalid_value(
-                    InterfaceValidationField::Value,
-                ));
+            if owner.raw() != 0 || discriminator != [0; 32] || family_size != 0 || platform_service.is_some() {
+                return Err(crate::implementation::invalid_value(InterfaceValidationField::Value));
             }
         }
         Some(ImplementationPayloadKind::NativeIndex) => {
@@ -398,34 +341,23 @@ fn validate_payload_address(
                 || family_size != 0
                 || platform_service.is_some()
             {
-                return Err(crate::implementation::invalid_value(
-                    InterfaceValidationField::Value,
-                ));
+                return Err(crate::implementation::invalid_value(InterfaceValidationField::Value));
             }
         }
-        Some(ImplementationPayloadKind::ConstantCallableBody)
-        | Some(ImplementationPayloadKind::NativeBoundary) => {
+        Some(ImplementationPayloadKind::ConstantCallableBody) | Some(ImplementationPayloadKind::NativeBoundary) => {
             if discriminator != [0; 32] || family_size != 0 || platform_service.is_some() {
-                return Err(crate::implementation::invalid_value(
-                    InterfaceValidationField::Value,
-                ));
+                return Err(crate::implementation::invalid_value(InterfaceValidationField::Value));
             }
         }
-        Some(
-            ImplementationPayloadKind::PreSpecializedMir | ImplementationPayloadKind::NativeUnit,
-        ) => {
+        Some(ImplementationPayloadKind::PreSpecializedMir | ImplementationPayloadKind::NativeUnit) => {
             if owner.raw() != 0 || family_size != 0 || platform_service.is_some() {
-                return Err(crate::implementation::invalid_value(
-                    InterfaceValidationField::Value,
-                ));
+                return Err(crate::implementation::invalid_value(InterfaceValidationField::Value));
             }
         }
         Some(ImplementationPayloadKind::NativeBinding)
             if owner.raw() == 0 || family_size != 0 || platform_service.is_some() =>
         {
-            return Err(crate::implementation::invalid_value(
-                InterfaceValidationField::Value,
-            ));
+            return Err(crate::implementation::invalid_value(InterfaceValidationField::Value));
         }
         Some(ImplementationPayloadKind::NativeBinding) | None => {}
     }

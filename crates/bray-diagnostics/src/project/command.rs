@@ -43,7 +43,9 @@ pub enum DiagnosticProjectSelectionProblem {
         target: Option<crate::DiagnosticSnippet>,
     },
     /// A command requiring one product and target matched more than one.
-    SingleProductRequired { actual: u32 },
+    SingleProductRequired {
+        actual: u32,
+    },
     /// A package selector is syntactically invalid.
     InvalidPackageSelector(crate::DiagnosticSnippet),
     /// A package selector does not name a project package.
@@ -51,7 +53,10 @@ pub enum DiagnosticProjectSelectionProblem {
     /// A target selector does not name a project target.
     UnknownTarget(crate::DiagnosticSnippet),
     /// A selected product is not available for the selected target.
-    ProductTargetUnavailable { product: crate::DiagnosticName, target: crate::DiagnosticName },
+    ProductTargetUnavailable {
+        product: crate::DiagnosticName,
+        target: crate::DiagnosticName,
+    },
     /// An install name violates the portable dependency-name grammar.
     InvalidInstallName(crate::DiagnosticSnippet),
     /// A required executable artifact is absent from a completed build result.
@@ -243,7 +248,10 @@ impl DiagnosticPathRequirement {
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticTestExecutionPlanProblem {
     /// Selected entries and invocation policies contain different item counts.
-    InvocationCountMismatch { entries: u32, invocations: u32 },
+    InvocationCountMismatch {
+        entries: u32,
+        invocations: u32,
+    },
     /// An invocation does not identify the entry at the same canonical position.
     InvocationIdentityMismatch(crate::DiagnosticName),
     /// More than one selected entry claims the same product-qualified identity.
@@ -310,7 +318,10 @@ pub enum DiagnosticProfileDescriptorKind {
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticProfileValidationProblem {
     /// The report schema revision is unsupported by this toolchain.
-    SchemaRevision { expected: u32, actual: u32 },
+    SchemaRevision {
+        expected: u32,
+        actual: u32,
+    },
     /// The descriptor catalog repeats a numeric identity.
     DuplicateDescriptor {
         kind: DiagnosticProfileDescriptorKind,
@@ -327,21 +338,38 @@ pub enum DiagnosticProfileValidationProblem {
         id: u16,
     },
     /// A selected runtime artifact has no stable identity.
-    InvalidRuntimeArtifactIdentity { index: usize },
+    InvalidRuntimeArtifactIdentity {
+        index: usize,
+    },
     /// Runtime artifacts are duplicated or are not in canonical identity order.
-    NonCanonicalRuntimeArtifacts { first: crate::DiagnosticSnippet, second: crate::DiagnosticSnippet },
+    NonCanonicalRuntimeArtifacts {
+        first: crate::DiagnosticSnippet,
+        second: crate::DiagnosticSnippet,
+    },
     /// A selected runtime role has no stable identity.
-    InvalidRuntimeRole { index: usize },
+    InvalidRuntimeRole {
+        index: usize,
+    },
     /// Runtime roles are duplicated or are not in canonical identity order.
-    NonCanonicalRuntimeRoles { first: crate::DiagnosticSnippet, second: crate::DiagnosticSnippet },
+    NonCanonicalRuntimeRoles {
+        first: crate::DiagnosticSnippet,
+        second: crate::DiagnosticSnippet,
+    },
     /// A native callback entry has no stable symbol identity.
-    InvalidNativeCallbackEntry { index: usize },
+    InvalidNativeCallbackEntry {
+        index: usize,
+    },
     /// Native callback entries are duplicated or are not in canonical symbol order.
-    NonCanonicalNativeCallbackEntries { first: crate::DiagnosticSnippet, second: crate::DiagnosticSnippet },
+    NonCanonicalNativeCallbackEntries {
+        first: crate::DiagnosticSnippet,
+        second: crate::DiagnosticSnippet,
+    },
     /// Scheduler aggregates contradict the configured worker budget or ready-work counts.
     InvalidSchedulerStatistics,
     /// Query aggregates contradict their request, evaluation, or distribution counts.
-    InvalidQueryStatistics { id: u16 },
+    InvalidQueryStatistics {
+        id: u16,
+    },
     /// Native reachability, unit, or selected-artifact inventory is internally inconsistent.
     InvalidNativeCodegenInventory,
 }
@@ -527,12 +555,8 @@ pub enum DiagnosticProjectCommandFailure {
 impl DiagnosticProjectCommandFailure {
     /// Converts an input or operational command failure into its structured diagnostic.
     pub fn diagnostic(self, id: DiagnosticId) -> Diagnostic {
-        Diagnostic::new(
-            id,
-            DiagnosticKind::ProjectCommandFailed,
-            SeverityKind::Error,
-        )
-        .with_arg(DiagnosticArg::project_command_failure(self))
+        Diagnostic::new(id, DiagnosticKind::ProjectCommandFailed, SeverityKind::Error)
+            .with_arg(DiagnosticArg::project_command_failure(self))
     }
 }
 
@@ -598,6 +622,6 @@ impl DiagnosticProjectOperation {
 use std::path::PathBuf;
 
 use crate::{
-    Diagnostic, DiagnosticArg, DiagnosticDocumentParseKind, DiagnosticExternalToolOperation,
-    DiagnosticId, DiagnosticInspectionFailure, DiagnosticIoErrorKind, DiagnosticKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticDocumentParseKind, DiagnosticExternalToolOperation, DiagnosticId,
+    DiagnosticInspectionFailure, DiagnosticIoErrorKind, DiagnosticKind, SeverityKind,
 };

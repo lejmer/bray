@@ -9,41 +9,35 @@ mod template;
 mod ty;
 
 pub use application::{
-    InterfaceCallableInstance, InterfaceGenericArgument, InterfaceGenericSubstitution,
-    InterfaceImplementationInstance, InterfaceStaticReference, InterfaceTraitApplication,
+    InterfaceCallableInstance, InterfaceGenericArgument, InterfaceGenericSubstitution, InterfaceImplementationInstance,
+    InterfaceStaticReference, InterfaceTraitApplication,
 };
 pub use bundle::InterfaceSemantics;
 pub use constant::{
-    InterfaceConstantProjection, InterfaceConstantTerm, InterfaceConstantValue,
-    InterfaceConstantValueKind,
+    InterfaceConstantProjection, InterfaceConstantTerm, InterfaceConstantValue, InterfaceConstantValueKind,
 };
 pub use declaration::{
-    ImportedAbiDependency, ImportedCallableContract, ImportedCallableParameterDefault,
-    ImportedCallableSignature, ImportedConstraint, ImportedDeclarationTemplate,
-    ImportedDeclaredType, ImportedPredicateDefinition, ImportedTargetProperty,
-    InterfaceAbiDependency, InterfaceCallableContract, InterfaceCallableParameterDefault,
-    InterfaceCallableSignature, InterfaceCoherenceRecord, InterfaceConstraint,
-    InterfaceDeclarationTemplate, InterfaceDeclaredType, InterfaceGenericDeclaration,
-    InterfaceImplementationRecord, InterfacePredicateDefinition, InterfaceTargetPropertyDependency,
-    InterfaceTypeRepresentation,
+    ImportedAbiDependency, ImportedCallableContract, ImportedCallableParameterDefault, ImportedCallableSignature,
+    ImportedConstraint, ImportedDeclarationTemplate, ImportedDeclaredType, ImportedPredicateDefinition,
+    ImportedTargetProperty, InterfaceAbiDependency, InterfaceCallableContract, InterfaceCallableParameterDefault,
+    InterfaceCallableSignature, InterfaceCoherenceRecord, InterfaceConstraint, InterfaceDeclarationTemplate,
+    InterfaceDeclaredType, InterfaceGenericDeclaration, InterfaceImplementationRecord, InterfacePredicateDefinition,
+    InterfaceTargetPropertyDependency, InterfaceTypeRepresentation,
 };
 pub use dependency::{
-    InterfaceDependencyContract, InterfaceFailureOutcome, InterfaceNormalOutcome,
-    InterfaceStorageEffect,
+    InterfaceDependencyContract, InterfaceFailureOutcome, InterfaceNormalOutcome, InterfaceStorageEffect,
+};
+pub use id::{
+    InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceConstantValueId, InterfaceDependencyContractId,
+    InterfaceGenericSubstitutionId, InterfaceIds, InterfaceImplementationInstanceId, InterfaceTraitApplicationId,
+    InterfaceTypeId,
 };
 pub(in crate::semantic) use id::{Renumber, RenumberIds};
-pub use id::{
-    InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceConstantValueId,
-    InterfaceDependencyContractId, InterfaceGenericSubstitutionId, InterfaceIds,
-    InterfaceImplementationInstanceId, InterfaceTraitApplicationId, InterfaceTypeId,
-};
 pub use record::{
-    InterfaceRuntimeRequirement, InterfaceSemanticRecord, InterfaceSemanticRecordKind,
-    InterfaceSourceProvenance,
+    InterfaceRuntimeRequirement, InterfaceSemanticRecord, InterfaceSemanticRecordKind, InterfaceSourceProvenance,
 };
 pub use template::{
     InterfaceCheckedTemplate, InterfaceCheckedTemplateBehavior, InterfaceCheckedTemplateDispatch,
-    InterfaceCheckedTemplateInputKind, InterfaceCheckedTemplateNode,
-    InterfaceCheckedTemplateOperation,
+    InterfaceCheckedTemplateInputKind, InterfaceCheckedTemplateNode, InterfaceCheckedTemplateOperation,
 };
 pub use ty::InterfaceType;

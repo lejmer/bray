@@ -12,10 +12,9 @@ use crate::context::{TaskOutput, current_task_output, current_task_start_site};
 use crate::frame::terminalize_frame;
 use crate::root::is_propagated_cancellation;
 use crate::{
-    CancellationContext, ErasedProtectedFrame, ErasedSendableProtectedFrame, FrameContext,
-    FrameExecutionState, FrameProgress, FrameSuspension, ProtectedFrame, RunOutcome,
-    RunOutcomeKind, RuntimePanic, SendableProtectedFrame, TaskSnapshot, TaskStartSite,
-    erase_protected_frame, erase_sendable_protected_frame,
+    CancellationContext, ErasedProtectedFrame, ErasedSendableProtectedFrame, FrameContext, FrameExecutionState,
+    FrameProgress, FrameSuspension, ProtectedFrame, RunOutcome, RunOutcomeKind, RuntimePanic, SendableProtectedFrame,
+    TaskSnapshot, TaskStartSite, erase_protected_frame, erase_sendable_protected_frame,
 };
 
 /// Observable task-control-block execution state.
@@ -39,10 +38,7 @@ pub enum TaskState {
 
 impl TaskState {
     const fn is_terminal(self) -> bool {
-        matches!(
-            self,
-            Self::Completed | Self::Cancelled | Self::Panicked | Self::Failed(_)
-        )
+        matches!(self, Self::Completed | Self::Cancelled | Self::Panicked | Self::Failed(_))
     }
 }
 
@@ -125,10 +121,7 @@ where
 }
 
 /// Stable runtime-owned storage for one independently executing task.
-pub struct TaskControlBlock<
-    T,
-    F: ?Sized + ProtectedFrame<Output = T> = dyn SendableProtectedFrame<Output = T>,
-> {
+pub struct TaskControlBlock<T, F: ?Sized + ProtectedFrame<Output = T> = dyn SendableProtectedFrame<Output = T>> {
     id: TaskId,
     start_site: Option<TaskStartSite>,
     frame: ProtectedAsyncFrameId,
@@ -143,10 +136,7 @@ where
     F: ?Sized + ProtectedFrame<Output = T>,
 {
     fn drop(&mut self) {
-        let data = self
-            .data
-            .get_mut()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let data = self.data.get_mut().unwrap_or_else(std::sync::PoisonError::into_inner);
 
         let Some(frame) = data.frame.take() else {
             return;
@@ -167,26 +157,15 @@ impl<T: 'static> TaskControlBlock<T> {
     }
 
     /// Moves a concrete inactive frame into a child cancellation context.
-    pub fn start_child<F>(
-        admission: TaskAdmission,
-        frame: F,
-        parent: &CancellationContext,
-    ) -> Arc<Self>
+    pub fn start_child<F>(admission: TaskAdmission, frame: F, parent: &CancellationContext) -> Arc<Self>
     where
         F: SendableProtectedFrame<Output = T>,
     {
-        Self::start_frame(
-            admission,
-            erase_sendable_protected_frame(frame),
-            parent.child(),
-        )
+        Self::start_frame(admission, erase_sendable_protected_frame(frame), parent.child())
     }
 
     /// Moves an erased inactive frame into stable task-owned storage.
-    pub fn start_erased(
-        admission: TaskAdmission,
-        frame: ErasedSendableProtectedFrame<T>,
-    ) -> Arc<Self> {
+    pub fn start_erased(admission: TaskAdmission, frame: ErasedSendableProtectedFrame<T>) -> Arc<Self> {
         Self::start_frame(admission, frame, CancellationContext::root())
     }
 }
@@ -201,11 +180,7 @@ impl<T: 'static> TaskControlBlock<T, dyn ProtectedFrame<Output = T>> {
     }
 
     /// Moves a thread-affine frame into a child cancellation context.
-    pub fn start_local_child<F>(
-        admission: TaskAdmission,
-        frame: F,
-        parent: &CancellationContext,
-    ) -> Arc<Self>
+    pub fn start_local_child<F>(admission: TaskAdmission, frame: F, parent: &CancellationContext) -> Arc<Self>
     where
         F: ProtectedFrame<Output = T>,
     {
@@ -213,10 +188,7 @@ impl<T: 'static> TaskControlBlock<T, dyn ProtectedFrame<Output = T>> {
     }
 
     /// Moves an erased thread-affine frame into local task-owned storage.
-    pub fn start_local_erased(
-        admission: TaskAdmission,
-        frame: ErasedProtectedFrame<T>,
-    ) -> Arc<Self> {
+    pub fn start_local_erased(admission: TaskAdmission, frame: ErasedProtectedFrame<T>) -> Arc<Self> {
         Self::start_frame(admission, frame, CancellationContext::root())
     }
 }
@@ -286,10 +258,7 @@ where
 
     /// Captures immutable task, frame, cancellation, and observation state.
     pub fn snapshot(&self) -> Result<TaskSnapshot, TaskObservationError> {
-        let data = self
-            .data
-            .lock()
-            .map_err(|_| TaskObservationError::SynchronizationPoisoned)?;
+        let data = self.data.lock().map_err(|_| TaskObservationError::SynchronizationPoisoned)?;
 
         let unobserved_outcome = data.outcome.as_ref().map(RunOutcome::kind);
 
@@ -346,11 +315,7 @@ where
 
             data.state = TaskState::Running;
 
-            (
-                frame,
-                std::mem::take(&mut data.outgoing),
-                data.execution.state(),
-            )
+            (frame, std::mem::take(&mut data.outgoing), data.execution.state())
         };
 
         let context = FrameContext::new(self.cancellation_observable());
@@ -368,9 +333,7 @@ where
             (progress, execution)
         })) {
             Ok(result) => result,
-            Err(payload) if is_propagated_cancellation(payload.as_ref()) => {
-                (FrameProgress::Cancelled, None)
-            }
+            Err(payload) if is_propagated_cancellation(payload.as_ref()) => (FrameProgress::Cancelled, None),
             Err(payload) => (
                 FrameProgress::Panicked(RuntimePanic::from_payload(payload, &mut outgoing)),
                 None,
@@ -392,10 +355,7 @@ where
         if !matches!(&progress, FrameProgress::Suspended(_))
             && let Some(execution) = execution.as_ref()
         {
-            self.data
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .execution = execution.clone();
+            self.data.lock().unwrap_or_else(std::sync::PoisonError::into_inner).execution = execution.clone();
         }
 
         if let Some(failure) = failure {
@@ -404,26 +364,17 @@ where
             self.publish_terminal(TaskState::Failed(failure), outcome, outgoing);
 
             return Err(match failure {
-                TaskFailureKind::UnknownSuspensionState(state) => {
-                    TaskResumeError::UnknownSuspensionState(state)
-                }
+                TaskFailureKind::UnknownSuspensionState(state) => TaskResumeError::UnknownSuspensionState(state),
                 _ => TaskResumeError::RuntimeFailed(failure),
             });
         }
 
         if let FrameProgress::Suspended(suspension) = progress {
-            let execution =
-                execution.unwrap_or_else(|| panic!("suspended execution metadata was validated"));
+            let execution = execution.unwrap_or_else(|| panic!("suspended execution metadata was validated"));
 
-            let mut data = self
-                .data
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut data = self.data.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 
-            assert!(
-                data.frame.is_none(),
-                "a running task cannot retain a second executable frame"
-            );
+            assert!(data.frame.is_none(), "a running task cannot retain a second executable frame");
 
             data.frame = Some(frame);
             data.outgoing.append(&mut outgoing);
@@ -449,10 +400,7 @@ where
         waiter: Arc<dyn JoinWake>,
     ) -> Result<JoinWaitRegistration<T, F>, TaskObservationError> {
         let (identity, wake_now) = {
-            let mut data = self
-                .data
-                .lock()
-                .map_err(|_| TaskObservationError::SynchronizationPoisoned)?;
+            let mut data = self.data.lock().map_err(|_| TaskObservationError::SynchronizationPoisoned)?;
 
             if data.state.is_terminal() {
                 (None, Some(waiter))
@@ -474,36 +422,24 @@ where
             waiter.wake();
         }
 
-        Ok(JoinWaitRegistration {
-            identity,
-            task: Arc::downgrade(self),
-        })
+        Ok(JoinWaitRegistration { identity, task: Arc::downgrade(self) })
     }
 
     /// Moves the terminal run outcome to its single observer.
     pub fn take_outcome(&self) -> Result<RunOutcome<T>, TaskObservationError> {
-        let mut data = self
-            .data
-            .lock()
-            .map_err(|_| TaskObservationError::SynchronizationPoisoned)?;
+        let mut data = self.data.lock().map_err(|_| TaskObservationError::SynchronizationPoisoned)?;
 
         match data.state {
-            TaskState::Ready | TaskState::Running | TaskState::Suspended(_) => {
-                Err(TaskObservationError::Pending)
-            }
+            TaskState::Ready | TaskState::Running | TaskState::Suspended(_) => Err(TaskObservationError::Pending),
             TaskState::Failed(failure) => Err(TaskObservationError::RuntimeFailed(failure)),
-            TaskState::Completed | TaskState::Cancelled | TaskState::Panicked => data
-                .outcome
-                .take()
-                .ok_or(TaskObservationError::AlreadyObserved),
+            TaskState::Completed | TaskState::Cancelled | TaskState::Panicked => {
+                data.outcome.take().ok_or(TaskObservationError::AlreadyObserved)
+            }
         }
     }
 
     /// Resolves the terminal outcome when no ordinary join observer consumes it.
-    pub fn resolve_unobserved(
-        &self,
-        resolver: impl FnOnce(RunOutcome<T>),
-    ) -> Result<(), TaskObservationError> {
+    pub fn resolve_unobserved(&self, resolver: impl FnOnce(RunOutcome<T>)) -> Result<(), TaskObservationError> {
         let outcome = self.take_outcome()?;
 
         resolver(outcome);
@@ -520,14 +456,11 @@ where
     }
 
     pub(crate) fn resolve_runtime_failure(&self) -> Option<RuntimePanic> {
-        let _resume = ResumeGuard::acquire(&self.resuming)
-            .expect("runtime failure resolution requires exclusive task execution");
+        let _resume =
+            ResumeGuard::acquire(&self.resuming).expect("runtime failure resolution requires exclusive task execution");
 
         let (frame, mut outgoing) = {
-            let mut data = self
-                .data
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut data = self.data.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 
             let Some(frame) = data.frame.take() else {
                 if !matches!(data.state, TaskState::Failed(_)) {
@@ -555,11 +488,7 @@ where
             None => None,
         };
 
-        self.publish_terminal(
-            TaskState::Failed(TaskFailureKind::ExecutionInfrastructure),
-            None,
-            outgoing,
-        );
+        self.publish_terminal(TaskState::Failed(TaskFailureKind::ExecutionInfrastructure), None, outgoing);
 
         panic
     }
@@ -571,15 +500,9 @@ where
         mut outgoing: crate::outgoing::OutgoingRecords,
     ) {
         let waiters = {
-            let mut data = self
-                .data
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut data = self.data.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 
-            assert!(
-                data.outcome.is_none(),
-                "a running task cannot retain a prior terminal outcome"
-            );
+            assert!(data.outcome.is_none(), "a running task cannot retain a prior terminal outcome");
 
             data.outgoing.append(&mut outgoing);
             data.state = state;
@@ -592,17 +515,12 @@ where
     }
 
     fn lock_data(&self) -> Result<MutexGuard<'_, TaskData<T, F>>, TaskResumeError> {
-        self.data
-            .lock()
-            .map_err(|_| TaskResumeError::SynchronizationPoisoned)
+        self.data.lock().map_err(|_| TaskResumeError::SynchronizationPoisoned)
     }
 }
 
 /// Cancellation-safe ownership of one pending task-completion wait.
-pub struct JoinWaitRegistration<
-    T,
-    F: ?Sized + ProtectedFrame<Output = T> = dyn SendableProtectedFrame<Output = T>,
-> {
+pub struct JoinWaitRegistration<T, F: ?Sized + ProtectedFrame<Output = T> = dyn SendableProtectedFrame<Output = T>> {
     identity: Option<u64>,
     task: std::sync::Weak<TaskControlBlock<T, F>>,
 }
@@ -620,10 +538,7 @@ where
             return;
         };
 
-        let mut data = task
-            .data
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut data = task.data.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 
         data.join_waiters.remove(&identity);
     }
@@ -673,23 +588,21 @@ mod tests {
     use bray_runtime_model::{ProtectedFrameStateId, RuntimeCapability};
 
     use super::{
-        TaskControlBlock, TaskFailureKind, TaskObservationError, TaskResumeError, TaskResumeStatus,
-        TaskState,
+        TaskControlBlock, TaskFailureKind, TaskObservationError, TaskResumeError, TaskResumeStatus, TaskState,
     };
     use crate::context::with_task_execution_context;
     use crate::test_support::{TestFrame, register_task};
     use crate::{
-        ExecutionLane, ExecutionLanePlacement, ExecutionWorkload, FrameContext, FrameExit,
-        FrameProgress, ProtectedFrame, RunOutcome, Scheduler, SchedulerLimits,
-        TaskExecutionContext, erase_sendable_protected_frame,
+        ExecutionLane, ExecutionLanePlacement, ExecutionWorkload, FrameContext, FrameExit, FrameProgress,
+        ProtectedFrame, RunOutcome, Scheduler, SchedulerLimits, TaskExecutionContext, erase_sendable_protected_frame,
     };
 
     #[test]
     fn task_snapshots_retain_creation_and_cleanup_context() {
         let _isolation = crate::native::test_runtime_isolation();
 
-        let runtime = RuntimeThreadScope::enter()
-            .unwrap_or_else(|error| panic!("runtime thread must initialize: {error:?}"));
+        let runtime =
+            RuntimeThreadScope::enter().unwrap_or_else(|error| panic!("runtime thread must initialize: {error:?}"));
 
         let scheduler = Scheduler::new(
             [RuntimeCapability::CooperativeExecution],
@@ -698,8 +611,7 @@ mod tests {
         )
         .expect("scheduler backing must be admitted");
 
-        let parent =
-            TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::completing(1));
+        let parent = TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::completing(1));
 
         let registration = register_task(&scheduler, &parent, runtime.runtime().id());
 
@@ -716,10 +628,7 @@ mod tests {
         );
 
         let child = with_task_execution_context(context, || {
-            TaskControlBlock::start(
-                crate::test_support::admit_task(),
-                TestFrame::retaining_state(2),
-            )
+            TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::retaining_state(2))
         });
 
         child
@@ -738,10 +647,7 @@ mod tests {
         assert_eq!(start_site.state(), ProtectedFrameStateId::new(0));
         assert_eq!(snapshot.execution().state(), ProtectedFrameStateId::new(1));
 
-        assert_eq!(
-            snapshot.state(),
-            TaskState::Suspended(ProtectedFrameStateId::new(1))
-        );
+        assert_eq!(snapshot.state(), TaskState::Suspended(ProtectedFrameStateId::new(1)));
 
         assert_eq!(snapshot.join_waiters(), 0);
         assert_eq!(snapshot.unobserved_outcome(), None);
@@ -761,10 +667,8 @@ mod tests {
     fn starting_moves_the_frame_into_stable_task_owned_storage() {
         let _isolation = crate::native::test_runtime_isolation();
 
-        let task = TaskControlBlock::start(
-            crate::test_support::admit_task(),
-            TestFrame::suspending_then_completing(29),
-        );
+        let task =
+            TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::suspending_then_completing(29));
 
         assert_eq!(task.state(), Ok(TaskState::Ready));
 
@@ -775,15 +679,9 @@ mod tests {
                     && execution.state() == suspension.state()
         ));
 
-        assert_eq!(
-            task.state(),
-            Ok(TaskState::Suspended(ProtectedFrameStateId::new(1)))
-        );
+        assert_eq!(task.state(), Ok(TaskState::Suspended(ProtectedFrameStateId::new(1))));
 
-        assert_eq!(
-            task.resume(),
-            Ok(TaskResumeStatus::Terminal(crate::RunOutcomeKind::Completed))
-        );
+        assert_eq!(task.resume(), Ok(TaskResumeStatus::Terminal(crate::RunOutcomeKind::Completed)));
 
         assert!(task.has_unobserved_outcome().unwrap_or(false));
 
@@ -793,10 +691,7 @@ mod tests {
 
         assert!(matches!(outcome, RunOutcome::Completed(29)));
 
-        assert!(matches!(
-            task.take_outcome(),
-            Err(TaskObservationError::AlreadyObserved)
-        ));
+        assert!(matches!(task.take_outcome(), Err(TaskObservationError::AlreadyObserved)));
     }
 
     #[test]
@@ -815,10 +710,7 @@ mod tests {
             },
         );
 
-        assert!(matches!(
-            task.resume(),
-            Ok(TaskResumeStatus::Suspended(_, _))
-        ));
+        assert!(matches!(task.resume(), Ok(TaskResumeStatus::Suspended(_, _))));
 
         drop(task);
 
@@ -834,10 +726,7 @@ mod tests {
 
         let task = TaskControlBlock::start_erased(crate::test_support::admit_task(), frame);
 
-        assert_eq!(
-            task.resume(),
-            Ok(TaskResumeStatus::Terminal(crate::RunOutcomeKind::Completed))
-        );
+        assert_eq!(task.resume(), Ok(TaskResumeStatus::Terminal(crate::RunOutcomeKind::Completed)));
 
         assert!(matches!(task.take_outcome(), Ok(RunOutcome::Completed(41))));
     }
@@ -853,10 +742,7 @@ mod tests {
 
         let task = TaskControlBlock::start_local(crate::test_support::admit_task(), frame);
 
-        assert_eq!(
-            task.resume(),
-            Ok(TaskResumeStatus::Terminal(crate::RunOutcomeKind::Completed))
-        );
+        assert_eq!(task.resume(), Ok(TaskResumeStatus::Terminal(crate::RunOutcomeKind::Completed)));
 
         assert!(matches!(task.take_outcome(), Ok(RunOutcome::Completed(43))));
     }
@@ -865,10 +751,7 @@ mod tests {
     fn cancellation_is_observed_by_frames_and_terminal_waiters() {
         let _isolation = crate::native::test_runtime_isolation();
 
-        let task = TaskControlBlock::start(
-            crate::test_support::admit_task(),
-            TestFrame::cancellation_aware(),
-        );
+        let task = TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::cancellation_aware());
 
         let wake_count = Arc::new(AtomicUsize::new(0));
 
@@ -883,10 +766,7 @@ mod tests {
         assert!(task.request_cancellation());
         assert!(!task.request_cancellation());
 
-        assert_eq!(
-            task.resume(),
-            Ok(TaskResumeStatus::Terminal(crate::RunOutcomeKind::Cancelled))
-        );
+        assert_eq!(task.resume(), Ok(TaskResumeStatus::Terminal(crate::RunOutcomeKind::Cancelled)));
 
         assert_eq!(wake_count.load(Ordering::Relaxed), 1);
         assert!(matches!(task.take_outcome(), Ok(RunOutcome::Cancelled)));
@@ -896,8 +776,7 @@ mod tests {
     fn dropping_join_registration_withdraws_the_waiter() {
         let _isolation = crate::native::test_runtime_isolation();
 
-        let task =
-            TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::completing(9));
+        let task = TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::completing(9));
 
         let wake_count = Arc::new(AtomicUsize::new(0));
         let waiter_count = Arc::clone(&wake_count);
@@ -910,10 +789,7 @@ mod tests {
 
         drop(registration);
 
-        assert_eq!(
-            task.resume(),
-            Ok(TaskResumeStatus::Terminal(crate::RunOutcomeKind::Completed))
-        );
+        assert_eq!(task.resume(), Ok(TaskResumeStatus::Terminal(crate::RunOutcomeKind::Completed)));
 
         assert_eq!(wake_count.load(Ordering::Relaxed), 0);
     }
@@ -924,20 +800,14 @@ mod tests {
 
         let parent = crate::CancellationContext::root();
 
-        let task = TaskControlBlock::start_child(
-            crate::test_support::admit_task(),
-            TestFrame::cancellation_aware(),
-            &parent,
-        );
+        let task =
+            TaskControlBlock::start_child(crate::test_support::admit_task(), TestFrame::cancellation_aware(), &parent);
 
         parent.request();
 
         assert!(task.cancellation_observable());
 
-        assert_eq!(
-            task.resume(),
-            Ok(TaskResumeStatus::Terminal(crate::RunOutcomeKind::Cancelled))
-        );
+        assert_eq!(task.resume(), Ok(TaskResumeStatus::Terminal(crate::RunOutcomeKind::Cancelled)));
     }
 
     #[test]
@@ -963,9 +833,7 @@ mod tests {
         release.wait();
 
         assert_eq!(
-            worker
-                .join()
-                .unwrap_or_else(|_| panic!("resume worker must not panic")),
+            worker.join().unwrap_or_else(|_| panic!("resume worker must not panic")),
             Ok(TaskResumeStatus::Terminal(crate::RunOutcomeKind::Completed))
         );
     }
@@ -982,15 +850,10 @@ mod tests {
 
         let _isolation = crate::native::test_runtime_isolation();
 
-        let task = TaskControlBlock::start(
-            crate::test_support::admit_task(),
-            TestFrame::panicking_with_cleanup_panic(),
-        );
+        let task =
+            TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::panicking_with_cleanup_panic());
 
-        assert_eq!(
-            task.resume(),
-            Ok(TaskResumeStatus::Terminal(crate::RunOutcomeKind::Panicked))
-        );
+        assert_eq!(task.resume(), Ok(TaskResumeStatus::Terminal(crate::RunOutcomeKind::Panicked)));
 
         let outcome = task
             .take_outcome()
@@ -1004,16 +867,18 @@ mod tests {
 
         let (primary, head, tail, count, reserved) = panic.into_native().take_parts();
 
-        let _reservation = crate::outgoing::OutgoingRecords::from_parts(
-            reserved, reserved, usize::from(reserved != 0),
-        );
+        let _reservation = crate::outgoing::OutgoingRecords::from_parts(reserved, reserved, usize::from(reserved != 0));
 
         let mut suppressed_record = crate::outgoing::OutgoingRecords::from_parts(head, tail, count);
         let mut suppressed = bray_runtime_abi::NativePanicPrimary::empty();
 
         suppressed_record.exchange(&mut suppressed);
 
-        assert_eq!(message(&primary.expect("the body supplied the inline primary")), b"primary test panic");
+        assert_eq!(
+            message(&primary.expect("the body supplied the inline primary")),
+            b"primary test panic"
+        );
+
         assert_eq!(message(&suppressed), b"cleanup test panic");
     }
 
@@ -1021,15 +886,10 @@ mod tests {
     fn propagated_cancellation_reaches_task_cleanup_as_cancellation() {
         let _isolation = crate::native::test_runtime_isolation();
 
-        let task = TaskControlBlock::start(
-            crate::test_support::admit_task(),
-            TestFrame::propagating_cancellation(false),
-        );
+        let task =
+            TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::propagating_cancellation(false));
 
-        assert_eq!(
-            task.resume(),
-            Ok(TaskResumeStatus::Terminal(crate::RunOutcomeKind::Cancelled))
-        );
+        assert_eq!(task.resume(), Ok(TaskResumeStatus::Terminal(crate::RunOutcomeKind::Cancelled)));
 
         assert!(matches!(task.take_outcome(), Ok(RunOutcome::Cancelled)));
     }
@@ -1038,15 +898,10 @@ mod tests {
     fn propagated_cancellation_preserves_a_real_cleanup_panic() {
         let _isolation = crate::native::test_runtime_isolation();
 
-        let task = TaskControlBlock::start(
-            crate::test_support::admit_task(),
-            TestFrame::propagating_cancellation(true),
-        );
+        let task =
+            TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::propagating_cancellation(true));
 
-        assert_eq!(
-            task.resume(),
-            Ok(TaskResumeStatus::Terminal(crate::RunOutcomeKind::Panicked))
-        );
+        assert_eq!(task.resume(), Ok(TaskResumeStatus::Terminal(crate::RunOutcomeKind::Panicked)));
 
         let Ok(RunOutcome::Panicked(panic)) = task.take_outcome() else {
             panic!("cleanup panic must remain observable");
@@ -1059,10 +914,7 @@ mod tests {
     fn invalid_suspension_state_fails_without_resuming_again() {
         let _isolation = crate::native::test_runtime_isolation();
 
-        let task = TaskControlBlock::start(
-            crate::test_support::admit_task(),
-            TestFrame::invalid_suspension(),
-        );
+        let task = TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::invalid_suspension());
 
         let wake_count = Arc::new(AtomicUsize::new(0));
         let waiter_count = Arc::clone(&wake_count);
@@ -1077,18 +929,13 @@ mod tests {
 
         assert_eq!(
             task.resume(),
-            Err(TaskResumeError::UnknownSuspensionState(
-                ProtectedFrameStateId::new(9)
-            ))
+            Err(TaskResumeError::UnknownSuspensionState(ProtectedFrameStateId::new(9)))
         );
 
         assert_eq!(task.state(), Ok(TaskState::Failed(failure)));
         assert_eq!(wake_count.load(Ordering::Relaxed), 1);
 
-        assert_eq!(
-            task.resume(),
-            Err(TaskResumeError::NotResumable(TaskState::Failed(failure)))
-        );
+        assert_eq!(task.resume(), Err(TaskResumeError::NotResumable(TaskState::Failed(failure))));
 
         assert!(matches!(
             task.take_outcome(),
@@ -1100,16 +947,11 @@ mod tests {
     fn runtime_failure_retains_cleanup_panic_after_frame_disposal() {
         let _isolation = crate::native::test_runtime_isolation();
 
-        let task = TaskControlBlock::start(
-            crate::test_support::admit_task(),
-            TestFrame::failing_with_cleanup_panic(),
-        );
+        let task = TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::failing_with_cleanup_panic());
 
         assert_eq!(
             task.resume(),
-            Err(TaskResumeError::RuntimeFailed(
-                TaskFailureKind::FrameContract
-            ))
+            Err(TaskResumeError::RuntimeFailed(TaskFailureKind::FrameContract))
         );
 
         let panic = task
@@ -1125,8 +967,7 @@ mod tests {
     fn failure_resolution_preserves_a_completed_outcome() {
         let _isolation = crate::native::test_runtime_isolation();
 
-        let task =
-            TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::completing(47));
+        let task = TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::completing(47));
 
         task.resume().expect("frame must complete");
 
@@ -1155,22 +996,22 @@ mod tests {
             let observed_task = Arc::clone(&task);
             let observed_callbacks = Arc::clone(&callbacks);
 
-            *callback.lock().expect("fixture mutex must not be poisoned") =
-                Some(Box::new(move || {
-                    let data = observed_task
-                        .data
-                        .try_lock()
-                        .expect("frame callbacks and destruction must not hold task data");
+            *callback.lock().expect("fixture mutex must not be poisoned") = Some(Box::new(move || {
+                let data = observed_task
+                    .data
+                    .try_lock()
+                    .expect("frame callbacks and destruction must not hold task data");
 
-                    assert_eq!(data.state, TaskState::Running);
-                    assert!(data.frame.is_none());
+                assert_eq!(data.state, TaskState::Running);
+                assert!(data.frame.is_none());
 
-                    drop(data);
+                drop(data);
 
-                    assert_eq!(observed_task.resume(), Err(TaskResumeError::AlreadyRunning));
+                assert_eq!(observed_task.resume(), Err(TaskResumeError::AlreadyRunning));
 
-                    observed_callbacks.fetch_add(1, Ordering::Relaxed);
-                }) as Box<dyn Fn() + Send + Sync>);
+                observed_callbacks.fetch_add(1, Ordering::Relaxed);
+            })
+                as Box<dyn Fn() + Send + Sync>);
 
             if runtime_failure {
                 assert!(task.resolve_runtime_failure().is_none());
@@ -1189,10 +1030,7 @@ mod tests {
             assert_eq!(releases.load(Ordering::Relaxed), 1);
 
             // Release the callback's task ownership after the frame has been destroyed.
-            callback
-                .lock()
-                .expect("fixture mutex must not be poisoned")
-                .take();
+            callback.lock().expect("fixture mutex must not be poisoned").take();
         }
     }
 
@@ -1200,21 +1038,16 @@ mod tests {
     fn observation_before_terminal_state_is_rejected() {
         let _isolation = crate::native::test_runtime_isolation();
 
-        let task =
-            TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::completing(1));
+        let task = TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::completing(1));
 
-        assert!(matches!(
-            task.take_outcome(),
-            Err(TaskObservationError::Pending)
-        ));
+        assert!(matches!(task.take_outcome(), Err(TaskObservationError::Pending)));
     }
 
     #[test]
     fn unobserved_outcomes_follow_the_explicit_resolution_path() {
         let _isolation = crate::native::test_runtime_isolation();
 
-        let task =
-            TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::completing(47));
+        let task = TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::completing(47));
 
         task.resume()
             .unwrap_or_else(|error| panic!("test task must complete: {error:?}"));
@@ -1232,15 +1065,11 @@ mod tests {
 
         assert_eq!(resolved.get(), Some(47));
 
-        assert!(matches!(
-            task.take_outcome(),
-            Err(TaskObservationError::AlreadyObserved)
-        ));
+        assert!(matches!(task.take_outcome(), Err(TaskObservationError::AlreadyObserved)));
     }
 
     fn nonzero(value: usize) -> NonZeroUsize {
-        NonZeroUsize::new(value)
-            .unwrap_or_else(|| panic!("test scheduler capacity must be nonzero"))
+        NonZeroUsize::new(value).unwrap_or_else(|| panic!("test scheduler capacity must be nonzero"))
     }
 
     struct LocalFrame {
@@ -1264,12 +1093,7 @@ mod tests {
 
     impl LockCheckingFrame {
         fn check(&self) {
-            if let Some(callback) = self
-                .callback
-                .lock()
-                .expect("fixture mutex must not be poisoned")
-                .as_ref()
-            {
+            if let Some(callback) = self.callback.lock().expect("fixture mutex must not be poisoned").as_ref() {
                 callback();
             }
         }

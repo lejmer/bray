@@ -3,8 +3,7 @@ use std::io::{self, Write};
 use std::sync::{Arc, Mutex};
 
 use crate::{
-    ArtifactKind, IndirectOutputSink, OutputSinkId, OutputSinkResolver, OutputSinkTransaction,
-    ReplacementPolicy,
+    ArtifactKind, IndirectOutputSink, OutputSinkId, OutputSinkResolver, OutputSinkTransaction, ReplacementPolicy,
 };
 
 pub(super) struct CapturingResolver {
@@ -17,17 +16,11 @@ impl CapturingResolver {
         Self::with_failure(sinks, None)
     }
 
-    pub(super) fn failing_open(
-        sinks: impl IntoIterator<Item = OutputSinkId>,
-        kind: ArtifactKind,
-    ) -> Self {
+    pub(super) fn failing_open(sinks: impl IntoIterator<Item = OutputSinkId>, kind: ArtifactKind) -> Self {
         Self::with_failure(sinks, Some(kind))
     }
 
-    fn with_failure(
-        sinks: impl IntoIterator<Item = OutputSinkId>,
-        fail_open: Option<ArtifactKind>,
-    ) -> Self {
+    fn with_failure(sinks: impl IntoIterator<Item = OutputSinkId>, fail_open: Option<ArtifactKind>) -> Self {
         let sinks = sinks
             .into_iter()
             .map(|sink| (sink.as_str().to_owned(), Arc::new(Mutex::new(Vec::new()))))
@@ -56,10 +49,7 @@ impl OutputSinkResolver for CapturingResolver {
         _replacement: ReplacementPolicy,
     ) -> io::Result<Box<dyn OutputSinkTransaction>> {
         let (identity, artifact_kind) = match sink {
-            IndirectOutputSink::Memory {
-                collector,
-                artifact,
-            } => (collector, Some(artifact.kind())),
+            IndirectOutputSink::Memory { collector, artifact } => (collector, Some(artifact.kind())),
             IndirectOutputSink::Stream(stream) => (stream, None),
         };
 
@@ -71,10 +61,7 @@ impl OutputSinkResolver for CapturingResolver {
             return Err(io::Error::from(io::ErrorKind::NotFound));
         };
 
-        Ok(Box::new(CapturingWriter {
-            destination: Arc::clone(bytes),
-            buffer: Vec::new(),
-        }))
+        Ok(Box::new(CapturingWriter { destination: Arc::clone(bytes), buffer: Vec::new() }))
     }
 }
 
@@ -97,19 +84,14 @@ impl Write for CapturingWriter {
 
 impl OutputSinkTransaction for CapturingWriter {
     fn commit(self: Box<Self>) -> io::Result<()> {
-        let Self {
-            destination,
-            buffer,
-        } = *self;
+        let Self { destination, buffer } = *self;
 
         commit_buffer(destination, buffer)
     }
 }
 
 pub(super) fn commit_buffer(destination: Arc<Mutex<Vec<u8>>>, buffer: Vec<u8>) -> io::Result<()> {
-    let mut destination = destination
-        .lock()
-        .map_err(|_| io::Error::from(io::ErrorKind::Other))?;
+    let mut destination = destination.lock().map_err(|_| io::Error::from(io::ErrorKind::Other))?;
 
     *destination = buffer;
 

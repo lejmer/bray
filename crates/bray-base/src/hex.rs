@@ -13,8 +13,7 @@ pub fn lowercase_hex(bytes: &[u8]) -> String {
 
 /// Returns whether every byte is a lowercase hexadecimal digit.
 pub fn is_lowercase_hex(text: &str) -> bool {
-    text.bytes()
-        .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    text.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 /// Decodes exact-width lowercase hexadecimal text.
@@ -56,10 +55,7 @@ mod tests {
 
     #[test]
     fn lowercase_hex_decoding_requires_exact_width_and_canonical_digits() {
-        assert_eq!(
-            super::decode_lowercase_hex::<3>("000aff"),
-            Some([0, 10, 255])
-        );
+        assert_eq!(super::decode_lowercase_hex::<3>("000aff"), Some([0, 10, 255]));
 
         assert_eq!(super::decode_lowercase_hex::<3>("000a"), None);
         assert_eq!(super::decode_lowercase_hex::<3>("000aFF"), None);

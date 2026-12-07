@@ -1,8 +1,7 @@
 use std::collections::BTreeMap;
 
 use bray_declarations::{
-    DeclarationId, DeclarationKind, DeclarationTable, ModulePartId, SyntaxAnchor,
-    merge_selected_declaration_chunks,
+    DeclarationId, DeclarationKind, DeclarationTable, ModulePartId, SyntaxAnchor, merge_selected_declaration_chunks,
 };
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{AnySymbolId, ModuleContributionGate, ProductKind, SymbolGraph, SymbolKey};
@@ -50,10 +49,7 @@ impl ProductSourceGraph {
         &self.diagnostics
     }
 
-    pub(super) fn contribution_gate(
-        &self,
-        syntax: SyntaxAnchor,
-    ) -> Option<&ModuleContributionGate> {
+    pub(super) fn contribution_gate(&self, syntax: SyntaxAnchor) -> Option<&ModuleContributionGate> {
         self.contribution_gates.get(&syntax)
     }
 }
@@ -90,11 +86,9 @@ pub(super) fn source_symbol_contribution_gate<'graph>(
 impl Compilation {
     /// Returns enabled source declarations for the selected product and target.
     pub fn product_source_graph(&self) -> Result<&ProductSourceGraph, FactQueryError> {
-        self.evaluate_frozen_query(
-            CompilationFactKey::ProductSourceGraph,
-            &self.state.product_source_graph,
-            || self.compute_product_source_graph(),
-        )
+        self.evaluate_frozen_query(CompilationFactKey::ProductSourceGraph, &self.state.product_source_graph, || {
+            self.compute_product_source_graph()
+        })
         .as_ref()
         .map_err(Clone::clone)
     }
@@ -136,9 +130,11 @@ impl Compilation {
             |declaration| {
                 self.product_kind() == ProductKind::Test
                     || declaration.kind() != DeclarationKind::Function
-                    || !declaration.surface().directives().iter().any(|directive| {
-                        directive.syntax_kind() == bray_syntax::SyntaxKind::TestDirective
-                    })
+                    || !declaration
+                        .surface()
+                        .directives()
+                        .iter()
+                        .any(|directive| directive.syntax_kind() == bray_syntax::SyntaxKind::TestDirective)
             },
         );
 
@@ -198,14 +194,7 @@ mod tests {
     #[test]
     fn test_only_source_units_contribute_only_to_test_products() {
         let sources = [
-            concat!(
-                "@test\n",
-                "module app.tests;\n",
-                "\n",
-                "func only_test()\n",
-                "{\n",
-                "}\n",
-            ),
+            concat!("@test\n", "module app.tests;\n", "\n", "func only_test()\n", "{\n", "}\n",),
             concat!("module app;\n", "\n", "func ordinary()\n", "{\n", "}\n"),
         ];
 
@@ -322,14 +311,7 @@ mod tests {
 
     #[test]
     fn test_directives_on_other_declarations_remain_available_for_validation() {
-        let source = concat!(
-            "module app;\n",
-            "\n",
-            "@test\n",
-            "struct InvalidTest\n",
-            "{\n",
-            "}\n",
-        );
+        let source = concat!("module app;\n", "\n", "@test\n", "struct InvalidTest\n", "{\n", "}\n",);
 
         let library = compilation(&[source], ProductKind::Library);
 
@@ -339,14 +321,7 @@ mod tests {
     #[test]
     fn target_gates_remove_disabled_contributions_before_symbol_identity() {
         let sources = [
-            concat!(
-                "@target(false)\n",
-                "module app;\n",
-                "\n",
-                "func disabled()\n",
-                "{\n",
-                "}\n",
-            ),
+            concat!("@target(false)\n", "module app;\n", "\n", "func disabled()\n", "{\n", "}\n",),
             concat!("module app;\n", "\n", "func enabled()\n", "{\n", "}\n",),
         ];
 
@@ -360,10 +335,7 @@ mod tests {
 
     #[test]
     fn inactive_contributions_do_not_create_split_module_conflicts() {
-        let sources = [
-            "@test\nmodule app;\n",
-            "internal module app {}\n",
-        ];
+        let sources = ["@test\nmodule app;\n", "internal module app {}\n"];
 
         let library = compilation(&sources, ProductKind::Library);
         let test = compilation(&sources, ProductKind::Test);
@@ -371,16 +343,20 @@ mod tests {
         let library = source_graph(&library);
 
         assert_eq!(library.declarations().module_parts().len(), 1);
-        assert!(library.diagnostics().by_kind(DiagnosticKind::DeclarationConflictingModuleVisibility).next().is_none());
+
+        assert!(
+            library
+                .diagnostics()
+                .by_kind(DiagnosticKind::DeclarationConflictingModuleVisibility)
+                .next()
+                .is_none()
+        );
 
         let test = source_graph(&test);
 
         assert_eq!(test.declarations().module_parts().len(), 2);
 
-        assert_eq!(
-            test.declarations().module_parts()[0].surface().visibility(),
-            None
-        );
+        assert_eq!(test.declarations().module_parts()[0].surface().visibility(), None);
 
         assert_eq!(
             test.declarations().module_parts()[1].surface().visibility(),
@@ -388,9 +364,9 @@ mod tests {
         );
 
         assert!(
-            test.diagnostics().iter().any(|diagnostic| {
-                diagnostic.kind() == DiagnosticKind::DeclarationConflictingModuleVisibility
-            }),
+            test.diagnostics()
+                .iter()
+                .any(|diagnostic| { diagnostic.kind() == DiagnosticKind::DeclarationConflictingModuleVisibility }),
             "{:?}",
             test.diagnostics()
         );
@@ -412,10 +388,7 @@ mod tests {
         };
 
         for diagnostic in [second, third] {
-            assert_eq!(
-                diagnostic.kind(),
-                DiagnosticKind::CheckingDuplicateModuleContributionDirective
-            );
+            assert_eq!(diagnostic.kind(), DiagnosticKind::CheckingDuplicateModuleContributionDirective);
 
             assert_eq!(
                 diagnostic.args(),
@@ -434,10 +407,7 @@ mod tests {
 
     #[test]
     fn invalid_target_gates_disable_their_contributions_with_diagnostics() {
-        let compilation = compilation(
-            &["@target(missing.value)\nmodule app;\n"],
-            ProductKind::Library,
-        );
+        let compilation = compilation(&["@target(missing.value)\nmodule app;\n"], ProductKind::Library);
 
         let graph = source_graph(&compilation);
 
@@ -447,10 +417,7 @@ mod tests {
 
     #[test]
     fn source_graph_selection_does_not_bind_unrelated_directive_arguments() {
-        let compilation = compilation(
-            &["@link(missing.value)\nmodule app;\n"],
-            ProductKind::Library,
-        );
+        let compilation = compilation(&["@link(missing.value)\nmodule app;\n"], ProductKind::Library);
 
         let graph = source_graph(&compilation);
 
@@ -459,11 +426,7 @@ mod tests {
     }
 
     fn compilation(sources: &[&str], product_kind: ProductKind) -> crate::Compilation {
-        compilation_with_sources_product_and_worker_budget(
-            sources,
-            product_kind,
-            WorkerBudget::serial(),
-        )
+        compilation_with_sources_product_and_worker_budget(sources, product_kind, WorkerBudget::serial())
     }
 
     fn has_declaration(graph: &ProductSourceGraph, name: &str) -> bool {

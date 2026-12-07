@@ -1,7 +1,7 @@
 use bray_bound_tree::{
-    BoundCallDependencyContracts, BoundDependencyContract, BoundDependencyRequirement,
-    BoundDependencyRequirementKind, BoundDependencySubject, BoundExpressionId,
-    DependencyContractInstantiationError, SemanticSelection, StorageAccessId, StoragePlan,
+    BoundCallDependencyContracts, BoundDependencyContract, BoundDependencyRequirement, BoundDependencyRequirementKind,
+    BoundDependencySubject, BoundExpressionId, DependencyContractInstantiationError, SemanticSelection,
+    StorageAccessId, StoragePlan,
 };
 use bray_symbols::{DependencyContractTemplateData, DependencySubjectRoot, SymbolOrdinal};
 
@@ -16,10 +16,7 @@ pub(crate) fn selected_input_contracts<C: CheckerRequestContext + ?Sized>(
     selection: &SemanticSelection,
     values: &crate::dependency::ValueInputs,
 ) -> super::contract::ContractInstantiationResult<
-    Vec<(
-        bray_bound_tree::BoundExecutionSite,
-        BoundCallDependencyContracts,
-    )>,
+    Vec<(bray_bound_tree::BoundExecutionSite, BoundCallDependencyContracts)>,
     C::UpstreamError,
 > {
     if !selection.stages_inputs() {
@@ -30,9 +27,7 @@ pub(crate) fn selected_input_contracts<C: CheckerRequestContext + ?Sized>(
     let mut slots = vec![None; count];
 
     for input in selection.inputs() {
-        let ordinal = selection
-            .input_ordinal(input.root())
-            .expect("selected input has its ordinal");
+        let ordinal = selection.input_ordinal(input.root()).expect("selected input has its ordinal");
 
         let index = usize::try_from(ordinal.raw()).expect("input ordinal fits host");
 
@@ -47,19 +42,14 @@ pub(crate) fn selected_input_contracts<C: CheckerRequestContext + ?Sized>(
     let mut result = Vec::with_capacity(count);
 
     for input in selection.inputs() {
-        let ordinal = selection
-            .input_ordinal(input.root())
-            .expect("selected input has its ordinal");
+        let ordinal = selection.input_ordinal(input.root()).expect("selected input has its ordinal");
 
         let index = usize::try_from(ordinal.raw()).expect("input ordinal fits host");
 
         let template = selected_input_template(request, selection, ordinal)
             .map_err(DependencyContractInstantiationError::Resolution)?;
 
-        let site = bray_bound_tree::BoundExecutionSite::CallInput {
-            expression,
-            ordinal,
-        };
+        let site = bray_bound_tree::BoundExecutionSite::CallInput { expression, ordinal };
 
         let template = if values.is_independent(site) {
             template.with_requirements([])
@@ -68,7 +58,9 @@ pub(crate) fn selected_input_contracts<C: CheckerRequestContext + ?Sized>(
         };
 
         let contract = if let Some(source) = input.expression() {
-            let access = storage.value_slot(source).and_then(|slot| storage.root_access(slot))
+            let access = storage
+                .value_slot(source)
+                .and_then(|slot| storage.root_access(slot))
                 .or_else(|| expression_access(storage, source))
                 .expect("evaluated input retains its actual output or checked access");
 
@@ -86,45 +78,22 @@ pub(crate) fn selected_input_contracts<C: CheckerRequestContext + ?Sized>(
             };
 
             let retained_inputs = match selection {
-                SemanticSelection::Call(call) => Some(crate::dependency::result_inputs(
-                    expression, call, &template,
-                )),
+                SemanticSelection::Call(call) => Some(crate::dependency::result_inputs(expression, call, &template)),
                 _ => None,
             };
 
-            input_contract(
-                request,
-                storage,
-                inputs,
-                slots[index].1,
-                &template,
-                retained_inputs,
-            )?
+            input_contract(request, storage, inputs, slots[index].1, &template, retained_inputs)?
         };
 
-        result.push((
-            bray_bound_tree::BoundExecutionSite::CallInput {
-                expression,
-                ordinal,
-            },
-            contract,
-        ));
+        result.push((bray_bound_tree::BoundExecutionSite::CallInput { expression, ordinal }, contract));
     }
 
     Ok(result)
 }
 
-type Input = (
-    DependencySubjectRoot,
-    StorageAccessId,
-    Option<BoundExpressionId>,
-);
+type Input = (DependencySubjectRoot, StorageAccessId, Option<BoundExpressionId>);
 
-fn input_slot(
-    storage: &StoragePlan,
-    expression: BoundExpressionId,
-    ordinal: SymbolOrdinal,
-) -> StorageAccessId {
+fn input_slot(storage: &StoragePlan, expression: BoundExpressionId, ordinal: SymbolOrdinal) -> StorageAccessId {
     storage
         .invocation_input(expression, ordinal)
         .expect("selected call input has its exact staged slot")
@@ -137,26 +106,19 @@ fn input_contract<C: CheckerRequestContext + ?Sized>(
     result: StorageAccessId,
     template: &DependencyContractTemplateData,
     retained_inputs: Option<std::collections::BTreeSet<bray_bound_tree::BoundExecutionSite>>,
-) -> Result<
-    BoundCallDependencyContracts,
-    DependencyContractInstantiationError<CheckerQueryError<C::UpstreamError>>,
-> {
-    let mut context =
-        CallInstantiationContext::hidden_inputs(request, storage, inputs, Some(result));
+) -> Result<BoundCallDependencyContracts, DependencyContractInstantiationError<CheckerQueryError<C::UpstreamError>>> {
+    let mut context = CallInstantiationContext::hidden_inputs(request, storage, inputs, Some(result));
 
-    let concrete = DependencyContractTemplateData::new(super::contract::concrete_requirements(
-        template.requirements(),
-    ));
+    let concrete = DependencyContractTemplateData::new(super::contract::concrete_requirements(template.requirements()));
 
     let retained = BoundDependencyContract::try_instantiate(&concrete, &mut context)?;
     let reports = super::contract::instantiate_reports(template, None, &mut context)?;
 
-    let invocation = BoundDependencyContract::new(inputs.iter().map(|(_, access, _)| {
-        BoundDependencyRequirement::Direct {
+    let invocation =
+        BoundDependencyContract::new(inputs.iter().map(|(_, access, _)| BoundDependencyRequirement::Direct {
             subject: BoundDependencySubject::StorageAccess(*access),
             kind: BoundDependencyRequirementKind::StorageAlive,
-        }
-    }));
+        }));
 
     let contracts = BoundCallDependencyContracts::new(invocation, retained, None)
         .with_input_count(inputs.len())
@@ -165,38 +127,32 @@ fn input_contract<C: CheckerRequestContext + ?Sized>(
         .with_normal_completion(template.normal_completion())
         .with_reports(reports);
 
-    super::references::with_reference_inputs(
-        request,
-        contracts,
-        template,
-        retained_inputs,
-        |subject| {
-            let access = if matches!(
-                subject.subject_root(),
-                DependencySubjectRoot::Result | DependencySubjectRoot::EvaluationStorage
-            ) {
-                Some(result)
-            } else {
-                inputs.iter().find_map(|(root, access, _)| {
-                    (*root == subject.subject_root()).then_some(*access)
-                })
+    super::references::with_reference_inputs(request, contracts, template, retained_inputs, |subject| {
+        let access = if matches!(
+            subject.subject_root(),
+            DependencySubjectRoot::Result | DependencySubjectRoot::EvaluationStorage
+        ) {
+            Some(result)
+        } else {
+            inputs
+                .iter()
+                .find_map(|(root, access, _)| (*root == subject.subject_root()).then_some(*access))
+        };
+
+        let Some(access) = access else {
+            return match crate::storage::static_subject_type(request, subject.subject_root())? {
+                Some(ty) => super::references::reference_subject_path(request, subject, ty),
+                None => Ok(None),
             };
+        };
 
-            let Some(access) = access else {
-                return match crate::storage::static_subject_type(request, subject.subject_root())? {
-                    Some(ty) => super::references::reference_subject_path(request, subject, ty),
-                    None => Ok(None),
-                };
-            };
+        let ty = storage
+            .access(access)
+            .expect("input contract has its checked access")
+            .reached_type();
 
-            let ty = storage
-                .access(access)
-                .expect("input contract has its checked access")
-                .reached_type();
-
-            super::references::reference_subject_path(request, subject, ty)
-        },
-    )
+        super::references::reference_subject_path(request, subject, ty)
+    })
     .map_err(DependencyContractInstantiationError::Resolution)
 }
 
@@ -205,9 +161,7 @@ pub(crate) fn selected_input_template<C: CheckerRequestContext + ?Sized>(
     selection: &SemanticSelection,
     ordinal: SymbolOrdinal,
 ) -> Result<DependencyContractTemplateData, CheckerQueryError<C::UpstreamError>> {
-    let input = selection
-        .input(ordinal)
-        .expect("selected invocation retains its exact input");
+    let input = selection.input(ordinal).expect("selected invocation retains its exact input");
 
     if let Some(conversion) = input.conversion() {
         return super::operation::conversion_dependencies(request, conversion);
@@ -221,9 +175,7 @@ pub(crate) fn selected_input_template<C: CheckerRequestContext + ?Sized>(
 
         let template = if cleanup {
             store
-                .intern_dependency_contract_template(
-                    data.clone().with_synchronous_cleanup([]),
-                )
+                .intern_dependency_contract_template(data.clone().with_synchronous_cleanup([]))
                 .expect("selected default cleanup is retained by its provider edge")
         } else {
             template
@@ -233,12 +185,10 @@ pub(crate) fn selected_input_template<C: CheckerRequestContext + ?Sized>(
             .input_instance()
             .map(|instance| instance.substitution())
             .or_else(|| {
-                selection
-                    .result_type()
-                    .and_then(|ty| match store.type_data(ty) {
-                        bray_symbols::TypeData::Named { substitution, .. } => Some(*substitution),
-                        _ => None,
-                    })
+                selection.result_type().and_then(|ty| match store.type_data(ty) {
+                    bray_symbols::TypeData::Named { substitution, .. } => Some(*substitution),
+                    _ => None,
+                })
             })
             .expect("checked runtime default input retains its enclosing declaration substitution");
 
@@ -261,13 +211,11 @@ pub(crate) fn selected_input_template<C: CheckerRequestContext + ?Sized>(
         let erased = matches!(selection, SemanticSelection::Call(call) if matches!(call.target(), bray_bound_tree::BoundCallableTarget::TraitView { .. }));
 
         return Ok(if cleanup && !erased {
-            template.with_synchronous_cleanup([
-                bray_symbols::DependencyRequirement::DefaultCleanup {
-                    provider,
-                    substitution,
-                    contextual_self,
-                },
-            ])
+            template.with_synchronous_cleanup([bray_symbols::DependencyRequirement::DefaultCleanup {
+                provider,
+                substitution,
+                contextual_self,
+            }])
         } else {
             template
         });
@@ -277,11 +225,7 @@ pub(crate) fn selected_input_template<C: CheckerRequestContext + ?Sized>(
 
     super::operation::conversion_dependencies(
         request,
-        &bray_bound_tree::SelectedConversion::new(
-            ty,
-            ty,
-            bray_bound_tree::ConversionTarget::Identity,
-        ),
+        &bray_bound_tree::SelectedConversion::new(ty, ty, bray_bound_tree::ConversionTarget::Identity),
     )
 }
 
@@ -290,62 +234,48 @@ fn default_contextual_self<C: CheckerRequestContext + ?Sized>(
     selection: &SemanticSelection,
     provider: bray_symbols::DefaultValueProvider,
     substitution: bray_symbols::GenericSubstitutionId,
-) -> Result<
-    Option<(bray_symbols::SelfTypeContext, bray_symbols::TypeId)>,
-    CheckerQueryError<C::UpstreamError>,
-> {
-    let Some(context) = request
-        .context()
-        .enclosing_self_type_context(provider.symbol())?
-    else {
+) -> Result<Option<(bray_symbols::SelfTypeContext, bray_symbols::TypeId)>, CheckerQueryError<C::UpstreamError>> {
+    let Some(context) = request.context().enclosing_self_type_context(provider.symbol())? else {
         return Ok(None);
     };
 
     let values = request.semantic_values();
 
     let subject = match selection {
-        SemanticSelection::Call(call) => {
-            match (call.resolution().trait_dispatch(), call.receiver()) {
-                (Some(dispatch), _) => request.context().dispatch_requirement(dispatch)?.subject(),
-                (None, Some(receiver)) => values.unborrowed_type(receiver.target_type()),
-                (None, None) => {
-                    let subject = match context {
-                        bray_symbols::SelfTypeContext::NamedType(definition) => {
-                            request.context().open_named_type(definition)?
-                        }
-                        bray_symbols::SelfTypeContext::Implementation(implementation) => {
-                            let subject = request
-                                .context()
-                                .implementation_subject_type(implementation)?;
+        SemanticSelection::Call(call) => match (call.resolution().trait_dispatch(), call.receiver()) {
+            (Some(dispatch), _) => request.context().dispatch_requirement(dispatch)?.subject(),
+            (None, Some(receiver)) => values.unborrowed_type(receiver.target_type()),
+            (None, None) => {
+                let subject = match context {
+                    bray_symbols::SelfTypeContext::NamedType(definition) => {
+                        request.context().open_named_type(definition)?
+                    }
+                    bray_symbols::SelfTypeContext::Implementation(implementation) => {
+                        let subject = request.context().implementation_subject_type(implementation)?;
 
-                            assert!(
-                                !subject.diagnostics().has_errors(),
-                                "selected default belongs to valid implementation {implementation:?}"
-                            );
+                        assert!(
+                            !subject.diagnostics().has_errors(),
+                            "selected default belongs to valid implementation {implementation:?}"
+                        );
 
-                            *subject.value()
-                        }
-                        bray_symbols::SelfTypeContext::Trait(_) => {
-                            panic!(
-                                "trait default {provider:?} retains neither dispatch nor receiver"
-                            )
-                        }
-                    };
+                        *subject.value()
+                    }
+                    bray_symbols::SelfTypeContext::Trait(_) => {
+                        panic!("trait default {provider:?} retains neither dispatch nor receiver")
+                    }
+                };
 
-                    values
-                        .substitute_type(subject, substitution)
-                        .expect("selected default Self retains its enclosing generic arguments")
-                }
+                values
+                    .substitute_type(subject, substitution)
+                    .expect("selected default Self retains its enclosing generic arguments")
+            }
+        },
+        SemanticSelection::Operation(bray_bound_tree::SelectedOperation::Construction(construction)) => {
+            match construction.target() {
+                bray_bound_tree::ConstructionTarget::TypeForm { requirement, .. } => requirement.subject(),
+                _ => construction.result_type(),
             }
         }
-        SemanticSelection::Operation(bray_bound_tree::SelectedOperation::Construction(
-            construction,
-        )) => match construction.target() {
-            bray_bound_tree::ConstructionTarget::TypeForm { requirement, .. } => {
-                requirement.subject()
-            }
-            _ => construction.result_type(),
-        },
         _ => panic!("a selected default input belongs to a call or construction"),
     };
 

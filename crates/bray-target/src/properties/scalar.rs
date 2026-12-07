@@ -161,11 +161,7 @@ impl TargetScalarSupport {
     }
 
     /// Returns a copy with one scalar alignment when it is a power of two.
-    pub const fn try_with_alignment(
-        mut self,
-        kind: TargetScalarKind,
-        alignment: NonZeroU64,
-    ) -> Option<Self> {
+    pub const fn try_with_alignment(mut self, kind: TargetScalarKind, alignment: NonZeroU64) -> Option<Self> {
         if !alignment.get().is_power_of_two() {
             return None;
         }
@@ -268,11 +264,6 @@ mod tests {
 
         assert_eq!(properties.alignment(TargetScalarKind::I64), alignment);
 
-        assert_eq!(
-            TargetScalarSupport::default()
-                .alignment(TargetScalarKind::I64)
-                .get(),
-            8
-        );
+        assert_eq!(TargetScalarSupport::default().alignment(TargetScalarKind::I64).get(), 8);
     }
 }

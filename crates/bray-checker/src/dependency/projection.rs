@@ -1,9 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundStructuredExpressionKind,
-    BoundUnit, CheckedPatterns, CheckedSemanticSelections, ConstructionInputId,
-    ConstructionTarget, SelectedConstructionInput, SelectedOperation, SemanticSelection,
+    BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundStructuredExpressionKind, BoundUnit,
+    CheckedPatterns, CheckedSemanticSelections, ConstructionInputId, ConstructionTarget, SelectedConstructionInput,
+    SelectedOperation, SemanticSelection,
 };
 use bray_symbols::{AnyLocalSymbolId, DependencyProjection, LocalBindingSymbolId, SymbolOrdinal};
 
@@ -23,8 +23,12 @@ impl ValueInputs {
         let root = storage.root_identity(source)?;
         let producer = storage.identity(root)?.definition_occurrence()?;
 
-        let projections = storage.resolved_projections(source)?.iter()
-            .chain(path.projections().iter()).copied().collect::<Vec<_>>();
+        let projections = storage
+            .resolved_projections(source)?
+            .iter()
+            .chain(path.projections().iter())
+            .copied()
+            .collect::<Vec<_>>();
 
         let projections = crate::storage::dependency_projections(request, &projections)?;
 
@@ -33,8 +37,7 @@ impl ValueInputs {
 
         // Borrowed components retain their containing value's carried loans.
         // Borrow-free contents do not retain the loan used to read their container.
-        (remaining.is_empty() || !self.value_carries_no_borrows(ty))
-            .then_some(source)
+        (remaining.is_empty() || !self.value_carries_no_borrows(ty)).then_some(source)
     }
 
     /// Selects the evaluated dependency source of a copied input component.
@@ -47,9 +50,12 @@ impl ValueInputs {
         path: &'p [DependencyProjection],
     ) -> Option<(BoundExpressionId, &'p [DependencyProjection])> {
         let (source, path) = match site {
-            bray_bound_tree::BoundExecutionSite::Node(bray_bound_tree::AnyBoundNodeId::Expression(source)) => (source, path),
+            bray_bound_tree::BoundExecutionSite::Node(bray_bound_tree::AnyBoundNodeId::Expression(source)) => {
+                (source, path)
+            }
             bray_bound_tree::BoundExecutionSite::CallInput { expression, ordinal } => {
-                let input = selections.expression(expression)
+                let input = selections
+                    .expression(expression)
                     .expect("evaluated input retains its checked invocation")
                     .input(ordinal)
                     .expect("evaluated input retains its checked selection");
@@ -78,44 +84,26 @@ impl ValueInputs {
         self.collect_initialized_fields(unit, selections, &initializers);
     }
 
-    fn collect_aggregate_projections(
-        &mut self,
-        unit: &BoundUnit,
-        selections: &CheckedSemanticSelections,
-    ) {
+    fn collect_aggregate_projections(&mut self, unit: &BoundUnit, selections: &CheckedSemanticSelections) {
         for (id, expression) in unit.tree().expressions() {
             if let BoundExpression::Structured(value) = expression
                 && value.kind() == BoundStructuredExpressionKind::Borrow
             {
-                self.borrowed.insert(
-                    id,
-                    value
-                        .operands()
-                        .iter()
-                        .map(|operand| (*operand, Vec::new()))
-                        .collect(),
-                );
+                self.borrowed
+                    .insert(id, value.operands().iter().map(|operand| (*operand, Vec::new())).collect());
             }
 
-            if let Some(SemanticSelection::Operation(SelectedOperation::Construction(
-                construction,
-            ))) = selections.expression(id)
+            if let Some(SemanticSelection::Operation(SelectedOperation::Construction(construction))) =
+                selections.expression(id)
             {
                 for input in construction.inputs() {
-                    if let SelectedConstructionInput::Explicit {
-                        expression,
-                        input,
-                        conversion,
-                        ..
-                    } = input
-                    {
+                    if let SelectedConstructionInput::Explicit { expression, input, conversion, .. } = input {
                         let projection = match (construction.target(), input) {
-                            (_, ConstructionInputId::StructField(field)) => {
-                                DependencyProjection::ProductField(*field)
-                            }
-                            (ConstructionTarget::UnionVariant(variant), ConstructionInputId::UnionPayloadField(field)) => {
-                                DependencyProjection::UnionPayloadField { variant, field: *field }
-                            }
+                            (_, ConstructionInputId::StructField(field)) => DependencyProjection::ProductField(*field),
+                            (
+                                ConstructionTarget::UnionVariant(variant),
+                                ConstructionInputId::UnionPayloadField(field),
+                            ) => DependencyProjection::UnionPayloadField { variant, field: *field },
                             _ => continue,
                         };
 
@@ -125,9 +113,7 @@ impl ValueInputs {
                             }
                             bray_bound_tree::ConversionTarget::Identity
                             | bray_bound_tree::ConversionTarget::BuiltInScalar => None,
-                            target => panic!(
-                                "implicit construction input has unexpected conversion {target:?}"
-                            ),
+                            target => panic!("implicit construction input has unexpected conversion {target:?}"),
                         };
 
                         self.projections
@@ -143,10 +129,10 @@ impl ValueInputs {
             {
                 for (ordinal, child) in value.operands().iter().enumerate() {
                     if let Ok(ordinal) = u32::try_from(ordinal) {
-                        self.projections.entry(id).or_default().insert(
-                            DependencyProjection::TupleElement(SymbolOrdinal::new(ordinal)),
-                            (*child, None),
-                        );
+                        self.projections
+                            .entry(id)
+                            .or_default()
+                            .insert(DependencyProjection::TupleElement(SymbolOrdinal::new(ordinal)), (*child, None));
                     }
                 }
             }
@@ -166,9 +152,8 @@ impl ValueInputs {
 
             for (pattern, initializer) in subjects {
                 // Implicit invocation values have no source initializer to substitute.
-                let bray_bound_tree::BoundExecutionSite::Node(
-                    bray_bound_tree::AnyBoundNodeId::Expression(initializer),
-                ) = initializer
+                let bray_bound_tree::BoundExecutionSite::Node(bray_bound_tree::AnyBoundNodeId::Expression(initializer)) =
+                    initializer
                 else {
                     continue;
                 };
@@ -184,9 +169,7 @@ impl ValueInputs {
                         continue;
                     };
 
-                    let Some(initializer) =
-                        self.pattern_initializer(unit, initializer, checked.projection())
-                    else {
+                    let Some(initializer) = self.pattern_initializer(unit, initializer, checked.projection()) else {
                         continue;
                     };
 
@@ -195,11 +178,8 @@ impl ValueInputs {
                             continue;
                         };
 
-                        let Some(value) = self.pattern_initializer(
-                            unit,
-                            initializer,
-                            binding_projection(pattern, ty),
-                        ) else {
+                        let Some(value) = self.pattern_initializer(unit, initializer, binding_projection(pattern, ty))
+                        else {
                             continue;
                         };
 
@@ -213,9 +193,7 @@ impl ValueInputs {
             for (id, expression) in unit.tree().expressions() {
                 let local = match expression {
                     BoundExpression::Name(name) => match name.target() {
-                        BoundReferenceTarget::Local(AnyLocalSymbolId::Binding(binding)) => {
-                            Some(binding)
-                        }
+                        BoundReferenceTarget::Local(AnyLocalSymbolId::Binding(binding)) => Some(binding),
                         _ => None,
                     },
                     BoundExpression::PatternReference(reference) => Some(reference.binding()),
@@ -272,10 +250,7 @@ impl ValueInputs {
 
             let index = index.to_index()?;
 
-            let index = if matches!(
-                projection,
-                bray_bound_tree::PatternProjection::ElementFromEnd(_)
-            ) {
+            let index = if matches!(projection, bray_bound_tree::PatternProjection::ElementFromEnd(_)) {
                 value.operands().len().checked_sub(index.checked_add(1)?)?
             } else {
                 index
@@ -301,9 +276,7 @@ impl ValueInputs {
             let places = super::assignment::value_places(unit, selections, self, id);
             let mut places = places.into_iter();
 
-            let Some((BoundReferenceTarget::Local(AnyLocalSymbolId::Binding(binding)), path)) =
-                places.next()
-            else {
+            let Some((BoundReferenceTarget::Local(AnyLocalSymbolId::Binding(binding)), path)) = places.next() else {
                 continue;
             };
 
@@ -340,11 +313,7 @@ impl ValueInputs {
                 break;
             }
 
-            if let Some((child, suffix)) = self
-                .projections
-                .get(&expression)
-                .and_then(|fields| fields.get(projection))
-            {
+            if let Some((child, suffix)) = self.projections.get(&expression).and_then(|fields| fields.get(projection)) {
                 let Some(remaining) = rest.strip_prefix(suffix.as_slice()) else {
                     break;
                 };
@@ -352,17 +321,12 @@ impl ValueInputs {
                 expression = *child;
                 path = remaining;
             } else if let Some(initializer) = self.initializers.get(&expression) {
-                if self
-                    .writes
-                    .values(expression)
-                    .any(|written| written.matches(path))
-                {
+                if self.writes.values(expression).any(|written| written.matches(path)) {
                     break;
                 }
 
                 expression = *initializer;
-            } else if let Some([(source, projections)]) =
-                self.borrowed.get(&expression).map(Vec::as_slice)
+            } else if let Some([(source, projections)]) = self.borrowed.get(&expression).map(Vec::as_slice)
                 && projections.is_empty()
             {
                 // A copied field carries its value's dependencies, independently of
@@ -377,9 +341,7 @@ impl ValueInputs {
     }
 }
 
-pub(super) fn pattern_projection(
-    projection: bray_bound_tree::PatternProjection,
-) -> Option<DependencyProjection> {
+pub(super) fn pattern_projection(projection: bray_bound_tree::PatternProjection) -> Option<DependencyProjection> {
     use bray_bound_tree::PatternProjection;
 
     match projection {

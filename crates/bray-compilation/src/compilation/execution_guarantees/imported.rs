@@ -2,15 +2,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bray_binder::SymbolQueryProvider;
 use bray_checker::{
-    ExecutionCallEvidence, ExecutionClauseId, ExecutionCondition, ExecutionObligation,
-    execution_condition_from_term,
+    ExecutionCallEvidence, ExecutionClauseId, ExecutionCondition, ExecutionObligation, execution_condition_from_term,
 };
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
-    CallableContractsQuery, CallableExecutionContract, CallableExecutionObligation,
-    CallableExecutionOrigin, CallableInstanceData,
-    SymbolOrdinal, SymbolQueryRequest,
+    CallableContractsQuery, CallableExecutionContract, CallableExecutionObligation, CallableExecutionOrigin,
+    CallableInstanceData, SymbolOrdinal, SymbolQueryRequest,
 };
 
 use crate::compilation::Compilation;
@@ -20,18 +18,13 @@ use crate::fact::{CancellationToken, FactQueryError};
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(super) enum ExecutionProofOwner {
     Source(SyntaxAnchor, Option<CallableInstanceData>),
-    Premise(
-        bray_symbols::CallableInstanceId,
-        bray_symbols::ImplementationRequirementKey,
-    ),
+    Premise(bray_symbols::CallableInstanceId, bray_symbols::ImplementationRequirementKey),
     Indirect(bray_symbols::TypeId),
     Imported(CallableInstanceData),
 }
 
-pub(super) type ExecutionProofGraph = BTreeMap<
-    (ExecutionProofOwner, ExecutionObligation),
-    BTreeSet<(ExecutionProofOwner, ExecutionObligation)>,
->;
+pub(super) type ExecutionProofGraph =
+    BTreeMap<(ExecutionProofOwner, ExecutionObligation), BTreeSet<(ExecutionProofOwner, ExecutionObligation)>>;
 
 impl Compilation {
     pub(super) fn imported_default_proves_execution(
@@ -49,13 +42,9 @@ impl Compilation {
         Ok(!imported.diagnostics().has_errors()
             && imported.value().as_ref().is_some_and(|template| {
                 (!predicate || template.behavior().execution().constant_eligible())
-                    && required.property().is_some_and(|property| {
-                        template
-                            .behavior()
-                            .execution()
-                            .properties()
-                            .contains(&property)
-                    })
+                    && required
+                        .property()
+                        .is_some_and(|property| template.behavior().execution().properties().contains(&property))
             }))
     }
 
@@ -90,8 +79,7 @@ impl Compilation {
         cancellation: &CancellationToken,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Vec<ExecutionCondition>, FactQueryError> {
-        let inputs =
-            self.execution_callable_inputs(callable.definition().symbol(), cancellation)?;
+        let inputs = self.execution_callable_inputs(callable.definition().symbol(), cancellation)?;
 
         let values = self.semantic_value_store()?;
 
@@ -100,12 +88,7 @@ impl Compilation {
             .map(|term| {
                 let condition = execution_condition_from_term(values, term, &inputs)?;
 
-                self.instantiate_execution_condition_calls(
-                    &condition,
-                    witnesses,
-                    cancellation,
-                    diagnostics,
-                )
+                self.instantiate_execution_condition_calls(&condition, witnesses, cancellation, diagnostics)
             })
             .collect()
     }
@@ -124,16 +107,11 @@ impl Compilation {
 
         let mut diagnostics = DiagnosticBag::new();
 
-        let evidence = self.instantiate_execution_proof(
-            evidence,
-            cancellation,
-            &mut diagnostics,
-        )?;
+        let evidence = self.instantiate_execution_proof(evidence, cancellation, &mut diagnostics)?;
 
         let contract = self.imported_execution_contract(callable, &mut diagnostics, cancellation)?;
 
-        let inputs =
-            self.execution_callable_inputs(callable.definition().symbol(), cancellation)?;
+        let inputs = self.execution_callable_inputs(callable.definition().symbol(), cancellation)?;
 
         let selected = match required {
             ExecutionObligation::FiniteIteration => Ok(contract
@@ -150,21 +128,15 @@ impl Compilation {
                 // A checked total entry domain also proves termination. Finite cursor
                 // progress remains a separate obligation with its own evidence.
                 let (property, selected) = match required {
-                    ExecutionObligation::Observation => {
-                        (bray_checker::ExecutionProperty::Pure, None)
-                    }
-                    ExecutionObligation::Termination => {
-                        (bray_checker::ExecutionProperty::Total, None)
-                    }
+                    ExecutionObligation::Observation => (bray_checker::ExecutionProperty::Pure, None),
+                    ExecutionObligation::Termination => (bray_checker::ExecutionProperty::Total, None),
                     ExecutionObligation::Property(property, selected) => (property, selected),
                     _ => unreachable!("property selection retains its requested property"),
                 };
 
                 for domain in &*contract.domains {
                     if !domain.properties.contains(&property)
-                        || selected.is_some_and(|selected| {
-                            selected != ExecutionClauseId::Imported(domain.ordinal)
-                        })
+                        || selected.is_some_and(|selected| selected != ExecutionClauseId::Imported(domain.ordinal))
                     {
                         continue;
                     }
@@ -177,9 +149,7 @@ impl Compilation {
                         &mut diagnostics,
                     )?;
 
-                    if !diagnostics.has_errors()
-                        && evidence.prove_trusted_with_inputs(&entry, &inputs).is_ok()
-                    {
+                    if !diagnostics.has_errors() && evidence.prove_trusted_with_inputs(&entry, &inputs).is_ok() {
                         collected.add_range(diagnostics);
 
                         return Ok(Some(ExecutionObligation::Property(
@@ -189,21 +159,19 @@ impl Compilation {
                     }
                 }
 
-                Ok((matches!(
-                    required,
-                    ExecutionObligation::Observation | ExecutionObligation::Termination
-                ) && contract.evidence.iter().any(|proof| {
-                    Some(proof.obligation) == portable_imported_obligation(required)
-                        && proof.origin == CallableExecutionOrigin::CheckedBody
-                }))
-                .then_some(required))
+                Ok(
+                    (matches!(required, ExecutionObligation::Observation | ExecutionObligation::Termination)
+                        && contract.evidence.iter().any(|proof| {
+                            Some(proof.obligation) == portable_imported_obligation(required)
+                                && proof.origin == CallableExecutionOrigin::CheckedBody
+                        }))
+                    .then_some(required),
+                )
             }
-            ExecutionObligation::Postcondition(ExecutionClauseId::Imported(_)) => {
-                Ok(Some(required))
+            ExecutionObligation::Postcondition(ExecutionClauseId::Imported(_)) => Ok(Some(required)),
+            ExecutionObligation::Postcondition(ExecutionClauseId::Source(_) | ExecutionClauseId::TotalEntry { .. }) => {
+                Ok(None)
             }
-            ExecutionObligation::Postcondition(
-                ExecutionClauseId::Source(_) | ExecutionClauseId::TotalEntry { .. },
-            ) => Ok(None),
         };
 
         collected.add_range(diagnostics);
@@ -212,9 +180,7 @@ impl Compilation {
     }
 }
 
-pub(super) fn imported_obligation(
-    obligation: CallableExecutionObligation<SymbolOrdinal>,
-) -> ExecutionObligation {
+pub(super) fn imported_obligation(obligation: CallableExecutionObligation<SymbolOrdinal>) -> ExecutionObligation {
     match obligation {
         CallableExecutionObligation::Observation => ExecutionObligation::Observation,
         CallableExecutionObligation::Termination => ExecutionObligation::Termination,
@@ -238,9 +204,7 @@ pub(super) fn portable_imported_obligation(
         ExecutionObligation::Property(property, Some(ExecutionClauseId::Imported(guard))) => {
             Some(CallableExecutionObligation::Property(property, Some(guard)))
         }
-        ExecutionObligation::Property(property, None) => {
-            Some(CallableExecutionObligation::Property(property, None))
-        }
+        ExecutionObligation::Property(property, None) => Some(CallableExecutionObligation::Property(property, None)),
         ExecutionObligation::Postcondition(ExecutionClauseId::Imported(post)) => {
             Some(CallableExecutionObligation::Postcondition(post))
         }

@@ -1,13 +1,9 @@
-use bray_bound_tree::{
-    BoundCallableBody, BoundNodeOrigin, BoundUnitId, BoundUnitKey, BoundUnitRoot,
-};
+use bray_bound_tree::{BoundCallableBody, BoundNodeOrigin, BoundUnitId, BoundUnitKey, BoundUnitRoot};
 use bray_symbols::{CallableExecution, CallableSignatureQuery};
 use bray_syntax::{CallableBodyBlockExpressionSyntax, LambdaExpressionSyntax};
 
 use super::BoundUnitBindingError;
-use super::support::{
-    anchored_descendant, error_type, map_binding_error, missing_syntax, push_callable_inputs,
-};
+use super::support::{anchored_descendant, error_type, map_binding_error, missing_syntax, push_callable_inputs};
 use crate::publication::assemble_bound_unit;
 use crate::{BindingQueryContext, BoundUnitComputation, SymbolQueryProvider};
 
@@ -21,11 +17,8 @@ where
     C: BindingQueryContext + ?Sized,
     C::SymbolSemantics: SymbolQueryProvider<CallableSignatureQuery>,
 {
-    let body = anchored_descendant::<_, CallableBodyBlockExpressionSyntax>(
-        binding_context,
-        key.source().syntax(),
-    )
-    .ok_or_else(|| missing_syntax(&key))?;
+    let body = anchored_descendant::<_, CallableBodyBlockExpressionSyntax>(binding_context, key.source().syntax())
+        .ok_or_else(|| missing_syntax(&key))?;
 
     let mut binder = super::support::create_binder(binding_context, unit, key)?;
     let root_scope = binder.unit().root_scope();
@@ -36,12 +29,7 @@ where
     let error_type = error_type(binding_context)?;
 
     let block = binder
-        .bind_callable_body_block(
-            root_scope,
-            &body.block_expression(),
-            path_context,
-            error_type,
-        )
+        .bind_callable_body_block(root_scope, &body.block_expression(), path_context, error_type)
         .map_err(map_binding_error)?;
 
     let origin = BoundNodeOrigin::source(binder.unit().key().source());
@@ -63,10 +51,7 @@ where
 
     Ok(assemble_bound_unit(
         output,
-        BoundUnitRoot::CallableBody {
-            execution,
-            body: root,
-        },
+        BoundUnitRoot::CallableBody { execution, body: root },
     ))
 }
 
@@ -79,9 +64,8 @@ pub fn bind_anonymous_callable<C>(
 where
     C: BindingQueryContext + ?Sized,
 {
-    let syntax =
-        anchored_descendant::<_, LambdaExpressionSyntax>(binding_context, key.source().syntax())
-            .ok_or_else(|| missing_syntax(&key))?;
+    let syntax = anchored_descendant::<_, LambdaExpressionSyntax>(binding_context, key.source().syntax())
+        .ok_or_else(|| missing_syntax(&key))?;
 
     let mut binder = super::support::create_binder(binding_context, unit, key)?;
     let root_scope = binder.unit().root_scope();
@@ -125,11 +109,7 @@ where
 
     Ok(assemble_bound_unit(
         output,
-        BoundUnitRoot::AnonymousCallable {
-            callable,
-            execution,
-            body: root,
-        },
+        BoundUnitRoot::AnonymousCallable { callable, execution, body: root },
     ))
 }
 
@@ -155,22 +135,14 @@ mod tests {
 
         let key = binder.unit().key().clone();
 
-        let computation = match bind_callable_body(
-            &binding_context,
-            bray_bound_tree::BoundUnitId::new(40),
-            key,
-        ) {
+        let computation = match bind_callable_body(&binding_context, bray_bound_tree::BoundUnitId::new(40), key) {
             Ok(computation) => computation,
             Err(error) => panic!("source callable body must bind: {error:?}"),
         };
 
-        let entry =
-            bray_checker::semantic_unit_context(binding_context.symbols(), computation.result().value());
+        let entry = bray_checker::semantic_unit_context(binding_context.symbols(), computation.result().value());
 
-        assert_eq!(
-            computation.result().value().unit(),
-            bray_bound_tree::BoundUnitId::new(40)
-        );
+        assert_eq!(computation.result().value().unit(), bray_bound_tree::BoundUnitId::new(40));
 
         assert_eq!(entry.kind(), bray_bound_tree::BoundUnitKind::CallableBody);
         assert_eq!(entry.key(), computation.result().value().key());
@@ -193,11 +165,7 @@ mod tests {
 
         let key = binder.unit().key().clone();
 
-        let computation = match bind_callable_body(
-            &binding_context,
-            bray_bound_tree::BoundUnitId::new(41),
-            key,
-        ) {
+        let computation = match bind_callable_body(&binding_context, bray_bound_tree::BoundUnitId::new(41), key) {
             Ok(computation) => computation,
             Err(error) => panic!("source callable body must bind: {error:?}"),
         };

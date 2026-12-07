@@ -1,6 +1,6 @@
 use bray_bound_tree::{
-    BoundDependencyGuard, BoundDependencyRequirement, BoundDependencyRequirementKind,
-    BoundDependencySubject, StorageAccessId, StorageAccessPurpose, StoragePlan, StorageProjection,
+    BoundDependencyGuard, BoundDependencyRequirement, BoundDependencyRequirementKind, BoundDependencySubject,
+    StorageAccessId, StorageAccessPurpose, StoragePlan, StorageProjection,
 };
 use bray_symbols::BorrowKind;
 
@@ -9,12 +9,7 @@ pub(super) fn operation_requirements(
     operation: bray_bound_tree::StorageAccessPlan,
 ) -> Vec<BoundDependencyRequirement> {
     let mut requirements = requirement_kinds(operation.purpose())
-        .map(|kind| {
-            BoundDependencyRequirement::direct(
-                BoundDependencySubject::StorageAccess(operation.access()),
-                kind,
-            )
-        })
+        .map(|kind| BoundDependencyRequirement::direct(BoundDependencySubject::StorageAccess(operation.access()), kind))
         .collect::<Vec<_>>();
 
     let capabilities = storage
@@ -74,18 +69,12 @@ fn guard_projected_requirements(
         .iter()
         .enumerate()
         .filter_map(|(index, projection)| {
-            let guard_access = access_for_projection_prefix(storage, root, &projections[..index])
-                .unwrap_or(access);
+            let guard_access = access_for_projection_prefix(storage, root, &projections[..index]).unwrap_or(access);
 
             match projection {
-                StorageProjection::NullableValue => {
-                    Some(BoundDependencyGuard::NullablePresent(guard_access))
-                }
+                StorageProjection::NullableValue => Some(BoundDependencyGuard::NullablePresent(guard_access)),
                 StorageProjection::ActiveUnionPayloadField { variant, .. } => {
-                    Some(BoundDependencyGuard::ActiveUnionVariant {
-                        access: guard_access,
-                        variant: *variant,
-                    })
+                    Some(BoundDependencyGuard::ActiveUnionVariant { access: guard_access, variant: *variant })
                 }
                 StorageProjection::ProductField(_)
                 | StorageProjection::TupleElement(_)
@@ -117,16 +106,11 @@ fn access_for_projection_prefix(
     storage.access_at(root, projections)
 }
 
-fn access_borrow(
-    storage: &StoragePlan,
-    access: StorageAccessId,
-) -> Option<bray_bound_tree::BorrowCapabilityId> {
+fn access_borrow(storage: &StoragePlan, access: StorageAccessId) -> Option<bray_bound_tree::BorrowCapabilityId> {
     storage.access(access)?.root().borrow_capability()
 }
 
-fn requirement_kinds(
-    purpose: StorageAccessPurpose,
-) -> impl Iterator<Item = BoundDependencyRequirementKind> {
+fn requirement_kinds(purpose: StorageAccessPurpose) -> impl Iterator<Item = BoundDependencyRequirementKind> {
     let initialized = matches!(
         purpose,
         StorageAccessPurpose::Read
@@ -157,10 +141,9 @@ fn requirement_kinds(
 #[cfg(test)]
 mod tests {
     use bray_bound_tree::{
-        BoundDependencyGuard, BoundDependencyRequirement, BoundErrorExpression, BoundExpression,
-        BoundExpressionId, BoundNodeOrigin, BoundTreeBuilder, BoundUnitId, BoundUnitKind,
-        StorageAccess, StorageAccessPurpose, StorageAccessRoot, StorageIdentity, StoragePlan,
-        StoragePlanBuilder, StorageProjection,
+        BoundDependencyGuard, BoundDependencyRequirement, BoundErrorExpression, BoundExpression, BoundExpressionId,
+        BoundNodeOrigin, BoundTreeBuilder, BoundUnitId, BoundUnitKind, StorageAccess, StorageAccessPurpose,
+        StorageAccessRoot, StorageIdentity, StoragePlan, StoragePlanBuilder, StorageProjection,
     };
     use bray_symbols::{SymbolId, UnionPayloadFieldSymbolId, UnionVariantSymbolId};
 
@@ -177,10 +160,7 @@ mod tests {
             panic!("nullable projection requirements must be guarded");
         };
 
-        assert_eq!(
-            guarded.guard(),
-            BoundDependencyGuard::NullablePresent(parent)
-        );
+        assert_eq!(guarded.guard(), BoundDependencyGuard::NullablePresent(parent));
     }
 
     #[test]
@@ -200,10 +180,7 @@ mod tests {
 
         assert_eq!(
             guarded.guard(),
-            BoundDependencyGuard::ActiveUnionVariant {
-                access: parent,
-                variant,
-            }
+            BoundDependencyGuard::ActiveUnionVariant { access: parent, variant }
         );
     }
 
@@ -253,12 +230,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("test projected access must build: {error:?}"));
 
         builder
-            .plan_access(
-                expression.into(),
-                expression,
-                StorageAccessPurpose::Read,
-                projected,
-            )
+            .plan_access(expression.into(), expression, StorageAccessPurpose::Read, projected)
             .expect("test access plan must build");
 
         (builder.finish(), expression, parent, projected)

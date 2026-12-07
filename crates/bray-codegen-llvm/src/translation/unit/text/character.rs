@@ -10,11 +10,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         operation_id: MirOperationId,
         operation: &MirTextOperation,
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        self.invoke_character_helper(
-            operation_id,
-            operation,
-            MirStandardLibraryHelper::CharacterScalarValue,
-        )
+        self.invoke_character_helper(operation_id, operation, MirStandardLibraryHelper::CharacterScalarValue)
     }
 
     pub(super) fn character_from_scalar_value(
@@ -38,11 +34,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         operation_id: MirOperationId,
         operation: &MirTextOperation,
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        self.invoke_character_helper(
-            operation_id,
-            operation,
-            MirStandardLibraryHelper::CharacterUtf8Length,
-        )
+        self.invoke_character_helper(operation_id, operation, MirStandardLibraryHelper::CharacterUtf8Length)
     }
 
     pub(super) fn character_utf8_byte(
@@ -50,11 +42,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         operation_id: MirOperationId,
         operation: &MirTextOperation,
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        self.invoke_character_helper(
-            operation_id,
-            operation,
-            MirStandardLibraryHelper::CharacterUtf8Byte,
-        )
+        self.invoke_character_helper(operation_id, operation, MirStandardLibraryHelper::CharacterUtf8Byte)
     }
 
     pub(super) fn character_predicate(

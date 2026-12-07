@@ -3,14 +3,13 @@
 use std::collections::BTreeSet;
 
 use bray_bound_tree::{
-    BoundArgument, BoundCallableTarget, BoundGenericArgument, CheckedExpressionTypes,
-    ConversionTarget, ExpressionTypeResult, SelectedArgument, SelectedCall, SelectedConversion,
-    SelectedImplementationWitness, SelectedReceiver,
+    BoundArgument, BoundCallableTarget, BoundGenericArgument, CheckedExpressionTypes, ConversionTarget,
+    ExpressionTypeResult, SelectedArgument, SelectedCall, SelectedConversion, SelectedImplementationWitness,
+    SelectedReceiver,
 };
 use bray_symbols::{
-    CallableAbi, CallableParameterDefaultProviderSymbolId, CallableParameterSymbolId,
-    CallablePosition, CallableSignature, CallableTypeData, ImplementationSelection, ReceiverMode,
-    TypeData,
+    CallableAbi, CallableParameterDefaultProviderSymbolId, CallableParameterSymbolId, CallablePosition,
+    CallableSignature, CallableTypeData, ImplementationSelection, ReceiverMode, TypeData,
 };
 
 use crate::unit::assert_unit_inputs;
@@ -18,10 +17,9 @@ use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitView};
 
 use super::{
     CallableCandidate, CallableCandidateState, CallableSelectionRequest, CandidateSelection,
-    ImplementationSelectionEvidence, ReceiverCapability, SelectionCallableArgumentRejection,
-    SelectionCandidateKey, SelectionCandidateRejectionReason, SelectionCandidateSignature,
-    SelectionFailure, SelectionFailureCandidate, SelectionInaccessibility,
-    SelectionRejectedCandidate,
+    ImplementationSelectionEvidence, ReceiverCapability, SelectionCallableArgumentRejection, SelectionCandidateKey,
+    SelectionCandidateRejectionReason, SelectionCandidateSignature, SelectionFailure, SelectionFailureCandidate,
+    SelectionInaccessibility, SelectionRejectedCandidate,
 };
 
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -54,24 +52,15 @@ where
         return Ok(None);
     }
 
-    assert_unit_inputs(
-        request,
-        [("expression types", (types.unit(), types.kind()))],
-    );
+    assert_unit_inputs(request, [("expression types", (types.unit(), types.kind()))]);
 
     let mode = callable_selection_mode(request, input);
 
-    if candidates
-        .windows(2)
-        .any(|pair| pair[0].key() >= pair[1].key())
-    {
+    if candidates.windows(2).any(|pair| pair[0].key() >= pair[1].key()) {
         panic!(
             "Semantic-selection inputs do not describe the requested bound unit or operation category. in select_candidates: expression {:?}, candidate keys {:?}",
             input.expression(),
-            candidates
-                .iter()
-                .map(CallableCandidate::key)
-                .collect::<Vec<_>>()
+            candidates.iter().map(CallableCandidate::key).collect::<Vec<_>>()
         );
     }
 
@@ -117,9 +106,9 @@ where
                 CandidateApplicability::Applicable { .. } => {
                     inaccessible.push(failure_candidate(candidate));
                 }
-                CandidateApplicability::Incompatible(reason) => rejected.push(
-                    SelectionRejectedCandidate::new(failure_candidate(candidate), reason),
-                ),
+                CandidateApplicability::Incompatible(reason) => {
+                    rejected.push(SelectionRejectedCandidate::new(failure_candidate(candidate), reason))
+                }
                 CandidateApplicability::Recovered => has_recovered = true,
             }
 
@@ -136,39 +125,27 @@ where
             CandidateCheck::Applicable { key, call } => {
                 applicable.push((diagnostic_candidate, key, call));
             }
-            CandidateCheck::Incompatible(reason) => rejected.push(SelectionRejectedCandidate::new(
-                diagnostic_candidate,
-                reason,
-            )),
+            CandidateCheck::Incompatible(reason) => {
+                rejected.push(SelectionRejectedCandidate::new(diagnostic_candidate, reason))
+            }
             CandidateCheck::Recovered => has_recovered = true,
         }
     }
 
     match applicable.len() {
         1 => Ok(Some(CandidateSelection::Selected(applicable.remove(0).2))),
-        count if count > 1 => Ok(Some(CandidateSelection::Failed(
-            SelectionFailure::Ambiguous(
-                applicable
-                    .into_iter()
-                    .map(|(candidate, _, _)| candidate)
-                    .collect(),
-            ),
-        ))),
-        _ if !inaccessible.is_empty() => Ok(Some(CandidateSelection::Failed(
-            SelectionFailure::Inaccessible {
-                candidates: inaccessible.into(),
-                reason: SelectionInaccessibility::NotVisibleFromRequestingContext,
-            },
-        ))),
-        _ if has_recovered => Ok(Some(CandidateSelection::Failed(
-            SelectionFailure::Recovered,
-        ))),
-        _ if !rejected.is_empty() => Ok(Some(CandidateSelection::Failed(
-            SelectionFailure::Incompatible(rejected.into()),
-        ))),
-        _ => Ok(Some(CandidateSelection::Failed(
-            SelectionFailure::Unavailable,
-        ))),
+        count if count > 1 => Ok(Some(CandidateSelection::Failed(SelectionFailure::Ambiguous(
+            applicable.into_iter().map(|(candidate, _, _)| candidate).collect(),
+        )))),
+        _ if !inaccessible.is_empty() => Ok(Some(CandidateSelection::Failed(SelectionFailure::Inaccessible {
+            candidates: inaccessible.into(),
+            reason: SelectionInaccessibility::NotVisibleFromRequestingContext,
+        }))),
+        _ if has_recovered => Ok(Some(CandidateSelection::Failed(SelectionFailure::Recovered))),
+        _ if !rejected.is_empty() => Ok(Some(CandidateSelection::Failed(SelectionFailure::Incompatible(
+            rejected.into(),
+        )))),
+        _ => Ok(Some(CandidateSelection::Failed(SelectionFailure::Unavailable))),
     }
 }
 
@@ -195,10 +172,7 @@ where
         return None;
     }
 
-    assert_unit_inputs(
-        request,
-        [("expression types", (types.unit(), types.kind()))],
-    );
+    assert_unit_inputs(request, [("expression types", (types.unit(), types.kind()))]);
 
     let mode = callable_selection_mode(request, input);
     let mut viable = Vec::new();
@@ -224,14 +198,8 @@ where
             continue;
         }
 
-        match check_candidate_applicability(
-            request,
-            candidate_input,
-            candidate,
-            &mut |_| {},
-            &mut |_| {},
-            &mut |_| {},
-        ) {
+        match check_candidate_applicability(request, candidate_input, candidate, &mut |_| {}, &mut |_| {}, &mut |_| {})
+        {
             CandidateApplicability::Applicable { .. } | CandidateApplicability::Recovered => {
                 viable.push(index);
             }
@@ -285,24 +253,16 @@ where
         &mut |argument| selected_arguments.push(argument),
         &mut |witness| witnesses.push(witness),
     ) {
-        CandidateApplicability::Applicable {
-            abi,
-            constness,
-            phase_behaviors,
-        } => {
+        CandidateApplicability::Applicable { abi, constness, phase_behaviors } => {
             // The durable selection owns Arc-backed candidate data after the probe ends.
             let key = candidate.key().clone();
             let resolution = candidate.resolution().clone();
 
             let implementation_symbol = match resolution.target() {
                 BoundCallableTarget::Declaration(instance)
-                | BoundCallableTarget::TraitView {
-                    member: instance, ..
-                } => Some(instance.definition().symbol()),
+                | BoundCallableTarget::TraitView { member: instance, .. } => Some(instance.definition().symbol()),
                 BoundCallableTarget::Predicate(instance) => Some(instance.definition().into_any()),
-                BoundCallableTarget::Indirect(_) => {
-                    input.callee_member.map(|member| member.member())
-                }
+                BoundCallableTarget::Indirect(_) => input.callee_member.map(|member| member.member()),
                 BoundCallableTarget::Anonymous(_) => None,
             };
 
@@ -322,7 +282,7 @@ where
                 key,
                 call: SelectedCall::new(
                     resolution,
-            candidate.callable_type(),
+                    candidate.callable_type(),
                     constness,
                     abi,
                     phase_behaviors,
@@ -339,9 +299,7 @@ where
                 .with_implementation_hook(implementation_hook),
             }))
         }
-        CandidateApplicability::Incompatible(reason) => {
-            Ok(Some(CandidateCheck::Incompatible(reason)))
-        }
+        CandidateApplicability::Incompatible(reason) => Ok(Some(CandidateCheck::Incompatible(reason))),
         CandidateApplicability::Recovered => Ok(Some(CandidateCheck::Recovered)),
     }
 }
@@ -367,19 +325,16 @@ fn check_candidate_applicability<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    if matches!(
-        candidate.resolution().target(),
-        BoundCallableTarget::Predicate(_)
-    ) && !matches!(
-        request.semantic_context(),
-        crate::SemanticUnitContext::PredicateDefinition(_)
-            | crate::SemanticUnitContext::Constraint(_)
-            | crate::SemanticUnitContext::ContractClause(_)
-            | crate::SemanticUnitContext::TargetGate(_)
-    ) {
-        return CandidateApplicability::Incompatible(
-            SelectionCandidateRejectionReason::PredicateOutsideContract,
-        );
+    if matches!(candidate.resolution().target(), BoundCallableTarget::Predicate(_))
+        && !matches!(
+            request.semantic_context(),
+            crate::SemanticUnitContext::PredicateDefinition(_)
+                | crate::SemanticUnitContext::Constraint(_)
+                | crate::SemanticUnitContext::ContractClause(_)
+                | crate::SemanticUnitContext::TargetGate(_)
+        )
+    {
+        return CandidateApplicability::Incompatible(SelectionCandidateRejectionReason::PredicateOutsideContract);
     }
 
     let callable_type = callable_type(request, candidate.callable_type());
@@ -402,21 +357,15 @@ where
         );
     }
 
-    if let BoundCallableTarget::Declaration(callable)
-    | BoundCallableTarget::TraitView {
-        member: callable, ..
-    } = candidate.resolution().target()
+    if let BoundCallableTarget::Declaration(callable) | BoundCallableTarget::TraitView { member: callable, .. } =
+        candidate.resolution().target()
     {
         request
             .semantic_values()
             .intern_callable_instance(callable).unwrap_or_else(|error| panic!("The canonical semantic value store rejected a construction or lookup operation. in check_candidate_applicability: {error:?}"));
     }
 
-    match generic_arguments_are_compatible(
-        request,
-        input.generic_arguments,
-        candidate.resolution().target(),
-    ) {
+    match generic_arguments_are_compatible(request, input.generic_arguments, candidate.resolution().target()) {
         Compatibility::No(reason) => {
             return CandidateApplicability::Incompatible(reason);
         }
@@ -431,11 +380,7 @@ where
         input
             .callee_member
             .and_then(bray_bound_tree::MemberTarget::receiver)
-            .or_else(|| {
-                candidate
-                    .declaration_signature()
-                    .and_then(CallableSignature::receiver)
-            }),
+            .or_else(|| candidate.declaration_signature().and_then(CallableSignature::receiver)),
     ) {
         ReceiverApplicability::Incompatible(reason) => {
             return CandidateApplicability::Incompatible(reason);
@@ -455,9 +400,7 @@ where
     ) {
         ArgumentMapping::Mapped { recovered } => recovered,
         ArgumentMapping::Rejected(reason) => {
-            return CandidateApplicability::Incompatible(
-                SelectionCandidateRejectionReason::CallableArgument(reason),
-            );
+            return CandidateApplicability::Incompatible(SelectionCandidateRejectionReason::CallableArgument(reason));
         }
     };
 
@@ -465,14 +408,9 @@ where
         return CandidateApplicability::Recovered;
     }
 
-    let Some(()) = visit_selected_witnesses(
-        candidate.resolution(),
-        candidate.implementation_selections(),
-        on_witness,
-    ) else {
-        return CandidateApplicability::Incompatible(
-            SelectionCandidateRejectionReason::RequiredImplementation,
-        );
+    let Some(()) = visit_selected_witnesses(candidate.resolution(), candidate.implementation_selections(), on_witness)
+    else {
+        return CandidateApplicability::Incompatible(SelectionCandidateRejectionReason::RequiredImplementation);
     };
 
     CandidateApplicability::Applicable {
@@ -495,10 +433,7 @@ where
     }
 
     let expected_count = match target {
-        BoundCallableTarget::Declaration(callable)
-        | BoundCallableTarget::TraitView {
-            member: callable, ..
-        } => request
+        BoundCallableTarget::Declaration(callable) | BoundCallableTarget::TraitView { member: callable, .. } => request
             .semantic_values()
             .generic_substitution_data(callable.substitution())
             .bindings()
@@ -518,10 +453,7 @@ where
 
         let maximum = super::capacity::selection_ordinal_u64(expected_count);
 
-        Compatibility::No(SelectionCandidateRejectionReason::GenericArgumentCount {
-            provided,
-            maximum,
-        })
+        Compatibility::No(SelectionCandidateRejectionReason::GenericArgumentCount { provided, maximum })
     }
 }
 
@@ -530,10 +462,7 @@ fn callable_surface_is_consistent(
     signature: Option<&CallableSignature>,
     result: bray_symbols::TypeId,
     callable: &CallableTypeData,
-    defaults: &[(
-        CallableParameterSymbolId,
-        CallableParameterDefaultProviderSymbolId,
-    )],
+    defaults: &[(CallableParameterSymbolId, CallableParameterDefaultProviderSymbolId)],
 ) -> bool {
     if callable.result() != result {
         return false;
@@ -548,12 +477,10 @@ fn callable_surface_is_consistent(
                     .zip(signature.parameters())
                     .all(|(parameter, signature)| parameter.ty() == signature.ty())
                 && defaults.windows(2).all(|pair| pair[0].0 != pair[1].0)
-                && defaults.iter().all(|(parameter, _)| {
-                    signature
-                        .parameters()
-                        .iter()
-                        .any(|item| item.parameter() == *parameter)
-                }) => {}
+                && defaults
+                    .iter()
+                    .all(|(parameter, _)| signature.parameters().iter().any(|item| item.parameter() == *parameter)) => {
+        }
         None if defaults.is_empty() => {}
         Some(_) | None => return false,
     }
@@ -569,10 +496,7 @@ fn visit_selected_witnesses(
     evidence: &[ImplementationSelectionEvidence],
     on_witness: &mut impl FnMut(SelectedImplementationWitness),
 ) -> Option<()> {
-    if evidence
-        .windows(2)
-        .any(|pair| pair[0].requirement() == pair[1].requirement())
-    {
+    if evidence.windows(2).any(|pair| pair[0].requirement() == pair[1].requirement()) {
         panic!(
             "Semantic-selection inputs do not describe the requested bound unit or operation category. in visit_selected_witnesses"
         );
@@ -589,30 +513,23 @@ fn visit_selected_witnesses(
             return None;
         };
 
-        if resolution
-            .implementation_witnesses()
-            .binary_search(witness)
-            .is_err()
-            || evidence[..index].iter().any(|prior| {
-                matches!(prior.selection(), ImplementationSelection::Selected(prior) if *prior == *witness)
-            })
+        if resolution.implementation_witnesses().binary_search(witness).is_err()
+            || evidence[..index].iter().any(
+                |prior| matches!(prior.selection(), ImplementationSelection::Selected(prior) if *prior == *witness),
+            )
         {
-            panic!("Semantic-selection inputs do not describe the requested bound unit or operation category. in visit_selected_witnesses");
+            panic!(
+                "Semantic-selection inputs do not describe the requested bound unit or operation category. in visit_selected_witnesses"
+            );
         }
 
-        on_witness(SelectedImplementationWitness::new(
-            selection.requirement(),
-            *witness,
-        ));
+        on_witness(SelectedImplementationWitness::new(selection.requirement(), *witness));
     }
 
     Some(())
 }
 
-fn callable_type<'view, C>(
-    request: CheckerUnitView<'view, C>,
-    callable_type: bray_symbols::TypeId,
-) -> &'view TypeData
+fn callable_type<'view, C>(request: CheckerUnitView<'view, C>, callable_type: bray_symbols::TypeId) -> &'view TypeData
 where
     C: CheckerRequestContext + ?Sized,
 {
@@ -646,12 +563,10 @@ where
         return if actual.is_none() && expected.is_none() {
             ReceiverApplicability::Applicable(None)
         } else {
-            ReceiverApplicability::Incompatible(
-                SelectionCandidateRejectionReason::ReceiverPresence {
-                    provided: actual.is_some(),
-                    required: expected.is_some(),
-                },
-            )
+            ReceiverApplicability::Incompatible(SelectionCandidateRejectionReason::ReceiverPresence {
+                provided: actual.is_some(),
+                required: expected.is_some(),
+            })
         };
     };
 
@@ -662,21 +577,17 @@ where
     }
 
     if !receiver_type_supports(request, actual_type.ty(), expected.ty()) {
-        return ReceiverApplicability::Incompatible(
-            SelectionCandidateRejectionReason::ReceiverType {
-                provided: actual_type.ty(),
-                required: expected.ty(),
-            },
-        );
+        return ReceiverApplicability::Incompatible(SelectionCandidateRejectionReason::ReceiverType {
+            provided: actual_type.ty(),
+            required: expected.ty(),
+        });
     }
 
     if !receiver_capability_supports(actual.capability(), expected.mode()) {
-        return ReceiverApplicability::Incompatible(
-            SelectionCandidateRejectionReason::ReceiverCapability {
-                provided: actual.capability(),
-                required: expected.mode(),
-            },
-        );
+        return ReceiverApplicability::Incompatible(SelectionCandidateRejectionReason::ReceiverCapability {
+            provided: actual.capability(),
+            required: expected.mode(),
+        });
     }
 
     ReceiverApplicability::Applicable(Some(SelectedReceiver::new(
@@ -712,23 +623,19 @@ const fn receiver_capability_supports(actual: ReceiverCapability, expected: Rece
     match expected {
         ReceiverMode::Shared => true,
         ReceiverMode::Mutable => {
-            matches!(
-                actual,
-                ReceiverCapability::Mutable | ReceiverCapability::OwnedMutable
-            )
+            matches!(actual, ReceiverCapability::Mutable | ReceiverCapability::OwnedMutable)
         }
         ReceiverMode::Consuming => {
-            matches!(
-                actual,
-                ReceiverCapability::Owned | ReceiverCapability::OwnedMutable
-            )
+            matches!(actual, ReceiverCapability::Owned | ReceiverCapability::OwnedMutable)
         }
         ReceiverMode::ConsumingMutable => matches!(actual, ReceiverCapability::OwnedMutable),
     }
 }
 
 enum ArgumentMapping {
-    Mapped { recovered: bool },
+    Mapped {
+        recovered: bool,
+    },
     Rejected(SelectionCallableArgumentRejection),
 }
 
@@ -743,28 +650,21 @@ fn map_arguments(
 ) -> ArgumentMapping {
     let parameters = callable.parameters();
 
-    let signatures = candidate
-        .declaration_signature()
-        .map(CallableSignature::parameters);
+    let signatures = candidate.declaration_signature().map(CallableSignature::parameters);
 
     let defaults = candidate.defaults();
     let parameter_borrows = candidate.parameter_borrows();
 
-    let parameter_indices = match map_argument_parameter_indices_for_diagnostic(
-        arguments,
-        parameters,
-        callable.is_variadic(),
-    ) {
-        Ok(indices) => indices,
-        Err(reason) => return ArgumentMapping::Rejected(reason),
-    };
+    let parameter_indices =
+        match map_argument_parameter_indices_for_diagnostic(arguments, parameters, callable.is_variadic()) {
+            Ok(indices) => indices,
+            Err(reason) => return ArgumentMapping::Rejected(reason),
+        };
 
     let mut supplied = vec![None; parameters.len()];
     let mut recovered = false;
 
-    for (source_ordinal, (argument, parameter_index)) in
-        arguments.iter().zip(parameter_indices).enumerate()
-    {
+    for (source_ordinal, (argument, parameter_index)) in arguments.iter().zip(parameter_indices).enumerate() {
         let actual = expression_type(types, argument.expression());
 
         recovered |= argument.is_recovered() || actual.is_recovered();
@@ -787,12 +687,8 @@ fn map_arguments(
 
         let expected = parameters[parameter_index].ty();
 
-        let conversion = super::operation::implicit_input_conversion(
-            request,
-            argument.expression(),
-            actual.ty(),
-            expected,
-        );
+        let conversion =
+            super::operation::implicit_input_conversion(request, argument.expression(), actual.ty(), expected);
 
         if !actual.is_recovered() && conversion.is_none() {
             let ordinal = super::capacity::selection_ordinal_u64(source_ordinal);
@@ -819,9 +715,8 @@ fn map_arguments(
             expression: argument.expression(),
             parameter,
             ordinal,
-            conversion: conversion.unwrap_or_else(|| {
-                SelectedConversion::new(actual.ty(), expected, ConversionTarget::Identity)
-            }),
+            conversion: conversion
+                .unwrap_or_else(|| SelectedConversion::new(actual.ty(), expected, ConversionTarget::Identity)),
             reborrow: parameter_borrows.map_or_else(
                 || match request.semantic_values().type_data(expected) {
                     TypeData::Borrow { kind, .. } => Some(*kind),
@@ -946,15 +841,11 @@ fn map_argument_parameter_indices_for_diagnostic(
                         continue;
                     }
 
-                    return Err(SelectionCallableArgumentRejection::PositionalUnavailable {
-                        ordinal,
-                    });
+                    return Err(SelectionCallableArgumentRejection::PositionalUnavailable { ordinal });
                 };
 
                 if parameter.position() != CallablePosition::PositionalOrNamed {
-                    return Err(SelectionCallableArgumentRejection::PositionalUnavailable {
-                        ordinal,
-                    });
+                    return Err(SelectionCallableArgumentRejection::PositionalUnavailable { ordinal });
                 }
 
                 index
@@ -1001,9 +892,9 @@ pub(crate) fn map_argument_parameter_indices(
                 positional_index += 1;
 
                 match parameters.get(index) {
-                    Some(parameter) => (parameter.position()
-                        == CallablePosition::PositionalOrNamed)
-                        .then_some(Some(index)),
+                    Some(parameter) => {
+                        (parameter.position() == CallablePosition::PositionalOrNamed).then_some(Some(index))
+                    }
                     None if variadic => Some(None),
                     None => None,
                 }
@@ -1022,10 +913,7 @@ pub(crate) fn map_argument_parameter_indices(
     Some(mapped)
 }
 
-fn variadic_argument_conversion<C>(
-    request: CheckerUnitView<'_, C>,
-    source: bray_symbols::TypeId,
-) -> SelectedConversion
+fn variadic_argument_conversion<C>(request: CheckerUnitView<'_, C>, source: bray_symbols::TypeId) -> SelectedConversion
 where
     C: CheckerRequestContext + ?Sized,
 {
@@ -1059,13 +947,8 @@ fn callable_selection_mode<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let Some(bray_bound_tree::BoundExpression::Call(call)) =
-        request.view().expression(input.expression())
-    else {
-        panic!(
-            "callable selection {:?} must name a committed call",
-            input.expression()
-        );
+    let Some(bray_bound_tree::BoundExpression::Call(call)) = request.view().expression(input.expression()) else {
+        panic!("callable selection {:?} must name a committed call", input.expression());
     };
 
     let callee = request
@@ -1128,31 +1011,27 @@ fn member_selection_is_overload(
 #[cfg(test)]
 mod tests {
     use bray_bound_tree::{
-        BoundArgument, BoundCallExpression, BoundCallResult, BoundCallableTarget, BoundExpression,
-        BoundExpressionId, BoundGenericArgument, BoundMemberAccessExpression, BoundMemberSelector,
-        BoundResolvedCall, BoundUnit, BoundUnitId, CheckedExpressionTypes, ConversionTarget,
-        ExpressionTypeResult, ExpressionTypeStatus, MemberTarget, SelectedArgument, SelectedCall,
-        SelectedConversion,
+        BoundArgument, BoundCallExpression, BoundCallResult, BoundCallableTarget, BoundExpression, BoundExpressionId,
+        BoundGenericArgument, BoundMemberAccessExpression, BoundMemberSelector, BoundResolvedCall, BoundUnit,
+        BoundUnitId, CheckedExpressionTypes, ConversionTarget, ExpressionTypeResult, ExpressionTypeStatus,
+        MemberTarget, SelectedArgument, SelectedCall, SelectedConversion,
     };
     use bray_symbols::{
-        CallableAbi, CallableConstness, CallableDefinitionId, CallableDependencyContracts,
-        CallableInstanceData, CallableParameterData, CallableParameterDefaultProviderSymbolId,
-        CallableParameterMode, CallableParameterName, CallableParameterSignature,
-        CallableParameterSymbolId, CallablePosition, CallableSignature, CallableTrust,
-        CallableTypeData, DependencyContractTemplateData, FunctionSymbolId, GenericArgument,
-        GenericOwnerId, GenericParameterSymbolId, GenericSubstitutionData,
-        GenericTypeParameterSymbolId, ReceiverMode, ReceiverParameterSignature,
-        ReceiverParameterSymbolId, SymbolId, SymbolKind, TypeData, TypeId,
+        CallableAbi, CallableConstness, CallableDefinitionId, CallableDependencyContracts, CallableInstanceData,
+        CallableParameterData, CallableParameterDefaultProviderSymbolId, CallableParameterMode, CallableParameterName,
+        CallableParameterSignature, CallableParameterSymbolId, CallablePosition, CallableSignature, CallableTrust,
+        CallableTypeData, DependencyContractTemplateData, FunctionSymbolId, GenericArgument, GenericOwnerId,
+        GenericParameterSymbolId, GenericSubstitutionData, GenericTypeParameterSymbolId, ReceiverMode,
+        ReceiverParameterSignature, ReceiverParameterSymbolId, SymbolId, SymbolKind, TypeData, TypeId,
     };
 
     use crate::test_support::{
-        TestCheckerContext, callable_entry, checked_expression_types, declaration_key,
-        expression_unit, nullable_type, push_expression, semantic_values, symbol_name, tuple_type,
+        TestCheckerContext, callable_entry, checked_expression_types, declaration_key, expression_unit, nullable_type,
+        push_expression, semantic_values, symbol_name, tuple_type,
     };
     use crate::{
-        CallableCandidate, CallableCandidateState, CallableSelectionRequest, CandidateSelection,
-        CheckerUnitView, DefaultSemanticSelector, ReceiverCapability, ReceiverSelection,
-        SelectionFailure, SemanticSelector,
+        CallableCandidate, CallableCandidateState, CallableSelectionRequest, CandidateSelection, CheckerUnitView,
+        DefaultSemanticSelector, ReceiverCapability, ReceiverSelection, SelectionFailure, SemanticSelector,
     };
 
     #[test]
@@ -1200,13 +1079,8 @@ mod tests {
         let fixture = call_fixture(BoundUnitId::new(91), true);
         let nullable = nullable_type(fixture.value_type);
 
-        let candidate = callable_candidate_with_types(
-            1,
-            nullable,
-            fixture.value_type,
-            true,
-            CallableCandidateState::Available,
-        );
+        let candidate =
+            callable_candidate_with_types(1, nullable, fixture.value_type, true, CallableCandidateState::Available);
 
         let input = named_request(&fixture, [candidate]);
         let result = select(&fixture.unit, &fixture.types, input);
@@ -1259,13 +1133,8 @@ mod tests {
             CallableCandidateState::Available,
         );
 
-        let second = callable_candidate_with_types(
-            2,
-            fixture.value_type,
-            other_result,
-            true,
-            CallableCandidateState::Available,
-        );
+        let second =
+            callable_candidate_with_types(2, fixture.value_type, other_result, true, CallableCandidateState::Available);
 
         let input = named_request(&fixture, [first, second]);
         let result = select(&fixture.unit, &fixture.types, input);
@@ -1303,8 +1172,7 @@ mod tests {
         let fixture = call_fixture(BoundUnitId::new(79), false);
         let generic_argument = BoundGenericArgument::new(fixture.unit.key().source().syntax());
 
-        let target =
-            BoundCallableTarget::Declaration(generic_callable_instance(5, fixture.value_type));
+        let target = BoundCallableTarget::Declaration(generic_callable_instance(5, fixture.value_type));
 
         let context = TestCheckerContext::new(false);
         let entry = callable_entry(fixture.unit.key());
@@ -1336,10 +1204,7 @@ mod tests {
         let input = CallableSelectionRequest::new(
             fixture.call,
             Some(MemberTarget::new(member.into(), fixture.value_type, [])),
-            Some(ReceiverSelection::new(
-                fixture.unrelated_receiver,
-                ReceiverCapability::Shared,
-            )),
+            Some(ReceiverSelection::new(fixture.unrelated_receiver, ReceiverCapability::Shared)),
             [],
             [],
             [],
@@ -1356,10 +1221,7 @@ mod tests {
         let input = CallableSelectionRequest::new(
             fixture.call,
             Some(MemberTarget::new(member.into(), fixture.value_type, [])),
-            Some(ReceiverSelection::new(
-                fixture.receiver,
-                ReceiverCapability::Shared,
-            )),
+            Some(ReceiverSelection::new(fixture.receiver, ReceiverCapability::Shared)),
             [],
             [],
             [method_candidate(1, fixture.value_type)],
@@ -1386,12 +1248,8 @@ mod tests {
     fn inaccessible_candidates_are_reported_only_when_otherwise_applicable() {
         let fixture = call_fixture(BoundUnitId::new(73), true);
 
-        let applicable = callable_candidate_with_state(
-            1,
-            fixture.value_type,
-            true,
-            CallableCandidateState::Inaccessible,
-        );
+        let applicable =
+            callable_candidate_with_state(1, fixture.value_type, true, CallableCandidateState::Inaccessible);
 
         let input = named_request(&fixture, [applicable]);
         let result = select(&fixture.unit, &fixture.types, input);
@@ -1424,12 +1282,7 @@ mod tests {
     fn unavailable_candidates_do_not_participate() {
         let fixture = call_fixture(BoundUnitId::new(74), true);
 
-        let candidate = callable_candidate_with_state(
-            1,
-            fixture.value_type,
-            true,
-            CallableCandidateState::Unavailable,
-        );
+        let candidate = callable_candidate_with_state(1, fixture.value_type, true, CallableCandidateState::Unavailable);
 
         let input = named_request(&fixture, [candidate]);
         let result = select(&fixture.unit, &fixture.types, input);
@@ -1444,12 +1297,7 @@ mod tests {
     fn recovered_candidates_preserve_recovery() {
         let fixture = call_fixture(BoundUnitId::new(75), true);
 
-        let candidate = callable_candidate_with_state(
-            1,
-            fixture.value_type,
-            true,
-            CallableCandidateState::Recovered,
-        );
+        let candidate = callable_candidate_with_state(1, fixture.value_type, true, CallableCandidateState::Recovered);
 
         let input = named_request(&fixture, [candidate]);
         let result = select(&fixture.unit, &fixture.types, input);
@@ -1517,20 +1365,14 @@ mod tests {
         call_fixture_with_kind(unit, named_argument, SymbolKind::CallableOverload)
     }
 
-    fn call_fixture_with_kind(
-        unit: BoundUnitId,
-        named_argument: bool,
-        callee_kind: SymbolKind,
-    ) -> CallFixture {
+    fn call_fixture_with_kind(unit: BoundUnitId, named_argument: bool, callee_kind: SymbolKind) -> CallFixture {
         let value_type = tuple_type([]);
 
         let (unit, expressions) = expression_unit(unit, |tree, origin| {
             let callee = push_expression(tree, callable_name_expression(origin, callee_kind));
 
-            let argument = push_expression(
-                tree,
-                crate::test_support::integer_literal_expression(origin, Some(value_type)),
-            );
+            let argument =
+                push_expression(tree, crate::test_support::integer_literal_expression(origin, Some(value_type)));
 
             let name = named_argument.then(|| symbol_name("second"));
 
@@ -1563,15 +1405,11 @@ mod tests {
         let value_type = tuple_type([]);
 
         let (unit, expressions) = expression_unit(unit, |tree, origin| {
-            let receiver = push_expression(
-                tree,
-                crate::test_support::integer_literal_expression(origin, Some(value_type)),
-            );
+            let receiver =
+                push_expression(tree, crate::test_support::integer_literal_expression(origin, Some(value_type)));
 
-            let unrelated_receiver = push_expression(
-                tree,
-                crate::test_support::integer_literal_expression(origin, Some(value_type)),
-            );
+            let unrelated_receiver =
+                push_expression(tree, crate::test_support::integer_literal_expression(origin, Some(value_type)));
 
             let callee = push_expression(
                 tree,
@@ -1606,10 +1444,7 @@ mod tests {
         }
     }
 
-    fn callable_name_expression(
-        origin: bray_bound_tree::BoundNodeOrigin,
-        kind: SymbolKind,
-    ) -> BoundExpression {
+    fn callable_name_expression(origin: bray_bound_tree::BoundNodeOrigin, kind: SymbolKind) -> BoundExpression {
         let target = match kind {
             SymbolKind::CallableOverload => {
                 bray_symbols::CallableOverloadSymbolId::from_symbol_id(SymbolId::new(0)).into()
@@ -1626,17 +1461,8 @@ mod tests {
         ))
     }
 
-    fn callable_candidate(
-        declaration: u32,
-        value_type: TypeId,
-        two_parameters: bool,
-    ) -> CallableCandidate {
-        callable_candidate_with_state(
-            declaration,
-            value_type,
-            two_parameters,
-            CallableCandidateState::Available,
-        )
+    fn callable_candidate(declaration: u32, value_type: TypeId, two_parameters: bool) -> CallableCandidate {
+        callable_candidate_with_state(declaration, value_type, two_parameters, CallableCandidateState::Available)
     }
 
     fn method_candidate(declaration: u32, value_type: TypeId) -> CallableCandidate {
@@ -1710,12 +1536,11 @@ mod tests {
             )]
         };
 
-        let dependency = match semantic_values()
-            .intern_dependency_contract_template(DependencyContractTemplateData::new([]))
-        {
-            Ok(dependency) => dependency,
-            Err(error) => panic!("empty dependency contract must be valid: {error:?}"),
-        };
+        let dependency =
+            match semantic_values().intern_dependency_contract_template(DependencyContractTemplateData::new([])) {
+                Ok(dependency) => dependency,
+                Err(error) => panic!("empty dependency contract must be valid: {error:?}"),
+            };
 
         let callable_type = CallableTypeData::new(
             parameters,
@@ -1745,9 +1570,7 @@ mod tests {
 
         let signature = CallableSignature::new(callable_type, None, signatures, result_type);
 
-        let defaults = two_parameters
-            .then_some((parameter(1), default_provider(1)))
-            .into_iter();
+        let defaults = two_parameters.then_some((parameter(1), default_provider(1))).into_iter();
 
         let resolution = BoundResolvedCall::new(
             BoundCallableTarget::Indirect(callable_type),

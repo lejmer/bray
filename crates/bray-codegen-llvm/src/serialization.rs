@@ -26,10 +26,7 @@ pub(crate) fn serialize_artifact(
         }
     };
 
-    ArtifactContent::try_memory(bytes).map_err(|cause| CodegenFailure::InvalidArtifactContent {
-        artifact: kind,
-        cause,
-    })
+    ArtifactContent::try_memory(bytes).map_err(|cause| CodegenFailure::InvalidArtifactContent { artifact: kind, cause })
 }
 
 pub(crate) fn native_unit(
@@ -37,9 +34,7 @@ pub(crate) fn native_unit(
     kind: BackendArtifactKind,
     target: &bray_codegen::CodegenTarget,
 ) -> Result<Option<bray_native_artifact::NativeUnit>, CodegenFailure> {
-    use bray_native_artifact::{
-        NativeContentDigest, NativeUnit, NativeUnitKind, scan_object_unit_summary,
-    };
+    use bray_native_artifact::{NativeContentDigest, NativeUnit, NativeUnitKind, scan_object_unit_summary};
 
     let artifact = kind;
 
@@ -49,31 +44,22 @@ pub(crate) fn native_unit(
         _ => return Ok(None),
     };
 
-    let bytes = content
-        .read_shared()
-        .map_err(|error| CodegenFailure::ArtifactRead {
-            artifact,
-            operation: error.operation(),
-            kind: error
-                .source()
-                .map_or(std::io::ErrorKind::Other, std::io::Error::kind),
-        })?;
+    let bytes = content.read_shared().map_err(|error| CodegenFailure::ArtifactRead {
+        artifact,
+        operation: error.operation(),
+        kind: error.source().map_or(std::io::ErrorKind::Other, std::io::Error::kind),
+    })?;
 
-    let digest =
-        bray_base::sha256_reader(bytes.as_ref()).expect("hashing immutable memory cannot fail");
+    let digest = bray_base::sha256_reader(bytes.as_ref()).expect("hashing immutable memory cannot fail");
 
     let summary = match kind {
         NativeUnitKind::Bitcode => crate::summary::inspect_bitcode_unit_summary(
             &bytes,
-            bray_target::NativeTarget::for_identity(target.identity())
-                .expect("LLVM native target must be supported"),
+            bray_target::NativeTarget::for_identity(target.identity()).expect("LLVM native target must be supported"),
         )
-        .unwrap_or_else(|error| {
-            panic!("final compiler-produced bitcode must be readable: {error:?}")
-        }),
-        NativeUnitKind::Object => scan_object_unit_summary(&bytes).unwrap_or_else(|error| {
-            panic!("final compiler-produced object must be readable: {error}")
-        }),
+        .unwrap_or_else(|error| panic!("final compiler-produced bitcode must be readable: {error:?}")),
+        NativeUnitKind::Object => scan_object_unit_summary(&bytes)
+            .unwrap_or_else(|error| panic!("final compiler-produced object must be readable: {error}")),
         NativeUnitKind::OpaqueArchive => {
             unreachable!("backend serializes native units, not archives")
         }
@@ -104,14 +90,9 @@ pub(crate) fn native_unit(
     )))
 }
 
-fn artifact_serialization_failure(
-    artifact: BackendArtifactKind,
-    failure: CodegenFailure,
-) -> CodegenFailure {
+fn artifact_serialization_failure(artifact: BackendArtifactKind, failure: CodegenFailure) -> CodegenFailure {
     match failure {
-        CodegenFailure::BackendLibrary { report } => {
-            CodegenFailure::ArtifactSerialization { artifact, report }
-        }
+        CodegenFailure::BackendLibrary { report } => CodegenFailure::ArtifactSerialization { artifact, report },
         failure => failure,
     }
 }
@@ -121,8 +102,7 @@ pub fn parse_bitcode<'context>(
     bytes: &[u8],
     context: &'context inkwell::context::Context,
 ) -> Result<Module<'context>, CodegenFailure> {
-    let buffer =
-        inkwell::memory_buffer::MemoryBuffer::create_from_memory_range(bytes, "bitcode module");
+    let buffer = inkwell::memory_buffer::MemoryBuffer::create_from_memory_range(bytes, "bitcode module");
 
     Module::parse_bitcode_from_buffer(&buffer, context).map_err(CodegenFailure::backend_library)
 }
@@ -155,16 +135,23 @@ mod tests {
         ] {
             for thread_local in [false, true] {
                 let context = Context::create();
-                let qualifier = if thread_local { "thread_local " } else { "" };
 
-                let ir = format!(r#"
+                let qualifier = if thread_local {
+                    "thread_local "
+                } else {
+                    ""
+                };
+
+                let ir = format!(
+                    r#"
                     @storage = {qualifier}global i32 0
 
                     define i32 @read_storage() {{
                         %value = load i32, ptr @storage
                         ret i32 %value
                     }}
-                "#);
+                "#
+                );
 
                 let buffer = MemoryBuffer::create_from_memory_range_copy(ir.as_bytes(), "TLS dependency");
                 let module = context.create_module_from_ir(buffer).expect("fixture IR is valid");
@@ -177,18 +164,25 @@ mod tests {
                     .expect("LLVM emits the native object");
 
                 let unit = native_unit(&content, BackendArtifactKind::RelocatableObject, &target)
-                    .expect("emitted object is readable").expect("native object has a dependency summary");
+                    .expect("emitted object is readable")
+                    .expect("native object has a dependency summary");
 
                 let expected = tls_symbol.filter(|_| thread_local);
 
                 if let Some(symbol) = expected {
-                    assert!(unit.summary().references().iter().any(|reference| {
-                        reference.identity().name() == Some(symbol)
-                    }));
+                    assert!(
+                        unit.summary()
+                            .references()
+                            .iter()
+                            .any(|reference| { reference.identity().name() == Some(symbol) })
+                    );
                 }
 
-                let libraries = unit.native_links().iter()
-                    .map(|link| (link.name(), link.kind())).collect::<Vec<_>>();
+                let libraries = unit
+                    .native_links()
+                    .iter()
+                    .map(|link| (link.name(), link.kind()))
+                    .collect::<Vec<_>>();
 
                 assert_eq!(libraries, [(library, bray_symbols::NativeLinkKind::System)]);
             }

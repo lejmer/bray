@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use bray_base::{shared_slice, sorted_unique_shared_slice};
 use bray_runtime_interface::{
-    ExecutionLaneRequirement, ProtectedAsyncFrameId, ProtectedFrameAbiVersions,
-    ProtectedFrameAffinity, RuntimeAbiVersion,
+    ExecutionLaneRequirement, ProtectedAsyncFrameId, ProtectedFrameAbiVersions, ProtectedFrameAffinity,
+    RuntimeAbiVersion,
 };
 use bray_symbols::TypeId;
 
@@ -115,19 +115,13 @@ impl MirFrameRetention {
     }
 
     /// Attaches requirements established for the concrete callback entries.
-    pub fn with_operation_requirements(
-        mut self,
-        requirements: [Vec<ExecutionLaneRequirement>; 3],
-    ) -> Self {
+    pub fn with_operation_requirements(mut self, requirements: [Vec<ExecutionLaneRequirement>; 3]) -> Self {
         self.lane_requirements = requirements.map(ExecutionLaneRequirement::set);
 
         self
     }
 
-    pub(crate) fn remap_local_ids(
-        &mut self,
-        mappings: &impl crate::unit::local_id_remap::MirLocalIdMapping,
-    ) {
+    pub(crate) fn remap_local_ids(&mut self, mappings: &impl crate::unit::local_id_remap::MirLocalIdMapping) {
         self.broadcast = mappings.block(self.broadcast);
 
         for storage in Arc::make_mut(&mut self.initialized_storages) {
@@ -151,16 +145,8 @@ pub struct MirFrameState {
 
 impl MirFrameState {
     /// Associates a continuation with its established retention contract.
-    pub const fn new(
-        state: MirFrameStateId,
-        entry: MirBlockId,
-        retention: MirFrameRetention,
-    ) -> Self {
-        Self {
-            state,
-            entry,
-            retention,
-        }
+    pub const fn new(state: MirFrameStateId, entry: MirBlockId, retention: MirFrameRetention) -> Self {
+        Self { state, entry, retention }
     }
 
     /// Returns the descriptor-local frame state.
@@ -192,10 +178,7 @@ pub struct MirFrameDescriptor {
 }
 
 impl MirFrameDescriptor {
-    pub(crate) fn set_execution_requirements(
-        &mut self,
-        requirements: &[[&'static [ExecutionLaneRequirement]; 3]],
-    ) {
+    pub(crate) fn set_execution_requirements(&mut self, requirements: &[[&'static [ExecutionLaneRequirement]; 3]]) {
         assert_eq!(
             self.states.len(),
             requirements.len(),
@@ -207,10 +190,7 @@ impl MirFrameDescriptor {
         }
     }
 
-    pub(crate) fn remap_local_ids(
-        &mut self,
-        mappings: &impl crate::unit::local_id_remap::MirLocalIdMapping,
-    ) {
+    pub(crate) fn remap_local_ids(&mut self, mappings: &impl crate::unit::local_id_remap::MirLocalIdMapping) {
         for state in Arc::make_mut(&mut self.states) {
             state.entry = mappings.block(state.entry);
             state.retention.remap_local_ids(mappings);
@@ -229,10 +209,7 @@ impl MirFrameDescriptor {
     ) -> Result<Self, crate::MirCapacityError> {
         let states: Vec<_> = states.into_iter().collect();
 
-        assert!(
-            !states.is_empty(),
-            "protected frame descriptors need a state"
-        );
+        assert!(!states.is_empty(), "protected frame descriptors need a state");
 
         let mut state_ids = BTreeSet::new();
         let mut entry_blocks = BTreeSet::new();
@@ -277,10 +254,7 @@ impl MirFrameDescriptor {
 
     /// Records quiescence and subsequent synchronous destruction of inactive captures.
     /// Both entries retain the original capture storage. Quiescence never enters the body.
-    pub fn with_capture_cleanup(
-        mut self,
-        entries: Option<(MirFrameStateId, MirFrameStateId)>,
-    ) -> Self {
+    pub fn with_capture_cleanup(mut self, entries: Option<(MirFrameStateId, MirFrameStateId)>) -> Self {
         if let Some((quiescence, destruction)) = entries {
             assert_ne!(
                 quiescence, destruction,
@@ -339,9 +313,7 @@ impl MirFrameDescriptor {
 
 #[cfg(test)]
 mod tests {
-    use bray_runtime_interface::{
-        ProtectedAsyncFrameId, ProtectedFrameAbiVersions, RuntimeAbiVersion,
-    };
+    use bray_runtime_interface::{ProtectedAsyncFrameId, ProtectedFrameAbiVersions, RuntimeAbiVersion};
     use bray_testing::test_bound_unit;
 
     use super::{MirFrameDescriptor, MirFrameState, MirFrameStateId};
@@ -364,51 +336,28 @@ mod tests {
             panic!("test MIR block must be valid");
         };
 
-        builder.set_terminator(
-            entry,
-            source,
-            MirTerminatorKind::Return {
-                value: None,
-                report: None,
-            },
-        );
+        builder.set_terminator(entry, source, MirTerminatorKind::Return { value: None, report: None });
 
         let result_type = crate::test_support::test_type();
         let abi = RuntimeAbiVersion::new(1, 0);
         let frame_abi = ProtectedFrameAbiVersions::uniform(abi);
 
         assert!(
-            std::panic::catch_unwind(|| {
-                MirFrameDescriptor::new(frame, abi, frame_abi, result_type, None, [])
-            })
-            .is_err()
+            std::panic::catch_unwind(|| { MirFrameDescriptor::new(frame, abi, frame_abi, result_type, None, []) })
+                .is_err()
         );
 
-        let state = MirFrameState::new(
-            MirFrameStateId::new(0),
-            entry,
-            crate::MirFrameRetention::new(entry, [], []),
-        );
+        let state = MirFrameState::new(MirFrameStateId::new(0), entry, crate::MirFrameRetention::new(entry, [], []));
 
         assert!(
             std::panic::catch_unwind(|| {
-                MirFrameDescriptor::new(
-                    frame,
-                    abi,
-                    frame_abi,
-                    result_type,
-                    None,
-                    [state.clone(), state],
-                )
+                MirFrameDescriptor::new(frame, abi, frame_abi, result_type, None, [state.clone(), state])
             })
             .is_err()
         );
 
-        let non_contiguous = MirFrameState::new(
-            MirFrameStateId::new(1),
-            entry,
-            crate::MirFrameRetention::new(entry, [], []),
-        );
+        let non_contiguous =
+            MirFrameState::new(MirFrameStateId::new(1), entry, crate::MirFrameRetention::new(entry, [], []));
 
         assert!(
             std::panic::catch_unwind(|| {

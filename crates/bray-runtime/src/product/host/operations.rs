@@ -1,6 +1,6 @@
 use bray_runtime_abi::{
-    NativeProductHostDescriptor, NativeProductHostObservation, NativeProductHostOperation,
-    NativeRuntimeStatus, NativeThreadStaticCleanupRegistration,
+    NativeProductHostDescriptor, NativeProductHostObservation, NativeProductHostOperation, NativeRuntimeStatus,
+    NativeThreadStaticCleanupRegistration,
 };
 
 use super::resident::observe;
@@ -16,14 +16,9 @@ pub(crate) fn control(
     observe(product_key(descriptor), operation)
 }
 
-#[expect(
-    unsafe_code,
-    reason = "Bray owns exact-thread membership and TLS cleanup"
-)]
+#[expect(unsafe_code, reason = "Bray owns exact-thread membership and TLS cleanup")]
 unsafe extern "C" {
-    safe fn bray_runtime_thread_attachment_identity(
-        descriptor: &'static NativeProductHostDescriptor,
-    ) -> u64;
+    safe fn bray_runtime_thread_attachment_identity(descriptor: &'static NativeProductHostDescriptor) -> u64;
     safe fn bray_runtime_thread_static_cleanup_registration(
         registration: &NativeThreadStaticCleanupRegistration,
     ) -> NativeRuntimeStatus;
@@ -33,9 +28,7 @@ pub(crate) fn thread_attachment_identity(descriptor: &'static NativeProductHostD
     bray_runtime_thread_attachment_identity(descriptor)
 }
 
-pub(crate) fn register_thread_static(
-    registration: &NativeThreadStaticCleanupRegistration,
-) -> NativeRuntimeStatus {
+pub(crate) fn register_thread_static(registration: &NativeThreadStaticCleanupRegistration) -> NativeRuntimeStatus {
     bray_runtime_thread_static_cleanup_registration(registration)
 }
 
@@ -47,10 +40,9 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     use bray_runtime_abi::{
-        NativeProductHostDescriptor, NativeProductHostOperation, NativeProductHostState,
-        NativeProductHostStatus, NativeProductIdentity, NativeStaticDuration,
-        NativeStaticFinalizer, NativeStaticFinalizerExecution, NativeStaticFinalizerStartCallback,
-        NativeStaticFinalizerStatus, NativeStaticHostEntry, NativeStaticIdentity,
+        NativeProductHostDescriptor, NativeProductHostOperation, NativeProductHostState, NativeProductHostStatus,
+        NativeProductIdentity, NativeStaticDuration, NativeStaticFinalizer, NativeStaticFinalizerExecution,
+        NativeStaticFinalizerStartCallback, NativeStaticFinalizerStatus, NativeStaticHostEntry, NativeStaticIdentity,
         NativeThreadStaticCleanupRegistration,
     };
 
@@ -82,21 +74,11 @@ mod tests {
         }
     }
 
-    extern "C" fn release_provider_incident(
-        _: usize,
-        _: usize,
-        _: &mut bray_runtime_abi::NativeRunOutcome,
-    ) {
-        drop(
-            PENDING_INCIDENT
-                .take()
-                .expect("published incident retains its provider"),
-        );
+    extern "C" fn release_provider_incident(_: usize, _: usize, _: &mut bray_runtime_abi::NativeRunOutcome) {
+        drop(PENDING_INCIDENT.take().expect("published incident retains its provider"));
     }
 
-    fn panic_from_provider(
-        output: &mut bray_runtime_abi::NativeRunOutcome,
-    ) -> NativeStaticFinalizerStatus {
+    fn panic_from_provider(output: &mut bray_runtime_abi::NativeRunOutcome) -> NativeStaticFinalizerStatus {
         PENDING_INCIDENT.with_borrow_mut(|slot| {
             assert!(slot.is_none());
 
@@ -111,12 +93,7 @@ mod tests {
             bray_runtime_abi::NativePanicPrimary::new(
                 bray_runtime_abi::NativePanicCause::MESSAGE,
                 bray_runtime_abi::NativeSourceAnchor::unavailable(),
-                bray_runtime_abi::NativePanicMessage::new(
-                    1,
-                    0,
-                    None,
-                    Some(release_provider_incident),
-                ),
+                bray_runtime_abi::NativePanicMessage::new(1, 0, None, Some(release_provider_incident)),
             ),
         ));
 
@@ -127,10 +104,7 @@ mod tests {
         1
     }
 
-    extern "C" fn cleanup(
-        _: usize,
-        _: &mut bray_runtime_abi::NativeRunOutcome,
-    ) -> NativeStaticFinalizerStatus {
+    extern "C" fn cleanup(_: usize, _: &mut bray_runtime_abi::NativeRunOutcome) -> NativeStaticFinalizerStatus {
         CLEANUPS.fetch_add(1, Ordering::SeqCst);
 
         NativeStaticFinalizerStatus::SUCCESS
@@ -203,10 +177,7 @@ mod tests {
 
     extern "C" fn no_cleanup(_: u32, _: &mut bray_runtime_abi::NativeRunOutcome) {}
 
-    extern "C" fn record_product_destruction(
-        abandoned: u32,
-        _: &mut bray_runtime_abi::NativeRunOutcome,
-    ) {
+    extern "C" fn record_product_destruction(abandoned: u32, _: &mut bray_runtime_abi::NativeRunOutcome) {
         let previous = PRODUCT_DESTRUCTIONS.fetch_add(1, Ordering::SeqCst);
 
         assert_eq!(abandoned, u32::from(previous == 0));
@@ -443,10 +414,7 @@ mod tests {
 
         let descriptor = Box::leak(Box::new(
             NativeProductHostDescriptor::new(NativeProductIdentity::new([74; 32]), entry, 1)
-                .with_execution(
-                    crate::native::implementation::bray_runtime_product_execution_provider,
-                    false,
-                ),
+                .with_execution(crate::native::implementation::bray_runtime_product_execution_provider, false),
         ));
 
         assert!(
@@ -478,15 +446,14 @@ mod tests {
     fn cleanup_attachment_rejection_preserves_static_owners_for_retry() {
         let _isolation = crate::native::test_runtime_isolation();
 
-        let runtime = crate::native::retain_runtime()
-            .expect("fixture `crate::native::retain_runtime` call must succeed");
+        let runtime =
+            crate::native::retain_runtime().expect("fixture `crate::native::retain_runtime` call must succeed");
 
         thread_local! {
             static RUNS: Cell<usize> = const { Cell::new(0) };
         }
 
-        type Continuation =
-            extern "C" fn(*const u8, usize, u32, &mut bray_runtime_abi::NativeRunOutcome) -> u32;
+        type Continuation = extern "C" fn(*const u8, usize, u32, &mut bray_runtime_abi::NativeRunOutcome) -> u32;
 
         use crate::native::bridge::{Callbacks, bray_runtime_entry_context_registration};
 
@@ -500,10 +467,7 @@ mod tests {
             4
         }
 
-        extern "C" fn cleanup(
-            _: usize,
-            _: &mut bray_runtime_abi::NativeRunOutcome,
-        ) -> NativeStaticFinalizerStatus {
+        extern "C" fn cleanup(_: usize, _: &mut bray_runtime_abi::NativeRunOutcome) -> NativeStaticFinalizerStatus {
             RUNS.set(RUNS.get() + 1);
 
             NativeStaticFinalizerStatus::SUCCESS
@@ -543,10 +507,7 @@ mod tests {
 
         let descriptor = Box::leak(Box::new(
             NativeProductHostDescriptor::new(NativeProductIdentity::new([76; 32]), entry, 2)
-                .with_execution(
-                    crate::native::implementation::bray_runtime_product_execution_provider,
-                    false,
-                ),
+                .with_execution(crate::native::implementation::bray_runtime_product_execution_provider, false),
         ));
 
         crate::native::with_static_cleanup_context(Some(&runtime), || {
@@ -557,8 +518,8 @@ mod tests {
         })
         .expect("fixture static cleanup context must be installed");
 
-        let attachment = crate::bootstrap::RuntimeThreadScope::enter()
-            .expect("fixture execution scope must admit entry");
+        let attachment =
+            crate::bootstrap::RuntimeThreadScope::enter().expect("fixture execution scope must admit entry");
 
         let mut previous = Callbacks::default();
 
@@ -568,10 +529,7 @@ mod tests {
             control: 0,
         };
 
-        assert_eq!(
-            bray_runtime_entry_context_registration(&other, &mut previous),
-            0
-        );
+        assert_eq!(bray_runtime_entry_context_registration(&other, &mut previous), 0);
 
         assert_eq!(previous, Callbacks::default());
 
@@ -582,10 +540,7 @@ mod tests {
         assert_eq!(failed.cleaned_statics(), 0);
         assert_eq!(RUNS.get(), 0);
 
-        assert_eq!(
-            bray_runtime_entry_context_registration(&Callbacks::default(), &mut previous),
-            0
-        );
+        assert_eq!(bray_runtime_entry_context_registration(&Callbacks::default(), &mut previous), 0);
 
         assert_eq!(previous, other);
 
@@ -603,19 +558,12 @@ mod tests {
         let _isolation = crate::native::test_runtime_isolation();
 
         let descriptor = Box::leak(Box::new(
-            NativeProductHostDescriptor::new(
-                NativeProductIdentity::new([78; 32]),
-                thread_order_entry,
-                2,
-            )
-            .with_execution(
-                crate::native::implementation::bray_runtime_product_execution_provider,
-                false,
-            ),
+            NativeProductHostDescriptor::new(NativeProductIdentity::new([78; 32]), thread_order_entry, 2)
+                .with_execution(crate::native::implementation::bray_runtime_product_execution_provider, false),
         ));
 
-        let attachment = crate::bootstrap::RuntimeThreadScope::enter()
-            .expect("fixture execution scope must admit entry");
+        let attachment =
+            crate::bootstrap::RuntimeThreadScope::enter().expect("fixture execution scope must admit entry");
 
         let registration = NativeThreadStaticCleanupRegistration::new(
             descriptor,
@@ -636,10 +584,7 @@ mod tests {
             bray_runtime_abi::NativeRuntimeStatus::INVALID_ARGUMENT
         );
 
-        assert_eq!(
-            control(descriptor, NativeProductHostOperation::OBSERVE).thread_attachments(),
-            0
-        );
+        assert_eq!(control(descriptor, NativeProductHostOperation::OBSERVE).thread_attachments(), 0);
 
         assert_eq!(
             control(descriptor, NativeProductHostOperation::CLOSE).status(),
@@ -656,10 +601,7 @@ mod tests {
         THREAD_CLEANUP_ORDER.set(0);
 
         extern "C" fn reject(_: u32, outcome: &mut bray_runtime_abi::NativeRunOutcome) {
-            *outcome = bray_runtime_abi::NativeRunOutcome::new(
-                bray_runtime_abi::NativeRunState::RUNTIME_FAILURE,
-                0,
-            );
+            *outcome = bray_runtime_abi::NativeRunOutcome::new(bray_runtime_abi::NativeRunState::RUNTIME_FAILURE, 0);
         }
 
         let descriptor = Box::leak(Box::new(NativeProductHostDescriptor::new(
@@ -755,19 +697,12 @@ mod tests {
     fn thread_static_product_preserves_an_existing_cleanup_runtime() {
         let _isolation = crate::native::test_runtime_isolation();
 
-        let runtime = crate::native::retain_runtime()
-            .expect("fixture `crate::native::retain_runtime` call must succeed");
+        let runtime =
+            crate::native::retain_runtime().expect("fixture `crate::native::retain_runtime` call must succeed");
 
         let descriptor = Box::leak(Box::new(
-            NativeProductHostDescriptor::new(
-                NativeProductIdentity::new([75; 32]),
-                thread_order_entry,
-                2,
-            )
-            .with_execution(
-                crate::native::implementation::bray_runtime_product_execution_provider,
-                false,
-            ),
+            NativeProductHostDescriptor::new(NativeProductIdentity::new([75; 32]), thread_order_entry, 2)
+                .with_execution(crate::native::implementation::bray_runtime_product_execution_provider, false),
         ));
 
         let ((), incident) = crate::native::with_static_cleanup_context(Some(&runtime), || {
@@ -813,11 +748,7 @@ mod tests {
 
     #[test]
     fn closed_product_descriptor_address_can_be_reused_without_reviving_its_state() {
-        let mut descriptor = NativeProductHostDescriptor::new(
-            NativeProductIdentity::new([94; 32]),
-            delayed_entry,
-            0,
-        );
+        let mut descriptor = NativeProductHostDescriptor::new(NativeProductIdentity::new([94; 32]), delayed_entry, 0);
 
         let address = std::ptr::from_ref(&descriptor);
 
@@ -831,11 +762,7 @@ mod tests {
             NativeProductHostState::CLOSED
         );
 
-        descriptor = NativeProductHostDescriptor::new(
-            NativeProductIdentity::new([95; 32]),
-            delayed_entry,
-            0,
-        );
+        descriptor = NativeProductHostDescriptor::new(NativeProductIdentity::new([95; 32]), delayed_entry, 0);
 
         assert_eq!(address, std::ptr::from_ref(&descriptor));
 
@@ -864,8 +791,7 @@ mod tests {
     fn product_host_delays_cleanup_until_every_obligation_is_released() {
         CLEANUPS.store(0, Ordering::SeqCst);
 
-        let descriptor =
-            NativeProductHostDescriptor::new(NativeProductIdentity::new([9; 32]), delayed_entry, 1);
+        let descriptor = NativeProductHostDescriptor::new(NativeProductIdentity::new([9; 32]), delayed_entry, 1);
 
         assert_eq!(
             control(&descriptor, NativeProductHostOperation::ACQUIRE_ENTRY).status(),
@@ -909,12 +835,11 @@ mod tests {
 
     #[test]
     fn product_host_serializes_entry_acquisition_with_closure() {
-        let descriptor: &'static NativeProductHostDescriptor =
-            Box::leak(Box::new(NativeProductHostDescriptor::new(
-                NativeProductIdentity::new([31; 32]),
-                delayed_entry,
-                0,
-            )));
+        let descriptor: &'static NativeProductHostDescriptor = Box::leak(Box::new(NativeProductHostDescriptor::new(
+            NativeProductIdentity::new([31; 32]),
+            delayed_entry,
+            0,
+        )));
 
         let barrier = Arc::new(Barrier::new(9));
 
@@ -931,16 +856,13 @@ mod tests {
                     barrier.wait();
 
                     for _ in 0..100 {
-                        let acquired =
-                            control(descriptor, NativeProductHostOperation::ACQUIRE_ENTRY);
+                        let acquired = control(descriptor, NativeProductHostOperation::ACQUIRE_ENTRY);
 
                         match acquired.status() {
                             NativeProductHostStatus::SUCCESS => {
                                 assert!(matches!(
-                                    control(descriptor, NativeProductHostOperation::RELEASE_ENTRY,)
-                                        .status(),
-                                    NativeProductHostStatus::SUCCESS
-                                        | NativeProductHostStatus::PENDING
+                                    control(descriptor, NativeProductHostOperation::RELEASE_ENTRY,).status(),
+                                    NativeProductHostStatus::SUCCESS | NativeProductHostStatus::PENDING
                                 ));
                             }
                             NativeProductHostStatus::CLOSED => {}
@@ -973,15 +895,8 @@ mod tests {
     fn worker_and_foreign_attachment_releases_preserve_the_other_kind() {
         let _isolation = crate::native::test_runtime_isolation();
 
-        let descriptor = NativeProductHostDescriptor::new(
-            NativeProductIdentity::new([75; 32]),
-            delayed_entry,
-            0,
-        )
-        .with_execution(
-            crate::native::implementation::bray_runtime_product_execution_provider,
-            false,
-        );
+        let descriptor = NativeProductHostDescriptor::new(NativeProductIdentity::new([75; 32]), delayed_entry, 0)
+            .with_execution(crate::native::implementation::bray_runtime_product_execution_provider, false);
 
         for (operation, status, attachments) in [
             (
@@ -1045,10 +960,7 @@ mod tests {
 
         let closed = control(descriptor, NativeProductHostOperation::CLOSE);
 
-        assert_eq!(
-            RELEASED_PROVIDER.take(),
-            Some((NativeProductHostState::CLOSING, 0))
-        );
+        assert_eq!(RELEASED_PROVIDER.take(), Some((NativeProductHostState::CLOSING, 0)));
 
         INCIDENT_PROVIDER.set(None);
 
@@ -1071,15 +983,8 @@ mod tests {
         let second_identity = NativeStaticIdentity::new([12; 32]);
 
         let descriptor = Box::leak(Box::new(
-            NativeProductHostDescriptor::new(
-                NativeProductIdentity::new([13; 32]),
-                thread_order_entry,
-                2,
-            )
-            .with_execution(
-                crate::native::implementation::bray_runtime_product_execution_provider,
-                false,
-            ),
+            NativeProductHostDescriptor::new(NativeProductIdentity::new([13; 32]), thread_order_entry, 2)
+                .with_execution(crate::native::implementation::bray_runtime_product_execution_provider, false),
         ));
 
         let first_registration = NativeThreadStaticCleanupRegistration::new(
@@ -1139,15 +1044,8 @@ mod tests {
         let continuing_identity = NativeStaticIdentity::new([22; 32]);
 
         let descriptor = Box::leak(Box::new(
-            NativeProductHostDescriptor::new(
-                NativeProductIdentity::new([23; 32]),
-                thread_incident_entry,
-                2,
-            )
-            .with_execution(
-                crate::native::implementation::bray_runtime_product_execution_provider,
-                false,
-            ),
+            NativeProductHostDescriptor::new(NativeProductIdentity::new([23; 32]), thread_incident_entry, 2)
+                .with_execution(crate::native::implementation::bray_runtime_product_execution_provider, false),
         ));
 
         let panicking_registration = NativeThreadStaticCleanupRegistration::new(
@@ -1180,10 +1078,7 @@ mod tests {
 
         let observed = control(descriptor, NativeProductHostOperation::OBSERVE);
 
-        assert_eq!(
-            RELEASED_PROVIDER.take(),
-            Some((NativeProductHostState::OPEN, 1))
-        );
+        assert_eq!(RELEASED_PROVIDER.take(), Some((NativeProductHostState::OPEN, 1)));
 
         INCIDENT_PROVIDER.set(None);
 
@@ -1200,44 +1095,22 @@ mod tests {
         let second_identity = NativeStaticIdentity::new([12; 32]);
 
         let first_product = Box::leak(Box::new(
-            NativeProductHostDescriptor::new(
-                NativeProductIdentity::new([51; 32]),
-                thread_order_entry,
-                2,
-            )
-            .with_execution(
-                crate::native::implementation::bray_runtime_product_execution_provider,
-                false,
-            ),
+            NativeProductHostDescriptor::new(NativeProductIdentity::new([51; 32]), thread_order_entry, 2)
+                .with_execution(crate::native::implementation::bray_runtime_product_execution_provider, false),
         ));
 
         let second_product = Box::leak(Box::new(
-            NativeProductHostDescriptor::new(
-                NativeProductIdentity::new([52; 32]),
-                thread_order_entry,
-                2,
-            )
-            .with_execution(
-                crate::native::implementation::bray_runtime_product_execution_provider,
-                false,
-            ),
+            NativeProductHostDescriptor::new(NativeProductIdentity::new([52; 32]), thread_order_entry, 2)
+                .with_execution(crate::native::implementation::bray_runtime_product_execution_provider, false),
         ));
 
         assert_eq!(
-            control(
-                first_product,
-                NativeProductHostOperation::ATTACH_CURRENT_THREAD,
-            )
-            .status(),
+            control(first_product, NativeProductHostOperation::ATTACH_CURRENT_THREAD,).status(),
             NativeProductHostStatus::SUCCESS
         );
 
         assert_eq!(
-            control(
-                second_product,
-                NativeProductHostOperation::ATTACH_CURRENT_THREAD,
-            )
-            .status(),
+            control(second_product, NativeProductHostOperation::ATTACH_CURRENT_THREAD,).status(),
             NativeProductHostStatus::SUCCESS
         );
 
@@ -1270,38 +1143,23 @@ mod tests {
         assert!(register_thread_static(&second_registration).is_success());
 
         assert_eq!(
-            control(
-                first_product,
-                NativeProductHostOperation::DETACH_CURRENT_THREAD,
-            )
-            .status(),
+            control(first_product, NativeProductHostOperation::DETACH_CURRENT_THREAD,).status(),
             NativeProductHostStatus::SUCCESS
         );
 
         assert_eq!(THREAD_CLEANUP_ORDER.get(), 1);
 
-        assert_eq!(
-            thread_attachment_identity(second_product),
-            second_attachment
-        );
+        assert_eq!(thread_attachment_identity(second_product), second_attachment);
 
         assert_eq!(
-            control(
-                second_product,
-                NativeProductHostOperation::DETACH_CURRENT_THREAD,
-            )
-            .status(),
+            control(second_product, NativeProductHostOperation::DETACH_CURRENT_THREAD,).status(),
             NativeProductHostStatus::SUCCESS
         );
 
         assert_eq!(THREAD_CLEANUP_ORDER.get(), 12);
 
         assert_eq!(
-            control(
-                first_product,
-                NativeProductHostOperation::ATTACH_CURRENT_THREAD,
-            )
-            .status(),
+            control(first_product, NativeProductHostOperation::ATTACH_CURRENT_THREAD,).status(),
             NativeProductHostStatus::SUCCESS
         );
 
@@ -1310,11 +1168,7 @@ mod tests {
         assert_ne!(reattached, first_attachment);
 
         assert_eq!(
-            control(
-                first_product,
-                NativeProductHostOperation::DETACH_CURRENT_THREAD,
-            )
-            .status(),
+            control(first_product, NativeProductHostOperation::DETACH_CURRENT_THREAD,).status(),
             NativeProductHostStatus::SUCCESS
         );
 
@@ -1343,11 +1197,7 @@ mod tests {
             )));
 
             assert_eq!(
-                control(
-                    descriptor,
-                    NativeProductHostOperation::ATTACH_CURRENT_THREAD
-                )
-                .status(),
+                control(descriptor, NativeProductHostOperation::ATTACH_CURRENT_THREAD).status(),
                 NativeProductHostStatus::SUCCESS
             );
 
@@ -1356,11 +1206,7 @@ mod tests {
             assert_ne!(epoch, 0);
 
             assert_eq!(
-                control(
-                    descriptor,
-                    NativeProductHostOperation::ATTACH_CURRENT_THREAD
-                )
-                .thread_attachments(),
+                control(descriptor, NativeProductHostOperation::ATTACH_CURRENT_THREAD).thread_attachments(),
                 1
             );
 
@@ -1378,11 +1224,7 @@ mod tests {
             assert!(register_thread_static(&registration).is_success());
 
             assert_eq!(
-                control(
-                    descriptor,
-                    NativeProductHostOperation::DETACH_CURRENT_THREAD
-                )
-                .thread_attachments(),
+                control(descriptor, NativeProductHostOperation::DETACH_CURRENT_THREAD).thread_attachments(),
                 1
             );
 
@@ -1395,20 +1237,12 @@ mod tests {
             );
 
             assert_ne!(
-                control(
-                    descriptor,
-                    NativeProductHostOperation::ATTACH_CURRENT_THREAD
-                )
-                .status(),
+                control(descriptor, NativeProductHostOperation::ATTACH_CURRENT_THREAD).status(),
                 NativeProductHostStatus::SUCCESS
             );
 
             assert_eq!(
-                control(
-                    descriptor,
-                    NativeProductHostOperation::DETACH_CURRENT_THREAD
-                )
-                .thread_attachments(),
+                control(descriptor, NativeProductHostOperation::DETACH_CURRENT_THREAD).thread_attachments(),
                 0
             );
 
@@ -1450,33 +1284,18 @@ mod tests {
         }
 
         let descriptor: &'static NativeProductHostDescriptor = Box::leak(Box::new(
-            NativeProductHostDescriptor::new(
-                NativeProductIdentity::new([53; 32]),
-                thread_order_entry,
-                2,
-            )
-            .with_execution(
-                crate::native::implementation::bray_runtime_product_execution_provider,
-                false,
-            ),
+            NativeProductHostDescriptor::new(NativeProductIdentity::new([53; 32]), thread_order_entry, 2)
+                .with_execution(crate::native::implementation::bray_runtime_product_execution_provider, false),
         ));
 
         for observe_first in [false, true] {
             std::thread::spawn(move || {
                 if observe_first {
-                    assert_eq!(
-                        control(descriptor, NativeProductHostOperation::OBSERVE)
-                            .thread_attachments(),
-                        0
-                    );
+                    assert_eq!(control(descriptor, NativeProductHostOperation::OBSERVE).thread_attachments(), 0);
                 }
 
                 assert_eq!(
-                    control(
-                        descriptor,
-                        NativeProductHostOperation::ATTACH_CURRENT_THREAD
-                    )
-                    .status(),
+                    control(descriptor, NativeProductHostOperation::ATTACH_CURRENT_THREAD).status(),
                     NativeProductHostStatus::SUCCESS
                 );
 
@@ -1498,9 +1317,7 @@ mod tests {
                 assert!(register_thread_static(&registration).is_success());
             })
             .join()
-            .expect(
-                "foreign thread exit retains every cleanup context until attachment retirement",
-            );
+            .expect("foreign thread exit retains every cleanup context until attachment retirement");
 
             let observed = control(descriptor, NativeProductHostOperation::OBSERVE);
 
@@ -1521,10 +1338,7 @@ mod tests {
 
         static RUNS: AtomicUsize = AtomicUsize::new(0);
 
-        extern "C" fn cleanup(
-            _: usize,
-            _: &mut bray_runtime_abi::NativeRunOutcome,
-        ) -> NativeStaticFinalizerStatus {
+        extern "C" fn cleanup(_: usize, _: &mut bray_runtime_abi::NativeRunOutcome) -> NativeStaticFinalizerStatus {
             assert!(crate::bootstrap::current_runtime_thread().is_some());
             assert_eq!(THREAD_CLEANUP_ORDER.get(), 0);
             THREAD_CLEANUP_ORDER.set(1);
@@ -1540,10 +1354,7 @@ mod tests {
                     thread_order_entry,
                     2,
                 )
-                .with_execution(
-                    crate::native::implementation::bray_runtime_product_execution_provider,
-                    false,
-                ),
+                .with_execution(crate::native::implementation::bray_runtime_product_execution_provider, false),
             ));
 
             std::thread::spawn(move || {
@@ -1551,20 +1362,13 @@ mod tests {
 
                 let scope = if native_exit {
                     assert_eq!(
-                        control(
-                            descriptor,
-                            NativeProductHostOperation::ATTACH_CURRENT_THREAD
-                        )
-                        .status(),
+                        control(descriptor, NativeProductHostOperation::ATTACH_CURRENT_THREAD).status(),
                         NativeProductHostStatus::SUCCESS,
                     );
 
                     None
                 } else {
-                    Some(
-                        crate::bootstrap::RuntimeThreadScope::enter()
-                            .expect("physical attachment enters"),
-                    )
+                    Some(crate::bootstrap::RuntimeThreadScope::enter().expect("physical attachment enters"))
                 };
 
                 let registration = NativeThreadStaticCleanupRegistration::new(
@@ -1607,15 +1411,8 @@ mod tests {
         THREAD_CLEANUP_ORDER.set(0);
 
         let descriptor = Box::leak(Box::new(
-            NativeProductHostDescriptor::new(
-                NativeProductIdentity::new([98; 32]),
-                thread_order_entry,
-                2,
-            )
-            .with_execution(
-                crate::native::implementation::bray_runtime_product_execution_provider,
-                true,
-            ),
+            NativeProductHostDescriptor::new(NativeProductIdentity::new([98; 32]), thread_order_entry, 2)
+                .with_execution(crate::native::implementation::bray_runtime_product_execution_provider, true),
         ));
 
         let scope = crate::bootstrap::RuntimeThreadScope::enter().expect("attachment enters");
@@ -1646,15 +1443,8 @@ mod tests {
         THREAD_CLEANUP_ORDER.set(0);
 
         let descriptor = Box::leak(Box::new(
-            NativeProductHostDescriptor::new(
-                NativeProductIdentity::new([71; 32]),
-                thread_order_entry,
-                2,
-            )
-            .with_execution(
-                crate::native::implementation::bray_runtime_product_execution_provider,
-                false,
-            ),
+            NativeProductHostDescriptor::new(NativeProductIdentity::new([71; 32]), thread_order_entry, 2)
+                .with_execution(crate::native::implementation::bray_runtime_product_execution_provider, false),
         ));
 
         let scope = crate::bootstrap::RuntimeThreadScope::enter().expect("runtime thread enters");
@@ -1670,10 +1460,7 @@ mod tests {
 
         assert!(register_thread_static(&registration).is_success());
 
-        assert_eq!(
-            control(descriptor, NativeProductHostOperation::OBSERVE).thread_attachments(),
-            1
-        );
+        assert_eq!(control(descriptor, NativeProductHostOperation::OBSERVE).thread_attachments(), 1);
 
         let closed = control(descriptor, NativeProductHostOperation::FINISH_ROOT);
 
@@ -1693,22 +1480,11 @@ mod tests {
 
     #[test]
     fn finishing_root_preserves_foreign_and_external_obligations() {
-        let descriptor = NativeProductHostDescriptor::new(
-            NativeProductIdentity::new([72; 32]),
-            delayed_entry,
-            0,
-        )
-        .with_execution(
-            crate::native::implementation::bray_runtime_product_execution_provider,
-            false,
-        );
+        let descriptor = NativeProductHostDescriptor::new(NativeProductIdentity::new([72; 32]), delayed_entry, 0)
+            .with_execution(crate::native::implementation::bray_runtime_product_execution_provider, false);
 
         assert_eq!(
-            control(
-                &descriptor,
-                NativeProductHostOperation::ATTACH_CURRENT_THREAD
-            )
-            .status(),
+            control(&descriptor, NativeProductHostOperation::ATTACH_CURRENT_THREAD).status(),
             NativeProductHostStatus::SUCCESS
         );
 
@@ -1719,11 +1495,7 @@ mod tests {
         assert_eq!(rejected.thread_attachments(), 1);
 
         assert_eq!(
-            control(
-                &descriptor,
-                NativeProductHostOperation::DETACH_CURRENT_THREAD
-            )
-            .status(),
+            control(&descriptor, NativeProductHostOperation::DETACH_CURRENT_THREAD).status(),
             NativeProductHostStatus::SUCCESS
         );
 
@@ -1745,20 +1517,10 @@ mod tests {
 
     #[test]
     fn foreign_attachment_retains_product_before_thread_static_access() {
-        let descriptor = NativeProductHostDescriptor::new(
-            NativeProductIdentity::new([61; 32]),
-            delayed_entry,
-            0,
-        )
-        .with_execution(
-            crate::native::implementation::bray_runtime_product_execution_provider,
-            false,
-        );
+        let descriptor = NativeProductHostDescriptor::new(NativeProductIdentity::new([61; 32]), delayed_entry, 0)
+            .with_execution(crate::native::implementation::bray_runtime_product_execution_provider, false);
 
-        let attached = control(
-            &descriptor,
-            NativeProductHostOperation::ATTACH_CURRENT_THREAD,
-        );
+        let attached = control(&descriptor, NativeProductHostOperation::ATTACH_CURRENT_THREAD);
 
         assert_eq!(attached.status(), NativeProductHostStatus::SUCCESS);
         assert_eq!(attached.thread_attachments(), 1);
@@ -1768,10 +1530,7 @@ mod tests {
         assert_eq!(closing.state(), NativeProductHostState::CLOSING);
         assert_eq!(closing.status(), NativeProductHostStatus::PENDING);
 
-        let detached = control(
-            &descriptor,
-            NativeProductHostOperation::DETACH_CURRENT_THREAD,
-        );
+        let detached = control(&descriptor, NativeProductHostOperation::DETACH_CURRENT_THREAD);
 
         assert_eq!(detached.state(), NativeProductHostState::CLOSED);
         assert_eq!(detached.thread_attachments(), 0);

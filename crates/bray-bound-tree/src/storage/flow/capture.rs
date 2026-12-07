@@ -2,8 +2,12 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use crate::{AnalysisOperationId, BoundExecutionSite, StorageCompletion, StorageDeferredProducer, StorageInvalidation, StorageMutation, StorageTarget, StorageTaskOutcome, StorageValueCapture, StorageValueBoundary, StorageValueRetirement, StorageValueTransition};
 use super::model::StorageFlow;
+use crate::{
+    AnalysisOperationId, BoundExecutionSite, StorageCompletion, StorageDeferredProducer, StorageInvalidation,
+    StorageMutation, StorageTarget, StorageTaskOutcome, StorageValueBoundary, StorageValueCapture,
+    StorageValueRetirement, StorageValueTransition,
+};
 
 /// The admitted source rows covered by one reached operation.
 #[derive(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -20,7 +24,10 @@ static UNRESTRICTED_ROWS: StorageOutcomeRows = StorageOutcomeRows { producer: No
 
 impl StorageOutcomeRows {
     fn matches_context(&self, selection: &Self) -> bool {
-        self.producer.as_ref().zip(selection.producer.as_ref()).is_none_or(|(left, right)| left == right)
+        self.producer
+            .as_ref()
+            .zip(selection.producer.as_ref())
+            .is_none_or(|(left, right)| left == right)
             && self.task.zip(selection.task).is_none_or(|(left, right)| left.overlaps(right))
     }
 
@@ -48,7 +55,12 @@ impl StorageFlow {
         captures: BTreeMap<(AnalysisOperationId, Option<StorageDeferredProducer>), Arc<[StorageValueCapture]>>,
         attempts: BTreeMap<(AnalysisOperationId, Option<StorageDeferredProducer>), Arc<[StorageValueTransition]>>,
     ) -> Self {
-        assert!(captures.keys().chain(attempts.keys()).all(|(operation, _)| operation.unit() == self.unit()));
+        assert!(
+            captures
+                .keys()
+                .chain(attempts.keys())
+                .all(|(operation, _)| operation.unit() == self.unit())
+        );
 
         self.input_captures = captures;
         self.attempt_values = attempts;
@@ -58,14 +70,21 @@ impl StorageFlow {
 
     /// Returns the actual evaluated inputs recorded at the reached input boundary.
     pub fn input_captures(
-        &self, operation: AnalysisOperationId, producer: Option<StorageDeferredProducer>,
+        &self,
+        operation: AnalysisOperationId,
+        producer: Option<StorageDeferredProducer>,
     ) -> Option<&[StorageValueCapture]> {
         self.input_captures.get(&(operation, producer)).map(Arc::as_ref)
     }
 
     /// Iterates the captured inputs of reached operations in graph order.
-    pub fn input_admissions(&self) -> impl Iterator<Item = (AnalysisOperationId, Option<&StorageDeferredProducer>, &[StorageValueCapture])> + '_ {
-        self.input_captures.iter().map(|((operation, producer), captures)| (*operation, producer.as_ref(), captures.as_ref()))
+    pub fn input_admissions(
+        &self,
+    ) -> impl Iterator<Item = (AnalysisOperationId, Option<&StorageDeferredProducer>, &[StorageValueCapture])> + '_
+    {
+        self.input_captures
+            .iter()
+            .map(|((operation, producer), captures)| (*operation, producer.as_ref(), captures.as_ref()))
     }
 
     /// Returns the guarded transitions admitted at this operation for the selected producer.
@@ -97,7 +116,11 @@ impl StorageFlow {
     ) -> Self {
         let unit = self.unit();
 
-        assert!(frames.iter().all(|((point, _), frame)| point.unit() == unit && frame.is_valid_for(unit)));
+        assert!(
+            frames
+                .iter()
+                .all(|((point, _), frame)| point.unit() == unit && frame.is_valid_for(unit))
+        );
 
         self.operation_invalidations = OperationOutcomes::group(frames, StorageInvalidation::merge);
 
@@ -106,7 +129,9 @@ impl StorageFlow {
 
     /// Iterates the combined normal observation frames in CFG operation order.
     pub fn operation_invalidations(&self) -> impl Iterator<Item = (AnalysisOperationId, &StorageInvalidation)> {
-        self.operation_invalidations.iter().map(|(&operation, reached)| (operation, reached.combined()))
+        self.operation_invalidations
+            .iter()
+            .map(|(&operation, reached)| (operation, reached.combined()))
     }
 
     /// Reads the conservative observation frame of one reached operation.
@@ -136,7 +161,9 @@ impl StorageFlow {
         &self,
         occurrence: BoundExecutionSite,
     ) -> impl Iterator<Item = (StorageTaskOutcome, &StorageInvalidation)> {
-        self.normal_completion_sites.get(&occurrence).into_iter()
+        self.normal_completion_sites
+            .get(&occurrence)
+            .into_iter()
             .flat_map(|operations| operations.iter())
             .filter_map(|operation| self.operation_invalidations.get(operation))
             .flat_map(OperationOutcomes::guarded)
@@ -186,7 +213,9 @@ impl StorageFlow {
     pub fn normal_completion(&self, site: BoundExecutionSite) -> Option<Cow<'_, StorageCompletion>> {
         let operations = self.normal_completion_sites.get(&site)?;
 
-        let (first, remaining) = operations.split_first().expect("a completing site owns at least one reached operation");
+        let (first, remaining) = operations
+            .split_first()
+            .expect("a completing site owns at least one reached operation");
 
         let mut completion = Cow::Borrowed(self.normal_completions[first].combined());
 
@@ -198,25 +227,52 @@ impl StorageFlow {
     }
 
     /// Retains capture retirements of cleanup actions and abnormal edges.
-    pub fn with_capture_retirements(mut self, retirements: BTreeMap<(StorageMutation, StorageValueBoundary), BTreeSet<(StorageTarget, StorageValueRetirement)>>) -> Self {
-        assert!(retirements.keys().all(|(mutation, _)| !matches!(mutation, StorageMutation::Operation(_) | StorageMutation::TaskObservation { .. })));
-        self.capture_retirements = retirements.into_iter().map(|(point, values)| (point, values.into_iter().collect())).collect();
+    pub fn with_capture_retirements(
+        mut self,
+        retirements: BTreeMap<
+            (StorageMutation, StorageValueBoundary),
+            BTreeSet<(StorageTarget, StorageValueRetirement)>,
+        >,
+    ) -> Self {
+        assert!(retirements.keys().all(|(mutation, _)| !matches!(
+            mutation,
+            StorageMutation::Operation(_) | StorageMutation::TaskObservation { .. }
+        )));
+
+        self.capture_retirements = retirements
+            .into_iter()
+            .map(|(point, values)| (point, values.into_iter().collect()))
+            .collect();
 
         self
     }
 
     /// Returns capture retirements at the outcome's checked boundary.
-    pub fn capture_retirements(&self, mutation: StorageMutation, boundary: StorageValueBoundary) -> &[(StorageTarget, StorageValueRetirement)] {
+    pub fn capture_retirements(
+        &self,
+        mutation: StorageMutation,
+        boundary: StorageValueBoundary,
+    ) -> &[(StorageTarget, StorageValueRetirement)] {
         self.capture_retirements.get(&(mutation, boundary)).map_or(&[], Arc::as_ref)
     }
 
     /// Publishes the ordinary retirements reached at each CFG operation and boundary.
-    pub fn with_operation_retirements(mut self, retirements: BTreeMap<((AnalysisOperationId, StorageValueBoundary), StorageOutcomeRows), BTreeSet<(StorageTarget, StorageValueRetirement)>>) -> Self {
+    pub fn with_operation_retirements(
+        mut self,
+        retirements: BTreeMap<
+            ((AnalysisOperationId, StorageValueBoundary), StorageOutcomeRows),
+            BTreeSet<(StorageTarget, StorageValueRetirement)>,
+        >,
+    ) -> Self {
         assert!(retirements.keys().all(|((operation, _), _)| operation.unit() == self.unit()));
 
-        let retirements = retirements.into_iter().map(|(point, values)| (point, values.into_iter().collect())).collect();
+        let retirements = retirements
+            .into_iter()
+            .map(|(point, values)| (point, values.into_iter().collect()))
+            .collect();
 
-        self.operation_retirements = OperationOutcomes::group(retirements, |left, right| merge_retirements(left, right));
+        self.operation_retirements =
+            OperationOutcomes::group(retirements, |left, right| merge_retirements(left, right));
 
         self
     }
@@ -240,7 +296,10 @@ impl StorageFlow {
     }
 }
 
-fn merge_retirements(left: &mut Vec<(StorageTarget, StorageValueRetirement)>, right: &[(StorageTarget, StorageValueRetirement)]) {
+fn merge_retirements(
+    left: &mut Vec<(StorageTarget, StorageValueRetirement)>,
+    right: &[(StorageTarget, StorageValueRetirement)],
+) {
     left.extend(right.iter().cloned());
     left.sort_unstable();
     left.dedup();
@@ -255,12 +314,15 @@ impl<T: Clone> OperationOutcomes<T> {
 
     fn guarded(&self) -> impl Clone + Iterator<Item = (&StorageOutcomeRows, &T)> {
         let (single, guarded) = match self {
-            Self::Single { selection, frame } =>
-                (Some((selection.as_deref().unwrap_or(&UNRESTRICTED_ROWS), frame)), &[][..]),
+            Self::Single { selection, frame } => {
+                (Some((selection.as_deref().unwrap_or(&UNRESTRICTED_ROWS), frame)), &[][..])
+            }
             Self::Multiple { guarded, .. } => (None, guarded.as_slice()),
         };
 
-        single.into_iter().chain(guarded.iter().map(|(selection, frame)| (selection, frame)))
+        single
+            .into_iter()
+            .chain(guarded.iter().map(|(selection, frame)| (selection, frame)))
     }
 
     pub(super) fn group<K: Copy + Ord>(
@@ -317,7 +379,9 @@ impl<T: Clone> OperationOutcomes<T> {
     where
         T: PartialEq,
     {
-        let Some(selection) = selection else { return Some(self.combined()); };
+        let Some(selection) = selection else {
+            return Some(self.combined());
+        };
 
         let mut frames = self.matching(selection, true)?;
         let first = frames.next()?;
@@ -339,7 +403,10 @@ impl<T: Clone> OperationOutcomes<T> {
             return None;
         }
 
-        Some(frames.filter(move |(rows, _)| admitted.is_none_or(|all| all.iter().any(|row| rows.includes_row(row))))
-            .map(|(_, frame)| frame))
+        Some(
+            frames
+                .filter(move |(rows, _)| admitted.is_none_or(|all| all.iter().any(|row| rows.includes_row(row))))
+                .map(|(_, frame)| frame),
+        )
     }
 }

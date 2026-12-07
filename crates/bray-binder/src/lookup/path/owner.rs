@@ -19,17 +19,11 @@ where
     C: BindingQueryContext + ?Sized,
 {
     let Some(references) = path_references(path) else {
-        return Ok(PathLookup {
-            result: malformed_lookup(),
-            reference: None,
-        });
+        return Ok(PathLookup { result: malformed_lookup(), reference: None });
     };
 
     let Some(first) = references.first() else {
-        return Ok(PathLookup {
-            result: malformed_lookup(),
-            reference: None,
-        });
+        return Ok(PathLookup { result: malformed_lookup(), reference: None });
     };
 
     let ordinary = lookup_surface_name(binding_context.symbols(), owner, first.text(), access);
@@ -73,13 +67,9 @@ where
         return Ok(lookup);
     };
 
-    bind_module_path_lookup(
-        binding_context,
-        module.id(),
-        path,
-        access,
-        &mut |owner, name, access| binding_context.semantic_member_lookup(owner, name, access),
-    )
+    bind_module_path_lookup(binding_context, module.id(), path, access, &mut |owner, name, access| {
+        binding_context.semantic_member_lookup(owner, name, access)
+    })
 }
 
 pub(crate) fn bind_owner_path<C>(
@@ -107,12 +97,10 @@ where
     let lookup = bind_owner_path_lookup(binding_context, owner, path, access)?;
     let result = surface_lookup(lookup.result);
 
-    let diagnostics = lookup
-        .reference
-        .map_or_else(DiagnosticBag::new, |reference| {
-            lookup_diagnostic(&reference, DiagnosticNameKind::Symbol, &result)
-                .map_or_else(DiagnosticBag::new, DiagnosticBag::single)
-        });
+    let diagnostics = lookup.reference.map_or_else(DiagnosticBag::new, |reference| {
+        lookup_diagnostic(&reference, DiagnosticNameKind::Symbol, &result)
+            .map_or_else(DiagnosticBag::new, DiagnosticBag::single)
+    });
 
     Ok(DiagnosticResult::new(result, diagnostics))
 }

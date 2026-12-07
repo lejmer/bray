@@ -1,14 +1,11 @@
 use super::{
-    GenericSubstitutionId, SelfTypeContext, SemanticValueStore, SemanticValueStoreError,
-    TraitApplicationData, TraitApplicationId, TypeData, TypeId,
+    GenericSubstitutionId, SelfTypeContext, SemanticValueStore, SemanticValueStoreError, TraitApplicationData,
+    TraitApplicationId, TypeData, TypeId,
 };
 
 impl crate::SymbolGraph {
     /// Returns the nearest containing declaration that defines contextual `Self`.
-    pub fn enclosing_self_type_context(
-        &self,
-        symbol: crate::AnySymbolId,
-    ) -> Option<SelfTypeContext> {
+    pub fn enclosing_self_type_context(&self, symbol: crate::AnySymbolId) -> Option<SelfTypeContext> {
         let mut current = self.containing_symbol(symbol);
 
         while let Some(owner) = current {
@@ -47,10 +44,7 @@ impl SemanticValueStore {
         let contextual = self.intern_type(TypeData::ContextualSelf(context))?;
         let types = std::collections::BTreeMap::from([(contextual, replacement)]);
 
-        self.substitute_constant_term_data(
-            term,
-            &super::substitution_apply::Substitution::Types(&types),
-        )
+        self.substitute_constant_term_data(term, &super::substitution_apply::Substitution::Types(&types))
     }
 
     /// Replaces one declaration context's `Self` throughout a trait application.
@@ -62,11 +56,8 @@ impl SemanticValueStore {
     ) -> Result<TraitApplicationId, SemanticValueStoreError> {
         let data = self.trait_application_data(application);
 
-        let substitution = self.substitute_contextual_self_in_substitution(
-            data.substitution(),
-            context,
-            replacement,
-        )?;
+        let substitution =
+            self.substitute_contextual_self_in_substitution(data.substitution(), context, replacement)?;
 
         self.intern_trait_application(TraitApplicationData::new(data.definition(), substitution))
     }
@@ -81,24 +72,19 @@ impl SemanticValueStore {
         let contextual = self.intern_type(TypeData::ContextualSelf(context))?;
         let types = std::collections::BTreeMap::from([(contextual, replacement)]);
 
-        self.substitute_generic_substitution_data(
-            substitution,
-            &super::substitution_apply::Substitution::Types(&types),
-        )
+        self.substitute_generic_substitution_data(substitution, &super::substitution_apply::Substitution::Types(&types))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::SemanticValueStore;
-    use crate::{
-        SelfTypeContext, SemanticValueStoreError, StructSymbolId, SymbolId, TraitSymbolId, TypeData,
-    };
+    use crate::{SelfTypeContext, SemanticValueStoreError, StructSymbolId, SymbolId, TraitSymbolId, TypeData};
 
     #[test]
     fn contextual_self_substitution_reaches_nested_type_layers() {
-        let store = SemanticValueStore::try_new()
-            .unwrap_or_else(|error| panic!("semantic store creation failed: {error:?}"));
+        let store =
+            SemanticValueStore::try_new().unwrap_or_else(|error| panic!("semantic store creation failed: {error:?}"));
 
         let context = SelfTypeContext::Trait(TraitSymbolId::from_symbol_id(SymbolId::new(1)));
 
@@ -125,14 +111,14 @@ mod tests {
 
     #[test]
     fn contextual_self_substitution_preserves_other_contexts() {
-        let store = SemanticValueStore::try_new()
-            .unwrap_or_else(|error| panic!("semantic store creation failed: {error:?}"));
+        let store =
+            SemanticValueStore::try_new().unwrap_or_else(|error| panic!("semantic store creation failed: {error:?}"));
 
         let source = SelfTypeContext::Trait(TraitSymbolId::from_symbol_id(SymbolId::new(1)));
 
-        let other = SelfTypeContext::NamedType(crate::NamedTypeSymbolId::Struct(
-            StructSymbolId::from_symbol_id(SymbolId::new(2)),
-        ));
+        let other = SelfTypeContext::NamedType(crate::NamedTypeSymbolId::Struct(StructSymbolId::from_symbol_id(
+            SymbolId::new(2),
+        )));
 
         let subject = store
             .intern_type(TypeData::ContextualSelf(other))
@@ -142,20 +128,18 @@ mod tests {
             .intern_type(TypeData::Error)
             .unwrap_or_else(|error| panic!("replacement type interning failed: {error:?}"));
 
-        let result: Result<_, SemanticValueStoreError> =
-            store.substitute_contextual_self(subject, source, replacement);
+        let result: Result<_, SemanticValueStoreError> = store.substitute_contextual_self(subject, source, replacement);
 
         assert_eq!(result, Ok(subject));
     }
     #[test]
     fn contextual_cleanup_substitution_reaches_the_complete_dependency_contract() {
         use crate::{
-            DependencyContractTemplateData, DependencyMutationKind, DependencyStorageEffect,
-            DependencySubject, DependencySubjectRoot,
+            DependencyContractTemplateData, DependencyMutationKind, DependencyStorageEffect, DependencySubject,
+            DependencySubjectRoot,
         };
 
-        let store =
-            SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
+        let store = SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
 
         let context = SelfTypeContext::Trait(TraitSymbolId::from_symbol_id(SymbolId::new(1)));
 
@@ -163,9 +147,7 @@ mod tests {
             .intern_type(TypeData::ContextualSelf(context))
             .expect("fixture type must be interned");
 
-        let replacement = store
-            .intern_type(TypeData::tuple([]))
-            .expect("fixture type must be interned");
+        let replacement = store.intern_type(TypeData::tuple([])).expect("fixture type must be interned");
 
         let nested = store
             .intern_type(TypeData::Nullable(contextual))
@@ -174,12 +156,15 @@ mod tests {
         let template = store
             .intern_dependency_contract_template(
                 DependencyContractTemplateData::new([])
-                    .with_synchronous_cleanup([crate::DependencyRequirement::SynchronousCleanup(
-                        nested,
-                    )])
+                    .with_synchronous_cleanup([crate::DependencyRequirement::SynchronousCleanup(nested)])
                     .with_possible_effects([
-                        DependencyStorageEffect::UnboundedMutation { kind: DependencyMutationKind::Dispose(contextual), access_type: None, ambient: false },
-                        DependencyStorageEffect::Direct { addressed: true,
+                        DependencyStorageEffect::UnboundedMutation {
+                            kind: DependencyMutationKind::Dispose(contextual),
+                            access_type: None,
+                            ambient: false,
+                        },
+                        DependencyStorageEffect::Direct {
+                            addressed: true,
                             subject: DependencySubject::root(DependencySubjectRoot::Receiver),
                             kind: DependencyMutationKind::Replace(contextual),
                             access_type: Some(nested),
@@ -190,9 +175,7 @@ mod tests {
 
         let instantiated = store
             .substitute_contextual_self_in_dependency_contract(template, context, replacement)
-            .expect(
-                "fixture `substitute_contextual_self_in_dependency_contract` call must succeed",
-            );
+            .expect("fixture `substitute_contextual_self_in_dependency_contract` call must succeed");
 
         let data = store.dependency_contract_template_data(instantiated);
 
@@ -205,10 +188,11 @@ mod tests {
             [crate::DependencyRequirement::SynchronousCleanup(expected)]
         );
 
-        assert!(
-            data.effects()
-                .contains(&DependencyStorageEffect::UnboundedMutation { kind: DependencyMutationKind::Dispose(replacement), access_type: None, ambient: false })
-        );
+        assert!(data.effects().contains(&DependencyStorageEffect::UnboundedMutation {
+            kind: DependencyMutationKind::Dispose(replacement),
+            access_type: None,
+            ambient: false
+        }));
 
         assert!(data.effects().iter().any(|effect| matches!(effect,
             DependencyStorageEffect::Direct { kind: DependencyMutationKind::Replace(ty), access_type: Some(access), .. }

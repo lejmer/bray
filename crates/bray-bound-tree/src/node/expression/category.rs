@@ -278,18 +278,8 @@ pub struct BoundAnonymousCallableExpression {
 
 impl BoundAnonymousCallableExpression {
     /// Creates an anonymous-callable reference.
-    pub const fn new(
-        origin: BoundNodeOrigin,
-        unit: BoundUnitKey,
-        ty: Option<TypeId>,
-        is_recovered: bool,
-    ) -> Self {
-        Self {
-            origin,
-            unit,
-            ty,
-            is_recovered,
-        }
+    pub const fn new(origin: BoundNodeOrigin, unit: BoundUnitKey, ty: Option<TypeId>, is_recovered: bool) -> Self {
+        Self { origin, unit, ty, is_recovered }
     }
 
     /// Returns the source or synthesized origin.

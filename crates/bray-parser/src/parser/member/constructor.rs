@@ -1,6 +1,4 @@
-use bray_syntax::{
-    ConstructorMemberModifiersSyntax, SyntaxKind, TypeConstructorMemberDeclarationSyntax,
-};
+use bray_syntax::{ConstructorMemberModifiersSyntax, SyntaxKind, TypeConstructorMemberDeclarationSyntax};
 
 use crate::parser::member::body::{MEMBER_ITEM_RECOVERY_KINDS, MEMBER_KEYWORD_RECOVERY_KINDS};
 use crate::parser::state::Parser;
@@ -25,13 +23,10 @@ const CONSTRUCTOR_BODY_MISSING_BOUNDARY_KINDS: [SyntaxKind; 3] = [
 ];
 
 impl Parser {
-    pub(super) fn parse_type_constructor_member_declaration(
-        &mut self,
-    ) -> TypeConstructorMemberDeclarationSyntax {
+    pub(super) fn parse_type_constructor_member_declaration(&mut self) -> TypeConstructorMemberDeclarationSyntax {
         let start = self.peek().full_range().start();
 
-        let mut builder =
-            TypeConstructorMemberDeclarationSyntax::builder(self.syntax_source(), start);
+        let mut builder = TypeConstructorMemberDeclarationSyntax::builder(self.syntax_source(), start);
 
         builder.push_constructor_member_modifiers(self.parse_constructor_member_modifiers());
         builder.push_construct_keyword(self.expect(SyntaxKind::ConstructKeyword));
@@ -46,15 +41,10 @@ impl Parser {
             self.parse_callable_result_clause_until(Parser::at_constructor_result_type_boundary),
         );
 
-        self.parse_callable_contract_clauses(
-            &mut builder,
-            Parser::at_constructor_contract_boundary,
-        );
+        self.parse_callable_contract_clauses(&mut builder, Parser::at_constructor_contract_boundary);
 
         builder.push_callable_body_block_expression(
-            self.parse_callable_body_block_expression_until(
-                Parser::at_constructor_body_missing_boundary,
-            ),
+            self.parse_callable_body_block_expression_until(Parser::at_constructor_body_missing_boundary),
         );
 
         builder.build()
@@ -87,14 +77,11 @@ impl Parser {
     }
 
     fn at_constructor_body_missing_boundary(&mut self) -> bool {
-        self.at_any(&CONSTRUCTOR_BODY_MISSING_BOUNDARY_KINDS)
-            || self.at_any(&MEMBER_ITEM_RECOVERY_KINDS)
+        self.at_any(&CONSTRUCTOR_BODY_MISSING_BOUNDARY_KINDS) || self.at_any(&MEMBER_ITEM_RECOVERY_KINDS)
     }
 
     pub(super) fn should_parse_type_constructor_member_declaration(&mut self) -> bool {
-        if !self.at(SyntaxKind::ConstructKeyword)
-            && !self.at_any(&TYPE_CONSTRUCTOR_MEMBER_START_KINDS)
-        {
+        if !self.at(SyntaxKind::ConstructKeyword) && !self.at_any(&TYPE_CONSTRUCTOR_MEMBER_START_KINDS) {
             return false;
         }
 
@@ -129,10 +116,7 @@ mod tests {
 
     #[test]
     fn parser_parses_type_constructor_members() {
-        let source = concat!(
-            "module main; ",
-            "struct Point { public trusted construct origin() -> Self {} }"
-        );
+        let source = concat!("module main; ", "struct Point { public trusted construct origin() -> Self {} }");
 
         let sources = source_store([source]);
         let result = parse_compilation_unit(&sources);
@@ -156,10 +140,7 @@ mod tests {
 
         assert_eq!(source_unit.full_text(), source);
 
-        assert_eq!(
-            constructor.full_text(),
-            "public trusted construct origin() -> Self {} "
-        );
+        assert_eq!(constructor.full_text(), "public trusted construct origin() -> Self {} ");
 
         assert_eq!(
             constructor
@@ -202,8 +183,7 @@ mod tests {
 
     #[test]
     fn parser_constructor_contract_recovery_preserves_following_members() {
-        let source =
-            "module main; struct Point { construct() -> Self requires(valid; const Id: Int = 1; }";
+        let source = "module main; struct Point { construct() -> Self requires(valid; const Id: Int = 1; }";
 
         let sources = source_store([source]);
         let result = parse_compilation_unit(&sources);
@@ -219,9 +199,7 @@ mod tests {
             .struct_body()
             .unwrap_or_else(|| panic!("test struct must have a body"));
 
-        let constructors = body
-            .type_constructor_member_declarations()
-            .collect::<Vec<_>>();
+        let constructors = body.type_constructor_member_declarations().collect::<Vec<_>>();
 
         let constants = body.constant_declarations().collect::<Vec<_>>();
 

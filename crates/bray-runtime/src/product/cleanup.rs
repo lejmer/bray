@@ -11,8 +11,7 @@ pub(super) fn run_asynchronous_finalizer(
     let mut frame = NativeInactiveFrame::empty();
     let destination = (&raw mut frame).addr();
 
-    let mut published =
-        bray_runtime_abi::NativeRunOutcome::new(bray_runtime_abi::NativeRunState::COMPLETED, 0);
+    let mut published = bray_runtime_abi::NativeRunOutcome::new(bray_runtime_abi::NativeRunState::COMPLETED, 0);
 
     let started = (finalizer.start())(destination, &mut published);
     let incident = CleanupIncident::outcome(published);
@@ -20,8 +19,7 @@ pub(super) fn run_asynchronous_finalizer(
     match started {
         _ if incident.is_some() => {
             assert!(
-                crate::native::implementation::bray_runtime_task_destruction(admission)
-                    .is_success(),
+                crate::native::implementation::bray_runtime_task_destruction(admission).is_success(),
                 "failed factory execution releases its unstarted Source claim"
             );
 
@@ -32,8 +30,7 @@ pub(super) fn run_asynchronous_finalizer(
         }
         _ => {
             assert!(
-                crate::native::implementation::bray_runtime_task_destruction(admission)
-                    .is_success(),
+                crate::native::implementation::bray_runtime_task_destruction(admission).is_success(),
                 "rejected factory execution releases its unstarted Source claim"
             );
 
@@ -50,8 +47,7 @@ pub(crate) fn collect_finalizer_incidents(
 ) -> [Option<CleanupIncident>; 3] {
     let mut destination = NativeCleanupIncident::empty();
 
-    let mut published =
-        bray_runtime_abi::NativeRunOutcome::new(bray_runtime_abi::NativeRunState::COMPLETED, 0);
+    let mut published = bray_runtime_abi::NativeRunOutcome::new(bray_runtime_abi::NativeRunState::COMPLETED, 0);
 
     let outcome = callback(&mut destination, &mut published);
 
@@ -71,14 +67,13 @@ mod tests {
     use std::cell::Cell;
 
     use bray_runtime_abi::{
-        NativeRunOutcome, NativeStaticFinalizer, NativeStaticFinalizerExecution,
-        NativeStaticFinalizerStatus,
+        NativeRunOutcome, NativeStaticFinalizer, NativeStaticFinalizerExecution, NativeStaticFinalizerStatus,
     };
 
     use crate::product::host::control;
     use bray_runtime_abi::{
-        NativeProductHostDescriptor, NativeProductHostOperation, NativeProductIdentity,
-        NativeStaticDuration, NativeStaticHostEntry, NativeStaticIdentity,
+        NativeProductHostDescriptor, NativeProductHostOperation, NativeProductIdentity, NativeStaticDuration,
+        NativeStaticHostEntry, NativeStaticIdentity,
     };
 
     thread_local! {
@@ -90,11 +85,7 @@ mod tests {
 
     impl Drop for Dependent {
         fn drop(&mut self) {
-            assert_eq!(
-                RECEIVER.get(),
-                self.0,
-                "incident must retain the receiver state it depends on"
-            );
+            assert_eq!(RECEIVER.get(), self.0, "incident must retain the receiver state it depends on");
 
             OBSERVATIONS.set(OBSERVATIONS.get() * 10 + self.0);
         }
@@ -109,24 +100,15 @@ mod tests {
     }
     extern "C" fn admission(_: u32, _: &mut NativeRunOutcome) {}
     extern "C" fn release_incident(payload: usize, _: usize, _: &mut NativeRunOutcome) {
-        drop(Dependent(
-            u32::try_from(payload).expect("test receiver identity fits u32"),
-        ));
+        drop(Dependent(u32::try_from(payload).expect("test receiver identity fits u32")));
     }
 
     fn incident(receiver: usize) -> NativeRunOutcome {
-        NativeRunOutcome::panicked(crate::frame::native_report(
-            bray_runtime_abi::NativePanicPrimary::new(
-                bray_runtime_abi::NativePanicCause::MESSAGE,
-                bray_runtime_abi::NativeSourceAnchor::unavailable(),
-                bray_runtime_abi::NativePanicMessage::new(
-                    receiver,
-                    0,
-                    None,
-                    Some(release_incident),
-                ),
-            ),
-        ))
+        NativeRunOutcome::panicked(crate::frame::native_report(bray_runtime_abi::NativePanicPrimary::new(
+            bray_runtime_abi::NativePanicCause::MESSAGE,
+            bray_runtime_abi::NativeSourceAnchor::unavailable(),
+            bray_runtime_abi::NativePanicMessage::new(receiver, 0, None, Some(release_incident)),
+        )))
     }
 
     extern "C" fn finalize(_: usize, output: &mut NativeRunOutcome) -> NativeStaticFinalizerStatus {
@@ -134,11 +116,7 @@ mod tests {
 
         NativeStaticFinalizerStatus::SUCCESS
     }
-    extern "C" fn resolve(
-        _: usize,
-        _: usize,
-        _: &mut NativeRunOutcome,
-    ) -> NativeStaticFinalizerStatus {
+    extern "C" fn resolve(_: usize, _: usize, _: &mut NativeRunOutcome) -> NativeStaticFinalizerStatus {
         unreachable!("synchronous finalization has no separate resolution");
     }
     extern "C" fn destroy(abandoned: u32, output: &mut NativeRunOutcome) {
@@ -168,12 +146,7 @@ mod tests {
                 1,
                 access,
                 prepare,
-                NativeStaticFinalizer::new(
-                    NativeStaticFinalizerExecution::SYNCHRONOUS,
-                    admission,
-                    finalize,
-                    resolve,
-                ),
+                NativeStaticFinalizer::new(NativeStaticFinalizerExecution::SYNCHRONOUS, admission, finalize, resolve),
                 destroy,
                 detach,
                 dependency,
@@ -181,18 +154,11 @@ mod tests {
             )
         }
 
-        let descriptor =
-            NativeProductHostDescriptor::new(NativeProductIdentity::new([92; 32]), entry, 1);
+        let descriptor = NativeProductHostDescriptor::new(NativeProductIdentity::new([92; 32]), entry, 1);
 
-        assert_eq!(
-            control(&descriptor, NativeProductHostOperation::FORM).initialized_statics(),
-            1
-        );
+        assert_eq!(control(&descriptor, NativeProductHostOperation::FORM).initialized_statics(), 1);
 
-        assert_eq!(
-            control(&descriptor, NativeProductHostOperation::CLOSE).cleanup_incidents(),
-            2
-        );
+        assert_eq!(control(&descriptor, NativeProductHostOperation::CLOSE).cleanup_incidents(), 2);
 
         assert_eq!(RECEIVER.get(), 0);
         assert_eq!(OBSERVATIONS.get(), 12);

@@ -19,7 +19,9 @@ impl PartialEq for NodeIdentity<'_> {
 impl Eq for NodeIdentity<'_> {}
 
 impl Hash for NodeIdentity<'_> {
-    fn hash<H: Hasher>(&self, state: &mut H) { std::ptr::hash(self.0, state); }
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        std::ptr::hash(self.0, state);
+    }
 }
 
 /// Acyclic value graphs need remembered nodes only while another path is pending.
@@ -50,7 +52,11 @@ fn visit_frame_conditions<'a>(
 }
 
 pub(super) fn visit_once<K: Eq + Hash>(visited: &mut HashSet<K>, node: K, has_pending: bool) -> bool {
-    if has_pending { visited.insert(node) } else { !visited.contains(&node) }
+    if has_pending {
+        visited.insert(node)
+    } else {
+        !visited.contains(&node)
+    }
 }
 
 impl ExecutionCondition {
@@ -59,33 +65,54 @@ impl ExecutionCondition {
         match self.kind() {
             K::CapturedValue { value, storage } => map(value).captured_value(storage.clone()),
             K::DeferredValue { value, frame } => map(value).with_deferred_value(Arc::clone(frame)),
-            K::StorageValue(operation, operands) => Self::storage_value(*operation, operands.iter().map(&mut map).collect()),
+            K::StorageValue(operation, operands) => {
+                Self::storage_value(*operation, operands.iter().map(&mut map).collect())
+            }
             K::ScalarValue(value) => self.map_wrapped_child(value, &mut map, K::ScalarValue),
-            K::PostState(mutation, value) => self.map_wrapped_child(value, &mut map, |value| K::PostState(*mutation, value)),
+            K::PostState(mutation, value) => {
+                self.map_wrapped_child(value, &mut map, |value| K::PostState(*mutation, value))
+            }
             K::Discriminant(value) => map(value).discriminant(),
             K::Descriptor(kind, value) => map(value).descriptor(*kind),
             K::ValueAlias(left, right) => Self::value_alias(map(left), map(right)),
             K::InitializedSnapshot(place, identity, extent) => Self::new(K::InitializedSnapshot(
-                place.clone(), Arc::new(map(identity)), Arc::new(map(extent)),
+                place.clone(),
+                Arc::new(map(identity)),
+                Arc::new(map(extent)),
             )),
             K::Call(callable, implementation, witnesses, operands, returned) => Self::call(
-                *callable, *implementation, witnesses.iter().copied(), operands.iter().map(&mut map).collect(), *returned,
+                *callable,
+                *implementation,
+                witnesses.iter().copied(),
+                operands.iter().map(&mut map).collect(),
+                *returned,
             ),
-            K::Predicate(predicate, substitution, operands) => Self::predicate(
-                *predicate, *substitution, operands.iter().map(&mut map).collect(),
-            ),
+            K::Predicate(predicate, substitution, operands) => {
+                Self::predicate(*predicate, *substitution, operands.iter().map(&mut map).collect())
+            }
             K::Trusted(value) => self.map_wrapped_child(value, &mut map, K::Trusted),
             K::Borrowed(value) => map(value).borrowed(),
             K::Present(value) => self.map_wrapped_child(value, &mut map, K::Present),
             K::Tagged(variant, value) => self.map_wrapped_child(value, &mut map, |value| K::Tagged(*variant, value)),
             K::VariantTest(variant, value) => map(value).matches_variant(*variant),
-            K::Entry { condition, captured } => self.map_wrapped_child(condition, &mut map, |condition| K::Entry { condition, captured: *captured }),
+            K::Entry { condition, captured } => {
+                self.map_wrapped_child(condition, &mut map, |condition| K::Entry { condition, captured: *captured })
+            }
             K::Projection(field, value) => map(value).project(*field),
-            K::Observation { owner, contents, kind } => Self::observe_retaining(map(owner), map(contents), *kind, Some(self)),
+            K::Observation { owner, contents, kind } => {
+                Self::observe_retaining(map(owner), map(contents), *kind, Some(self))
+            }
             K::Constructed(base, fields) => self.map_constructed(base, fields, |_, value| map(value)),
             K::Operation(operator, operands) => Self::operation(*operator, operands.iter().map(&mut map).collect()),
-            K::Boolean(_) | K::Variant(_) | K::Literal(_) | K::Input(_) | K::Result | K::Expression(_)
-            | K::ScopedCapability(_) | K::Joined(..) | K::Unknown => self.clone(),
+            K::Boolean(_)
+            | K::Variant(_)
+            | K::Literal(_)
+            | K::Input(_)
+            | K::Result
+            | K::Expression(_)
+            | K::ScopedCapability(_)
+            | K::Joined(..)
+            | K::Unknown => self.clone(),
         }
     }
 
@@ -97,7 +124,11 @@ impl ExecutionCondition {
     ) -> Self {
         let value = map(child);
 
-        if &value == child { self.clone() } else { Self::new(wrap(Arc::new(value))) }
+        if &value == child {
+            self.clone()
+        } else {
+            Self::new(wrap(Arc::new(value)))
+        }
     }
 
     pub(super) fn map_constructed(
@@ -120,14 +151,18 @@ impl ExecutionCondition {
         Self::construct_retaining(base, updated, Some(self))
     }
 
-    pub(in crate::execution_guarantees) fn children(&self) -> impl Iterator<Item = &Self> { self.kind().children() }
+    pub(in crate::execution_guarantees) fn children(&self) -> impl Iterator<Item = &Self> {
+        self.kind().children()
+    }
 
     /// Whether the written out condition has at most this many operations and values.
     pub(crate) fn fits(&self, mut size: usize) -> bool {
         let mut pending = vec![self];
 
         while let Some(condition) = pending.pop() {
-            let Some(remaining) = size.checked_sub(1) else { return false; };
+            let Some(remaining) = size.checked_sub(1) else {
+                return false;
+            };
 
             size = remaining;
             pending.extend(condition.children());
@@ -144,12 +179,16 @@ impl ExecutionCondition {
     ) {
         match self.kind() {
             K::Input(name) => components.extend(name.projections.iter()),
-            K::Projection(component, _) => { components.insert(*component); }
+            K::Projection(component, _) => {
+                components.insert(*component);
+            }
             K::Call(_, _, _, _, returned) => types.extend(returned.map(|returned| returned.ty)),
             _ => {}
         }
 
-        for child in self.children() { child.collect_types(components, types); }
+        for child in self.children() {
+            child.collect_types(components, types);
+        }
     }
 }
 
@@ -157,8 +196,11 @@ impl super::ExecutionConditionKind {
     pub(super) fn may_observe_live_value(&self) -> bool {
         // These are the places a by-value observation can enter a live view.
         match self {
-            K::Borrowed(_) | K::Entry { captured: false, .. }
-            | K::Observation { kind: super::ExecutionObservationKind::Reference, .. } => true,
+            K::Borrowed(_)
+            | K::Entry { captured: false, .. }
+            | K::Observation {
+                kind: super::ExecutionObservationKind::Reference, ..
+            } => true,
             K::Descriptor(..) | K::Entry { captured: true, .. } => false,
             _ => self.children().any(ExecutionCondition::may_observe_live_value),
         }
@@ -166,29 +208,51 @@ impl super::ExecutionConditionKind {
 
     fn children(&self) -> impl Iterator<Item = &ExecutionCondition> {
         let (first, second, operands, fields) = match self {
-            K::ValueAlias(left, right) | K::InitializedSnapshot(_, left, right) =>
-                (Some(left.as_ref()), Some(right.as_ref()), &[][..], &[][..]),
-            K::Observation { owner, contents, .. } =>
-                (Some(owner.as_ref()), Some(contents.as_ref()), &[][..], &[][..]),
+            K::ValueAlias(left, right) | K::InitializedSnapshot(_, left, right) => {
+                (Some(left.as_ref()), Some(right.as_ref()), &[][..], &[][..])
+            }
+            K::Observation { owner, contents, .. } => (Some(owner.as_ref()), Some(contents.as_ref()), &[][..], &[][..]),
             K::Constructed(base, fields) => (Some(base.as_ref()), None, &[][..], fields.as_ref()),
-            K::ScalarValue(value) | K::Discriminant(value) | K::Descriptor(_, value)
-            | K::CapturedValue { value, .. } | K::DeferredValue { value, .. } | K::Tagged(_, value) | K::VariantTest(_, value)
-            | K::Projection(_, value) | K::Trusted(value) | K::Borrowed(value) | K::Present(value)
-            | K::Entry { condition: value, .. } =>
-                (Some(value.as_ref()), None, &[][..], &[][..]),
-            K::Operation(_, operands) | K::StorageValue(_, operands) | K::Predicate(_, _, operands)
+            K::ScalarValue(value)
+            | K::Discriminant(value)
+            | K::Descriptor(_, value)
+            | K::CapturedValue { value, .. }
+            | K::DeferredValue { value, .. }
+            | K::Tagged(_, value)
+            | K::VariantTest(_, value)
+            | K::Projection(_, value)
+            | K::Trusted(value)
+            | K::Borrowed(value)
+            | K::Present(value)
+            | K::Entry { condition: value, .. } => (Some(value.as_ref()), None, &[][..], &[][..]),
+            K::Operation(_, operands)
+            | K::StorageValue(_, operands)
+            | K::Predicate(_, _, operands)
             | K::Call(_, _, _, operands, _) => (None, None, operands.as_ref(), &[][..]),
-            K::Boolean(_) | K::Variant(_) | K::Literal(_) | K::Input(_) | K::Result
-            | K::Expression(_) | K::ScopedCapability(_) | K::PostState(_, _)
-            | K::Joined(..) | K::Unknown => (None, None, &[][..], &[][..]),
+            K::Boolean(_)
+            | K::Variant(_)
+            | K::Literal(_)
+            | K::Input(_)
+            | K::Result
+            | K::Expression(_)
+            | K::ScopedCapability(_)
+            | K::PostState(_, _)
+            | K::Joined(..)
+            | K::Unknown => (None, None, &[][..], &[][..]),
         };
 
-        first.into_iter().chain(second).chain(operands).chain(fields.iter().map(|(_, value)| value))
+        first
+            .into_iter()
+            .chain(second)
+            .chain(operands)
+            .chain(fields.iter().map(|(_, value)| value))
     }
 
     /// One bit for an identified value or storage root. Input paths share their
     /// root bit with every prefix, because rewriting also matches input prefixes.
-    pub(super) fn root_bit(&self) -> u64 { self.root_hash().map_or(0, |hash| 1 << (hash % 64)) }
+    pub(super) fn root_bit(&self) -> u64 {
+        self.root_hash().map_or(0, |hash| 1 << (hash % 64))
+    }
 
     pub(super) fn root_hash(&self) -> Option<u64> {
         let mut hash = std::hash::DefaultHasher::new();
@@ -228,15 +292,20 @@ impl super::ExecutionConditionKind {
         };
 
         match self {
-            K::Expression(expression) | K::ScopedCapability(expression) =>
-                mutation_bit(StorageMutation::Operation((*expression).into()).occurrence()),
+            K::Expression(expression) | K::ScopedCapability(expression) => {
+                mutation_bit(StorageMutation::Operation((*expression).into()).occurrence())
+            }
             // An installed assignment shares its expression with the operation it installs.
             K::PostState(site, _) => mutation_bit(site.occurrence()),
-            K::Joined(site, place) => pointee(&place.root) | match site {
-                super::ExecutionJoinSite::Publication(expression) =>
-                    mutation_bit(bray_bound_tree::BoundExecutionSite::Node((*expression).into())),
-                _ => 0,
-            },
+            K::Joined(site, place) => {
+                pointee(&place.root)
+                    | match site {
+                        super::ExecutionJoinSite::Publication(expression) => {
+                            mutation_bit(bray_bound_tree::BoundExecutionSite::Node((*expression).into()))
+                        }
+                        _ => 0,
+                    }
+            }
             K::Input(name) => name.initial_root().map_or(0, pointee),
             K::InitializedSnapshot(place, _, _) => pointee(&place.root),
             _ => 0,
@@ -266,19 +335,27 @@ impl super::ExecutionConditionKind {
 impl ExecutionCondition {
     /// Actual frame records anywhere in this value, including nested captured operands.
     pub(crate) fn deferred_values(&self) -> Vec<&Arc<super::super::ExecutionDeferredValue>> {
-        if !self.contains_deferred() { return Vec::new(); }
+        if !self.contains_deferred() {
+            return Vec::new();
+        }
 
         let mut pending = vec![self];
         let mut visited = HashSet::new();
         let mut frames = Vec::new();
 
         while let Some(value) = pending.pop() {
-            if !visited.insert(NodeIdentity(value)) { continue; }
+            if !visited.insert(NodeIdentity(value)) {
+                continue;
+            }
 
-            if let K::DeferredValue { frame, .. } = value.kind() { frames.push(frame); }
+            if let K::DeferredValue { frame, .. } = value.kind() {
+                frames.push(frame);
+            }
 
             let _ = value.kind().try_for_each_structural_child(&mut |child| {
-                if child.contains_deferred() { pending.push(child); }
+                if child.contains_deferred() {
+                    pending.push(child);
+                }
 
                 ControlFlow::Continue(())
             });
@@ -296,7 +373,9 @@ impl ExecutionCondition {
             // handle to the same node supplies the same dependency facts.
             let node = std::ptr::from_ref(condition.kind());
 
-            if !visit_once(&mut visited, node, !pending.is_empty()) { continue; }
+            if !visit_once(&mut visited, node, !pending.is_empty()) {
+                continue;
+            }
 
             inspect(condition)?;
 

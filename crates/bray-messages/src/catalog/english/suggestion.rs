@@ -9,8 +9,7 @@ const INSERT_EXPECTED_SYNTAX: &[MessageTemplatePart] = &[
 const REPLACE_WITH_LINE_FEED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "replace this carriage return with a line feed",
 )];
-const ADD_TERMINATOR: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("add the closing delimiter")];
+const ADD_TERMINATOR: &[MessageTemplatePart] = &[MessageTemplatePart::Text("add the closing delimiter")];
 const FORMAT_SOURCE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "format this source with `bray fmt`",
 )];

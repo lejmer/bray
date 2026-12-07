@@ -1,6 +1,4 @@
-use crate::execution_guarantees::{
-    ExecutionAssumptions, ExecutionObservationKind, ExecutionSubstitution,
-};
+use crate::execution_guarantees::{ExecutionAssumptions, ExecutionObservationKind, ExecutionSubstitution};
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::BoundExpressionId;
@@ -22,13 +20,13 @@ pub(crate) struct ExecutionState {
     pub(super) expressions: PersistentMap<BoundExpressionId, ExecutionCondition>,
     pub(super) pending_results: PersistentMap<BoundExpressionId, ExecutionCondition>,
     pub(super) owned_results: super::ownership::OwnedResults,
-    pub(super) entries: PersistentMap<bray_bound_tree::BoundExecutionSite, std::sync::Arc<crate::ExecutionCallEvidence>>,
+    pub(super) entries:
+        PersistentMap<bray_bound_tree::BoundExecutionSite, std::sync::Arc<crate::ExecutionCallEvidence>>,
     // The input operation's evaluated check, consumed by its admission edges.
     pub(super) entry_check: Option<(bray_bound_tree::BoundExecutionSite, ExecutionCondition)>,
     pub(super) cleanup: Option<CleanupProgress>,
     // Replay retains the already-admitted attempt through the suspension edge.
-    pub(super) admitted_failure:
-        Option<(bray_bound_tree::BoundExecutionSite, std::sync::Arc<Self>)>,
+    pub(super) admitted_failure: Option<(bray_bound_tree::BoundExecutionSite, std::sync::Arc<Self>)>,
     pub(super) completion_dependencies: PersistentSet<crate::ExecutionCompletionDependency>,
 }
 
@@ -87,12 +85,15 @@ fn rename_allocation_owners(
     rename: &impl Fn(&ExecutionCondition) -> ExecutionCondition,
     rename_identity: &impl Fn(&ExecutionCondition) -> ExecutionCondition,
 ) {
-    let moved = owners.iter().filter_map(|(condition, owner)| {
-        let renamed = (rename(condition), rename_identity(owner));
+    let moved = owners
+        .iter()
+        .filter_map(|(condition, owner)| {
+            let renamed = (rename(condition), rename_identity(owner));
 
-        (renamed.0 != *condition || renamed.1 != *owner || condition.is_unknown())
-            .then(|| (condition.clone(), renamed))
-    }).collect::<Vec<_>>();
+            (renamed.0 != *condition || renamed.1 != *owner || condition.is_unknown())
+                .then(|| (condition.clone(), renamed))
+        })
+        .collect::<Vec<_>>();
 
     for (condition, _) in &moved {
         owners.remove(condition);
@@ -116,8 +117,7 @@ pub(super) fn update_parent_observations(
         parent.projections = place.projections[..length].into();
 
         if let Some(snapshot) = observations.get_value_mut(&parent) {
-            *snapshot =
-                snapshot.with_component(&place.projections[length..], value.clone());
+            *snapshot = snapshot.with_component(&place.projections[length..], value.clone());
         }
     }
 }
@@ -135,8 +135,7 @@ impl ExecutionState {
         self.entries
             .get(&invocation)
             .and_then(|entry| {
-                crate::ValueName::argument(bray_symbols::SymbolOrdinal::new(0))
-                    .value_in(&entry.arguments)
+                crate::ValueName::argument(bray_symbols::SymbolOrdinal::new(0)).value_in(&entry.arguments)
             })
             .unwrap_or_else(ExecutionCondition::unknown)
     }
@@ -152,9 +151,7 @@ impl ExecutionState {
         &mut self,
         invocation: bray_bound_tree::BoundExecutionSite,
     ) -> Option<&mut crate::ExecutionCallEvidence> {
-        self.entries
-            .get_mut(&invocation)
-            .map(std::sync::Arc::make_mut)
+        self.entries.get_mut(&invocation).map(std::sync::Arc::make_mut)
     }
 
     pub(super) fn extracted_input_snapshots(
@@ -180,9 +177,7 @@ impl ExecutionState {
         let entry = if let Some(producer) = producer {
             let frame = entry
                 .arguments
-                .get(&crate::ValueName::argument(
-                    bray_symbols::SymbolOrdinal::new(0),
-                ))?
+                .get(&crate::ValueName::argument(bray_symbols::SymbolOrdinal::new(0)))?
                 .deferred_value()?;
 
             &frame.producers.get(producer)?.entry
@@ -202,9 +197,7 @@ impl ExecutionState {
         if !entry.extracted_values.is_empty() {
             let owned = self.witness_snapshots(entry.owned_arguments());
 
-            entry
-                .witness_inputs
-                .retain(|owner, _| owned.retains_owner(owner));
+            entry.witness_inputs.retain(|owner, _| owned.retains_owner(owner));
 
             entry
                 .witness_allocations
@@ -236,19 +229,11 @@ impl ExecutionState {
     }
 
     pub(super) fn proof(&self) -> ExecutionProof<'_> {
-        self.proofs
-            .proof(&self.trusted_assumptions, &self.assumptions)
+        self.proofs.proof(&self.trusted_assumptions, &self.assumptions)
     }
 
-    pub(super) fn suspend_admitted_witnesses(
-        &mut self,
-        invocation: bray_bound_tree::BoundExecutionSite,
-    ) {
-        let Some(entry) = self
-            .entries
-            .get(&invocation)
-            .filter(|entry| !entry.witness_inputs.is_empty())
-        else {
+    pub(super) fn suspend_admitted_witnesses(&mut self, invocation: bray_bound_tree::BoundExecutionSite) {
+        let Some(entry) = self.entries.get(&invocation).filter(|entry| !entry.witness_inputs.is_empty()) else {
             return;
         };
 
@@ -261,11 +246,9 @@ impl ExecutionState {
         &self,
         invocation: Option<bray_bound_tree::BoundExecutionSite>,
     ) -> Vec<std::sync::Arc<crate::execution_guarantees::ExecutionWitness>> {
-        let Some(invocation) = invocation.filter(|invocation| {
-            self.entries
-                .get(invocation)
-                .is_some_and(|entry| !entry.pending_execution)
-        }) else {
+        let Some(invocation) =
+            invocation.filter(|invocation| self.entries.get(invocation).is_some_and(|entry| !entry.pending_execution))
+        else {
             return Vec::new();
         };
 
@@ -274,16 +257,10 @@ impl ExecutionState {
         let mut witnesses = entry.witness_inputs.values().cloned().collect::<Vec<_>>();
         let mut seen = std::collections::HashSet::new();
 
-        for value in entry
-            .witness_sources()
-            .flat_map(|value| self.witness_values(&value))
-        {
+        for value in entry.witness_sources().flat_map(|value| self.witness_values(&value)) {
             if !matches!(
                 value.ownership_identity(),
-                Some((
-                    crate::execution_guarantees::ExecutionObservationKind::Owned,
-                    _
-                ))
+                Some((crate::execution_guarantees::ExecutionObservationKind::Owned, _))
             ) {
                 continue;
             }
@@ -322,22 +299,17 @@ impl ExecutionState {
             }
         }
 
-        self.allocation_owners
-            .retain(|_, owner| !carriers.contains(owner));
+        self.allocation_owners.retain(|_, owner| !carriers.contains(owner));
 
         self.exclude_live_witnesses(&mut retired);
 
         if !retired.is_empty() {
-            self.trusted_assumptions
-                .retain(|fact| !retired.contains(fact));
+            self.trusted_assumptions.retain(|fact| !retired.contains(fact));
         }
     }
 
     /// Applies one shared rewrite to current values, private results and admitted evidence.
-    pub(super) fn update_stored_values(
-        &mut self,
-        mut update: impl FnMut(&ExecutionCondition) -> ExecutionCondition,
-    ) {
+    pub(super) fn update_stored_values(&mut self, mut update: impl FnMut(&ExecutionCondition) -> ExecutionCondition) {
         self.current.update_values(&mut update);
 
         Self::update_evaluated_values([&mut self.expressions, &mut self.pending_results], &mut self.entries, update);
@@ -359,9 +331,7 @@ impl ExecutionState {
             {
                 *entry = std::sync::Arc::new(
                     entry
-                        .try_map_conditions(|value| {
-                            Ok::<_, std::convert::Infallible>(update(value))
-                        })
+                        .try_map_conditions(|value| Ok::<_, std::convert::Infallible>(update(value)))
                         .expect("updating carried frame records is infallible"),
                 );
             }
@@ -458,14 +428,11 @@ impl ExecutionState {
                     return None;
                 }
 
-                let mut inherited =
-                    parent
-                        .positional_arguments()
-                        .filter_map(|(source, captured)| {
-                            std::ptr::eq(argument.kind(), captured.kind())
-                                .then(|| parent.borrow_owners.get(&source))
-                                .flatten()
-                        });
+                let mut inherited = parent.positional_arguments().filter_map(|(source, captured)| {
+                    std::ptr::eq(argument.kind(), captured.kind())
+                        .then(|| parent.borrow_owners.get(&source))
+                        .flatten()
+                });
 
                 let first = inherited.next()?;
 
@@ -493,10 +460,7 @@ impl ExecutionState {
 
                     for (address, places) in parent.addresses.values().flatten() {
                         if observes_address_data(&observed, address) {
-                            bounds
-                                .entry(address.clone())
-                                .or_default()
-                                .extend(places.iter().cloned());
+                            bounds.entry(address.clone()).or_default().extend(places.iter().cloned());
                         }
                     }
 
@@ -521,8 +485,7 @@ impl ExecutionState {
             .map(|(condition, owner)| (condition.clone(), owner.clone()))
             .collect();
 
-        child.trusted_assumptions =
-            private_admission_facts(parent, child.witness_inputs.values(), &self.proofs).into();
+        child.trusted_assumptions = private_admission_facts(parent, child.witness_inputs.values(), &self.proofs).into();
     }
 
     pub(super) fn resume_owned_witnesses(
@@ -549,9 +512,7 @@ impl ExecutionState {
                 if proof.decide(condition) == Some(true) {
                     resumed = true;
 
-                    condition
-                        .clone()
-                        .assume(true, &mut self.trusted_assumptions);
+                    condition.clone().assume(true, &mut self.trusted_assumptions);
                 }
             }
 
@@ -575,8 +536,7 @@ impl ExecutionState {
 
         for (condition, owner) in &entry.witness_allocations {
             if resumed_owners.contains(owner) && proof.decide(condition) == Some(true) {
-                self.allocation_owners
-                    .insert(condition.clone(), owner.clone());
+                self.allocation_owners.insert(condition.clone(), owner.clone());
             }
         }
     }
@@ -660,10 +620,7 @@ impl ExecutionState {
         &self,
         values: impl IntoIterator<Item = ExecutionCondition>,
     ) -> crate::execution_guarantees::RetainedSnapshots {
-        values
-            .into_iter()
-            .flat_map(|value| self.witness_values(&value))
-            .collect()
+        values.into_iter().flat_map(|value| self.witness_values(&value)).collect()
     }
 
     pub(super) fn call_trusted_assumptions(
@@ -698,12 +655,8 @@ impl ExecutionState {
                     }
 
                     match condition.kind() {
-                        crate::ExecutionConditionKind::Trusted(condition) => {
-                            pending.push(condition)
-                        }
-                        crate::ExecutionConditionKind::Operation(_, operands) => {
-                            pending.extend(operands.iter())
-                        }
+                        crate::ExecutionConditionKind::Trusted(condition) => pending.push(condition),
+                        crate::ExecutionConditionKind::Operation(_, operands) => pending.extend(operands.iter()),
                         _ => {}
                     }
                 }
@@ -719,13 +672,18 @@ impl ExecutionState {
 
         // An association restricts existing evidence. An absent association
         // adds no restriction, while conflicting owners deny its use.
-        let merged = self.allocation_owners.differences(&incoming.allocation_owners).into_iter().filter_map(|difference| match difference {
-            bray_base::Difference::Left(..) => None,
-            bray_base::Difference::Right(condition, owner) => Some((condition.clone(), owner.clone())),
-            bray_base::Difference::Both(condition, previous, _) => {
-                (!previous.is_unknown()).then(|| (condition.clone(), ExecutionCondition::unknown()))
-            }
-        }).collect::<Vec<_>>();
+        let merged = self
+            .allocation_owners
+            .differences(&incoming.allocation_owners)
+            .into_iter()
+            .filter_map(|difference| match difference {
+                bray_base::Difference::Left(..) => None,
+                bray_base::Difference::Right(condition, owner) => Some((condition.clone(), owner.clone())),
+                bray_base::Difference::Both(condition, previous, _) => {
+                    (!previous.is_unknown()).then(|| (condition.clone(), ExecutionCondition::unknown()))
+                }
+            })
+            .collect::<Vec<_>>();
 
         changed |= !merged.is_empty();
         self.allocation_owners.extend(merged);
@@ -752,15 +710,8 @@ impl ExecutionState {
         });
     }
 
-    pub(super) fn carry_guarantee(
-        &mut self,
-        carrier: ExecutionCondition,
-        condition: ExecutionCondition,
-    ) {
-        let witness = self
-            .witnesses
-            .entry(carrier.owner_identity().clone())
-            .or_default();
+    pub(super) fn carry_guarantee(&mut self, carrier: ExecutionCondition, condition: ExecutionCondition) {
+        let witness = self.witnesses.entry(carrier.owner_identity().clone()).or_default();
 
         witness.carry(&condition, true, &Default::default());
     }
@@ -786,16 +737,11 @@ impl ExecutionState {
                     }
 
                     // Certify the actual observed clause once, after finding an address it supports.
-                    if !*established
-                        .get_or_insert_with(|| proof.decide(condition) == Some(true))
-                    {
+                    if !*established.get_or_insert_with(|| proof.decide(condition) == Some(true)) {
                         break;
                     }
 
-                    addresses
-                        .entry(address.clone())
-                        .or_default()
-                        .extend(owners.iter().cloned());
+                    addresses.entry(address.clone()).or_default().extend(owners.iter().cloned());
                 }
             }
         }
@@ -820,15 +766,14 @@ impl ExecutionState {
     }
 
     pub(super) fn directly_carries_witness(&self, value: &ExecutionCondition) -> bool {
-        let Some((crate::execution_guarantees::ExecutionObservationKind::Owned, identity)) =
-            value.ownership_identity()
+        let Some((crate::execution_guarantees::ExecutionObservationKind::Owned, identity)) = value.ownership_identity()
         else {
             return false;
         };
 
-        self.witnesses.get(identity).is_some_and(|witness| {
-            witness.available && witness.owning_conditions(self.proof()).next().is_some()
-        })
+        self.witnesses
+            .get(identity)
+            .is_some_and(|witness| witness.available && witness.owning_conditions(self.proof()).next().is_some())
     }
 
     pub(super) fn owns_witness(&self, value: &ExecutionCondition) -> bool {
@@ -849,15 +794,13 @@ impl ExecutionState {
                 return false;
             }
 
-            witness.retain_conditions(|condition, guarantee| {
-                !stale(condition) && !guarantee.addresses.keys().any(stale)
-            });
+            witness
+                .retain_conditions(|condition, guarantee| !stale(condition) && !guarantee.addresses.keys().any(stale));
 
             !witness.conditions.is_empty() || !witness.dependencies.is_empty()
         });
 
-        self.trusted_assumptions
-            .retain(|(condition, _)| !stale(condition));
+        self.trusted_assumptions.retain(|(condition, _)| !stale(condition));
 
         self.assumptions.retain(|(condition, _)| !stale(condition));
 
@@ -875,8 +818,7 @@ impl ExecutionState {
             |_, frame| Some(frame.retire_evaluation(mutation, &stale)),
         ));
 
-        self.current
-            .update_values(|value| value.without_evaluation(mutation));
+        self.current.update_values(|value| value.without_evaluation(mutation));
 
         for values in [&mut self.expressions, &mut self.pending_results] {
             values.update_values(|_, value| *value = value.without_evaluation(mutation));
@@ -888,21 +830,16 @@ impl ExecutionState {
         stable_values: &crate::execution_guarantees::ObservationSet,
         stable_owners: &crate::execution_guarantees::RetainedSnapshots,
         admitted: Option<bray_bound_tree::BoundExecutionSite>,
-        spatial_arguments: impl Fn(
-            bray_symbols::PredicateDefinitionSymbolId,
-        ) -> Option<&'static [usize]>,
+        spatial_arguments: impl Fn(bray_symbols::PredicateDefinitionSymbolId) -> Option<&'static [usize]>,
     ) {
         self.refine_witnesses();
 
         let retained_owner = |value: &ExecutionCondition| stable_owners.retains_owner(value);
 
-        let allocations =
-            self.preserved_allocation_clauses(stable_values, stable_owners, spatial_arguments);
+        let allocations = self.preserved_allocation_clauses(stable_values, stable_owners, spatial_arguments);
 
         let retains_contents = crate::execution_guarantees::memoize_condition(|condition| {
-            condition.observes_only(|value| {
-                stable_values.preserves(value) || allocations.contains(value)
-            })
+            condition.observes_only(|value| stable_values.preserves(value) || allocations.contains(value))
         });
 
         let retains_clause = |owner: &ExecutionCondition,
@@ -912,30 +849,27 @@ impl ExecutionState {
             retains_contents(condition)
                 && (retained_owner(owner)
                     || support.addresses.is_empty()
-                        && stable_owners.retains_witness_carrier(owner, |referent| {
-                            observes_carried_referent(condition, referent)
-                        })
+                        && stable_owners
+                            .retains_witness_carrier(owner, |referent| observes_carried_referent(condition, referent))
                     || independent
                         && !support.witness
                         && !support.addresses.is_empty()
-                        && support.addresses.iter().all(|(address, owners)| {
-                            owners.is_empty() && stable_values.preserves(address)
-                        }))
+                        && support
+                            .addresses
+                            .iter()
+                            .all(|(address, owners)| owners.is_empty() && stable_values.preserves(address)))
         };
 
         let admitted_witnesses = self.admitted_private_witnesses(admitted);
         let retained_witnesses = stable_private_frame_witnesses(stable_values, stable_owners);
 
-        let is_admitted =
-            |witness: &std::sync::Arc<crate::execution_guarantees::ExecutionWitness>| {
-                admitted_witnesses
-                    .iter()
-                    .any(|admitted| std::sync::Arc::ptr_eq(admitted, witness))
-            };
+        let is_admitted = |witness: &std::sync::Arc<crate::execution_guarantees::ExecutionWitness>| {
+            admitted_witnesses
+                .iter()
+                .any(|admitted| std::sync::Arc::ptr_eq(admitted, witness))
+        };
 
-        let keeps_private_support = |witness: &std::sync::Arc<
-            crate::execution_guarantees::ExecutionWitness,
-        >| {
+        let keeps_private_support = |witness: &std::sync::Arc<crate::execution_guarantees::ExecutionWitness>| {
             is_admitted(witness) || retained_witnesses.contains(&std::sync::Arc::as_ptr(witness))
         };
 
@@ -944,22 +878,20 @@ impl ExecutionState {
 
         let mut retained = BTreeSet::new();
 
-        let proof = self
-            .proofs
-            .proof(&self.trusted_assumptions, &self.assumptions);
+        let proof = self.proofs.proof(&self.trusted_assumptions, &self.assumptions);
 
         self.witnesses.retain(|carrier, witness| {
             let independent = witness.dependencies.is_empty();
 
-            witness.retain_conditions(|condition, support| {
-                retains_clause(carrier, condition, support, independent)
-            });
+            witness.retain_conditions(|condition, support| retains_clause(carrier, condition, support, independent));
 
             // Availability says the carrier can be used, not that every possible
             // clause was proved on this path. Preserve only established truth.
-            for condition in witness.conditions.keys().filter(|condition| {
-                witness.available && proof.decide(condition) == Some(true)
-            }) {
+            for condition in witness
+                .conditions
+                .keys()
+                .filter(|condition| witness.available && proof.decide(condition) == Some(true))
+            {
                 condition.clone().assume(true, &mut retained);
             }
 
@@ -984,18 +916,13 @@ impl ExecutionState {
 
         // Private moved inputs retain historical entry facts while child execution
         // owns their authority. Completion still requires their surviving live witness.
-        let preserves_owned =
-            |fact: &(ExecutionCondition, bool),
-             owners: &crate::execution_guarantees::RetainedSnapshots,
-             admission: &BTreeSet<(ExecutionCondition, bool)>| {
-                preserves(fact)
-                    || admission.contains(fact)
-                    || (retains_contents(&fact.0)
-                        && fact
-                            .0
-                            .observations()
-                            .any(|value| owners.retains_owner(value)))
-            };
+        let preserves_owned = |fact: &(ExecutionCondition, bool),
+                               owners: &crate::execution_guarantees::RetainedSnapshots,
+                               admission: &BTreeSet<(ExecutionCondition, bool)>| {
+            preserves(fact)
+                || admission.contains(fact)
+                || (retains_contents(&fact.0) && fact.0.observations().any(|value| owners.retains_owner(value)))
+        };
 
         self.trusted_assumptions.retain(preserves);
 
@@ -1010,12 +937,7 @@ impl ExecutionState {
                 !keeps_private_support(witness)
                     && (witness.conditions.is_empty() && !retained_owner(owner)
                         || witness.conditions.iter().any(|(condition, support)| {
-                            !retains_clause(
-                                owner,
-                                condition,
-                                support,
-                                witness.dependencies.is_empty(),
-                            )
+                            !retains_clause(owner, condition, support, witness.dependencies.is_empty())
                         }))
             })
         };
@@ -1033,10 +955,7 @@ impl ExecutionState {
 
                     let admission = private_admission_facts(
                         entry,
-                        entry
-                            .witness_inputs
-                            .values()
-                            .filter(|witness| keeps_private_support(witness)),
+                        entry.witness_inputs.values().filter(|witness| keeps_private_support(witness)),
                         &proofs,
                     );
 
@@ -1047,27 +966,18 @@ impl ExecutionState {
 
                 let needs_update = support_changes(entry)
                     || entry.trusted_boundary
-                    || entry
-                        .assumptions
-                        .iter()
-                        .any(|(condition, _)| !retains_contents(condition))
-                    || entry
-                        .trusted_assumptions
-                        .iter()
-                        .filter(|fact| !preserves(fact))
-                        .any(|fact| {
-                            let (owners, admission) = private.get_or_insert_with(prepare_private);
+                    || entry.assumptions.iter().any(|(condition, _)| !retains_contents(condition))
+                    || entry.trusted_assumptions.iter().filter(|fact| !preserves(fact)).any(|fact| {
+                        let (owners, admission) = private.get_or_insert_with(prepare_private);
 
-                            !preserves_owned(fact, owners, admission)
-                        });
+                        !preserves_owned(fact, owners, admission)
+                    });
 
                 needs_update.then(|| Some(private.unwrap_or_else(prepare_private)))
             },
             |entry, private| {
                 if let Some((owners, admission)) = private {
-                    entry
-                        .assumptions
-                        .retain(|(condition, _)| retains_contents(condition));
+                    entry.assumptions.retain(|(condition, _)| retains_contents(condition));
 
                     entry
                         .trusted_assumptions
@@ -1083,12 +993,10 @@ impl ExecutionState {
 
                     let independent = witness.dependencies.is_empty();
 
-                    witness.retain_conditions(|condition, support| {
-                        retains_clause(owner, condition, support, independent)
-                    });
+                    witness
+                        .retain_conditions(|condition, support| retains_clause(owner, condition, support, independent));
 
-                    !witness.conditions.is_empty()
-                        || !witness.dependencies.is_empty() && retained_owner(owner)
+                    !witness.conditions.is_empty() || !witness.dependencies.is_empty() && retained_owner(owner)
                 });
 
                 entry.witness_allocations.retain(|condition, owner| {
@@ -1101,11 +1009,7 @@ impl ExecutionState {
         );
     }
 
-    pub(super) fn join_values(
-        &mut self,
-        substitution: &ExecutionSubstitution<'_>,
-        keep_owned_results: bool,
-    ) {
+    pub(super) fn join_values(&mut self, substitution: &ExecutionSubstitution<'_>, keep_owned_results: bool) {
         if substitution.is_empty() {
             return;
         }
@@ -1125,15 +1029,10 @@ impl ExecutionState {
 
         self.rename_observations(substitution, true);
 
-        self.current
-            .update_values(|value| substitution.value(value));
+        self.current.update_values(|value| substitution.value(value));
     }
 
-    fn rename_observations(
-        &mut self,
-        substitution: &ExecutionSubstitution<'_>,
-        keep_owned_results: bool,
-    ) {
+    fn rename_observations(&mut self, substitution: &ExecutionSubstitution<'_>, keep_owned_results: bool) {
         let rename = |value: &ExecutionCondition| substitution.value(value);
         let rename_identity = |value: &ExecutionCondition| substitution.owner(value);
 
@@ -1141,11 +1040,7 @@ impl ExecutionState {
             facts.rename(rename);
         }
 
-        crate::execution_guarantees::rename_witnesses(
-            &mut self.witnesses,
-            &rename,
-            &rename_identity,
-        );
+        crate::execution_guarantees::rename_witnesses(&mut self.witnesses, &rename, &rename_identity);
 
         rename_allocation_owners(&mut self.allocation_owners, &rename, &rename_identity);
 
@@ -1160,24 +1055,18 @@ impl ExecutionState {
 
         let current_fact = crate::execution_guarantees::memoize_condition(|condition| {
             !condition.observations().any(|observed| {
-                matches!(
-                    observed.kind(),
-                    crate::ExecutionConditionKind::ScalarValue(_)
-                ) && observed.selector_name().is_some_and(|name| {
-                    // A value that never had a place here belongs to an earlier evaluation.
-                    name.initial_place()
-                        .and_then(|place| current.live_value(&place))
-                        .is_none_or(|value| value.copied_value() != observed)
-                })
+                matches!(observed.kind(), crate::ExecutionConditionKind::ScalarValue(_))
+                    && observed.selector_name().is_some_and(|name| {
+                        // A value that never had a place here belongs to an earlier evaluation.
+                        name.initial_place()
+                            .and_then(|place| current.live_value(&place))
+                            .is_none_or(|value| value.copied_value() != observed)
+                    })
             })
         });
 
         let context = std::cell::LazyCell::new(|| {
-            super::deferred::selection(
-                self.assumptions
-                    .iter()
-                    .filter(|(condition, _)| current_fact(condition)),
-            )
+            super::deferred::selection(self.assumptions.iter().filter(|(condition, _)| current_fact(condition)))
         });
 
         let update = ExecutionCondition::mapping_frames(
@@ -1198,11 +1087,7 @@ impl ExecutionState {
         Self::update_evaluated_values([&mut self.expressions, &mut self.pending_results], &mut self.entries, update);
     }
 
-    pub(super) fn assign(
-        &mut self,
-        place: crate::ExecutionPlace,
-        value: ExecutionCondition,
-    ) {
+    pub(super) fn assign(&mut self, place: crate::ExecutionPlace, value: ExecutionCondition) {
         self.current.replace(
             place,
             super::current::CurrentValue {
@@ -1212,20 +1097,10 @@ impl ExecutionState {
         );
     }
 
-    pub(super) fn observe(
-        &mut self,
-        place: crate::ExecutionPlace,
-        value: ExecutionCondition,
-    ) {
+    pub(super) fn observe(&mut self, place: crate::ExecutionPlace, value: ExecutionCondition) {
         let availability = self.current.availability(&place);
 
-        self.current.write(
-            place,
-            super::current::CurrentValue {
-                value,
-                availability,
-            },
-        );
+        self.current.write(place, super::current::CurrentValue { value, availability });
     }
 
     pub(super) fn vacate(&mut self, place: crate::ExecutionPlace) {
@@ -1239,19 +1114,14 @@ impl ExecutionState {
     }
 }
 
-pub(super) fn observes_carried_referent(
-    condition: &ExecutionCondition,
-    referent: &ExecutionCondition,
-) -> bool {
+pub(super) fn observes_carried_referent(condition: &ExecutionCondition, referent: &ExecutionCondition) -> bool {
     let mut trusted = condition
         .observations()
         .filter(|value| matches!(value.kind(), crate::ExecutionConditionKind::Trusted(_)))
         .peekable();
 
     trusted.peek().is_some()
-        && trusted.all(|clause| {
-            clause.observes_live_where(|value| value.is_owned_projection_of(referent), |_| false)
-        })
+        && trusted.all(|clause| clause.observes_live_where(|value| value.is_owned_projection_of(referent), |_| false))
 }
 
 /// Retain proved admission from the same private complete carriers, without publishing it.
@@ -1282,19 +1152,15 @@ fn stable_private_frame_witnesses(
                         && value.inline_captured_storage().is_some_and(|capture| {
                             use bray_bound_tree::StorageObservationKind::{Marker, Mutable};
 
-                            capture
-                                .observations()
-                                .any(|(_, kind)| kind.is_immutable_inline())
+                            capture.observations().any(|(_, kind)| kind.is_immutable_inline())
                                 && capture.observations().all(|(path, kind)| {
                                     kind.is_ordinary_inline()
                                         || kind == Mutable
-                                            && capture.observations().any(|(other, kind)| {
-                                                path == other && matches!(kind, Marker(_))
-                                            })
+                                            && capture
+                                                .observations()
+                                                .any(|(other, kind)| path == other && matches!(kind, Marker(_)))
                                 })
-                                && capture
-                                    .complete_carried_regions()
-                                    .is_some_and(|regions| regions.is_empty())
+                                && capture.complete_carried_regions().is_some_and(|regions| regions.is_empty())
                         })
                 })
                 .collect::<crate::execution_guarantees::RetainedSnapshots>();
@@ -1305,9 +1171,8 @@ fn stable_private_frame_witnesses(
                     && !witness.conditions.is_empty()
                     && witness.conditions.iter().all(|(condition, support)| {
                         support.addresses.is_empty()
-                            && condition.observes_only(|value| {
-                                private.retains_contents(value) || stable.preserves(value)
-                            })
+                            && condition
+                                .observes_only(|value| private.retains_contents(value) || stable.preserves(value))
                     })
                 {
                     retained.insert(std::sync::Arc::as_ptr(witness));
@@ -1319,10 +1184,7 @@ fn stable_private_frame_witnesses(
     retained
 }
 
-fn observes_address_data(
-    observed: &BTreeSet<ExecutionCondition>,
-    address: &ExecutionCondition,
-) -> bool {
+fn observes_address_data(observed: &BTreeSet<ExecutionCondition>, address: &ExecutionCondition) -> bool {
     let Some((root, path)) = address.observation_path() else {
         return false;
     };
@@ -1353,9 +1215,7 @@ fn private_admission_facts<'a>(
     let mut retained = BTreeSet::new();
 
     for witness in private {
-        for condition in
-            witness.owning_conditions(proofs.proof(&entry.trusted_assumptions, &entry.assumptions))
-        {
+        for condition in witness.owning_conditions(proofs.proof(&entry.trusted_assumptions, &entry.assumptions)) {
             condition.clone().assume(true, &mut retained);
         }
     }
@@ -1377,8 +1237,7 @@ mod tests {
 
     #[test]
     fn rewriting_shared_frames_retains_all_holders_and_distinct_equal_frames() {
-        let (_, expressions) =
-            crate::test_support::integer_expression_unit(bray_bound_tree::BoundUnitId::new(0), 3);
+        let (_, expressions) = crate::test_support::integer_expression_unit(bray_bound_tree::BoundUnitId::new(0), 3);
 
         let site: bray_bound_tree::BoundExecutionSite = expressions[0].into();
 
@@ -1402,28 +1261,22 @@ mod tests {
         let mut state = ExecutionState::default();
 
         for (index, owner) in [(0, &frame), (1, &frame), (2, &independent)] {
-            state.expressions.insert(
-                expressions[index],
-                input(index as u32).with_deferred_value(Arc::clone(owner)),
-            );
+            state
+                .expressions
+                .insert(expressions[index], input(index as u32).with_deferred_value(Arc::clone(owner)));
         }
 
-        Arc::make_mut(state.entries.entry(site).or_default())
-            .arguments
-            .insert(
-                ValueName::argument(SymbolOrdinal::new(0)),
-                input(1).with_deferred_value(Arc::clone(&frame)),
-            );
+        Arc::make_mut(state.entries.entry(site).or_default()).arguments.insert(
+            ValueName::argument(SymbolOrdinal::new(0)),
+            input(1).with_deferred_value(Arc::clone(&frame)),
+        );
 
         state.update_entry_snapshots(
             |entry| (!entry.pending_execution).then_some(()),
             |entry, ()| entry.pending_execution = true,
         );
 
-        let updated = state.expressions[&expressions[0]]
-            .deferred_value()
-            .unwrap()
-            .clone();
+        let updated = state.expressions[&expressions[0]].deferred_value().unwrap().clone();
 
         assert!(!Arc::ptr_eq(&updated, &frame));
 
@@ -1434,31 +1287,16 @@ mod tests {
 
         assert_eq!(
             updated.as_ref(),
-            state.expressions[&expressions[2]]
-                .deferred_value()
-                .unwrap()
-                .as_ref()
+            state.expressions[&expressions[2]].deferred_value().unwrap().as_ref()
         );
 
         state.replace_deferred_value(&updated, None);
 
-        assert!(
-            state.expressions[&expressions[0]]
-                .deferred_value()
-                .is_none()
-        );
+        assert!(state.expressions[&expressions[0]].deferred_value().is_none());
 
-        assert!(
-            state.expressions[&expressions[1]]
-                .deferred_value()
-                .is_none()
-        );
+        assert!(state.expressions[&expressions[1]].deferred_value().is_none());
 
-        assert!(
-            state.expressions[&expressions[2]]
-                .deferred_value()
-                .is_some()
-        );
+        assert!(state.expressions[&expressions[2]].deferred_value().is_some());
 
         assert!(
             state.entries[&site]
@@ -1477,10 +1315,7 @@ mod tests {
         let condition = ExecutionCondition::operation(
             bray_bound_tree::BoundOperator::LogicalOr,
             vec![
-                ExecutionCondition::operation(
-                    bray_bound_tree::BoundOperator::LogicalNot,
-                    vec![guard.clone()],
-                ),
+                ExecutionCondition::operation(bray_bound_tree::BoundOperator::LogicalNot, vec![guard.clone()]),
                 held.clone(),
             ],
         );
@@ -1503,14 +1338,10 @@ mod tests {
             let slot = ValueName::argument(SymbolOrdinal::new(0));
             let bounds = [ExecutionPlace::slot(4)].into();
 
-            entry
-                .addresses
-                .insert(slot.clone(), [(owner.clone(), bounds)].into());
+            entry.addresses.insert(slot.clone(), [(owner.clone(), bounds)].into());
 
             if proved {
-                condition
-                    .clone()
-                    .assume(true, &mut entry.trusted_assumptions);
+                condition.clone().assume(true, &mut entry.trusted_assumptions);
             }
 
             if let Some(selected) = selected {
@@ -1536,15 +1367,10 @@ mod tests {
 
                 assert_eq!(child.witness_inputs.contains_key(&owner), forwarded);
 
-                assert_eq!(
-                    child.addresses.get(&slot),
-                    observes_address.then(|| &entry.addresses[&slot])
-                );
+                assert_eq!(child.addresses.get(&slot), observes_address.then(|| &entry.addresses[&slot]));
 
                 assert_eq!(
-                    child
-                        .trusted_assumptions
-                        .contains(&(condition.clone(), true)),
+                    child.trusted_assumptions.contains(&(condition.clone(), true)),
                     forwarded && owning && proved && selected != Some(false)
                 );
 
@@ -1576,25 +1402,20 @@ mod tests {
 
     #[test]
     fn known_value_writes_revoke_only_borrowed_authority_on_the_changed_storage() {
-        let symbol = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>(
-            "ValidRead",
-        );
+        let symbol = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>("ValidRead");
 
         let condition = |value| {
-            ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(
-                ExecutionCondition::predicate(
-                    symbol.into(),
-                    crate::test_support::empty_substitution(symbol.into()),
-                    vec![value],
-                ),
-            )))
+            ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(ExecutionCondition::predicate(
+                symbol.into(),
+                crate::test_support::empty_substitution(symbol.into()),
+                vec![value],
+            ))))
         };
 
         for scalar in [false, true] {
             let storage = |owner| {
                 if scalar {
-                    return ExecutionCondition::scalar_observation(input(owner), input(4))
-                        .borrowed();
+                    return ExecutionCondition::scalar_observation(input(owner), input(4)).borrowed();
                 }
 
                 ExecutionCondition::owned_value(input(owner), input(4)).borrowed()
@@ -1648,10 +1469,7 @@ mod tests {
             vec![observed.clone(), absent.clone()],
         );
 
-        let payload = observed
-            .clone()
-            .project(StorageProjection::NullableValue)
-            .borrowed();
+        let payload = observed.clone().project(StorageProjection::NullableValue).borrowed();
 
         for (snapshot, preserved) in [
             (observed, true),
@@ -1678,9 +1496,7 @@ mod tests {
         ] {
             let mut state = ExecutionState::default();
 
-            state
-                .assumptions
-                .extend([(guard.clone(), true), (payload.clone(), true)]);
+            state.assumptions.extend([(guard.clone(), true), (payload.clone(), true)]);
 
             state
                 .trusted_assumptions
@@ -1699,10 +1515,7 @@ mod tests {
             retained.insert(input(99));
             assert!(!retained.preserves(&guard));
 
-            retained.insert_classified(
-                snapshot,
-                bray_bound_tree::StorageObservationKind::Discriminant,
-            );
+            retained.insert_classified(snapshot, bray_bound_tree::StorageObservationKind::Discriminant);
 
             assert_eq!(
                 retained.preserves(&guard),
@@ -1710,21 +1523,14 @@ mod tests {
                 "owner identity alone cannot preserve a different tag"
             );
 
-            state.invalidate_contents(
-                &BTreeSet::new(),
-                [owner.clone()],
-                &BTreeSet::new(),
-                &retained,
-                None,
-            );
+            state.invalidate_contents(&BTreeSet::new(), [owner.clone()], &BTreeSet::new(), &retained, None);
 
             if preserved {
                 assert!(state.assumptions.contains(&(guard.clone(), true)));
             }
 
             assert_eq!(
-                current_guard.prove_trusted(&state.trusted_assumptions, &state.assumptions)
-                    == Some(true),
+                current_guard.prove_trusted(&state.trusted_assumptions, &state.assumptions) == Some(true),
                 preserved,
                 "historical tag facts cannot prove a replacement value's current tag"
             );
@@ -1736,20 +1542,14 @@ mod tests {
 
     #[test]
     fn cleanup_keeps_observation_free_guarantees_with_unchanged_guards() {
-        let symbol = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>(
-            "ValidWrite",
-        );
+        let symbol = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>("ValidWrite");
 
         let substitution = crate::test_support::empty_substitution(symbol.into());
 
         let predicate = |arguments: Vec<_>| {
-            ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(
-                ExecutionCondition::new(crate::ExecutionConditionKind::Predicate(
-                    symbol.into(),
-                    substitution,
-                    arguments.into(),
-                )),
-            )))
+            ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(ExecutionCondition::new(
+                crate::ExecutionConditionKind::Predicate(symbol.into(), substitution, arguments.into()),
+            ))))
         };
 
         let guard = input(0);
@@ -1780,49 +1580,27 @@ mod tests {
                 BTreeSet::new()
             };
 
-            state.invalidate_cleanup(
-                &stable.iter().cloned().collect(),
-                &Default::default(),
-                None,
-                |_| None,
-            );
+            state.invalidate_cleanup(&stable.iter().cloned().collect(), &Default::default(), None, |_| None);
 
-            assert!(
-                state
-                    .trusted_assumptions
-                    .contains(&(independent.clone(), true))
-            );
+            assert!(state.trusted_assumptions.contains(&(independent.clone(), true)));
 
-            assert_eq!(
-                state.trusted_assumptions.contains(&(guarded.clone(), true)),
-                unchanged
-            );
+            assert_eq!(state.trusted_assumptions.contains(&(guarded.clone(), true)), unchanged);
 
-            assert!(
-                !state
-                    .trusted_assumptions
-                    .contains(&(observed.clone(), true))
-            );
+            assert!(!state.trusted_assumptions.contains(&(observed.clone(), true)));
         }
     }
 
     fn input(ordinal: u32) -> ExecutionCondition {
-        ExecutionCondition::new(crate::ExecutionConditionKind::Input(
-            ValueName::slot(ordinal),
-        ))
+        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(ordinal)))
     }
 
     #[test]
     fn cleanup_requires_the_complete_carrier_to_survive() {
         let owner = input(0);
 
-        let marker = owner
-            .clone()
-            .project(StorageProjection::TupleElement(SymbolOrdinal::new(0)));
+        let marker = owner.clone().project(StorageProjection::TupleElement(SymbolOrdinal::new(0)));
 
-        let symbol = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>(
-            "ValidRead",
-        );
+        let symbol = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>("ValidRead");
 
         let condition = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(
             ExecutionCondition::new(crate::ExecutionConditionKind::Predicate(
@@ -1839,9 +1617,7 @@ mod tests {
             state.trusted_assumptions.insert((condition.clone(), true));
 
             state.invalidate_cleanup(
-                &[marker.clone(), marker.clone().borrowed()]
-                    .into_iter()
-                    .collect(),
+                &[marker.clone(), marker.clone().borrowed()].into_iter().collect(),
                 &[if complete {
                     owner.clone()
                 } else {
@@ -1855,29 +1631,19 @@ mod tests {
 
             assert_eq!(state.witnesses.contains_key(&owner), complete);
 
-            assert_eq!(
-                state
-                    .trusted_assumptions
-                    .contains(&(condition.clone(), true)),
-                complete
-            );
+            assert_eq!(state.trusted_assumptions.contains(&(condition.clone(), true)), complete);
 
             state.invalidate_trusted(&owner);
 
             assert!(state.witnesses.is_empty());
 
-            assert!(
-                !state
-                    .trusted_assumptions
-                    .contains(&(condition.clone(), true))
-            );
+            assert!(!state.trusted_assumptions.contains(&(condition.clone(), true)));
         }
     }
 
     #[test]
     fn cleanup_retains_copied_address_facts_only_without_owner_dependencies() {
-        let pointer =
-            input(0).project(StorageProjection::TupleElement(SymbolOrdinal::new(0)));
+        let pointer = input(0).project(StorageProjection::TupleElement(SymbolOrdinal::new(0)));
 
         let access = permission(0).with_equalities(&[(input(0), pointer.clone())].into());
         let stable = [pointer.clone()].into_iter().collect();
@@ -1891,9 +1657,7 @@ mod tests {
             support.addresses.insert(pointer.clone(), BTreeSet::new());
 
             if dependent {
-                witness
-                    .dependencies
-                    .insert(ExecutionPlace::slot(1));
+                witness.dependencies.insert(ExecutionPlace::slot(1));
             }
 
             access.clone().assume(true, &mut state.trusted_assumptions);
@@ -1901,16 +1665,10 @@ mod tests {
 
             let survives = !owning && !dependent;
 
-            assert_eq!(
-                state.trusted_assumptions.contains(&(access.clone(), true)),
-                survives
-            );
+            assert_eq!(state.trusted_assumptions.contains(&(access.clone(), true)), survives);
 
             assert_eq!(
-                state
-                    .witnesses
-                    .values()
-                    .any(|witness| witness.conditions.contains_key(&access)),
+                state.witnesses.values().any(|witness| witness.conditions.contains_key(&access)),
                 survives
             );
 
@@ -1924,13 +1682,9 @@ mod tests {
     fn cleanup_and_witness_selection_use_actual_overridden_children() {
         let parent = input(0);
 
-        let left = parent
-            .clone()
-            .project(StorageProjection::TupleElement(SymbolOrdinal::new(0)));
+        let left = parent.clone().project(StorageProjection::TupleElement(SymbolOrdinal::new(0)));
 
-        let right = parent
-            .clone()
-            .project(StorageProjection::TupleElement(SymbolOrdinal::new(1)));
+        let right = parent.clone().project(StorageProjection::TupleElement(SymbolOrdinal::new(1)));
 
         let parent_claim = permission(20);
         let left_claim = permission(21);
@@ -1962,9 +1716,7 @@ mod tests {
 
             state.carry_guarantee(left.clone(), left_claim.clone());
 
-            left_claim
-                .clone()
-                .assume(true, &mut state.trusted_assumptions);
+            left_claim.clone().assume(true, &mut state.trusted_assumptions);
 
             assert!(state.owns_witness(&parent));
             assert!(!state.owns_witness(&actual));
@@ -1973,9 +1725,7 @@ mod tests {
             for (owner, condition) in [(&parent, &parent_claim), (&right, &right_claim)] {
                 state.carry_guarantee(owner.clone(), condition.clone());
 
-                condition
-                    .clone()
-                    .assume(true, &mut state.trusted_assumptions);
+                condition.clone().assume(true, &mut state.trusted_assumptions);
             }
 
             for (owner, condition) in [
@@ -1983,9 +1733,7 @@ mod tests {
                 (&left, &left_claim),
                 (&right, &right_claim),
             ] {
-                state
-                    .allocation_owners
-                    .insert(condition.clone(), owner.clone());
+                state.allocation_owners.insert(condition.clone(), owner.clone());
             }
 
             assert_eq!(
@@ -2002,42 +1750,30 @@ mod tests {
             assert!(state.directly_carries_witness(&right));
             assert!(!state.directly_carries_witness(&left));
 
-            assert!(
-                !state
-                    .trusted_assumptions
-                    .contains(&(left_claim.clone(), true))
-            );
+            assert!(!state.trusted_assumptions.contains(&(left_claim.clone(), true)));
 
             assert_eq!(
-                state
-                    .allocation_owners
-                    .values()
-                    .cloned()
-                    .collect::<BTreeSet<_>>(),
+                state.allocation_owners.values().cloned().collect::<BTreeSet<_>>(),
                 BTreeSet::from([parent.clone(), right.clone()])
             );
         }
     }
 
     fn permission(ordinal: u32) -> ExecutionCondition {
-        let symbol = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>(
-            "ValidRead",
-        );
+        let symbol = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>("ValidRead");
 
-        ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(
-            ExecutionCondition::new(crate::ExecutionConditionKind::Predicate(
+        ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(ExecutionCondition::new(
+            crate::ExecutionConditionKind::Predicate(
                 symbol.into(),
                 crate::test_support::empty_substitution(symbol.into()),
                 [input(ordinal), ExecutionCondition::boolean(true)].into(),
-            )),
-        )))
+            ),
+        ))))
     }
 
     #[test]
     fn allocation_restrictions_survive_a_nullable_join_and_require_the_actual_owner() {
-        let symbol = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>(
-            "OwnedAllocation",
-        );
+        let symbol = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>("OwnedAllocation");
 
         let allocation = ExecutionCondition::new(crate::ExecutionConditionKind::Predicate(
             symbol.into(),
@@ -2049,9 +1785,7 @@ mod tests {
             bray_bound_tree::BoundOperator::LogicalOr,
             vec![
                 input(3),
-                ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(
-                    allocation.clone(),
-                ))),
+                ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(allocation.clone()))),
             ],
         );
 
@@ -2060,9 +1794,7 @@ mod tests {
         let mut present = ExecutionState::default();
         let absent = ExecutionState::default();
 
-        present
-            .allocation_owners
-            .insert(allocation.clone(), owner.clone());
+        present.allocation_owners.insert(allocation.clone(), owner.clone());
 
         for (mut joined, incoming) in [(absent.clone(), &present), (present.clone(), &absent)] {
             joined.merge_allocation_owners(incoming);
@@ -2080,17 +1812,11 @@ mod tests {
                     .contains(&(guarded.clone(), true))
             );
 
-            assert!(
-                !joined
-                    .call_trusted_assumptions([input(0)])
-                    .contains(&(guarded.clone(), true))
-            );
+            assert!(!joined.call_trusted_assumptions([input(0)]).contains(&(guarded.clone(), true)));
 
             let mut conflicting = ExecutionState::default();
 
-            conflicting
-                .allocation_owners
-                .insert(allocation.clone(), input(5));
+            conflicting.allocation_owners.insert(allocation.clone(), input(5));
 
             joined.merge_allocation_owners(&conflicting);
 
@@ -2104,17 +1830,12 @@ mod tests {
 
     #[test]
     fn opaque_effect_requires_the_live_owner_of_a_retained_allocation_address() {
-        let symbol = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>(
-            "OwnedAllocation",
-        );
+        let symbol = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>("OwnedAllocation");
 
-        let valid_write = crate::test_support::compiler_known_symbol::<
-            bray_symbols::PredicateSymbolId,
-        >("ValidWrite");
+        let valid_write = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>("ValidWrite");
 
-        let initialized = crate::test_support::compiler_known_symbol::<
-            bray_symbols::PredicateSymbolId,
-        >("InitializedAs");
+        let initialized =
+            crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>("InitializedAs");
 
         let address = input(0);
         let owner = input(1);
@@ -2127,41 +1848,31 @@ mod tests {
             [address.clone(), bytes.clone(), align.clone()].into(),
         ));
 
-        let trusted = |condition| {
-            ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(condition)))
-        };
+        let trusted = |condition| ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(condition)));
 
         let clause = trusted(allocation.clone());
 
-        let permission = trusted(ExecutionCondition::new(
-            crate::ExecutionConditionKind::Predicate(
-                valid_write.into(),
-                crate::test_support::empty_substitution(valid_write.into()),
-                [address.clone(), bytes.clone()].into(),
-            ),
-        ));
+        let permission = trusted(ExecutionCondition::new(crate::ExecutionConditionKind::Predicate(
+            valid_write.into(),
+            crate::test_support::empty_substitution(valid_write.into()),
+            [address.clone(), bytes.clone()].into(),
+        )));
 
-        let contents = trusted(ExecutionCondition::new(
-            crate::ExecutionConditionKind::Predicate(
-                initialized.into(),
-                crate::test_support::empty_substitution(initialized.into()),
-                [address.clone()].into(),
-            ),
-        ));
+        let contents = trusted(ExecutionCondition::new(crate::ExecutionConditionKind::Predicate(
+            initialized.into(),
+            crate::test_support::empty_substitution(initialized.into()),
+            [address.clone()].into(),
+        )));
 
         let mut state = ExecutionState::default();
 
         for condition in [&clause, &permission, &contents] {
             state.carry_guarantee(owner.clone(), condition.clone());
 
-            condition
-                .clone()
-                .assume(true, &mut state.trusted_assumptions);
+            condition.clone().assume(true, &mut state.trusted_assumptions);
         }
 
-        state
-            .allocation_owners
-            .insert(allocation.clone(), owner.clone());
+        state.allocation_owners.insert(allocation.clone(), owner.clone());
 
         let mut observations = crate::execution_guarantees::ObservationSet::default();
 
@@ -2174,29 +1885,16 @@ mod tests {
             let owners = [carrier].into_iter().collect();
 
             framed.invalidate_cleanup(&observations, &owners, None, |predicate| {
-                (predicate == bray_symbols::PredicateDefinitionSymbolId::from(valid_write))
-                    .then_some(&[0])
+                (predicate == bray_symbols::PredicateDefinitionSymbolId::from(valid_write)).then_some(&[0])
             });
 
             assert_eq!(framed.allocation_owners.contains_key(&allocation), survives);
 
-            assert_eq!(
-                framed.trusted_assumptions.contains(&(clause.clone(), true)),
-                survives
-            );
+            assert_eq!(framed.trusted_assumptions.contains(&(clause.clone(), true)), survives);
 
-            assert_eq!(
-                framed
-                    .trusted_assumptions
-                    .contains(&(permission.clone(), true)),
-                survives
-            );
+            assert_eq!(framed.trusted_assumptions.contains(&(permission.clone(), true)), survives);
 
-            assert!(
-                !framed
-                    .trusted_assumptions
-                    .contains(&(contents.clone(), true))
-            );
+            assert!(!framed.trusted_assumptions.contains(&(contents.clone(), true)));
         }
     }
 
@@ -2207,14 +1905,8 @@ mod tests {
 
         let (_, expressions) = expression_unit(BoundUnitId::new(41), |tree, origin| {
             vec![
-                push_expression(
-                    tree,
-                    BoundExpression::Error(BoundErrorExpression::new(origin, error_type())),
-                ),
-                push_expression(
-                    tree,
-                    BoundExpression::Error(BoundErrorExpression::new(origin, error_type())),
-                ),
+                push_expression(tree, BoundExpression::Error(BoundErrorExpression::new(origin, error_type()))),
+                push_expression(tree, BoundExpression::Error(BoundErrorExpression::new(origin, error_type()))),
             ]
         });
 
@@ -2224,9 +1916,7 @@ mod tests {
         let condition = permission(2);
 
         let term = crate::test_support::semantic_values()
-            .intern_constant_term(bray_symbols::ConstantTermData::CallableArgument(
-                SymbolOrdinal::new(0),
-            ))
+            .intern_constant_term(bray_symbols::ConstantTermData::CallableArgument(SymbolOrdinal::new(0)))
             .expect("the extraction's formal input");
 
         for (owned, recorded, own_context, extracted) in [
@@ -2244,23 +1934,15 @@ mod tests {
 
             state.carry_guarantee(owner.clone(), condition.clone());
 
-            condition
-                .clone()
-                .assume(true, &mut state.trusted_assumptions);
+            condition.clone().assume(true, &mut state.trusted_assumptions);
 
-            state
-                .allocation_owners
-                .insert(condition.clone(), owner.clone());
+            state.allocation_owners.insert(condition.clone(), owner.clone());
 
             state.entries.insert(
                 invocation,
                 crate::ExecutionCallEvidence {
                     outputs: Default::default(),
-                    arguments: [(
-                        ValueName::argument(SymbolOrdinal::new(0)),
-                        owner.clone(),
-                    )]
-                    .into(),
+                    arguments: [(ValueName::argument(SymbolOrdinal::new(0)), owner.clone())].into(),
                     owned_inputs: if owned {
                         [SymbolOrdinal::new(0)].into()
                     } else {
@@ -2293,11 +1975,7 @@ mod tests {
             state.entries.insert(pending, captured);
             state.suspend_owned_witnesses(&BTreeSet::from([owner.clone()]));
 
-            assert!(
-                !state
-                    .trusted_assumptions
-                    .contains(&(condition.clone(), true))
-            );
+            assert!(!state.trusted_assumptions.contains(&(condition.clone(), true)));
 
             state.invalidate_cleanup(
                 &Default::default(),
@@ -2309,28 +1987,14 @@ mod tests {
             assert!(!state.witnesses.contains_key(&owner));
             assert!(!state.allocation_owners.contains_key(&condition));
 
-            assert_eq!(
-                state.entries[&pending].witness_inputs.contains_key(&owner),
-                accepted
-            );
+            assert_eq!(state.entries[&pending].witness_inputs.contains_key(&owner), accepted);
+
+            assert_eq!(state.entries[&pending].witness_allocations.contains_key(&condition), accepted);
+
+            assert!(!state.trusted_assumptions.contains(&(condition.clone(), true)));
 
             assert_eq!(
-                state.entries[&pending]
-                    .witness_allocations
-                    .contains_key(&condition),
-                accepted
-            );
-
-            assert!(
-                !state
-                    .trusted_assumptions
-                    .contains(&(condition.clone(), true))
-            );
-
-            assert_eq!(
-                state.entries[&pending]
-                    .trusted_assumptions
-                    .contains(&(condition.clone(), true)),
+                state.entries[&pending].trusted_assumptions.contains(&(condition.clone(), true)),
                 accepted,
                 "pending admission must agree with its exact private owning carrier"
             );
@@ -2352,19 +2016,13 @@ mod tests {
                 let after_write = changed.entries[&pending].clone();
 
                 assert!(
-                    !after_write
-                        .trusted_assumptions
-                        .contains(&(condition.clone(), true)),
+                    !after_write.trusted_assumptions.contains(&(condition.clone(), true)),
                     "actual external observation mutation revokes historical admission"
                 );
 
                 changed.resume_owned_witnesses(&after_write, &returned);
 
-                assert!(
-                    !changed
-                        .trusted_assumptions
-                        .contains(&(condition.clone(), true))
-                );
+                assert!(!changed.trusted_assumptions.contains(&(condition.clone(), true)));
 
                 let mut dropped = state.clone();
 
@@ -2375,9 +2033,7 @@ mod tests {
                 dropped.resume_owned_witnesses(&dropped_entry, &returned);
 
                 assert!(
-                    !dropped
-                        .trusted_assumptions
-                        .contains(&(condition.clone(), true)),
+                    !dropped.trusted_assumptions.contains(&(condition.clone(), true)),
                     "discarded authority cannot resume from a saved entry"
                 );
             }
@@ -2387,8 +2043,7 @@ mod tests {
             state.resume_owned_witnesses(&entry, &returned);
 
             assert_eq!(
-                condition.prove_trusted(&state.trusted_assumptions, &state.assumptions)
-                    == Some(true),
+                condition.prove_trusted(&state.trusted_assumptions, &state.assumptions) == Some(true),
                 accepted
             );
 
@@ -2405,15 +2060,14 @@ mod tests {
         let mut right = crate::ExecutionCallEvidence::default();
 
         for (entry, owner) in [(&mut left, 30), (&mut right, 31)] {
-            entry.addresses.entry(argument.clone()).or_default().insert(
-                address.clone(),
-                BTreeSet::from([ExecutionPlace::slot(owner)]),
-            );
+            entry
+                .addresses
+                .entry(argument.clone())
+                .or_default()
+                .insert(address.clone(), BTreeSet::from([ExecutionPlace::slot(owner)]));
         }
 
-        condition
-            .clone()
-            .assume(true, &mut left.trusted_assumptions);
+        condition.clone().assume(true, &mut left.trusted_assumptions);
 
         assert!(left.intersect(&right, &Default::default()));
         assert_eq!(left.addresses[&argument][&address].len(), 2);
@@ -2431,9 +2085,7 @@ mod tests {
             Arc::new(carrier.clone()),
         ));
 
-        let access = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(
-            address.clone(),
-        )));
+        let access = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(address.clone())));
 
         let mut state = ExecutionState::default();
 
@@ -2458,19 +2110,14 @@ mod tests {
         let object = ExecutionCondition::constructed(input(2), [(field, address.clone())].into());
         let borrowed = object.clone().borrowed();
 
-        assert_eq!(
-            state.address_dependencies(&borrowed),
-            state.address_dependencies(&address)
-        );
+        assert_eq!(state.address_dependencies(&borrowed), state.address_dependencies(&address));
 
         assert!(
             state.owned_result(&borrowed).is_empty(),
             "an observed address bound grants no ownership"
         );
 
-        let cleared = object
-            .with_component(&[field], ExecutionCondition::boolean(false))
-            .borrowed();
+        let cleared = object.with_component(&[field], ExecutionCondition::boolean(false)).borrowed();
 
         assert!(
             state.address_dependencies(&cleared).is_empty(),
@@ -2548,10 +2195,7 @@ mod tests {
 
             assert!(!state.trusted_assumptions.contains(&(access, true)));
 
-            assert_eq!(
-                state.trusted_assumptions.contains(&(marker.clone(), true)),
-                !whole_lifetime
-            );
+            assert_eq!(state.trusted_assumptions.contains(&(marker.clone(), true)), !whole_lifetime);
 
             if !whole_lifetime {
                 assert!(state.directly_carries_witness(&carrier));
@@ -2570,24 +2214,17 @@ mod tests {
             let owner = ExecutionPlace::slot(ordinal);
             let access = permission(ordinal);
 
-            state
-                .current
-                .insert(owner.clone(), ExecutionCondition::boolean(false));
+            state.current.insert(owner.clone(), ExecutionCondition::boolean(false));
 
             state.carry_guarantee(carrier.clone(), access.clone());
             access.clone().assume(true, &mut state.trusted_assumptions);
 
-            Arc::make_mut(
-                state
-                    .witnesses
-                    .get_mut(&carrier)
-                    .expect("one carrier retains both addresses"),
-            )
-            .conditions
-            .get_mut(&access)
-            .expect("each access has its own clause")
-            .addresses
-            .insert(input(ordinal), BTreeSet::from([owner]));
+            Arc::make_mut(state.witnesses.get_mut(&carrier).expect("one carrier retains both addresses"))
+                .conditions
+                .get_mut(&access)
+                .expect("each access has its own clause")
+                .addresses
+                .insert(input(ordinal), BTreeSet::from([owner]));
         }
 
         state.invalidate_trusted_roots(&BTreeSet::from([ExecutionPlace::slot(30).root]));
@@ -2601,16 +2238,11 @@ mod tests {
     fn ordinary_nullable_guards_do_not_share_sibling_address_bounds() {
         let root = input(0);
 
-        let payload = root
-            .clone()
-            .project(StorageProjection::NullableValue);
+        let payload = root.clone().project(StorageProjection::NullableValue);
 
-        let marker = payload
-            .clone()
-            .project(StorageProjection::TupleElement(SymbolOrdinal::new(0)));
+        let marker = payload.clone().project(StorageProjection::TupleElement(SymbolOrdinal::new(0)));
 
-        let address =
-            payload.project(StorageProjection::TupleElement(SymbolOrdinal::new(1)));
+        let address = payload.project(StorageProjection::TupleElement(SymbolOrdinal::new(1)));
 
         let absent = ExecutionCondition::new(crate::ExecutionConditionKind::Literal(Arc::new(
             bray_symbols::ConstantValueData::new(
@@ -2619,16 +2251,10 @@ mod tests {
             ),
         )));
 
-        let guard = ExecutionCondition::operation(
-            bray_bound_tree::BoundOperator::Equal,
-            vec![root, absent],
-        );
+        let guard = ExecutionCondition::operation(bray_bound_tree::BoundOperator::Equal, vec![root, absent]);
 
         let guarded = |claim| {
-            ExecutionCondition::operation(
-                bray_bound_tree::BoundOperator::LogicalOr,
-                vec![guard.clone(), claim],
-            )
+            ExecutionCondition::operation(bray_bound_tree::BoundOperator::LogicalOr, vec![guard.clone(), claim])
         };
 
         let marker = guarded(permission(1).with_equalities(&[(input(1), marker)].into()));
@@ -2643,18 +2269,11 @@ mod tests {
 
         let mut witness = Arc::new(crate::execution_guarantees::ExecutionWitness::default());
 
-        witness.carry(
-            &condition,
-            true,
-            &[(address.clone(), owners.clone())].into(),
-        );
+        witness.carry(&condition, true, &[(address.clone(), owners.clone())].into());
 
         assert!(witness.conditions[&marker].addresses.is_empty());
 
-        assert_eq!(
-            witness.conditions[&access].addresses.get(&address),
-            Some(&owners)
-        );
+        assert_eq!(witness.conditions[&access].addresses.get(&address), Some(&owners));
     }
 
     #[test]
@@ -2662,16 +2281,11 @@ mod tests {
         for stable_descriptor in [false, true] {
             let carrier = input(0);
 
-            let payload = carrier
-                .clone()
-                .project(StorageProjection::NullableValue);
+            let payload = carrier.clone().project(StorageProjection::NullableValue);
 
-            let marker = payload
-                .clone()
-                .project(StorageProjection::TupleElement(SymbolOrdinal::new(0)));
+            let marker = payload.clone().project(StorageProjection::TupleElement(SymbolOrdinal::new(0)));
 
-            let pointer =
-                payload.project(StorageProjection::TupleElement(SymbolOrdinal::new(1)));
+            let pointer = payload.project(StorageProjection::TupleElement(SymbolOrdinal::new(1)));
 
             let absent = ExecutionCondition::new(crate::ExecutionConditionKind::Literal(Arc::new(
                 bray_symbols::ConstantValueData::new(
@@ -2680,10 +2294,8 @@ mod tests {
                 ),
             )));
 
-            let guard = ExecutionCondition::operation(
-                bray_bound_tree::BoundOperator::Equal,
-                vec![carrier.clone(), absent],
-            );
+            let guard =
+                ExecutionCondition::operation(bray_bound_tree::BoundOperator::Equal, vec![carrier.clone(), absent]);
 
             let guarded = |subject| {
                 ExecutionCondition::operation(
@@ -2695,17 +2307,15 @@ mod tests {
                 )
             };
 
-            let ownership = guarded(ExecutionCondition::new(
-                crate::ExecutionConditionKind::Borrowed(Arc::new(marker)),
-            ));
+            let ownership = guarded(ExecutionCondition::new(crate::ExecutionConditionKind::Borrowed(Arc::new(
+                marker,
+            ))));
 
             let access = guarded(pointer.clone());
             let mut state = ExecutionState::default();
 
             for condition in [&ownership, &access] {
-                condition
-                    .clone()
-                    .assume(true, &mut state.trusted_assumptions);
+                condition.clone().assume(true, &mut state.trusted_assumptions);
 
                 state.carry_guarantee(carrier.clone(), condition.clone());
             }
@@ -2731,28 +2341,14 @@ mod tests {
                 None,
             );
 
-            assert!(
-                state
-                    .trusted_assumptions
-                    .contains(&(ownership.clone(), true))
-            );
+            assert!(state.trusted_assumptions.contains(&(ownership.clone(), true)));
 
-            assert!(
-                state.witnesses[&carrier]
-                    .conditions
-                    .contains_key(&ownership)
-            );
+            assert!(state.witnesses[&carrier].conditions.contains_key(&ownership));
 
             assert!(!state.trusted_assumptions.contains(&(access.clone(), true)));
             assert!(!state.witnesses[&carrier].conditions.contains_key(&access));
 
-            state.invalidate_contents(
-                &BTreeSet::new(),
-                [carrier],
-                &BTreeSet::new(),
-                &Default::default(),
-                None,
-            );
+            state.invalidate_contents(&BTreeSet::new(), [carrier], &BTreeSet::new(), &Default::default(), None);
 
             assert!(!state.trusted_assumptions.contains(&(ownership, true)));
         }
@@ -2807,22 +2403,13 @@ mod tests {
             state.assumptions.insert((flag, select_marker));
             state.refine_witnesses();
 
-            assert_eq!(
-                state.trusted_assumptions.contains(&(marker.clone(), true)),
-                select_marker
-            );
+            assert_eq!(state.trusted_assumptions.contains(&(marker.clone(), true)), select_marker);
 
-            assert_eq!(
-                state.trusted_assumptions.contains(&(access.clone(), true)),
-                !select_marker
-            );
+            assert_eq!(state.trusted_assumptions.contains(&(access.clone(), true)), !select_marker);
 
             state.invalidate_trusted_roots(&BTreeSet::from([owner.root]));
 
-            assert_eq!(
-                state.trusted_assumptions.contains(&(marker, true)),
-                select_marker
-            );
+            assert_eq!(state.trusted_assumptions.contains(&(marker, true)), select_marker);
 
             assert!(!state.trusted_assumptions.contains(&(access, true)));
         }
@@ -2847,18 +2434,13 @@ mod tests {
             state.assumptions.insert((guard, guard_holds));
             state.refine_witnesses();
 
-            assert_eq!(
-                state.trusted_assumptions.contains(&(predicate, true)),
-                !guard_holds
-            );
+            assert_eq!(state.trusted_assumptions.contains(&(predicate, true)), !guard_holds);
         }
     }
 
     #[test]
     fn discharging_a_guard_never_borrows_authority_from_another_carrier() {
-        let symbol = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>(
-            "ValidWrite",
-        );
+        let symbol = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>("ValidWrite");
 
         let substitution = crate::test_support::empty_substitution(symbol.into());
 
@@ -2883,34 +2465,20 @@ mod tests {
         state.carry_guarantee(input(1), predicate.clone());
         conditional.assume(true, &mut state.trusted_assumptions);
 
-        predicate
-            .clone()
-            .assume(true, &mut state.trusted_assumptions);
+        predicate.clone().assume(true, &mut state.trusted_assumptions);
 
         state.assumptions.insert((guard.clone(), true));
 
         state.refine_witnesses();
 
-        assert!(
-            !state.witnesses[&input(0)]
-                .conditions
-                .contains_key(&predicate)
-        );
+        assert!(!state.witnesses[&input(0)].conditions.contains_key(&predicate));
 
-        assert!(
-            state.witnesses[&input(1)]
-                .conditions
-                .contains_key(&predicate)
-        );
+        assert!(state.witnesses[&input(1)].conditions.contains_key(&predicate));
 
         state.assumptions = [(guard, false)].into();
         state.refine_witnesses();
 
-        assert!(
-            state.witnesses[&input(0)]
-                .conditions
-                .contains_key(&predicate)
-        );
+        assert!(state.witnesses[&input(0)].conditions.contains_key(&predicate));
     }
 
     #[test]
@@ -2918,8 +2486,8 @@ mod tests {
         use crate::test_support::{error_type, expression_unit, push_block, push_expression};
 
         use bray_bound_tree::{
-            BoundErrorExpression, BoundExpression, BoundUnitId, BoundUnitKind, StorageAccess,
-            StorageAccessRoot, StorageIdentity, StorageMutation, StoragePlanBuilder,
+            BoundErrorExpression, BoundExpression, BoundUnitId, BoundUnitKind, StorageAccess, StorageAccessRoot,
+            StorageIdentity, StorageMutation, StoragePlanBuilder,
         };
 
         use bray_symbols::TypeAssociatedLifecycleSlot;
@@ -2936,8 +2504,7 @@ mod tests {
             )]
         });
 
-        let occurrence =
-            bray_bound_tree::BoundExecutionSite::Node(boundary.expect("test boundary").into());
+        let occurrence = bray_bound_tree::BoundExecutionSite::Node(boundary.expect("test boundary").into());
 
         let mut storage = StoragePlanBuilder::new(unit, BoundUnitKind::CallableBody);
 
@@ -2968,9 +2535,7 @@ mod tests {
                 operation: bray_bound_tree::AnalysisOperationId::new(access.unit(), 0),
                 access,
                 part,
-                kind: bray_bound_tree::StorageCleanupActionKind::Lifecycle(
-                    TypeAssociatedLifecycleSlot::Destructor,
-                ),
+                kind: bray_bound_tree::StorageCleanupActionKind::Lifecycle(TypeAssociatedLifecycleSlot::Destructor),
             })
         };
 
@@ -2991,9 +2556,7 @@ mod tests {
         state.carry_guarantee(old.clone(), old.clone());
         state.carry_guarantee(sibling.clone(), sibling.clone());
 
-        state
-            .trusted_assumptions
-            .extend([(old.clone(), true), (sibling.clone(), true)]);
+        state.trusted_assumptions.extend([(old.clone(), true), (sibling.clone(), true)]);
 
         let marker = bray_bound_tree::StorageProjection::TupleElement(SymbolOrdinal::new(0));
         let payload = bray_bound_tree::StorageProjection::TupleElement(SymbolOrdinal::new(1));
@@ -3001,21 +2564,16 @@ mod tests {
 
         state.current.insert(
             place.clone(),
-            ExecutionCondition::constructed(
-                old.clone(),
-                [(marker, unchanged.clone()), (payload, old.clone())].into(),
-            ),
+            ExecutionCondition::constructed(old.clone(), [(marker, unchanged.clone()), (payload, old.clone())].into()),
         );
 
-        state.current.insert(
-            place.clone().project(&[marker]).expect("tuple projection"),
-            unchanged.clone(),
-        );
+        state
+            .current
+            .insert(place.clone().project(&[marker]).expect("tuple projection"), unchanged.clone());
 
-        state.current.insert(
-            place.clone().project(&[payload]).expect("tuple projection"),
-            old.clone(),
-        );
+        state
+            .current
+            .insert(place.clone().project(&[payload]).expect("tuple projection"), old.clone());
 
         state.entries.insert(
             occurrence,
@@ -3032,9 +2590,7 @@ mod tests {
 
         state.retire_evaluation(mutation(0));
 
-        let current = place
-            .value_in(&state.current)
-            .expect("retired value retains known components");
+        let current = place.value_in(&state.current).expect("retired value retains known components");
 
         assert_eq!(current.clone().project(marker), unchanged);
         assert_eq!(current.project(payload), ExecutionCondition::unknown());
@@ -3059,13 +2615,9 @@ mod tests {
         let owner = ExecutionPlace::slot(0);
         let carrier = input(0);
 
-        let marker = carrier
-            .clone()
-            .project(StorageProjection::TupleElement(SymbolOrdinal::new(0)));
+        let marker = carrier.clone().project(StorageProjection::TupleElement(SymbolOrdinal::new(0)));
 
-        let payload = carrier
-            .clone()
-            .project(StorageProjection::TupleElement(SymbolOrdinal::new(1)));
+        let payload = carrier.clone().project(StorageProjection::TupleElement(SymbolOrdinal::new(1)));
 
         let preserved = marker.clone().borrowed();
 
@@ -3097,11 +2649,7 @@ mod tests {
             ExecutionAssumptions::from([(preserved.clone(), true)])
         );
 
-        assert!(
-            state.witnesses[&carrier]
-                .conditions
-                .contains_key(&preserved)
-        );
+        assert!(state.witnesses[&carrier].conditions.contains_key(&preserved));
 
         state.retire_trusted_values([carrier], &BTreeSet::new());
         assert!(state.trusted_assumptions.is_empty());
@@ -3109,9 +2657,7 @@ mod tests {
 
     #[test]
     fn content_changes_keep_spatial_evidence_but_never_extend_its_carrier_or_storage() {
-        let symbol = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>(
-            "ValidWrite",
-        );
+        let symbol = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>("ValidWrite");
 
         let substitution = crate::test_support::empty_substitution(symbol.into());
         let owner = ExecutionPlace::slot(0);
@@ -3136,24 +2682,13 @@ mod tests {
         state.carry_guarantee(carrier.clone(), spatial.clone());
         state.carry_guarantee(carrier.clone(), observed.clone());
 
-        state
-            .trusted_assumptions
-            .extend([(spatial.clone(), true), (observed, true)]);
+        state.trusted_assumptions.extend([(spatial.clone(), true), (observed, true)]);
 
         let stable = BTreeSet::from([symbol.into()]);
 
-        state.invalidate_contents(
-            &BTreeSet::from([owner.clone()]),
-            [input(0)],
-            &stable,
-            &Default::default(),
-            None,
-        );
+        state.invalidate_contents(&BTreeSet::from([owner.clone()]), [input(0)], &stable, &Default::default(), None);
 
-        assert_eq!(
-            state.trusted_assumptions,
-            ExecutionAssumptions::from([(spatial.clone(), true)])
-        );
+        assert_eq!(state.trusted_assumptions, ExecutionAssumptions::from([(spatial.clone(), true)]));
 
         assert!(!state.witnesses[&carrier].dependencies.is_empty());
 
@@ -3162,12 +2697,7 @@ mod tests {
         ended.invalidate_trusted_roots(&BTreeSet::from([owner.root]));
         assert!(ended.trusted_assumptions.is_empty());
 
-        assert!(
-            ended
-                .witnesses
-                .values()
-                .all(|witness| witness.dependencies.is_empty())
-        );
+        assert!(ended.witnesses.values().all(|witness| witness.dependencies.is_empty()));
 
         // A carrier can establish a condition about a separate pointer. Overwriting
         // that carrier must revoke the condition even though the pointer is unchanged.
@@ -3176,44 +2706,25 @@ mod tests {
         state.witnesses = Default::default();
         state.carry_guarantee(external.clone(), spatial.clone());
 
-        state.invalidate_contents(
-            &BTreeSet::new(),
-            [external],
-            &stable,
-            &Default::default(),
-            None,
-        );
+        state.invalidate_contents(&BTreeSet::new(), [external], &stable, &Default::default(), None);
 
         assert!(state.trusted_assumptions.is_empty());
 
-        assert!(
-            state
-                .witnesses
-                .values()
-                .all(|witness| witness.conditions.is_empty())
-        );
+        assert!(state.witnesses.values().all(|witness| witness.conditions.is_empty()));
 
         let mut overwritten = ExecutionState::default();
 
         overwritten.carry_guarantee(carrier.clone(), spatial.clone());
         overwritten.trusted_assumptions.insert((spatial, true));
 
-        overwritten.invalidate_contents(
-            &BTreeSet::new(),
-            [carrier],
-            &stable,
-            &Default::default(),
-            None,
-        );
+        overwritten.invalidate_contents(&BTreeSet::new(), [carrier], &stable, &Default::default(), None);
 
         assert!(overwritten.trusted_assumptions.is_empty());
     }
 
     #[test]
     fn content_changes_retain_intermediate_lifetime_dependencies_without_old_guarantees() {
-        let symbol = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>(
-            "ValidWrite",
-        );
+        let symbol = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>("ValidWrite");
 
         let substitution = crate::test_support::empty_substitution(symbol.into());
         let owner = ExecutionPlace::slot(0);
@@ -3233,8 +2744,7 @@ mod tests {
         state.current.insert(owner.clone(), input(0));
         state.current.insert(intermediate.clone(), input(1));
 
-        Arc::make_mut(state.witnesses.entry(input(1)).or_default()).dependencies =
-            BTreeSet::from([owner.clone()]);
+        Arc::make_mut(state.witnesses.entry(input(1)).or_default()).dependencies = BTreeSet::from([owner.clone()]);
 
         Arc::make_mut(state.witnesses.entry(carrier.clone()).or_default()).dependencies =
             BTreeSet::from([intermediate]);
@@ -3250,35 +2760,23 @@ mod tests {
             None,
         );
 
-        assert_eq!(
-            state.trusted_assumptions,
-            ExecutionAssumptions::from([(spatial, true)])
-        );
+        assert_eq!(state.trusted_assumptions, ExecutionAssumptions::from([(spatial, true)]));
 
         assert!(!state.witnesses[&input(1)].dependencies.is_empty());
 
         state.invalidate_trusted_roots(&BTreeSet::from([owner.root]));
         assert!(state.trusted_assumptions.is_empty());
 
-        assert!(
-            state
-                .witnesses
-                .values()
-                .all(|witness| witness.dependencies.is_empty())
-        );
+        assert!(state.witnesses.values().all(|witness| witness.dependencies.is_empty()));
     }
     #[test]
     fn retiring_a_container_preserves_only_its_transferred_child_value() {
         let place = ExecutionPlace::slot(0);
         let root = ValueName::initial(&place);
 
-        let left = root
-            .clone()
-            .component(StorageProjection::TupleElement(SymbolOrdinal::new(0)));
+        let left = root.clone().component(StorageProjection::TupleElement(SymbolOrdinal::new(0)));
 
-        let right = root
-            .clone()
-            .component(StorageProjection::TupleElement(SymbolOrdinal::new(1)));
+        let right = root.clone().component(StorageProjection::TupleElement(SymbolOrdinal::new(1)));
 
         let child = ExecutionCondition::new(crate::ExecutionConditionKind::Input(left));
         let mut state = ExecutionState::default();
@@ -3313,14 +2811,10 @@ mod tests {
             retained
         );
 
-        assert_eq!(
-            moved.trusted_assumptions,
-            ExecutionAssumptions::from([(child.clone(), true)])
-        );
+        assert_eq!(moved.trusted_assumptions, ExecutionAssumptions::from([(child.clone(), true)]));
 
         // Retaining a value cannot extend the storage required by its witness.
-        Arc::make_mut(state.witnesses.entry(child).or_default()).dependencies =
-            BTreeSet::from([place.clone()]);
+        Arc::make_mut(state.witnesses.entry(child).or_default()).dependencies = BTreeSet::from([place.clone()]);
 
         state.invalidate_trusted_roots(&BTreeSet::from([place.root]));
 
@@ -3331,12 +2825,7 @@ mod tests {
             &retained,
         );
 
-        assert!(
-            state
-                .witnesses
-                .values()
-                .all(|witness| witness.conditions.is_empty())
-        );
+        assert!(state.witnesses.values().all(|witness| witness.conditions.is_empty()));
 
         assert!(state.trusted_assumptions.is_empty());
     }
@@ -3363,14 +2852,11 @@ mod tests {
 
         state.current.insert(cycle.clone(), input(513));
 
-        Arc::make_mut(state.witnesses.entry(input(1)).or_default()).dependencies =
-            BTreeSet::from([cycle]);
+        Arc::make_mut(state.witnesses.entry(input(1)).or_default()).dependencies = BTreeSet::from([cycle]);
 
         state.carry_guarantee(independent.clone(), independent.clone());
 
-        state
-            .trusted_assumptions
-            .insert((independent.clone(), true));
+        state.trusted_assumptions.insert((independent.clone(), true));
 
         for batch in 0..3 {
             let mut state = state.clone();
@@ -3382,10 +2868,7 @@ mod tests {
                 ]));
             } else if batch == 2 {
                 state.invalidate_contents(
-                    &BTreeSet::from([
-                        ExecutionPlace::slot(1),
-                        ExecutionPlace::slot(256),
-                    ]),
+                    &BTreeSet::from([ExecutionPlace::slot(1), ExecutionPlace::slot(256)]),
                     [input(1), input(256)],
                     &BTreeSet::new(),
                     &Default::default(),
@@ -3425,12 +2908,7 @@ mod tests {
                 ExecutionAssumptions::from([(independent.clone(), true)])
             );
 
-            assert!(
-                state
-                    .witnesses
-                    .values()
-                    .all(|witness| witness.dependencies.is_empty())
-            );
+            assert!(state.witnesses.values().all(|witness| witness.dependencies.is_empty()));
         }
     }
 
@@ -3438,17 +2916,11 @@ mod tests {
     fn invalidation_overlaps_parent_and_child_paths_but_preserves_siblings_and_snapshots() {
         let root = ValueName::argument(SymbolOrdinal::new(0));
 
-        let left = root
-            .clone()
-            .component(StorageProjection::TupleElement(SymbolOrdinal::new(0)));
+        let left = root.clone().component(StorageProjection::TupleElement(SymbolOrdinal::new(0)));
 
-        let child = left
-            .clone()
-            .component(StorageProjection::TupleElement(SymbolOrdinal::new(0)));
+        let child = left.clone().component(StorageProjection::TupleElement(SymbolOrdinal::new(0)));
 
-        let right = root
-            .clone()
-            .component(StorageProjection::TupleElement(SymbolOrdinal::new(1)));
+        let right = root.clone().component(StorageProjection::TupleElement(SymbolOrdinal::new(1)));
 
         let changed = ExecutionCondition::new(crate::ExecutionConditionKind::Input(left));
 
@@ -3502,10 +2974,7 @@ mod tests {
             ExecutionAssumptions::from([(captured, true), (input(22), true)])
         );
 
-        assert_eq!(
-            state.assumptions,
-            ExecutionAssumptions::from([(changed, true)])
-        );
+        assert_eq!(state.assumptions, ExecutionAssumptions::from([(changed, true)]));
 
         assert_eq!(
             state
@@ -3522,13 +2991,11 @@ mod tests {
         let root = ValueName::argument(SymbolOrdinal::new(0));
 
         let child = ExecutionCondition::new(crate::ExecutionConditionKind::Input(
-            root.clone()
-                .component(StorageProjection::TupleElement(SymbolOrdinal::new(0))),
+            root.clone().component(StorageProjection::TupleElement(SymbolOrdinal::new(0))),
         ));
 
         let sibling = ExecutionCondition::new(crate::ExecutionConditionKind::Input(
-            root.clone()
-                .component(StorageProjection::TupleElement(SymbolOrdinal::new(1))),
+            root.clone().component(StorageProjection::TupleElement(SymbolOrdinal::new(1))),
         ));
 
         let parent = ExecutionCondition::new(crate::ExecutionConditionKind::Input(root));
@@ -3565,7 +3032,9 @@ mod tests {
             captured: false,
         });
 
-        state.witnesses.update_values(|_, witness| std::sync::Arc::make_mut(witness).conditions.clear());
+        state
+            .witnesses
+            .update_values(|_, witness| std::sync::Arc::make_mut(witness).conditions.clear());
 
         state.carry_guarantee(child.clone(), live.clone());
         state.trusted_assumptions = ExecutionAssumptions::from([(live, true)]);
@@ -3599,12 +3068,7 @@ mod tests {
 
         state.retire_trusted_values([owner.clone()], &BTreeSet::from([child.clone()]));
 
-        assert!(
-            state
-                .witnesses
-                .get(&owner)
-                .is_none_or(|witness| witness.conditions.is_empty())
-        );
+        assert!(state.witnesses.get(&owner).is_none_or(|witness| witness.conditions.is_empty()));
 
         assert!(state.owns_witness(&child));
         assert!(!state.trusted_assumptions.contains(&(owner_condition, true)));
@@ -3626,9 +3090,7 @@ mod tests {
         let before = view(marker.clone().borrowed());
         let temporary = ExecutionCondition::constructed(input(1), [(field, before)].into());
 
-        let symbol = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>(
-            "ValidRead",
-        );
+        let symbol = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>("ValidRead");
 
         let condition = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(
             ExecutionCondition::new(crate::ExecutionConditionKind::Predicate(
@@ -3658,22 +3120,13 @@ mod tests {
                 state.trusted_assumptions.insert((condition.clone(), true));
                 state.retire_trusted_values([temporary.clone()], &retained);
 
-                assert_eq!(
-                    state
-                        .trusted_assumptions
-                        .contains(&(condition.clone(), true)),
-                    unchanged
-                );
+                assert_eq!(state.trusted_assumptions.contains(&(condition.clone(), true)), unchanged);
 
-                assert!(
-                    !crate::execution_guarantees::RetainedSnapshots::from(&retained)
-                        .retains_owner(&marker)
-                );
+                assert!(!crate::execution_guarantees::RetainedSnapshots::from(&retained).retains_owner(&marker));
             }
         }
 
-        let (_, expressions) =
-            crate::test_support::integer_expression_unit(bray_bound_tree::BoundUnitId::new(0), 2);
+        let (_, expressions) = crate::test_support::integer_expression_unit(bray_bound_tree::BoundUnitId::new(0), 2);
 
         let epoch = |expression: bray_bound_tree::BoundExpressionId| {
             ExecutionCondition::post_state(
@@ -3685,13 +3138,12 @@ mod tests {
         let previous = epoch(expressions[0]);
         let marker = previous.clone().project(field);
 
-        let claim = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(
-            ExecutionCondition::predicate(
+        let claim =
+            ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(ExecutionCondition::predicate(
                 symbol.into(),
                 crate::test_support::empty_substitution(symbol.into()),
                 vec![marker.clone().borrowed()],
-            ),
-        )));
+            ))));
 
         for unchanged in [true, false] {
             let current = epoch(expressions[1]);
@@ -3711,49 +3163,35 @@ mod tests {
             let snapshots = crate::execution_guarantees::RetainedSnapshots::from(&retained);
             let mut state = ExecutionState::default();
 
-            assert_eq!(
-                snapshots.retains_contents(&marker.clone().borrowed()),
-                unchanged
-            );
+            assert_eq!(snapshots.retains_contents(&marker.clone().borrowed()), unchanged);
 
             assert!(!snapshots.retains_owner(&marker.clone().borrowed()));
             state.carry_guarantee(marker.clone(), claim.clone());
             state.trusted_assumptions.insert((claim.clone(), true));
             state.retire_trusted_values([previous.clone().borrowed()], &retained);
 
-            assert_eq!(
-                state.trusted_assumptions.contains(&(claim.clone(), true)),
-                unchanged
-            );
+            assert_eq!(state.trusted_assumptions.contains(&(claim.clone(), true)), unchanged);
 
             state.invalidate_trusted(&current);
             assert!(!state.trusted_assumptions.contains(&(claim.clone(), true)));
         }
 
-        let before =
-            ExecutionCondition::owned_value(owner.clone(), ExecutionCondition::boolean(false));
+        let before = ExecutionCondition::owned_value(owner.clone(), ExecutionCondition::boolean(false));
 
-        let current =
-            ExecutionCondition::owned_value(owner.clone(), ExecutionCondition::boolean(true));
+        let current = ExecutionCondition::owned_value(owner.clone(), ExecutionCondition::boolean(true));
 
         let other = ExecutionCondition::owned_value(input(4), ExecutionCondition::boolean(true));
 
-        let temporary =
-            ExecutionCondition::constructed(input(1), [(field, before.clone().borrowed())].into());
+        let temporary = ExecutionCondition::constructed(input(1), [(field, before.clone().borrowed())].into());
 
         let retained = BTreeSet::from([current.clone()]);
 
-        let borrowed_slot =
-            ExecutionCondition::reference_value(input(5).borrowed(), current.clone().borrowed());
+        let borrowed_slot = ExecutionCondition::reference_value(input(5).borrowed(), current.clone().borrowed());
+
+        assert!(!crate::execution_guarantees::RetainedSnapshots::from(&retained).retains_contents(&borrowed_slot));
 
         assert!(
-            !crate::execution_guarantees::RetainedSnapshots::from(&retained)
-                .retains_contents(&borrowed_slot)
-        );
-
-        assert!(
-            !crate::execution_guarantees::RetainedSnapshots::from(&retained)
-                .retains_owner(&current.clone().borrowed())
+            !crate::execution_guarantees::RetainedSnapshots::from(&retained).retains_owner(&current.clone().borrowed())
         );
 
         for (observed, retained, valid) in [
@@ -3761,14 +3199,13 @@ mod tests {
             (before, current.clone(), false),
             (current, other, false),
         ] {
-            let condition =
-                ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(
-                    ExecutionCondition::new(crate::ExecutionConditionKind::Predicate(
-                        symbol.into(),
-                        crate::test_support::empty_substitution(symbol.into()),
-                        [observed.clone().borrowed()].into(),
-                    )),
-                )));
+            let condition = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(
+                ExecutionCondition::new(crate::ExecutionConditionKind::Predicate(
+                    symbol.into(),
+                    crate::test_support::empty_substitution(symbol.into()),
+                    [observed.clone().borrowed()].into(),
+                )),
+            )));
 
             let mut state = ExecutionState::default();
 

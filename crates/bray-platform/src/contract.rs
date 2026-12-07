@@ -55,9 +55,7 @@ pub struct PlatformContract {
 impl PlatformContract {
     /// Detects the mechanisms available to the current executable.
     pub const fn current() -> Self {
-        Self {
-            host: current_host(),
-        }
+        Self { host: current_host() }
     }
 
     /// Returns the current host family.
@@ -76,10 +74,7 @@ impl PlatformContract {
             | PlatformCapability::Sockets => {
                 matches!(
                     self.host,
-                    HostPlatform::Windows
-                        | HostPlatform::Linux
-                        | HostPlatform::Darwin
-                        | HostPlatform::Unix
+                    HostPlatform::Windows | HostPlatform::Linux | HostPlatform::Darwin | HostPlatform::Unix
                 )
             }
         }

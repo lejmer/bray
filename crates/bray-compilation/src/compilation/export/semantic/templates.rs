@@ -1,20 +1,18 @@
 use std::collections::BTreeMap;
 
-use bray_checker::semantic_unit_context;
 use bray_bound_tree::BoundUnitKey;
+use bray_checker::semantic_unit_context;
 use bray_checker::{
-    CheckerUnitView, ConstantChecker, ConstantEvaluationInput, ConstantEvaluationLimits,
-    DefaultConstantChecker,
+    CheckerUnitView, ConstantChecker, ConstantEvaluationInput, ConstantEvaluationLimits, DefaultConstantChecker,
 };
 use bray_diagnostics::DiagnosticBag;
 use bray_package_interface::{
-    InterfaceConstantTermId, InterfaceConstantValueId, InterfaceDependencyContractId,
-    InterfaceGenericSubstitutionId, InterfaceImplementationInstanceId, InterfaceSymbolReference,
-    InterfaceTraitApplicationId, InterfaceTypeId,
+    InterfaceConstantTermId, InterfaceConstantValueId, InterfaceDependencyContractId, InterfaceGenericSubstitutionId,
+    InterfaceImplementationInstanceId, InterfaceSymbolReference, InterfaceTraitApplicationId, InterfaceTypeId,
 };
 use bray_symbols::{
-    AnySymbolId, ConstantTermId, ConstantValueId, GenericSubstitutionId, ImplementationInstanceId,
-    TraitApplicationId, TypeId,
+    AnySymbolId, ConstantTermId, ConstantValueId, GenericSubstitutionId, ImplementationInstanceId, TraitApplicationId,
+    TypeId,
 };
 
 use super::super::PackageInterfaceExportError;
@@ -37,40 +35,26 @@ impl<'export, 'compilation> ExecutableTemplateExporter<'export, 'compilation> {
     }
 }
 
-impl bray_package_interface::ExecutableTemplateEncodeContext
-    for ExecutableTemplateExporter<'_, '_>
-{
+impl bray_package_interface::ExecutableTemplateEncodeContext for ExecutableTemplateExporter<'_, '_> {
     type Error = PackageInterfaceExportError;
 
     fn type_id(&mut self, id: TypeId) -> Result<InterfaceTypeId, Self::Error> {
         self.semantic.type_id(id)
     }
 
-    fn constant_value_id(
-        &mut self,
-        id: ConstantValueId,
-    ) -> Result<InterfaceConstantValueId, Self::Error> {
+    fn constant_value_id(&mut self, id: ConstantValueId) -> Result<InterfaceConstantValueId, Self::Error> {
         self.semantic.constant_value_id(id)
     }
 
-    fn constant_term_id(
-        &mut self,
-        id: ConstantTermId,
-    ) -> Result<InterfaceConstantTermId, Self::Error> {
+    fn constant_term_id(&mut self, id: ConstantTermId) -> Result<InterfaceConstantTermId, Self::Error> {
         self.semantic.constant_term_id(id)
     }
 
-    fn substitution_id(
-        &mut self,
-        id: GenericSubstitutionId,
-    ) -> Result<InterfaceGenericSubstitutionId, Self::Error> {
+    fn substitution_id(&mut self, id: GenericSubstitutionId) -> Result<InterfaceGenericSubstitutionId, Self::Error> {
         self.semantic.substitution_id(id)
     }
 
-    fn trait_application_id(
-        &mut self,
-        id: TraitApplicationId,
-    ) -> Result<InterfaceTraitApplicationId, Self::Error> {
+    fn trait_application_id(&mut self, id: TraitApplicationId) -> Result<InterfaceTraitApplicationId, Self::Error> {
         self.semantic.trait_application_id(id)
     }
 
@@ -88,17 +72,11 @@ impl bray_package_interface::ExecutableTemplateEncodeContext
         self.semantic.dependency_contract_id(id)
     }
 
-    fn symbol_reference(
-        &mut self,
-        id: AnySymbolId,
-    ) -> Result<InterfaceSymbolReference, Self::Error> {
+    fn symbol_reference(&mut self, id: AnySymbolId) -> Result<InterfaceSymbolReference, Self::Error> {
         self.semantic.symbol_reference(id)
     }
 
-    fn nested_executable_id(
-        &mut self,
-        key: &BoundUnitKey,
-    ) -> Result<bray_ir::MirExecutableTemplateId, Self::Error> {
+    fn nested_executable_id(&mut self, key: &BoundUnitKey) -> Result<bray_ir::MirExecutableTemplateId, Self::Error> {
         self.nested.get(key).copied().ok_or_else(|| {
             super::super::export_contract_error(
                 super::super::PackageInterfaceExportContract::MissingNestedExecutableTemplate,
@@ -108,8 +86,7 @@ impl bray_package_interface::ExecutableTemplateEncodeContext
 }
 
 pub(super) fn index(length: usize) -> Result<u32, PackageInterfaceExportError> {
-    u32::try_from(length)
-        .map_err(|_| super::super::capacity_export_error("semantic_template_node_count", length))
+    u32::try_from(length).map_err(|_| super::super::capacity_export_error("semantic_template_node_count", length))
 }
 
 pub(super) fn checked_constraint_expression(
@@ -156,12 +133,9 @@ pub(super) fn checked_constraint_expression(
         .semantic_value_store()
         .map_err(super::super::fact_query_export_error)?;
 
-    let substitution = crate::compilation::substitution::identity_substitution(
-        values,
-        generic.owner(),
-        generic.parameters(),
-    )
-    .map_err(super::super::fact_query_export_error)?;
+    let substitution =
+        crate::compilation::substitution::identity_substitution(values, generic.owner(), generic.parameters())
+            .map_err(super::super::fact_query_export_error)?;
 
     let (references, reference_diagnostics) = compilation
         .concrete_call_references(
@@ -189,17 +163,10 @@ pub(super) fn checked_constraint_expression(
 
     let request = CheckerUnitView::new(bound.result().value(), &semantic_context, &context);
 
-    let resolver = crate::compilation::constant::CompilationConstantCallResolver::new(
-        compilation,
-        cancellation,
-    );
+    let resolver = crate::compilation::constant::CompilationConstantCallResolver::new(compilation, cancellation);
 
-    let input = ConstantEvaluationInput::for_expression(
-        semantics.result().value(),
-        root,
-        references,
-        &resolver,
-    ).with_patterns(patterns.result().value());
+    let input = ConstantEvaluationInput::for_expression(semantics.result().value(), root, references, &resolver)
+        .with_patterns(patterns.result().value());
 
     let checked = checker_result(DefaultConstantChecker.check_constant_term(request, &input))
         .map_err(super::super::fact_query_export_error)?;
@@ -216,10 +183,7 @@ pub(super) fn checked_constraint_expression(
         .ok_or_else(|| incomplete(expression.owner()))?
         .ty();
 
-    Ok(CheckedConstantExpression {
-        term: *checked.value(),
-        ty,
-    })
+    Ok(CheckedConstantExpression { term: *checked.value(), ty })
 }
 
 pub(super) fn incomplete(symbol: AnySymbolId) -> PackageInterfaceExportError {

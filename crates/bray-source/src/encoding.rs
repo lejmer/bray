@@ -27,10 +27,7 @@ pub struct SourceUtf8Error {
 impl SourceUtf8Error {
     /// Creates a UTF-8 validation error from byte-position details.
     pub const fn new(valid_up_to: TextSize, invalid_sequence_len: Option<usize>) -> Self {
-        Self {
-            valid_up_to,
-            invalid_sequence_len,
-        }
+        Self { valid_up_to, invalid_sequence_len }
     }
 
     /// Returns the byte offset before the invalid byte sequence.
@@ -112,9 +109,6 @@ mod tests {
 
     #[test]
     fn source_text_preserves_non_initial_bom_character() {
-        assert_eq!(
-            normalize_source_text(String::from("a\u{feff}b")),
-            "a\u{feff}b"
-        );
+        assert_eq!(normalize_source_text(String::from("a\u{feff}b")), "a\u{feff}b");
     }
 }

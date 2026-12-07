@@ -57,19 +57,13 @@ mod tests {
 
         assert_eq!(result.value(), &7);
 
-        assert_eq!(
-            result.diagnostics().iter().collect::<Vec<_>>(),
-            [&diagnostic]
-        );
+        assert_eq!(result.diagnostics().iter().collect::<Vec<_>>(), [&diagnostic]);
 
         let (value, diagnostics) = result.into_parts();
 
         assert_eq!(value, 7);
 
-        assert_eq!(
-            diagnostics.iter().cloned().collect::<Vec<_>>(),
-            [diagnostic]
-        );
+        assert_eq!(diagnostics.iter().cloned().collect::<Vec<_>>(), [diagnostic]);
     }
 
     #[test]
@@ -80,15 +74,12 @@ mod tests {
             SeverityKind::Warning,
         );
 
-        let result = DiagnosticResult::new(3_u32, DiagnosticBag::single(diagnostic.clone()))
-            .map(|value| value.to_string());
+        let result =
+            DiagnosticResult::new(3_u32, DiagnosticBag::single(diagnostic.clone())).map(|value| value.to_string());
 
         assert_eq!(result.value(), "3");
 
-        assert_eq!(
-            result.diagnostics().iter().cloned().collect::<Vec<_>>(),
-            [diagnostic]
-        );
+        assert_eq!(result.diagnostics().iter().cloned().collect::<Vec<_>>(), [diagnostic]);
     }
 
     #[test]

@@ -1,7 +1,5 @@
-use bray_diagnostics::{DiagnosticKind};
-use crate::test_support::{
-    FIELD_ORIGIN_ADDRESS_DECLARATIONS, MUTATED_ADDRESS_SOURCE_DECLARATIONS, compilation,
-};
+use crate::test_support::{FIELD_ORIGIN_ADDRESS_DECLARATIONS, MUTATED_ADDRESS_SOURCE_DECLARATIONS, compilation};
+use bray_diagnostics::DiagnosticKind;
 
 #[test]
 fn copied_pointer_bounds_survive_contents_writes() {
@@ -243,9 +241,7 @@ fn address_bounds_survive_owned_inputs_forwarders_and_runtime_defaults() {
             let body = if live {
                 format!("let payload: u32 = 0; let returned = {expression}; observe({observed});")
             } else {
-                format!(
-                    "let returned = {{ let payload: u32 = 0; yield {expression}; }}; observe({observed});"
-                )
+                format!("let returned = {{ let payload: u32 = 0; yield {expression}; }}; observe({observed});")
             };
 
             let application = compilation(&format!(
@@ -485,10 +481,7 @@ fn input_address_postconditions_preserve_independent_field_origins() {
             "let sources = produce(&expired, &retained); derive_borrowed(&mut values, &sources);",
             false,
         ),
-        (
-            "let sources = produce(&expired, &retained); yield copy_from(&sources);",
-            true,
-        ),
+        ("let sources = produce(&expired, &retained); yield copy_from(&sources);", true),
     ] {
         for (field, valid) in [("left", false), ("right", true)] {
             let body = if returned {
@@ -501,12 +494,14 @@ fn input_address_postconditions_preserve_independent_field_origins() {
                 )
             };
 
-            let application = compilation(&format!(r#"
+            let application = compilation(&format!(
+                r#"
                 {provider} func caller()
                 {{
                     {body}
                 }}
-            "#));
+            "#
+            ));
 
             let diagnostics = application.check_diagnostics();
 
@@ -542,18 +537,24 @@ fn mutated_address_sources_preserve_their_entry_bounds() {
                     provider.replace("source.pointer = core.memory.null<u32>();", "")
                 };
 
-                let payload = if expired { "expired" } else { "retained" };
+                let payload = if expired {
+                    "expired"
+                } else {
+                    "retained"
+                };
 
                 let body = format!(
                     "let retained: u32 = 1; let mut source = produce(&retained); let mut destination = empty(); {{ let expired: u32 = 0; source = produce(&{payload}); {operation} }} observe(destination.pointer);"
                 );
 
-                let application = compilation(&format!(r#"
+                let application = compilation(&format!(
+                    r#"
                     {provider} func caller()
                     {{
                         {body}
                     }}
-                "#));
+                "#
+                ));
 
                 let diagnostics = application.check_diagnostics();
 

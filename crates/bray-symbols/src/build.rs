@@ -2,8 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bray_declarations::{
-    ContainerId, ContainerKind, DeclarationId, DeclarationKind, DeclarationRecord,
-    DeclarationSurface, DeclarationTable,
+    ContainerId, ContainerKind, DeclarationId, DeclarationKind, DeclarationRecord, DeclarationSurface, DeclarationTable,
 };
 use bray_syntax::SyntaxKind;
 use bray_syntax::SyntaxTree;
@@ -11,17 +10,16 @@ use bray_syntax::SyntaxTree;
 use crate::allocator::SymbolIdAllocator;
 use crate::graph::{DefaultProviderRecord, SymbolGraphBuilder, SymbolGraphRoots};
 use crate::record::{
-    CallableParameterDefaultProviderSymbol, DeclarationSymbolIdentity, ModuleSymbol,
-    ModuleSymbolInput, PackageSymbol, ReceiverParameterSymbol, StructFieldDefaultProviderSymbol,
-    UnionPayloadDefaultProviderSymbol, for_each_declaration_symbol,
+    CallableParameterDefaultProviderSymbol, DeclarationSymbolIdentity, ModuleSymbol, ModuleSymbolInput, PackageSymbol,
+    ReceiverParameterSymbol, StructFieldDefaultProviderSymbol, UnionPayloadDefaultProviderSymbol,
+    for_each_declaration_symbol,
 };
 use crate::surface_kind::declaration_symbol_kind;
 use crate::{
-    AnySymbolId, CallableParameterDefaultProviderSymbolId, CallableSymbolId,
-    CompilerKnownSymbolProvider, MemberEntry, MemberValidity, MemberVisibility, ModuleOwnerId,
-    ModulePathKey, ModuleSymbolId, PackageIdentity, PackageSymbolId, ReceiverParameterSymbolId,
-    StructFieldDefaultProviderSymbolId, SymbolGraph, SymbolGraphBuildError, SymbolId, SymbolKey,
-    SymbolKind, SymbolName, SymbolOrigin, SymbolRootKey, SynthesizedSymbolKey,
+    AnySymbolId, CallableParameterDefaultProviderSymbolId, CallableSymbolId, CompilerKnownSymbolProvider, MemberEntry,
+    MemberValidity, MemberVisibility, ModuleOwnerId, ModulePathKey, ModuleSymbolId, PackageIdentity, PackageSymbolId,
+    ReceiverParameterSymbolId, StructFieldDefaultProviderSymbolId, SymbolGraph, SymbolGraphBuildError, SymbolId,
+    SymbolKey, SymbolKind, SymbolName, SymbolOrigin, SymbolRootKey, SynthesizedSymbolKey,
     UnionPayloadDefaultProviderSymbolId,
 };
 
@@ -33,21 +31,11 @@ pub(crate) fn build_source_symbol_graph(
 ) -> Result<SymbolGraph, SymbolGraphBuildError> {
     let mut allocator = SymbolIdAllocator::starting_at(compiler_known.next_symbol_index());
 
-    let roots = build_roots_and_modules(
-        package_identity,
-        declarations,
-        &compiler_known,
-        &mut allocator,
-    )?;
+    let roots = build_roots_and_modules(package_identity, declarations, &compiler_known, &mut allocator)?;
 
     let container_declarations = containing_declarations(declarations);
 
-    let mut graph = SymbolGraphBuilder::new(
-        roots.roots,
-        compiler_known,
-        vec![roots.package],
-        roots.modules,
-    );
+    let mut graph = SymbolGraphBuilder::new(roots.roots, compiler_known, vec![roots.package], roots.modules);
 
     let source_identities = push_source_symbols(
         &mut graph,
@@ -124,13 +112,7 @@ fn build_roots_and_modules(
         module_ids.push(id);
 
         // Immediate-owner lookup retains the same cheaply shared structured key.
-        module_owners.insert(
-            container.id(),
-            OwnerIdentity {
-                id: id.into(),
-                key: key.clone(),
-            },
-        );
+        module_owners.insert(container.id(), OwnerIdentity { id: id.into(), key: key.clone() });
 
         modules.push(ModuleSymbol::new(ModuleSymbolInput {
             id,
@@ -203,26 +185,19 @@ fn push_source_symbols(
         };
 
         // Source keys form an immutable owner chain and therefore share their owner key storage.
-        let key =
-            match SymbolKey::source_declaration(owner.key.clone(), symbol_kind, declaration.id()) {
-                Some(key) => key,
-                None => {
-                    return Err(SymbolGraphBuildError::InvalidSourceSymbolKind {
-                        declaration: declaration.id(),
-                        declaration_kind: declaration.kind(),
-                        symbol_kind,
-                    });
-                }
-            };
+        let key = match SymbolKey::source_declaration(owner.key.clone(), symbol_kind, declaration.id()) {
+            Some(key) => key,
+            None => {
+                return Err(SymbolGraphBuildError::InvalidSourceSymbolKind {
+                    declaration: declaration.id(),
+                    declaration_kind: declaration.kind(),
+                    symbol_kind,
+                });
+            }
+        };
 
         // Child identities need the same structured key after the record takes ownership.
-        source_identities.insert(
-            declaration.id(),
-            OwnerIdentity {
-                id,
-                key: key.clone(),
-            },
-        );
+        source_identities.insert(declaration.id(), OwnerIdentity { id, key: key.clone() });
 
         graph.map_declaration(declaration.id(), id);
 
@@ -252,19 +227,13 @@ fn push_source_symbols(
         if matches!(
             declaration.kind(),
             DeclarationKind::StructField | DeclarationKind::UnionPayloadField
-        ) && declaration
-            .surface()
-            .modifiers()
-            .contains(&SyntaxKind::MutKeyword)
+        ) && declaration.surface().modifiers().contains(&SyntaxKind::MutKeyword)
         {
             graph.allow_member_mutation(id);
         }
 
         if declaration.kind() == DeclarationKind::UnionPayloadField
-            && declaration
-                .surface()
-                .modifiers()
-                .contains(&SyntaxKind::PosKeyword)
+            && declaration.surface().modifiers().contains(&SyntaxKind::PosKeyword)
         {
             graph.allow_positional_member(id);
         }
@@ -272,22 +241,16 @@ fn push_source_symbols(
         if let Some(owner) = receiver_owner(id, declaration.surface().has_static_modifier()) {
             let receiver_id = ReceiverParameterSymbolId::from_symbol_id(allocator.next()?);
 
-            let receiver_key = SymbolKey::synthesized(SynthesizedSymbolKey::receiver_parameter(
-                synthesized_subject_key.clone(),
-            ));
+            let receiver_key =
+                SymbolKey::synthesized(SynthesizedSymbolKey::receiver_parameter(synthesized_subject_key.clone()));
 
-            graph.push_receiver(ReceiverParameterSymbol::new(
-                receiver_id,
-                receiver_key,
-                owner,
-            ));
+            graph.push_receiver(ReceiverParameterSymbol::new(receiver_id, receiver_key, owner));
         }
 
         if let Some(default) = declaration.surface().runtime_default() {
             graph.add_runtime_default(id, default);
 
-            if let Some(provider) = default_provider_record(id, synthesized_subject_key, allocator)?
-            {
+            if let Some(provider) = default_provider_record(id, synthesized_subject_key, allocator)? {
                 graph.push_default_provider(provider);
             }
         }
@@ -300,10 +263,7 @@ fn push_source_symbols(
     Ok(source_identities)
 }
 
-fn source_member_entry(
-    declaration: &DeclarationRecord,
-    symbol: AnySymbolId,
-) -> Option<MemberEntry<AnySymbolId>> {
+fn source_member_entry(declaration: &DeclarationRecord, symbol: AnySymbolId) -> Option<MemberEntry<AnySymbolId>> {
     let name = SymbolName::try_new(declaration.name()?.as_identifier()?)?;
 
     let visibility = surface_visibility(declaration.surface());
@@ -340,49 +300,40 @@ fn default_provider_record(
 ) -> Result<Option<DefaultProviderRecord>, SymbolGraphBuildError> {
     let raw_id = allocator.next()?;
 
-    let provider =
-        match subject {
-            AnySymbolId::CallableParameter(subject) => {
-                let id = CallableParameterDefaultProviderSymbolId::from_symbol_id(raw_id);
+    let provider = match subject {
+        AnySymbolId::CallableParameter(subject) => {
+            let id = CallableParameterDefaultProviderSymbolId::from_symbol_id(raw_id);
 
-                let key = SymbolKey::synthesized(
-                    SynthesizedSymbolKey::callable_parameter_default_provider(subject_key),
-                );
+            let key = SymbolKey::synthesized(SynthesizedSymbolKey::callable_parameter_default_provider(subject_key));
 
-                DefaultProviderRecord::CallableParameter(
-                    CallableParameterDefaultProviderSymbol::new(id, key, subject.into(), subject),
-                )
-            }
-            AnySymbolId::StructField(subject) => {
-                let id = StructFieldDefaultProviderSymbolId::from_symbol_id(raw_id);
+            DefaultProviderRecord::CallableParameter(CallableParameterDefaultProviderSymbol::new(
+                id,
+                key,
+                subject.into(),
+                subject,
+            ))
+        }
+        AnySymbolId::StructField(subject) => {
+            let id = StructFieldDefaultProviderSymbolId::from_symbol_id(raw_id);
 
-                let key = SymbolKey::synthesized(
-                    SynthesizedSymbolKey::struct_field_default_provider(subject_key),
-                );
+            let key = SymbolKey::synthesized(SynthesizedSymbolKey::struct_field_default_provider(subject_key));
 
-                DefaultProviderRecord::StructField(StructFieldDefaultProviderSymbol::new(
-                    id,
-                    key,
-                    subject.into(),
-                    subject,
-                ))
-            }
-            AnySymbolId::UnionPayloadField(subject) => {
-                let id = UnionPayloadDefaultProviderSymbolId::from_symbol_id(raw_id);
+            DefaultProviderRecord::StructField(StructFieldDefaultProviderSymbol::new(id, key, subject.into(), subject))
+        }
+        AnySymbolId::UnionPayloadField(subject) => {
+            let id = UnionPayloadDefaultProviderSymbolId::from_symbol_id(raw_id);
 
-                let key = SymbolKey::synthesized(
-                    SynthesizedSymbolKey::union_payload_default_provider(subject_key),
-                );
+            let key = SymbolKey::synthesized(SynthesizedSymbolKey::union_payload_default_provider(subject_key));
 
-                DefaultProviderRecord::UnionPayload(UnionPayloadDefaultProviderSymbol::new(
-                    id,
-                    key,
-                    subject.into(),
-                    subject,
-                ))
-            }
-            _ => return Ok(None),
-        };
+            DefaultProviderRecord::UnionPayload(UnionPayloadDefaultProviderSymbol::new(
+                id,
+                key,
+                subject.into(),
+                subject,
+            ))
+        }
+        _ => return Ok(None),
+    };
 
     Ok(Some(provider))
 }
@@ -409,21 +360,14 @@ macro_rules! define_source_symbol_allocator {
 for_each_declaration_symbol!(define_source_symbol_allocator);
 
 fn declaration_creates_symbol(kind: DeclarationKind) -> bool {
-    !matches!(
-        kind,
-        DeclarationKind::Module | DeclarationKind::Using | DeclarationKind::Export
-    )
+    !matches!(kind, DeclarationKind::Module | DeclarationKind::Using | DeclarationKind::Export)
 }
 
 fn containing_declarations(table: &DeclarationTable) -> BTreeMap<ContainerId, DeclarationId> {
     table
         .declarations()
         .iter()
-        .filter_map(|declaration| {
-            declaration
-                .child_container()
-                .map(|container| (container, declaration.id()))
-        })
+        .filter_map(|declaration| declaration.child_container().map(|container| (container, declaration.id())))
         .collect()
 }
 
@@ -478,15 +422,11 @@ fn module_path_key(
     container_id: ContainerId,
 ) -> Result<ModulePathKey, SymbolGraphBuildError> {
     let Some(container) = table.container(container_id) else {
-        return Err(SymbolGraphBuildError::MissingModulePath {
-            container: container_id,
-        });
+        return Err(SymbolGraphBuildError::MissingModulePath { container: container_id });
     };
 
     let Some(path) = container.module_path() else {
-        return Err(SymbolGraphBuildError::MissingModulePath {
-            container: container_id,
-        });
+        return Err(SymbolGraphBuildError::MissingModulePath { container: container_id });
     };
 
     if let Some(path) = ModulePathKey::try_new(path.segments().iter().map(String::as_str)) {
@@ -494,9 +434,7 @@ fn module_path_key(
     }
 
     let Some(module_part_id) = container.module_parts().first().copied() else {
-        return Err(SymbolGraphBuildError::MissingRecoveredModuleAnchor {
-            container: container_id,
-        });
+        return Err(SymbolGraphBuildError::MissingRecoveredModuleAnchor { container: container_id });
     };
 
     let Some(module_part) = table.module_part(module_part_id) else {
@@ -514,9 +452,7 @@ fn module_declaration_ids(
     container_id: ContainerId,
 ) -> Result<Box<[DeclarationId]>, SymbolGraphBuildError> {
     let Some(container) = table.container(container_id) else {
-        return Err(SymbolGraphBuildError::MissingModulePath {
-            container: container_id,
-        });
+        return Err(SymbolGraphBuildError::MissingModulePath { container: container_id });
     };
 
     container
@@ -535,14 +471,9 @@ fn module_declaration_ids(
         .map(Vec::into_boxed_slice)
 }
 
-fn module_is_recovered(
-    table: &DeclarationTable,
-    container_id: ContainerId,
-) -> Result<bool, SymbolGraphBuildError> {
+fn module_is_recovered(table: &DeclarationTable, container_id: ContainerId) -> Result<bool, SymbolGraphBuildError> {
     let Some(container) = table.container(container_id) else {
-        return Err(SymbolGraphBuildError::MissingModulePath {
-            container: container_id,
-        });
+        return Err(SymbolGraphBuildError::MissingModulePath { container: container_id });
     };
 
     for module_part_id in container.module_parts() {
@@ -566,15 +497,11 @@ fn module_visibility(
     container_id: ContainerId,
 ) -> Result<MemberVisibility, SymbolGraphBuildError> {
     let Some(container) = table.container(container_id) else {
-        return Err(SymbolGraphBuildError::MissingModulePath {
-            container: container_id,
-        });
+        return Err(SymbolGraphBuildError::MissingModulePath { container: container_id });
     };
 
     let Some(module_part_id) = container.module_parts().first().copied() else {
-        return Err(SymbolGraphBuildError::MissingRecoveredModuleAnchor {
-            container: container_id,
-        });
+        return Err(SymbolGraphBuildError::MissingRecoveredModuleAnchor { container: container_id });
     };
 
     let Some(module_part) = table.module_part(module_part_id) else {
@@ -605,10 +532,9 @@ mod tests {
     use crate::surface_kind::{DeclarationSurfaceKind, declaration_symbol_kind};
     use crate::test_support::{declaration_chunk, declaration_table};
     use crate::{
-        AnySymbolId, CallablePosition, CallableSymbolId, CompilerKnownEnvironmentSymbolId,
-        FunctionSymbolId, MemberLookupResult, ModuleOwnerId, ModulePathKey, PackageIdentity,
-        RuntimeDefaultPresence, SymbolGraph, SymbolId, SymbolKind, SymbolOrigin, SymbolProvider,
-        SymbolRecordId,
+        AnySymbolId, CallablePosition, CallableSymbolId, CompilerKnownEnvironmentSymbolId, FunctionSymbolId,
+        MemberLookupResult, ModuleOwnerId, ModulePathKey, PackageIdentity, RuntimeDefaultPresence, SymbolGraph,
+        SymbolId, SymbolKind, SymbolOrigin, SymbolProvider, SymbolRecordId,
     };
 
     #[test]
@@ -629,15 +555,9 @@ mod tests {
             panic!("compiler-known symbol count should fit compact symbol IDs");
         };
 
-        assert_eq!(
-            graph.roots().packages()[0].symbol_id().raw(),
-            source_symbol_start
-        );
+        assert_eq!(graph.roots().packages()[0].symbol_id().raw(), source_symbol_start);
 
-        assert_eq!(
-            graph.modules().len(),
-            graph.compiler_known_provider().modules().len() + 1
-        );
+        assert_eq!(graph.modules().len(), graph.compiler_known_provider().modules().len() + 1);
 
         let package = &graph.packages()[0];
         let module = source_module(&graph);
@@ -651,10 +571,7 @@ mod tests {
 
         let path = valid_module_path(["core", "io"]);
 
-        assert_eq!(
-            graph.module_by_path(ModuleOwnerId::from(package.id()), &path),
-            Some(module)
-        );
+        assert_eq!(graph.module_by_path(ModuleOwnerId::from(package.id()), &path), Some(module));
 
         assert_eq!(
             graph
@@ -707,9 +624,7 @@ mod tests {
         );
 
         assert!(matches!(
-            graph.lookup_member_with_access(module.id().into(), "hidden", |_, visibility| {
-                visibility.is_public()
-            }),
+            graph.lookup_member_with_access(module.id().into(), "hidden", |_, visibility| { visibility.is_public() }),
             MemberLookupResult::Inaccessible(_)
         ));
 
@@ -757,8 +672,7 @@ mod tests {
 
         assert_eq!(provided_symbol(&graph, environment.id()), Some(environment));
 
-        let forged_environment =
-            CompilerKnownEnvironmentSymbolId::from_symbol_id(SymbolId::new(100));
+        let forged_environment = CompilerKnownEnvironmentSymbolId::from_symbol_id(SymbolId::new(100));
 
         assert_eq!(provided_symbol(&graph, forged_environment), None);
     }
@@ -852,10 +766,7 @@ mod tests {
         assert_eq!(module.structures().len(), 1);
         assert_eq!(module.unions().len(), 1);
 
-        assert_eq!(
-            module.callable_overloads(),
-            [graph.callable_overloads()[0].id()]
-        );
+        assert_eq!(module.callable_overloads(), [graph.callable_overloads()[0].id()]);
 
         assert_eq!(function.generic_type_parameters().len(), 1);
         assert_eq!(function.generic_const_parameters().len(), 1);
@@ -864,8 +775,7 @@ mod tests {
         let type_parameter = graph.generic_type_parameter(function.generic_type_parameters()[0]);
         let const_parameter = graph.generic_const_parameter(function.generic_const_parameters()[0]);
 
-        let (Some(type_parameter), Some(const_parameter)) = (type_parameter, const_parameter)
-        else {
+        let (Some(type_parameter), Some(const_parameter)) = (type_parameter, const_parameter) else {
             panic!("generic parameter relationships must resolve to typed records");
         };
 
@@ -878,17 +788,11 @@ mod tests {
             panic!("function parameter relationship must resolve to its typed record");
         };
 
-        assert_eq!(
-            first_parameter.owner(),
-            CallableSymbolId::from(function.id())
-        );
+        assert_eq!(first_parameter.owner(), CallableSymbolId::from(function.id()));
 
         assert_eq!(first_parameter.ordinal(), 0);
 
-        assert_eq!(
-            first_parameter.default_presence(),
-            RuntimeDefaultPresence::Present
-        );
+        assert_eq!(first_parameter.default_presence(), RuntimeDefaultPresence::Present);
 
         let Some(parameter_provider_id) = first_parameter.default_provider() else {
             panic!("written callable default must have a provider identity");
@@ -902,10 +806,7 @@ mod tests {
 
         assert_eq!(parameter_provider.subject(), first_parameter.id());
 
-        assert_eq!(
-            parameter_provider.containing_symbol(),
-            first_parameter.id().into()
-        );
+        assert_eq!(parameter_provider.containing_symbol(), first_parameter.id().into());
 
         assert_eq!(parameter_provider.origin(), SymbolOrigin::Synthesized);
 
@@ -945,10 +846,7 @@ mod tests {
             panic!("receiver identity must resolve to its typed record");
         };
 
-        assert_eq!(
-            receiver.owner(),
-            CallableSymbolId::from(instance_member.id())
-        );
+        assert_eq!(receiver.owner(), CallableSymbolId::from(instance_member.id()));
 
         assert_eq!(receiver.origin(), SymbolOrigin::Synthesized);
         assert_eq!(static_member.receiver(), None);
@@ -991,10 +889,7 @@ mod tests {
             panic!("source function should retain its recovered callable parameter");
         };
 
-        assert_eq!(
-            parameter.default_presence(),
-            RuntimeDefaultPresence::Recovered
-        );
+        assert_eq!(parameter.default_presence(), RuntimeDefaultPresence::Recovered);
 
         assert!(parameter.default_provider().is_some());
         assert_eq!(graph.callable_parameter_default_providers().len(), 1);
@@ -1057,10 +952,7 @@ mod tests {
         assert!(structure.is_recovered());
         assert_eq!(structure.containing_symbol(), module.id().into());
 
-        assert_eq!(
-            graph.containing_symbol(structure.id().into()),
-            Some(module.id().into())
-        );
+        assert_eq!(graph.containing_symbol(structure.id().into()), Some(module.id().into()));
 
         assert_eq!(graph.containing_module(structure.id().into()), Some(module));
 
@@ -1079,11 +971,7 @@ mod tests {
 
         assert_eq!(syntax.full_range(), declaration.syntax_anchor().full_range());
 
-        assert!(
-            graph
-                .symbol_for_declaration(structure_declaration)
-                .is_some()
-        );
+        assert!(graph.symbol_for_declaration(structure_declaration).is_some());
     }
 
     #[test]
@@ -1097,15 +985,9 @@ mod tests {
         assert!(module.path().is_recovered());
         assert_eq!(module.path().segments().len(), 0);
 
-        assert_eq!(
-            module.path().recovery_anchor(),
-            module.declarations().first().copied()
-        );
+        assert_eq!(module.path().recovery_anchor(), module.declarations().first().copied());
 
-        assert_eq!(
-            source_function(&graph).containing_symbol(),
-            module.id().into()
-        );
+        assert_eq!(source_function(&graph).containing_symbol(), module.id().into());
     }
 
     #[test]

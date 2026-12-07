@@ -1,44 +1,26 @@
-use bray_bound_tree::MemoryReadKind;
 use super::super::core::StorageFlowCollector;
 use crate::CheckerRequestContext;
 use crate::analysis::storage_flow::memory::Effect;
 use crate::analysis::storage_flow::model::StorageFlowState;
+use bray_bound_tree::MemoryReadKind;
 use bray_bound_tree::{BoundExpressionId, CheckedMemoryOperationKind, StorageAccessPurpose};
 
 impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     pub(super) fn memory_mutation(
         &self,
         operation: &bray_bound_tree::CheckedMemoryOperation,
-    ) -> Option<(
-        BoundExpressionId,
-        bray_symbols::TypeId,
-        StorageAccessPurpose,
-    )> {
-
+    ) -> Option<(BoundExpressionId, bray_symbols::TypeId, StorageAccessPurpose)> {
         let (index, element, purpose) = match *operation.kind() {
-            CheckedMemoryOperationKind::Read {
-                pointee: element,
-                kind: MemoryReadKind::Move,
-            }
-            | CheckedMemoryOperationKind::VolatileRead {
-                pointee: element,
-                kind: MemoryReadKind::Move,
-                ..
-            }
+            CheckedMemoryOperationKind::Read { pointee: element, kind: MemoryReadKind::Move }
+            | CheckedMemoryOperationKind::VolatileRead { pointee: element, kind: MemoryReadKind::Move, .. }
             | CheckedMemoryOperationKind::UninitMove { element }
             | CheckedMemoryOperationKind::UninitAssumeInitialized { element } => {
                 (0, element, StorageAccessPurpose::Move)
             }
             CheckedMemoryOperationKind::Write { pointee: element }
-            | CheckedMemoryOperationKind::VolatileWrite {
-                pointee: element, ..
-            }
-            | CheckedMemoryOperationKind::UninitWrite { element } => {
-                (0, element, StorageAccessPurpose::Initialize)
-            }
-            CheckedMemoryOperationKind::Copy { pointee, .. } => {
-                (1, pointee, StorageAccessPurpose::Initialize)
-            }
+            | CheckedMemoryOperationKind::VolatileWrite { pointee: element, .. }
+            | CheckedMemoryOperationKind::UninitWrite { element } => (0, element, StorageAccessPurpose::Initialize),
+            CheckedMemoryOperationKind::Copy { pointee, .. } => (1, pointee, StorageAccessPurpose::Initialize),
             CheckedMemoryOperationKind::ByteBufferFill => {
                 let element = self
                     .execution
@@ -68,9 +50,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     ) -> Option<Vec<Effect>> {
         let operation = self.memory.operation(expression)?;
 
-        if crate::memory::execution::storage_effect(operation.kind())
-            == crate::memory::execution::StorageEffect::None
-        {
+        if crate::memory::execution::storage_effect(operation.kind()) == crate::memory::execution::StorageEffect::None {
             return Some(Vec::new());
         }
 
@@ -78,7 +58,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             CheckedMemoryOperationKind::Copy { .. }
                 if execution.admitted_call(expression.into()).is_some_and(|entry| {
                     entry.memory_access == Some(crate::execution_guarantees::MemoryAccessProof::EmptyCopy)
-                }) => return Some(Vec::new()),
+                }) =>
+            {
+                return Some(Vec::new());
+            }
             CheckedMemoryOperationKind::RawBufferPush { element } => {
                 return self.buffer_prefix_effects(
                     state,
@@ -86,7 +69,6 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     operation,
                     Some(bray_symbols::DependencyMutationKind::Replace(element)),
                 );
-
             }
             CheckedMemoryOperationKind::RawBufferPop { .. } => {
                 return self.buffer_prefix_effects(
@@ -95,7 +77,6 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     operation,
                     Some(bray_symbols::DependencyMutationKind::Consume),
                 );
-
             }
             CheckedMemoryOperationKind::RawBufferSetInitializedCount => {
                 return self.buffer_prefix_effects(state, execution, operation, None);
@@ -111,23 +92,34 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 let ty = if matches!(operation.kind(), CheckedMemoryOperationKind::Deallocate) {
                     self.input.allocation_pointer.expect("allocation field is prepared").1
                 } else {
-                    self.execution.semantics.types().expression(operation.arguments()[0])
-                        .expect("checked deallocation retains its pointer type").ty()
+                    self.execution
+                        .semantics
+                        .types()
+                        .expression(operation.arguments()[0])
+                        .expect("checked deallocation retains its pointer type")
+                        .ty()
                 };
 
                 let kind = bray_symbols::DependencyMutationKind::Retire;
 
-                let targets = self.captured_deallocation_pointer(execution, operation)
+                let targets = self
+                    .captured_deallocation_pointer(execution, operation)
                     .and_then(|pointer| pointer.mutation_targets());
 
                 return Some(match targets {
-                    Some(targets) => targets.into_iter().map(|target| {
-                        let address = target.address.clone();
+                    Some(targets) => targets
+                        .into_iter()
+                        .map(|target| {
+                            let address = target.address.clone();
 
-                        Effect::through(target, kind, Some(ty)).with_retirement_discharges(
-                            address.as_ref().into_iter().flat_map(|address| state.memory.retirement_discharges(address, None)),
-                        )
-                    }).collect(),
+                            Effect::through(target, kind, Some(ty)).with_retirement_discharges(
+                                address
+                                    .as_ref()
+                                    .into_iter()
+                                    .flat_map(|address| state.memory.retirement_discharges(address, None)),
+                            )
+                        })
+                        .collect(),
                     None => vec![Effect::unbounded(kind, Some(ty), false)],
                 });
             }
@@ -145,7 +137,8 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 | CheckedMemoryOperationKind::AtomicFetch { .. }
         ) {
             // Atomics update their protected word, never retire its owner or unrelated storage.
-            let targets = self.captured_memory_operand(execution, operation, operation.arguments()[0])
+            let targets = self
+                .captured_memory_operand(execution, operation, operation.arguments()[0])
                 .and_then(bray_bound_tree::StorageCapturedValue::mutation_targets);
 
             let Some(targets) = targets else {
@@ -155,14 +148,13 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             return Some(
                 targets
                     .into_iter()
-                    .map(|target| {
-                        Effect::through(target, bray_symbols::DependencyMutationKind::Atomic, None)
-                    })
+                    .map(|target| Effect::through(target, bray_symbols::DependencyMutationKind::Atomic, None))
                     .collect(),
             );
         }
 
-        let (argument, element, purpose) = self.memory_mutation(operation)
+        let (argument, element, purpose) = self
+            .memory_mutation(operation)
             .unwrap_or_else(|| panic!("checked mutating memory operation has no effect model: {:?}", operation.kind()));
 
         let protected = matches!(
@@ -178,12 +170,21 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             bray_symbols::DependencyMutationKind::Replace(element)
         };
 
-        let access_type = (!protected).then(|| self.execution.semantics.types()
-            .expression(argument).expect("checked memory access retains its argument type").ty());
+        let access_type = (!protected).then(|| {
+            self.execution
+                .semantics
+                .types()
+                .expression(argument)
+                .expect("checked memory access retains its argument type")
+                .ty()
+        });
 
         let targets = if protected {
             self.memory_uninit_address(execution, operation, argument).and_then(|address| {
-                Some(crate::analysis::storage_flow::memory::MutationTarget::reference(Some(&address), address.regions()?))
+                Some(crate::analysis::storage_flow::memory::MutationTarget::reference(
+                    Some(&address),
+                    address.regions()?,
+                ))
             })
         } else {
             self.captured_memory_operand(execution, operation, argument)
@@ -191,7 +192,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         };
 
         Some(match targets {
-            Some(targets) => targets.into_iter().map(|target| Effect::through(target, kind, access_type)).collect(),
+            Some(targets) => targets
+                .into_iter()
+                .map(|target| Effect::through(target, kind, access_type))
+                .collect(),
             None => vec![Effect::unbounded(kind, access_type, false)],
         })
     }

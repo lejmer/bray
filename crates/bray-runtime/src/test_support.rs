@@ -6,14 +6,14 @@ use std::sync::{Arc, Barrier};
 use bray_platform::RuntimeThreadId;
 use bray_runtime_model::{
     BinarySymbolName, ExecutionLaneRequirement, ProtectedAsyncFrameId, ProtectedFrameAbiVersions,
-    ProtectedFrameAffinity, ProtectedFrameDependencyId, ProtectedFrameDescriptor,
-    ProtectedFrameLayout, ProtectedFrameOperations, ProtectedFrameStateDescriptor,
-    ProtectedFrameStateId, ProtectedFrameStorageId, RuntimeAbiVersion,
+    ProtectedFrameAffinity, ProtectedFrameDependencyId, ProtectedFrameDescriptor, ProtectedFrameLayout,
+    ProtectedFrameOperations, ProtectedFrameStateDescriptor, ProtectedFrameStateId, ProtectedFrameStorageId,
+    RuntimeAbiVersion,
 };
 
 use crate::{
-    FrameContext, FrameExit, FrameProgress, FrameSuspension, ProtectedFrame, Scheduler,
-    TaskControlBlock, TaskRegistration, current_task_execution_context,
+    FrameContext, FrameExit, FrameProgress, FrameSuspension, ProtectedFrame, Scheduler, TaskControlBlock,
+    TaskRegistration, current_task_execution_context,
 };
 
 pub(crate) fn admit_task() -> crate::TaskAdmission {
@@ -29,12 +29,7 @@ where
     F: ?Sized + ProtectedFrame<Output = T>,
 {
     scheduler
-        .register_task(
-            task.id(),
-            task.execution_state(),
-            origin,
-            task.cancellation_context(),
-        )
+        .register_task(task.id(), task.execution_state(), origin, task.cancellation_context())
         .unwrap_or_else(|error| panic!("test task must register: {error:?}"))
 }
 
@@ -129,11 +124,7 @@ impl TestFrame {
     pub(crate) fn blocking(entered: Arc<Barrier>, release: Arc<Barrier>, value: i32) -> Self {
         Self {
             descriptor: descriptor(1),
-            behavior: TestFrameBehavior::Blocking {
-                entered,
-                release,
-                value,
-            },
+            behavior: TestFrameBehavior::Blocking { entered, release, value },
             cleanup_panics: false,
             wake_on_suspension: false,
         }
@@ -212,26 +203,18 @@ impl ProtectedFrame for TestFrame {
             TestFrameBehavior::Sequence(progress) => progress
                 .pop_front()
                 .unwrap_or_else(|| panic!("test frame must have another transition")),
-            TestFrameBehavior::CancellationAware if context.cancellation_requested() => {
-                FrameProgress::Cancelled
-            }
+            TestFrameBehavior::CancellationAware if context.cancellation_requested() => FrameProgress::Cancelled,
             TestFrameBehavior::CancellationAware => {
                 FrameProgress::Suspended(FrameSuspension::new(ProtectedFrameStateId::new(0)))
             }
-            TestFrameBehavior::Blocking {
-                entered,
-                release,
-                value,
-            } => {
+            TestFrameBehavior::Blocking { entered, release, value } => {
                 entered.wait();
                 release.wait();
 
                 FrameProgress::Completed(*value)
             }
             TestFrameBehavior::Panics => panic!("primary test panic"),
-            TestFrameBehavior::PropagatesCancellation => {
-                crate::root::propagate_current_run_cancellation()
-            }
+            TestFrameBehavior::PropagatesCancellation => crate::root::propagate_current_run_cancellation(),
         };
 
         if frame.wake_on_suspension && matches!(&progress, FrameProgress::Suspended(_)) {
@@ -263,8 +246,7 @@ fn descriptor_with(
     requirements: impl IntoIterator<Item = ExecutionLaneRequirement> + Clone,
     affinity: ProtectedFrameAffinity,
 ) -> ProtectedFrameDescriptor {
-    let states =
-        (0..state_count).map(|state| state_descriptor(state, requirements.clone(), affinity));
+    let states = (0..state_count).map(|state| state_descriptor(state, requirements.clone(), affinity));
 
     descriptor_from_states(states)
 }
@@ -274,13 +256,7 @@ fn state_descriptor(
     requirements: impl IntoIterator<Item = ExecutionLaneRequirement>,
     affinity: ProtectedFrameAffinity,
 ) -> ProtectedFrameStateDescriptor {
-    ProtectedFrameStateDescriptor::new(
-        ProtectedFrameStateId::new(state),
-        requirements,
-        [],
-        [],
-        affinity,
-    )
+    ProtectedFrameStateDescriptor::new(ProtectedFrameStateId::new(state), requirements, [], [], affinity)
 }
 
 fn state_descriptor_with_storage(
@@ -297,9 +273,7 @@ fn state_descriptor_with_storage(
     )
 }
 
-fn descriptor_from_states(
-    states: impl IntoIterator<Item = ProtectedFrameStateDescriptor>,
-) -> ProtectedFrameDescriptor {
+fn descriptor_from_states(states: impl IntoIterator<Item = ProtectedFrameStateDescriptor>) -> ProtectedFrameDescriptor {
     let Some(alignment) = NonZeroUsize::new(8) else {
         panic!("test frame alignment must be nonzero");
     };
@@ -335,38 +309,29 @@ fn operations() -> ProtectedFrameOperations {
 }
 
 fn symbol(name: &'static str) -> BinarySymbolName {
-    BinarySymbolName::try_new(name)
-        .unwrap_or_else(|| panic!("test operation symbol must be nonempty"))
+    BinarySymbolName::try_new(name).unwrap_or_else(|| panic!("test operation symbol must be nonempty"))
 }
 
 pub(crate) fn assert_native_abort(test: &str, environment: &str) {
-    let mut child =
-        std::process::Command::new(std::env::current_exe().expect("test executable exists"))
-            .args(["--exact", test, "--nocapture"])
-            .env(environment, "1")
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn()
-            .expect("invalid callback subprocess starts");
+    let mut child = std::process::Command::new(std::env::current_exe().expect("test executable exists"))
+        .args(["--exact", test, "--nocapture"])
+        .env(environment, "1")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .expect("invalid callback subprocess starts");
 
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
 
     let status = loop {
-        if let Some(status) = child
-            .try_wait()
-            .expect("invalid callback subprocess can be observed")
-        {
+        if let Some(status) = child.try_wait().expect("invalid callback subprocess can be observed") {
             break status;
         }
 
         if std::time::Instant::now() >= deadline {
-            child
-                .kill()
-                .expect("timed-out callback subprocess terminates");
+            child.kill().expect("timed-out callback subprocess terminates");
 
-            child
-                .wait()
-                .expect("terminated callback subprocess is reaped");
+            child.wait().expect("terminated callback subprocess is reaped");
 
             panic!("invalid callback failed to terminate promptly");
         }

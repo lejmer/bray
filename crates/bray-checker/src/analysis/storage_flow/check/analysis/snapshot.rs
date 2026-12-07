@@ -8,10 +8,10 @@ use bray_bound_tree::{
     StorageExitPoint, StorageInitialization, StoragePath, StoragePlan, StorageReplacementState, StorageTarget,
 };
 
-use crate::analysis::storage_flow::model::StorageFlowState;
-use crate::analysis::id::{AnalysisBlockId, AnalysisOperationId};
 use crate::analysis::guarantee::CleanupSelection;
+use crate::analysis::id::{AnalysisBlockId, AnalysisOperationId};
 use crate::analysis::model::{AnalysisOperation, AnalysisOperationKind, AnalysisScopeExitPhase};
+use crate::analysis::storage_flow::model::StorageFlowState;
 
 pub(super) struct BlockRecords<Key, Value>(BTreeMap<AnalysisBlockId, Vec<(Key, Value)>>);
 
@@ -38,7 +38,9 @@ impl<Key: Ord, Value> BlockRecords<Key, Value> {
 
         for (key, value) in self.0.into_values().flatten() {
             match published.entry(key) {
-                std::collections::btree_map::Entry::Vacant(entry) => { entry.insert(value); }
+                std::collections::btree_map::Entry::Vacant(entry) => {
+                    entry.insert(value);
+                }
                 std::collections::btree_map::Entry::Occupied(mut entry) => merge(entry.get_mut(), &value),
             }
         }
@@ -117,8 +119,11 @@ impl ReachedLifecycle {
             Self::Multiple(accesses) => (None, Some(accesses)),
         };
 
-        ordered.into_iter().flatten()
-            .chain(alternatives.into_iter().flatten().flat_map(|order| order.iter())).copied()
+        ordered
+            .into_iter()
+            .flatten()
+            .chain(alternatives.into_iter().flatten().flat_map(|order| order.iter()))
+            .copied()
     }
 }
 
@@ -139,7 +144,11 @@ impl CleanupSnapshots {
             }
 
             for (part, absent) in reached.part_absence {
-                known.part_absence.entry(part).and_modify(|known| *known &= absent).or_insert(absent);
+                known
+                    .part_absence
+                    .entry(part)
+                    .and_modify(|known| *known &= absent)
+                    .or_insert(absent);
             }
 
             if known.replacement != reached.replacement {
@@ -167,11 +176,7 @@ impl CleanupSnapshots {
         });
     }
 
-    pub(super) fn record_entry(
-        &mut self,
-        operation: AnalysisOperationId,
-        selection: &CleanupSelection,
-    ) {
+    pub(super) fn record_entry(&mut self, operation: AnalysisOperationId, selection: &CleanupSelection) {
         use std::collections::btree_map::Entry;
 
         let order = selection.accesses.as_ref().filter(|order| !order.is_empty());
@@ -209,10 +214,16 @@ impl CleanupSnapshots {
         part: (StorageAccessId, usize, AsyncCleanupPhases),
         absent: bool,
     ) {
-        let entry = self.entries.get_mut(&(operation, after))
+        let entry = self
+            .entries
+            .get_mut(&(operation, after))
             .expect("a checked cleanup part belongs to a reached schedule");
 
-        entry.part_absence.entry(part).and_modify(|known| *known &= absent).or_insert(absent);
+        entry
+            .part_absence
+            .entry(part)
+            .and_modify(|known| *known &= absent)
+            .or_insert(absent);
     }
 
     pub(super) fn record_phase(
@@ -269,7 +280,11 @@ impl CleanupSnapshots {
 
             // Forward selection visits each requirement in reverse declaration order.
             broadcast.sort_unstable_by_key(|access| {
-                Reverse(storage.root_identity(*access).expect("broadcast access retains its storage root"))
+                Reverse(
+                    storage
+                        .root_identity(*access)
+                        .expect("broadcast access retains its storage root"),
+                )
             });
 
             let state = snapshot.lifecycle.as_ref();
@@ -290,27 +305,39 @@ impl CleanupSnapshots {
                 // The published decision outlives these records.
                 state.map(|state| state.initialization.clone()).unwrap_or_default(),
                 state.into_iter().flat_map(|state| state.active_borrows.iter().copied()),
-                snapshot.phase_recovered || !snapshot.cleanup_recoveries.is_empty() || state.is_some_and(|state| state.recovered),
-            ).with_scoped_exit(graph.scoped_uses().get(&point.scope()).copied()).with_cleanup_selection(
-                broadcast,
-                lifecycle,
-                snapshot.cleanup_recoveries.iter().copied(),
+                snapshot.phase_recovered
+                    || !snapshot.cleanup_recoveries.is_empty()
+                    || state.is_some_and(|state| state.recovered),
             )
+            .with_scoped_exit(graph.scoped_uses().get(&point.scope()).copied())
+            .with_cleanup_selection(broadcast, lifecycle, snapshot.cleanup_recoveries.iter().copied())
         })
     }
 
-    pub(super) fn into_entries(self) -> BTreeMap<(AnalysisOperationId, Option<StorageCleanupAction>), StorageCleanupEntry> {
-        self.entries.into_iter().map(|(point, entry)| {
-            let orders = match entry.orders {
-                None => Arc::from([]),
-                Some(ReachedLifecycle::Ordered(accesses)) => Arc::from([accesses]),
-                Some(ReachedLifecycle::Multiple(orders)) => orders.into_iter().collect(),
-            };
+    pub(super) fn into_entries(
+        self,
+    ) -> BTreeMap<(AnalysisOperationId, Option<StorageCleanupAction>), StorageCleanupEntry> {
+        self.entries
+            .into_iter()
+            .map(|(point, entry)| {
+                let orders = match entry.orders {
+                    None => Arc::from([]),
+                    Some(ReachedLifecycle::Ordered(accesses)) => Arc::from([accesses]),
+                    Some(ReachedLifecycle::Multiple(orders)) => orders.into_iter().collect(),
+                };
 
-            let absent_parts = entry.part_absence.into_iter().filter_map(|(part, absent)| absent.then_some(part)).collect();
+                let absent_parts = entry
+                    .part_absence
+                    .into_iter()
+                    .filter_map(|(part, absent)| absent.then_some(part))
+                    .collect();
 
-            (point, StorageCleanupEntry::new(orders, Arc::new(absent_parts), entry.replacement))
-        }).collect()
+                (
+                    point,
+                    StorageCleanupEntry::new(orders, Arc::new(absent_parts), entry.replacement),
+                )
+            })
+            .collect()
     }
 }
 
@@ -380,7 +407,9 @@ impl ReplacementState {
 
         let availability = if !initialization.is_live(reached.root)
             || initialization.is_fully_moved(reached.root)
-            || initialization.moved(Some(reached.root)).any(|path| path.contains_storage(reached))
+            || initialization
+                .moved(Some(reached.root))
+                .any(|path| path.contains_storage(reached))
         {
             StorageReplacementState::Absent
         } else if initialization.is_initialized(reached.root)
@@ -425,9 +454,8 @@ impl ReplacementState {
 mod tests {
 
     use bray_bound_tree::{
-        BorrowCapabilityOrigin, BoundErrorExpression, BoundExpression, BoundUnitId,
-        PlannedBorrowCapability, StorageAccess, StorageAccessPurpose, StorageAccessRoot,
-        StorageIdentity, StoragePlanBuilder,
+        BorrowCapabilityOrigin, BoundErrorExpression, BoundExpression, BoundUnitId, PlannedBorrowCapability,
+        StorageAccess, StorageAccessPurpose, StorageAccessRoot, StorageIdentity, StoragePlanBuilder,
     };
     use bray_symbols::BorrowKind;
 
@@ -438,16 +466,31 @@ mod tests {
     #[test]
     fn reached_lifecycle_selection_keeps_only_witnessed_orders() {
         let (unit, expressions) = expression_unit(BoundUnitId::new(91), |tree, origin| {
-            vec![push_expression(tree, BoundExpression::Error(BoundErrorExpression::new(origin, error_type())))]
+            vec![push_expression(
+                tree,
+                BoundExpression::Error(BoundErrorExpression::new(origin, error_type())),
+            )]
         });
 
         let expression = expressions[0];
-        let source = unit.tree().expression(expression).expect("test expression exists").origin().source_anchor();
+
+        let source = unit
+            .tree()
+            .expression(expression)
+            .expect("test expression exists")
+            .origin()
+            .source_anchor();
+
         let mut builder = StoragePlanBuilder::new(unit.unit(), unit.key().kind());
-        let owner = builder.push_identity(StorageIdentity::Temporary(expression)).expect("test owner builds");
+
+        let owner = builder
+            .push_identity(StorageIdentity::Temporary(expression))
+            .expect("test owner builds");
+
         let access = StorageAccess::new(StorageAccessRoot::Storage(owner), [], error_type(), source, false);
 
-        let [first, second, third] = std::array::from_fn(|_| builder.push_access(access.clone()).expect("test access builds"));
+        let [first, second, third] =
+            std::array::from_fn(|_| builder.push_access(access.clone()).expect("test access builds"));
 
         let mut selection = ReachedLifecycle::Ordered([third, first].into());
 
@@ -461,9 +504,20 @@ mod tests {
         assert!(matches!(&selection, ReachedLifecycle::Multiple(orders) if orders.len() == 2));
 
         // Lane records merge in any grouping, so the maximal orders cannot depend on arrival.
-        let orders: [std::sync::Arc<[_]>; 3] = [[first, second].into(), [third].into(), [first, second, third].into()];
+        let orders: [std::sync::Arc<[_]>; 3] = [
+            [first, second].into(),
+            [third].into(),
+            [first, second, third].into(),
+        ];
 
-        for permutation in [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] {
+        for permutation in [
+            [0, 1, 2],
+            [0, 2, 1],
+            [1, 0, 2],
+            [1, 2, 0],
+            [2, 0, 1],
+            [2, 1, 0],
+        ] {
             let mut selection = ReachedLifecycle::Ordered(std::sync::Arc::clone(&orders[permutation[0]]));
 
             selection.record(std::sync::Arc::clone(&orders[permutation[1]]));
@@ -480,12 +534,7 @@ mod tests {
     fn replacement_projection_preserves_moves_through_a_distinct_logical_alias() {
         let (unit, expressions) = expression_unit(BoundUnitId::new(90), |tree, origin| {
             (0..2)
-                .map(|_| {
-                    push_expression(
-                        tree,
-                        BoundExpression::Error(BoundErrorExpression::new(origin, error_type())),
-                    )
-                })
+                .map(|_| push_expression(tree, BoundExpression::Error(BoundErrorExpression::new(origin, error_type()))))
                 .collect()
         });
 
@@ -529,10 +578,7 @@ mod tests {
 
         let moved = builder
             .push_access(StorageAccess::new(
-                StorageAccessRoot::BorrowedStorage {
-                    capability,
-                    storage: alias,
-                },
+                StorageAccessRoot::BorrowedStorage { capability, storage: alias },
                 [],
                 error_type(),
                 source,
@@ -566,10 +612,7 @@ mod tests {
             false,
         );
 
-        assert_ne!(
-            storage.root_identity(moved),
-            storage.root_identity(destination)
-        );
+        assert_ne!(storage.root_identity(moved), storage.root_identity(destination));
 
         assert!(storage.access_contains(destination, moved));
 
@@ -587,7 +630,12 @@ mod tests {
 
         let reached = bray_bound_tree::StorageTarget::storage(bray_bound_tree::StoragePath::root(alias));
 
-        state.initialization.record_move(reached.storage_path().expect("alias owns its slot").clone(), expressions[1], error_type(), true);
+        state.initialization.record_move(
+            reached.storage_path().expect("alias owns its slot").clone(),
+            expressions[1],
+            error_type(),
+            true,
+        );
 
         let replacement = ReplacementState::new(&state, plan, &storage, Some(&reached));
 
@@ -599,12 +647,7 @@ mod tests {
     fn exit_projection_uses_the_same_join_as_forward_availability() {
         let (unit, expressions) = expression_unit(BoundUnitId::new(91), |tree, origin| {
             (0..2)
-                .map(|_| {
-                    push_expression(
-                        tree,
-                        BoundExpression::Error(BoundErrorExpression::new(origin, error_type())),
-                    )
-                })
+                .map(|_| push_expression(tree, BoundExpression::Error(BoundErrorExpression::new(origin, error_type()))))
                 .collect()
         });
 
@@ -626,10 +669,8 @@ mod tests {
         left.initialization.create(moved_identity);
         left.initialization.move_whole(moved_identity);
 
-        left.memory.fresh(
-            crate::analysis::storage_flow::memory::Place::root(identity),
-            expressions[0],
-        );
+        left.memory
+            .fresh(crate::analysis::storage_flow::memory::Place::root(identity), expressions[0]);
 
         left.memory.take_retirements();
 
@@ -667,7 +708,11 @@ mod tests {
         };
 
         let replacement = |status: Option<bool>| ReplacementState {
-            state: if status == Some(false) { StorageReplacementState::Present } else { StorageReplacementState::Absent },
+            state: if status == Some(false) {
+                StorageReplacementState::Present
+            } else {
+                StorageReplacementState::Absent
+            },
             moved: Default::default(),
             definitely_absent: Default::default(),
             recovered: false,

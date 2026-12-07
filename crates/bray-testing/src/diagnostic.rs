@@ -43,8 +43,7 @@ pub fn assert_goal_state_diagnostic(diagnostic: &Diagnostic) {
     let rendered = DiagnosticRenderer::english().render(diagnostic);
 
     assert!(
-        !DiagnosticRenderer::english()
-            .primary_message_contains_recovery_instruction(diagnostic.kind()),
+        !DiagnosticRenderer::english().primary_message_contains_recovery_instruction(diagnostic.kind()),
         "{:?} puts recovery or next-action prose in its primary message; use a typed note or suggestion",
         diagnostic.kind(),
     );
@@ -74,12 +73,7 @@ pub fn assert_goal_state_diagnostic(diagnostic: &Diagnostic) {
 
     for note in diagnostic.notes() {
         if let Some(required) = contract.note_args(note.kind()) {
-            assert_component_args(
-                diagnostic,
-                "note",
-                required,
-                &renderer.note_argument_names(note.kind()),
-            );
+            assert_component_args(diagnostic, "note", required, &renderer.note_argument_names(note.kind()));
         }
     }
 
@@ -147,25 +141,13 @@ pub fn assert_goal_state_diagnostic_kind(diagnostics: &DiagnosticBag, kind: Diag
 /// Asserts that a bag has no errors exactly when `error_free` is true, preserving context on failure.
 #[track_caller]
 pub fn assert_error_free(diagnostics: &DiagnosticBag, error_free: bool, context: impl Display) {
-    assert_eq!(
-        !diagnostics.has_errors(),
-        error_free,
-        "{context}: {diagnostics:#?}"
-    );
+    assert_eq!(!diagnostics.has_errors(), error_free, "{context}: {diagnostics:#?}");
 }
 
 /// Asserts that a bag is empty exactly when `diagnostic_free` is true, preserving context on failure.
 #[track_caller]
-pub fn assert_diagnostic_free(
-    diagnostics: &DiagnosticBag,
-    diagnostic_free: bool,
-    context: impl Display,
-) {
-    assert_eq!(
-        diagnostics.is_empty(),
-        diagnostic_free,
-        "{context}: {diagnostics:#?}"
-    );
+pub fn assert_diagnostic_free(diagnostics: &DiagnosticBag, diagnostic_free: bool, context: impl Display) {
+    assert_eq!(diagnostics.is_empty(), diagnostic_free, "{context}: {diagnostics:#?}");
 }
 
 /// Asserts success or a required diagnostic kind, preserving context on failure.

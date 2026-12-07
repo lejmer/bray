@@ -51,11 +51,7 @@ impl HostContext {
     pub fn child(&self) -> Self {
         let child = Self::root();
 
-        let mut children = self
-            .state
-            .children
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut children = self.state.children.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 
         children.retain(|child| child.strong_count() != 0);
         children.push(Arc::downgrade(&child.state));
@@ -96,8 +92,7 @@ impl HostContext {
 
     /// Returns whether cancellation is currently observable by this context.
     pub fn is_requested(&self) -> bool {
-        self.state.requested.load(Ordering::Acquire)
-            && self.state.shields.load(Ordering::Acquire) == 0
+        self.state.requested.load(Ordering::Acquire) && self.state.shields.load(Ordering::Acquire) == 0
     }
 
     /// Captures pending and currently observable cancellation state.
@@ -115,9 +110,7 @@ impl HostContext {
         // Each shield needs a live call frame or owned guard, so the count cannot reach usize::MAX.
         self.state
             .shields
-            .try_update(Ordering::AcqRel, Ordering::Acquire, |depth| {
-                depth.checked_add(1)
-            })
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |depth| depth.checked_add(1))
             .expect("cancellation shield count must not overflow");
     }
 
@@ -126,9 +119,7 @@ impl HostContext {
         let previous = self
             .state
             .shields
-            .try_update(Ordering::AcqRel, Ordering::Acquire, |depth| {
-                depth.checked_sub(1)
-            })
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |depth| depth.checked_sub(1))
             .expect("cancellation shield count must not underflow");
 
         if previous == 1 {
@@ -142,11 +133,7 @@ impl HostContext {
         wake: Arc<dyn CancellationWake>,
     ) -> Result<CancellationWakeRegistration, CancellationWakeRegistrationError> {
         let id = {
-            let mut wakes = self
-                .state
-                .wakes
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut wakes = self.state.wakes.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 
             let Some(next_id) = wakes.next_id.checked_add(1) else {
                 return Err(CancellationWakeRegistrationError::IdentityExhausted);
@@ -164,10 +151,7 @@ impl HostContext {
             wake.wake();
         }
 
-        Ok(CancellationWakeRegistration {
-            id,
-            state: Arc::downgrade(&self.state),
-        })
+        Ok(CancellationWakeRegistration { id, state: Arc::downgrade(&self.state) })
     }
 }
 
@@ -213,10 +197,7 @@ impl Drop for CancellationWakeRegistration {
         };
 
         let removed = {
-            let mut wakes = state
-                .wakes
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut wakes = state.wakes.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 
             wakes.registered.remove(&self.id)
         };
@@ -226,10 +207,7 @@ impl Drop for CancellationWakeRegistration {
 }
 
 fn collect_children(state: &CancellationState, pending: &mut Vec<Arc<CancellationState>>) {
-    let mut children = state
-        .children
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut children = state.children.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 
     children.retain(|child| {
         if let Some(child) = child.upgrade() {
@@ -304,9 +282,11 @@ mod tests {
         let observed_count = Arc::clone(&wake_count);
 
         let registration = context
-            .register_wake(|| Arc::new(move || {
-                observed_count.fetch_add(1, Ordering::Relaxed);
-            }))
+            .register_wake(|| {
+                Arc::new(move || {
+                    observed_count.fetch_add(1, Ordering::Relaxed);
+                })
+            })
             .unwrap_or_else(|error| panic!("cancellation wake must register: {error:?}"));
 
         context.request();
@@ -348,7 +328,8 @@ mod disposal_tests {
     fn registration_disposal_can_reenter_cancellation() {
         let context = CancellationContext::root();
 
-        let registration = context.register_wake(|| Arc::new(ReentrantWake(context.clone())))
+        let registration = context
+            .register_wake(|| Arc::new(ReentrantWake(context.clone())))
             .expect("host wake registration succeeds");
 
         drop(registration);

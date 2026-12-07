@@ -31,13 +31,9 @@ pub(super) fn inventory(root: &Path, profile: &str) -> Result<Vec<SelectedTest>,
     let tags = tier_tags(root)?;
     let mut tests = Vec::new();
 
-    for line in output
-        .stdout
-        .split(|byte| *byte == b'\n')
-        .filter(|line| !line.is_empty())
-    {
-        let artifact: serde_json::Value = serde_json::from_slice(line)
-            .map_err(|error| format!("invalid Cargo artifact: {error}"))?;
+    for line in output.stdout.split(|byte| *byte == b'\n').filter(|line| !line.is_empty()) {
+        let artifact: serde_json::Value =
+            serde_json::from_slice(line).map_err(|error| format!("invalid Cargo artifact: {error}"))?;
 
         if artifact["reason"] != "compiler-artifact" || artifact["profile"]["test"] != true {
             continue;
@@ -47,9 +43,7 @@ pub(super) fn inventory(root: &Path, profile: &str) -> Result<Vec<SelectedTest>,
             continue;
         };
 
-        let binary = artifact["target"]["name"]
-            .as_str()
-            .ok_or("test artifact has no target name")?;
+        let binary = artifact["target"]["name"].as_str().ok_or("test artifact has no target name")?;
 
         let all = list(root, executable, false)?;
         let ignored = list(root, executable, true)?;
@@ -79,11 +73,7 @@ pub(super) fn inventory(root: &Path, profile: &str) -> Result<Vec<SelectedTest>,
     Ok(tests)
 }
 
-fn list(
-    root: &Path,
-    executable: &str,
-    ignored: bool,
-) -> Result<std::collections::BTreeSet<String>, String> {
+fn list(root: &Path, executable: &str, ignored: bool) -> Result<std::collections::BTreeSet<String>, String> {
     let mut command = std::process::Command::new(executable);
 
     command
@@ -96,8 +86,7 @@ fn list(
 
     let output = crate::command::require_success(command, "compiler test discovery")?;
 
-    let text =
-        String::from_utf8(output.stdout).map_err(|error| format!("invalid test list: {error}"))?;
+    let text = String::from_utf8(output.stdout).map_err(|error| format!("invalid test list: {error}"))?;
 
     Ok(text
         .lines()
@@ -123,8 +112,7 @@ pub(super) fn batches(tests: &[SelectedTest]) -> Vec<&[SelectedTest]> {
 
     for (index, test) in tests.iter().enumerate() {
         if index > start
-            && (tests[start].executable != test.executable
-                || bytes + test.name.encode_utf16().count() + 3 > 24_000)
+            && (tests[start].executable != test.executable || bytes + test.name.encode_utf16().count() + 3 > 24_000)
         {
             batches.push(&tests[start..index]);
             start = index;
@@ -149,11 +137,11 @@ pub(super) fn tier_tags(root: &Path) -> Result<BTreeMap<String, Tier>, String> {
     let mut tags = Tags::default();
 
     for path in files {
-        let source = std::fs::read_to_string(&path)
-            .map_err(|error| format!("could not read {}: {error}", path.display()))?;
+        let source =
+            std::fs::read_to_string(&path).map_err(|error| format!("could not read {}: {error}", path.display()))?;
 
-        let parsed = syn::parse_file(&source)
-            .map_err(|error| format!("could not parse {}: {error}", path.display()))?;
+        let parsed =
+            syn::parse_file(&source).map_err(|error| format!("could not parse {}: {error}", path.display()))?;
 
         tags.visit_file(&parsed);
     }
@@ -192,16 +180,12 @@ impl<'ast> Visit<'ast> for Tags {
 
                 let reason = value.value();
 
-                let name = reason
-                    .strip_prefix("tier:")
-                    .ok_or("compiler ignore needs a tier: prefix")?;
+                let name = reason.strip_prefix("tier:").ok_or("compiler ignore needs a tier: prefix")?;
 
                 let tier = Tier::parse(name)?;
 
                 if matches!(tier, Tier::Fast | Tier::All) {
-                    return Err(
-                        "ignored tests must belong to native, proof, or exhaustive".to_owned()
-                    );
+                    return Err("ignored tests must belong to native, proof, or exhaustive".to_owned());
                 }
 
                 let name = function.sig.ident.to_string();
@@ -234,7 +218,12 @@ mod tests {
                 binary: "compiler".to_owned(),
                 executable: "compiler".into(),
                 name: name.to_owned(),
-                tier: if name == "c" { "proof" } else { "fast" }.to_owned(),
+                tier: if name == "c" {
+                    "proof"
+                } else {
+                    "fast"
+                }
+                .to_owned(),
             })
             .into_iter()
             .collect()
@@ -242,9 +231,14 @@ mod tests {
 
     #[test]
     fn shards_cover_the_inventory_once_in_stable_order() {
-        let filtered = select(fixture(), &Options {
-            tier: Tier::All, filter: Some("b".to_owned()), ..Options::default()
-        });
+        let filtered = select(
+            fixture(),
+            &Options {
+                tier: Tier::All,
+                filter: Some("b".to_owned()),
+                ..Options::default()
+            },
+        );
 
         assert_eq!(filtered.iter().map(|test| test.name.as_str()).collect::<Vec<_>>(), ["b"]);
 
@@ -264,13 +258,7 @@ mod tests {
             }
         }
 
-        assert_eq!(
-            names,
-            ["a", "b", "c", "d"]
-                .map(str::to_owned)
-                .into_iter()
-                .collect()
-        );
+        assert_eq!(names, ["a", "b", "c", "d"].map(str::to_owned).into_iter().collect());
 
         assert_eq!(
             select(
@@ -295,15 +283,9 @@ mod tests {
 
         let groups = batches(&tests);
 
-        assert_eq!(
-            groups.iter().map(|group| group.len()).collect::<Vec<_>>(),
-            [2, 1, 1]
-        );
+        assert_eq!(groups.iter().map(|group| group.len()).collect::<Vec<_>>(), [2, 1, 1]);
 
-        assert_eq!(
-            groups.iter().map(|group| group.len()).sum::<usize>(),
-            tests.len()
-        );
+        assert_eq!(groups.iter().map(|group| group.len()).sum::<usize>(), tests.len());
 
         let many: Vec<_> = (0..200)
             .map(|index| SelectedTest {
@@ -317,15 +299,15 @@ mod tests {
         let groups = batches(&many);
 
         assert_eq!(groups.len(), 1, "short names share a provider process");
-        for test in &mut tests { test.name = "x".repeat(13_000); }
+
+        for test in &mut tests {
+            test.name = "x".repeat(13_000);
+        }
+
         assert!(batches(&tests).iter().all(|group| group.len() == 1));
 
         assert_eq!(
-            groups
-                .into_iter()
-                .flatten()
-                .map(|test| &test.name)
-                .collect::<Vec<_>>(),
+            groups.into_iter().flatten().map(|test| &test.name).collect::<Vec<_>>(),
             many.iter().map(|test| &test.name).collect::<Vec<_>>()
         );
     }

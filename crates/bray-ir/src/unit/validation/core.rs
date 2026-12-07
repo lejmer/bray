@@ -64,11 +64,7 @@ fn validate_host_sequence(unit: &MirUnit) -> Option<()> {
         return Some(());
     };
 
-    let operations = unit
-        .operations()
-        .iter()
-        .map(crate::MirOperation::kind)
-        .collect::<Vec<_>>();
+    let operations = unit.operations().iter().map(crate::MirOperation::kind).collect::<Vec<_>>();
 
     let (shutdown, preceding) = operations.split_last()?;
 
@@ -123,7 +119,12 @@ fn validate_host_sequence(unit: &MirUnit) -> Option<()> {
     });
 
     let entries = &preceding[materialized..];
-    let operations_per_entry = if selects_entries { 4_usize } else { 3_usize };
+
+    let operations_per_entry = if selects_entries {
+        4_usize
+    } else {
+        3_usize
+    };
 
     let entry_operation_count = operations_per_entry.checked_mul(host.entries().len())?;
 
@@ -135,10 +136,8 @@ fn validate_host_sequence(unit: &MirUnit) -> Option<()> {
 
     for (expected, operations) in entries.chunks_exact(operations_per_entry).enumerate() {
         let operations = if selects_entries {
-            let Some(crate::MirOperationKind::Host(crate::MirHostOperation::SelectTestEntry {
-                entry,
-                ..
-            })) = operations.first()
+            let Some(crate::MirOperationKind::Host(crate::MirHostOperation::SelectTestEntry { entry, .. })) =
+                operations.first()
             else {
                 return None;
             };
@@ -153,18 +152,9 @@ fn validate_host_sequence(unit: &MirUnit) -> Option<()> {
         };
 
         let [
-            crate::MirOperationKind::Host(crate::MirHostOperation::ExecuteRoot {
-                entry: executed,
-                ..
-            }),
-            crate::MirOperationKind::Host(crate::MirHostOperation::ObserveRootTerminal {
-                entry: observed,
-                ..
-            }),
-            crate::MirOperationKind::Host(crate::MirHostOperation::ResolveRootTerminal {
-                entry: resolved,
-                ..
-            }),
+            crate::MirOperationKind::Host(crate::MirHostOperation::ExecuteRoot { entry: executed, .. }),
+            crate::MirOperationKind::Host(crate::MirHostOperation::ObserveRootTerminal { entry: observed, .. }),
+            crate::MirOperationKind::Host(crate::MirHostOperation::ResolveRootTerminal { entry: resolved, .. }),
         ] = operations
         else {
             return None;
@@ -274,10 +264,7 @@ fn validate_frame_descriptor(unit: &MirUnit) -> Option<()> {
     Some(())
 }
 
-pub(super) fn validate_frame_retention(
-    unit: &MirUnit,
-    retention: &crate::MirFrameRetention,
-) -> Option<()> {
+pub(super) fn validate_frame_retention(unit: &MirUnit, retention: &crate::MirFrameRetention) -> Option<()> {
     let descriptor = unit.frame_descriptor()?;
 
     if retention.is_completion_cleanup() && descriptor.completion_state().is_none() {
@@ -379,11 +366,7 @@ fn compact_slot(index: usize) -> Option<u32> {
 pub(super) fn validate_frame_state(unit: &MirUnit, state: crate::MirFrameStateId) -> Option<()> {
     let descriptor = unit.frame_descriptor()?;
 
-    if !descriptor
-        .states()
-        .iter()
-        .any(|candidate| candidate.state() == state)
-    {
+    if !descriptor.states().iter().any(|candidate| candidate.state() == state) {
         return None;
     }
 

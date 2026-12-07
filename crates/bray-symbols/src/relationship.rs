@@ -3,21 +3,19 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_declarations::SyntaxAnchor;
 
 use crate::{
-    AnySymbolId, CallableContractSymbolId, CallableOverloadSymbolId, CallableParameterSymbolId,
-    CallableSymbolId, ConstantSymbolId, ConstructorSymbolId, DestructorSymbolId, FinalizerSymbolId,
-    FunctionSymbolId, GenericConstParameterSymbolId, GenericOwnerId, GenericTypeParameterSymbolId,
-    ImplementationOverloadSymbolId, InherentImplementationSymbolId, InherentTypeMemberSymbolId,
-    NamedTraitImplementationSymbolId, PredicateDefinitionSymbolId, PredicateParameterSymbolId,
-    PredicateSymbolId, ReceiverParameterSymbolId, ScopeEnterSymbolId, ScopeExitSymbolId,
-    StaticSymbolId, StructFieldSymbolId, StructSymbolId, TraitCallableFulfillmentSymbolId,
-    TraitCallableMemberSymbolId, TraitConstantFulfillmentSymbolId, TraitConstantMemberSymbolId,
-    TraitDestructorRequirementSymbolId, TraitFinalizerRequirementSymbolId,
-    TraitPredicateFulfillmentSymbolId, TraitPredicateMemberSymbolId,
-    TraitScopeEnterFulfillmentSymbolId, TraitScopeEnterRequirementSymbolId,
-    TraitScopeExitFulfillmentSymbolId, TraitScopeExitRequirementSymbolId, TraitSymbolId,
-    TraitTypeFulfillmentSymbolId, TraitTypeMemberSymbolId, TrustedCapabilitySymbolId,
-    TypeCallableMemberSymbolId, UnionPayloadDefaultProviderSymbolId, UnionPayloadFieldSymbolId,
-    UnionSymbolId, UnionVariantSymbolId, UnnamedTraitImplementationSymbolId,
+    AnySymbolId, CallableContractSymbolId, CallableOverloadSymbolId, CallableParameterSymbolId, CallableSymbolId,
+    ConstantSymbolId, ConstructorSymbolId, DestructorSymbolId, FinalizerSymbolId, FunctionSymbolId,
+    GenericConstParameterSymbolId, GenericOwnerId, GenericTypeParameterSymbolId, ImplementationOverloadSymbolId,
+    InherentImplementationSymbolId, InherentTypeMemberSymbolId, NamedTraitImplementationSymbolId,
+    PredicateDefinitionSymbolId, PredicateParameterSymbolId, PredicateSymbolId, ReceiverParameterSymbolId,
+    ScopeEnterSymbolId, ScopeExitSymbolId, StaticSymbolId, StructFieldSymbolId, StructSymbolId,
+    TraitCallableFulfillmentSymbolId, TraitCallableMemberSymbolId, TraitConstantFulfillmentSymbolId,
+    TraitConstantMemberSymbolId, TraitDestructorRequirementSymbolId, TraitFinalizerRequirementSymbolId,
+    TraitPredicateFulfillmentSymbolId, TraitPredicateMemberSymbolId, TraitScopeEnterFulfillmentSymbolId,
+    TraitScopeEnterRequirementSymbolId, TraitScopeExitFulfillmentSymbolId, TraitScopeExitRequirementSymbolId,
+    TraitSymbolId, TraitTypeFulfillmentSymbolId, TraitTypeMemberSymbolId, TrustedCapabilitySymbolId,
+    TypeCallableMemberSymbolId, UnionPayloadDefaultProviderSymbolId, UnionPayloadFieldSymbolId, UnionSymbolId,
+    UnionVariantSymbolId, UnnamedTraitImplementationSymbolId,
 };
 
 /// Describes whether declaration syntax supplies a runtime default.
@@ -225,10 +223,7 @@ impl RelationshipIndex {
     }
 
     pub(crate) fn add_imported_overload_arm(&mut self, owner: AnySymbolId, arm: AnySymbolId) {
-        self.imported_overload_arms
-            .entry(owner)
-            .or_default()
-            .push(arm);
+        self.imported_overload_arms.entry(owner).or_default().push(arm);
     }
 
     pub(crate) fn children(&self, owner: AnySymbolId) -> &[AnySymbolId] {
@@ -284,9 +279,7 @@ impl CallableRelationships {
     pub(crate) fn new(owner: AnySymbolId, index: &RelationshipIndex) -> Self {
         Self {
             generics: GenericRelationships::new(owner, index),
-            receiver: collect_children!(index, owner, ReceiverParameter)
-                .first()
-                .copied(),
+            receiver: collect_children!(index, owner, ReceiverParameter).first().copied(),
             parameters: collect_children!(index, owner, CallableParameter),
         }
     }
@@ -601,11 +594,7 @@ impl ModuleRelationships {
             unions: collect_children!(index, owner, Union),
             traits: collect_children!(index, owner, Trait),
             inherent_implementations: collect_children!(index, owner, InherentImplementation),
-            unnamed_trait_implementations: collect_children!(
-                index,
-                owner,
-                UnnamedTraitImplementation
-            ),
+            unnamed_trait_implementations: collect_children!(index, owner, UnnamedTraitImplementation),
             named_trait_implementations: collect_children!(index, owner, NamedTraitImplementation),
         }
     }
@@ -779,10 +768,7 @@ mod tests {
         assert_eq!(ordinal_within_kind(first.into(), &index), 1);
         assert_eq!(ordinal_within_generic_parameters(ty.into(), &index), 0);
 
-        assert_eq!(
-            ordinal_within_generic_parameters(constant.into(), &index),
-            1
-        );
+        assert_eq!(ordinal_within_generic_parameters(constant.into(), &index), 1);
 
         assert_eq!(owner_and_ordinal(missing.into(), &index), None);
 

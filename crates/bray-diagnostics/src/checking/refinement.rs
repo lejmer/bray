@@ -30,20 +30,12 @@ pub struct DiagnosticRefinementCapacity {
 
 impl DiagnosticRefinementCapacity {
     /// Creates a capacity violation when `actual` exceeds `maximum`.
-    pub const fn try_new(
-        surface: DiagnosticRefinementCapacitySurface,
-        actual: u64,
-        maximum: u64,
-    ) -> Option<Self> {
+    pub const fn try_new(surface: DiagnosticRefinementCapacitySurface, actual: u64, maximum: u64) -> Option<Self> {
         if actual <= maximum {
             return None;
         }
 
-        Some(Self {
-            surface,
-            actual,
-            maximum,
-        })
+        Some(Self { surface, actual, maximum })
     }
 
     /// Returns the bounded refinement-analysis resource.

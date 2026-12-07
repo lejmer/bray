@@ -33,12 +33,9 @@ pub(crate) fn run_storage_command(
     let root = graph.output_root().beneath(workspace);
 
     let rows = match action {
-        TackStorageAction::Clean | TackStorageAction::PreviewClean => bray_emitter::clean_storage(
-            &root,
-            &selection,
-            action == TackStorageAction::PreviewClean,
-            &|| false,
-        ),
+        TackStorageAction::Clean | TackStorageAction::PreviewClean => {
+            bray_emitter::clean_storage(&root, &selection, action == TackStorageAction::PreviewClean, &|| false)
+        }
         TackStorageAction::Report => {
             bray_emitter::inspect_storage(&root, &selection, StoragePolicy::default(), &|| false)
         }
@@ -48,9 +45,7 @@ pub(crate) fn run_storage_command(
         Ok(rows) => rows,
         Err(error) => {
             return failure(
-                DiagnosticBag::single(
-                    error.into_diagnostic(DiagnosticId::new(0), SeverityKind::Error),
-                ),
+                DiagnosticBag::single(error.into_diagnostic(DiagnosticId::new(0), SeverityKind::Error)),
                 output_format,
             );
         }
@@ -76,25 +71,17 @@ pub(crate) fn run_storage_command(
         },
     };
 
-    TackRunResult::with_output(
-        ExitCode::SUCCESS,
-        DiagnosticBag::new(),
-        output_format,
-        output,
-        String::new(),
-    )
+    TackRunResult::with_output(ExitCode::SUCCESS, DiagnosticBag::new(), output_format, output, String::new())
 }
 
-fn storage_selection(
-    graph: &ProjectGraph,
-    options: TackStorageOptions,
-) -> Result<StorageSelection, DiagnosticBag> {
+fn storage_selection(graph: &ProjectGraph, options: TackStorageOptions) -> Result<StorageSelection, DiagnosticBag> {
     let product = options
         .product
         .map(|value| {
-            let identity = value.as_str().rsplit_once('/').and_then(|(package, name)| {
-                ProductIdentity::try_new(PackageIdentity::try_new(package)?, name)
-            });
+            let identity = value
+                .as_str()
+                .rsplit_once('/')
+                .and_then(|(package, name)| ProductIdentity::try_new(PackageIdentity::try_new(package)?, name));
 
             identity.ok_or_else(|| {
                 selection_diagnostics(DiagnosticProjectSelectionProblem::InvalidProductIdentity(
@@ -114,7 +101,9 @@ fn storage_selection(
                 .map(|target| target.identity().clone())
                 .or_else(|| TargetIdentity::try_new(value.as_str()))
                 .ok_or_else(|| {
-                    selection_diagnostics(DiagnosticProjectSelectionProblem::UnknownTarget(bray_diagnostics::DiagnosticSnippet::of(&value)))
+                    selection_diagnostics(DiagnosticProjectSelectionProblem::UnknownTarget(
+                        bray_diagnostics::DiagnosticSnippet::of(&value),
+                    ))
                 })
         })
         .transpose()?;
@@ -157,20 +146,12 @@ impl<'a> StorageReport<'a> {
 
         for row in &self.entries {
             let bytes = row.bytes.map_or_else(
-                || {
-                    renderer
-                        .render(StorageReportMessage::ChangingBytes)
-                        .to_owned()
-                },
+                || renderer.render(StorageReportMessage::ChangingBytes).to_owned(),
                 |bytes| bytes.to_string(),
             );
 
             let shared = row.shared_bytes.map_or_else(
-                || {
-                    renderer
-                        .render(StorageReportMessage::ChangingBytes)
-                        .to_owned()
-                },
+                || renderer.render(StorageReportMessage::ChangingBytes).to_owned(),
                 |bytes| bytes.to_string(),
             );
 

@@ -1,8 +1,7 @@
 use std::collections::BTreeMap;
 
 use super::super::model::{
-    ArtifactKind, CompilationLanguage, ExecutionStatistics, ObservationComparison,
-    PerformanceReport,
+    ArtifactKind, CompilationLanguage, ExecutionStatistics, ObservationComparison, PerformanceReport,
 };
 use super::model::{Policy, TimingEvidence};
 
@@ -19,16 +18,10 @@ pub(super) fn structural(
             ArtifactKind::RelocatableObject => "object",
         };
 
-        metrics.insert(
-            format!("{kind}.bytes"),
-            (artifact.bytes.baseline, artifact.bytes.candidate),
-        );
+        metrics.insert(format!("{kind}.bytes"), (artifact.bytes.baseline, artifact.bytes.candidate));
 
         for (name, section) in &artifact.sections {
-            metrics.insert(
-                format!("{kind}.section.{name}.bytes"),
-                (section.baseline, section.candidate),
-            );
+            metrics.insert(format!("{kind}.section.{name}.bytes"), (section.baseline, section.candidate));
         }
     }
 
@@ -37,10 +30,7 @@ pub(super) fn structural(
 
     for (name, baseline) in baseline_operations {
         if let Some(candidate) = candidate_operations.get(&name) {
-            metrics.insert(
-                format!("compiler.operation.{name}.executions"),
-                (baseline, *candidate),
-            );
+            metrics.insert(format!("compiler.operation.{name}.executions"), (baseline, *candidate));
         }
     }
 
@@ -60,19 +50,13 @@ pub(super) fn structural(
         if unit != descriptor(candidate)
             || !matches!(
                 unit,
-                Some(
-                    bray_compilation::CompilationProfileUnit::Count
-                        | bray_compilation::CompilationProfileUnit::Bytes
-                )
+                Some(bray_compilation::CompilationProfileUnit::Count | bray_compilation::CompilationProfileUnit::Bytes)
             )
         {
             continue;
         }
 
-        metrics.insert(
-            format!("compiler.metric.{name}"),
-            (metric.baseline, metric.candidate),
-        );
+        metrics.insert(format!("compiler.metric.{name}"), (metric.baseline, metric.candidate));
     }
 
     let observations = &comparison.observations;
@@ -90,19 +74,14 @@ pub(super) fn structural(
             .map(|(name, value)| (name.as_str(), value)),
     ) {
         if let ObservationComparison::Measured { comparison, .. } = observation {
-            metrics.insert(
-                format!("observation.{name}"),
-                (comparison.baseline, comparison.candidate),
-            );
+            metrics.insert(format!("observation.{name}"), (comparison.baseline, comparison.candidate));
         }
     }
 
     metrics
 }
 
-fn operation_executions(
-    profile: &bray_compilation::CompilationProfileReport,
-) -> BTreeMap<String, u64> {
+fn operation_executions(profile: &bray_compilation::CompilationProfileReport) -> BTreeMap<String, u64> {
     let executions = profile
         .operations
         .iter()
@@ -113,12 +92,7 @@ fn operation_executions(
         .descriptors
         .operations
         .iter()
-        .map(|descriptor| {
-            (
-                descriptor.name.clone(),
-                executions.get(&descriptor.id).copied().unwrap_or(0),
-            )
-        })
+        .map(|descriptor| (descriptor.name.clone(), executions.get(&descriptor.id).copied().unwrap_or(0)))
         .collect()
 }
 
@@ -141,8 +115,7 @@ pub(super) fn timing(
     let intervals_resolved = [baseline, candidate].iter().all(|statistics| {
         statistics.raw_samples_nanoseconds.iter().all(|sample| {
             u128::from(*sample)
-                >= u128::from(statistics.timer_resolution_nanoseconds)
-                    * u128::from(policy.resolution_multiple)
+                >= u128::from(statistics.timer_resolution_nanoseconds) * u128::from(policy.resolution_multiple)
         })
     });
 
@@ -167,10 +140,7 @@ pub(super) fn single_timings(report: &PerformanceReport) -> BTreeMap<(String, St
 
     for workload in &report.workloads {
         metrics.insert(
-            (
-                workload.id.clone(),
-                "compilation_process.nanoseconds".to_owned(),
-            ),
+            (workload.id.clone(), "compilation_process.nanoseconds".to_owned()),
             workload.compilation.process_elapsed_nanoseconds,
         );
 
@@ -190,10 +160,7 @@ pub(super) fn single_timings(report: &PerformanceReport) -> BTreeMap<(String, St
             .expect("validated comparison contains Bray compilation");
 
         metrics.insert(
-            (
-                name.to_owned(),
-                "compilation_process.nanoseconds".to_owned(),
-            ),
+            (name.to_owned(), "compilation_process.nanoseconds".to_owned()),
             bray.elapsed_nanoseconds,
         );
     }

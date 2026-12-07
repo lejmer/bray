@@ -1,14 +1,13 @@
 use std::sync::Arc;
 
-use bray_base::shared_slice;
 use crate::{
-    BoundExpressionId, CallableDeclarationTemplate, CallableParameterDefaultTemplate,
-    DeclaredValueTypeTerm, SelectionKind,
+    BoundExpressionId, CallableDeclarationTemplate, CallableParameterDefaultTemplate, DeclaredValueTypeTerm,
+    SelectionKind,
 };
+use bray_base::shared_slice;
 use bray_symbols::{
-    CallableContractTemplate, CallableDefinitionId, CallableSignatureTemplate,
-    GenericArgumentTemplate, GenericDeclarationTemplate, PredicateDefinitionSymbolId,
-    PredicateSignatureTemplate, SymbolKey,
+    CallableContractTemplate, CallableDefinitionId, CallableSignatureTemplate, GenericArgumentTemplate,
+    GenericDeclarationTemplate, PredicateDefinitionSymbolId, PredicateSignatureTemplate, SymbolKey,
 };
 
 /// Why an exact semantic candidate request has no candidate surface.
@@ -65,18 +64,12 @@ impl CallableDeclarationCandidateTemplate {
     }
 
     /// Creates a candidate from a declaration template and participation state.
-    pub fn from_declaration(
-        declaration: CallableDeclarationTemplate,
-        state: CallableCandidateTemplateState,
-    ) -> Self {
+    pub fn from_declaration(declaration: CallableDeclarationTemplate, state: CallableCandidateTemplateState) -> Self {
         Self { declaration, state }
     }
 
     /// Supplies declaration-owned parameter defaults in parameter order.
-    pub fn with_defaults(
-        mut self,
-        defaults: impl IntoIterator<Item = CallableParameterDefaultTemplate>,
-    ) -> Self {
+    pub fn with_defaults(mut self, defaults: impl IntoIterator<Item = CallableParameterDefaultTemplate>) -> Self {
         self.declaration = self.declaration.with_defaults(defaults);
 
         self
@@ -261,11 +254,7 @@ impl OperationCandidateSource {
         kind: SelectionKind,
         operands: impl IntoIterator<Item = BoundExpressionId>,
     ) -> Self {
-        Self {
-            expression,
-            kind,
-            operands: shared_slice(operands),
-        }
+        Self { expression, kind, operands: shared_slice(operands) }
     }
 
     /// Returns the expression that owns semantic selection.
@@ -295,10 +284,7 @@ impl CallableCandidateTemplates {
         candidates.sort_unstable();
         candidates.dedup();
 
-        (!candidates.is_empty()).then(|| Self::Present {
-            expression,
-            candidates: candidates.into(),
-        })
+        (!candidates.is_empty()).then(|| Self::Present { expression, candidates: candidates.into() })
     }
 
     /// Creates an explicit absence for one call expression.
@@ -356,12 +342,9 @@ impl ExpressionCandidateSet {
 mod tests {
     use super::{
         CallableCandidateTemplate, CallableCandidateTemplateState, CallableCandidateTemplates,
-        CallableValueCandidateTemplate, CandidateAbsence, ExpressionCandidateSet,
-        OperationCandidateSource,
+        CallableValueCandidateTemplate, CandidateAbsence, ExpressionCandidateSet, OperationCandidateSource,
     };
-    use crate::{
-        BoundExpressionId, BoundReferenceTarget, BoundUnitId, DeclaredValueTypeTerm, SelectionKind,
-    };
+    use crate::{BoundExpressionId, BoundReferenceTarget, BoundUnitId, DeclaredValueTypeTerm, SelectionKind};
     use bray_symbols::{AnySymbolId, FunctionSymbolId, SymbolId};
 
     #[test]
@@ -379,18 +362,14 @@ mod tests {
         let first = value_candidate(2);
         let second = value_candidate(1);
 
-        let Some(candidates) =
-            CallableCandidateTemplates::present(expression, [first.clone(), second.clone(), first])
+        let Some(candidates) = CallableCandidateTemplates::present(expression, [first.clone(), second.clone(), first])
         else {
             panic!("nonempty candidates must produce a present set");
         };
 
         assert_eq!(candidates.expression(), expression);
 
-        assert_eq!(
-            candidates.candidates(),
-            Some([second, value_candidate(2)].as_slice())
-        );
+        assert_eq!(candidates.candidates(), Some([second, value_candidate(2)].as_slice()));
 
         assert_eq!(candidates.absence(), None);
     }
@@ -401,17 +380,11 @@ mod tests {
 
         assert!(CallableCandidateTemplates::present(expression, []).is_none());
 
-        let absent = CallableCandidateTemplates::absent(
-            expression,
-            CandidateAbsence::UnavailableDeclarationSemantics,
-        );
+        let absent = CallableCandidateTemplates::absent(expression, CandidateAbsence::UnavailableDeclarationSemantics);
 
         assert_eq!(absent.candidates(), None);
 
-        assert_eq!(
-            absent.absence(),
-            Some(CandidateAbsence::UnavailableDeclarationSemantics)
-        );
+        assert_eq!(absent.absence(), Some(CandidateAbsence::UnavailableDeclarationSemantics));
 
         let operation = ExpressionCandidateSet::Operation(OperationCandidateSource::new(
             expression,
@@ -423,9 +396,8 @@ mod tests {
     }
 
     fn value_candidate(symbol: u32) -> CallableCandidateTemplate {
-        let target = BoundReferenceTarget::Surface(AnySymbolId::from(
-            FunctionSymbolId::from_symbol_id(SymbolId::new(symbol)),
-        ));
+        let target =
+            BoundReferenceTarget::Surface(AnySymbolId::from(FunctionSymbolId::from_symbol_id(SymbolId::new(symbol))));
 
         CallableCandidateTemplate::Value(CallableValueCandidateTemplate::new(
             DeclaredValueTypeTerm::Value(target),

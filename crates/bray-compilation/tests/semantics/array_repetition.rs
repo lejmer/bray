@@ -6,7 +6,8 @@ use bray_testing::assert_goal_state_diagnostic_kind;
 fn repeated_arrays_keep_nested_constructor_element_context() {
     for count in [0, 2, 1288] {
         for head in ["", "Buffer"] {
-            let source = format!(r#"
+            let source = format!(
+                r#"
                 module app;
 
                 struct Buffer
@@ -29,7 +30,8 @@ fn repeated_arrays_keep_nested_constructor_element_context() {
                         }},
                     }};
                 }}
-            "#);
+            "#
+            );
 
             let compilation = compilation(&source);
             let diagnostics = compilation.check_diagnostics();
@@ -41,7 +43,8 @@ fn repeated_arrays_keep_nested_constructor_element_context() {
 
 #[test]
 fn repeated_array_constructor_context_does_not_override_the_checked_extent() {
-    let compilation = compilation(r#"
+    let compilation = compilation(
+        r#"
         module app;
 
         struct Buffer
@@ -56,7 +59,8 @@ fn repeated_array_constructor_context_does_not_override_the_checked_extent() {
                 values = [0; 3],
             };
         }
-    "#);
+    "#,
+    );
 
     assert_goal_state_diagnostic_kind(
         compilation.check_diagnostics(),
@@ -91,16 +95,16 @@ fn repeated_arrays_require_copyable_elements_at_every_extent() {
         let compilation = compilation(&source);
         let diagnostics = compilation.check_diagnostics();
 
-        assert_goal_state_diagnostic_kind(
-            diagnostics,
-            DiagnosticKind::CheckingRepeatedArrayElementNotCopyable,
-        );
+        assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingRepeatedArrayElementNotCopyable);
 
         let result = crate::test_support::source_function_lowering(&compilation, "main");
 
-        assert!(result.diagnostics().iter().any(|diagnostic| {
-            diagnostic.kind() == DiagnosticKind::CheckingRepeatedArrayElementNotCopyable
-        }));
+        assert!(
+            result
+                .diagnostics()
+                .iter()
+                .any(|diagnostic| { diagnostic.kind() == DiagnosticKind::CheckingRepeatedArrayElementNotCopyable })
+        );
     }
 }
 
@@ -211,10 +215,7 @@ fn repeated_arrays_of_shared_borrows_prevent_overlapping_mutation() {
         "#,
     );
 
-    assert_goal_state_diagnostic_kind(
-        compilation.check_diagnostics(),
-        DiagnosticKind::CheckingConflictingBorrow,
-    );
+    assert_goal_state_diagnostic_kind(compilation.check_diagnostics(), DiagnosticKind::CheckingConflictingBorrow);
 }
 
 #[test]
@@ -245,7 +246,8 @@ fn repeated_arrays_reject_noncopyable_constant_elements_before_evaluation() {
 
 #[test]
 fn repeated_arrays_check_and_infer_constant_counts_in_their_lexical_context() {
-    let compilation = compilation(r#"
+    let compilation = compilation(
+        r#"
         module app;
 
         const COUNT: usize = 3;
@@ -287,9 +289,14 @@ fn repeated_arrays_check_and_infer_constant_counts_in_their_lexical_context() {
 
             let outer: [i32; 3] = [7; LOCAL];
         }
-    "#);
+    "#,
+    );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     let lowered = crate::test_support::source_function_lowering(&compilation, "main");
 
@@ -347,11 +354,7 @@ fn repeated_array_construction_inputs_receive_element_context_before_count_facts
 
     let lowered = crate::test_support::source_function_lowering(&compilation, "main");
 
-    assert!(
-        lowered.diagnostics().is_empty(),
-        "{:#?}",
-        lowered.diagnostics()
-    );
+    assert!(lowered.diagnostics().is_empty(), "{:#?}", lowered.diagnostics());
 }
 
 #[test]
@@ -378,7 +381,8 @@ fn repeated_array_construction_inputs_still_check_the_count() {
 #[test]
 fn repeated_arrays_reject_counts_that_disagree_with_the_destination() {
     for count in ["3", "COUNT", "count()"] {
-        let source = format!(r#"
+        let source = format!(
+            r#"
             module app;
 
             const COUNT: usize = 3;
@@ -392,12 +396,14 @@ fn repeated_arrays_reject_counts_that_disagree_with_the_destination() {
             {{
                 let values: [i32; 2] = [7; {count}];
             }}
-        "#);
+        "#
+        );
 
         let compilation = compilation(&source);
 
         assert_goal_state_diagnostic_kind(
-            compilation.check_diagnostics(), DiagnosticKind::CheckingIncompatibleExpressionType,
+            compilation.check_diagnostics(),
+            DiagnosticKind::CheckingIncompatibleExpressionType,
         );
     }
 }
@@ -425,13 +431,17 @@ fn repeated_arrays_reject_runtime_counts_despite_a_fixed_destination() {
     ] {
         let compilation = compilation(source);
 
-        assert_goal_state_diagnostic_kind(compilation.check_diagnostics(), DiagnosticKind::CheckingInvalidConstantExpression);
+        assert_goal_state_diagnostic_kind(
+            compilation.check_diagnostics(),
+            DiagnosticKind::CheckingInvalidConstantExpression,
+        );
     }
 }
 
 #[test]
 fn repeated_arrays_initialize_checked_constant_templates() {
-    let compilation = compilation(r#"
+    let compilation = compilation(
+        r#"
         module app;
 
         const COUNT: usize = 3;
@@ -460,40 +470,55 @@ fn repeated_arrays_initialize_checked_constant_templates() {
         {
             assert(FIRST == 7);
         }
-    "#);
+    "#,
+    );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]
 fn repeated_arrays_reject_invalid_count_types_and_representations() {
     for count in ["true", "-1", "18446744073709551616"] {
-        let compilation = compilation(&format!(r#"
+        let compilation = compilation(&format!(
+            r#"
             module app;
 
             func main()
             {{
                 let values: [i32; 3] = [7; {count}];
             }}
-        "#));
+        "#
+        ));
 
-        assert!(compilation.check_diagnostics().has_errors(), "invalid count {count} must be rejected");
+        assert!(
+            compilation.check_diagnostics().has_errors(),
+            "invalid count {count} must be rejected"
+        );
     }
 }
 
 #[test]
 fn repeated_arrays_preserve_recovery_for_incomplete_counts() {
     for expression in ["[7;]", "[; 3]", "[7; unknown]"] {
-        let compilation = compilation(&format!(r#"
+        let compilation = compilation(&format!(
+            r#"
             module app;
 
             func main()
             {{
                 let values: [i32; 3] = {expression};
             }}
-        "#));
+        "#
+        ));
 
-        assert!(compilation.check_diagnostics().has_errors(), "{expression} must retain its source error");
+        assert!(
+            compilation.check_diagnostics().has_errors(),
+            "{expression} must retain its source error"
+        );
     }
 }
 
@@ -523,7 +548,11 @@ fn repeated_arrays_do_not_execute_count_calls_in_the_runtime_contract() {
         "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]
@@ -547,7 +576,8 @@ fn repeated_arrays_reject_counts_that_return_from_the_enclosing_function() {
     );
 
     assert_goal_state_diagnostic_kind(
-        compilation.check_diagnostics(), DiagnosticKind::CheckingInvalidConstantExpression,
+        compilation.check_diagnostics(),
+        DiagnosticKind::CheckingInvalidConstantExpression,
     );
 }
 
@@ -619,7 +649,11 @@ fn repeated_arrays_check_inline_pattern_counts() {
 
         let compilation = compilation(&source);
 
-        assert!(compilation.check_diagnostics().is_empty(), "{count}: {:#?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{count}: {:#?}",
+            compilation.check_diagnostics()
+        );
 
         let lowered = crate::test_support::source_function_lowering(&compilation, "main");
 
@@ -659,7 +693,11 @@ fn repeated_arrays_check_patterns_in_local_constant_dependencies() {
         "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]
@@ -694,5 +732,9 @@ fn repeated_arrays_check_patterns_in_named_counts_and_type_extents() {
         "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 }

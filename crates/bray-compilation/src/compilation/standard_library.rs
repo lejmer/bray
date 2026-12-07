@@ -1,13 +1,11 @@
 use bray_compiler_known::{COMPILER_KNOWN_CATALOG, RecognizedStandardLibraryScopeId};
 use bray_symbols::{
-    AnySymbolId, ModuleOwnerId, ModulePathKey, PackageSymbolId,
-    RecognizedStandardLibraryDeclarations, SymbolGraph,
+    AnySymbolId, ModuleOwnerId, ModulePathKey, PackageSymbolId, RecognizedStandardLibraryDeclarations, SymbolGraph,
 };
 
 use bray_binder::BindingQueryContext;
 use bray_bound_tree::{
-    BoundReferenceTarget, ConstructionInputId, ConstructionTarget, SelectedConstruction,
-    SelectedConstructionInput,
+    BoundReferenceTarget, ConstructionInputId, ConstructionTarget, SelectedConstruction, SelectedConstructionInput,
 };
 use bray_checker::{ExecutionCondition, ImplementationHookResolution, TrustedCallContract};
 
@@ -38,8 +36,8 @@ impl ImportedStandardLibraryRecognition {
         &self,
         symbol: AnySymbolId,
     ) -> Option<ImplementationHookResolution> {
-        let descriptor = COMPILER_KNOWN_CATALOG
-            .recognized_standard_library_declaration(self.all.descriptor(symbol)?)?;
+        let descriptor =
+            COMPILER_KNOWN_CATALOG.recognized_standard_library_declaration(self.all.descriptor(symbol)?)?;
 
         Some(ImplementationHookResolution::new(
             descriptor.implementation_hook()?,
@@ -76,14 +74,10 @@ impl Compilation {
             return Ok(None);
         }
 
-        let arguments = self
-            .semantic_value_store()?
-            .generic_substitution_data(substitution);
+        let arguments = self.semantic_value_store()?.generic_substitution_data(substitution);
 
         let [binding] = arguments.bindings() else {
-            panic!(
-                "recognized RawBuffer {definition:?} requires exactly one type argument, got {arguments:?}"
-            );
+            panic!("recognized RawBuffer {definition:?} requires exactly one type argument, got {arguments:?}");
         };
 
         let bray_symbols::GenericArgument::Type(element) = binding.argument() else {
@@ -105,8 +99,7 @@ impl Compilation {
 
         let context = self.binding_context(cancellation)?;
 
-        let allocation =
-            recognized_declaration(&context, structure.into(), "StandardRawAllocation")?;
+        let allocation = recognized_declaration(&context, structure.into(), "StandardRawAllocation")?;
 
         let buffer = recognized_declaration(&context, structure.into(), "StandardRawBuffer")?;
 
@@ -114,10 +107,7 @@ impl Compilation {
             return Ok(None);
         }
 
-        let mut contract = TrustedCallContract {
-            completes: true,
-            ..Default::default()
-        };
+        let mut contract = TrustedCallContract { completes: true, ..Default::default() };
 
         let mut fields = std::collections::BTreeMap::new();
 
@@ -155,15 +145,15 @@ impl Compilation {
 
                 contract.arguments.insert(reference, site);
 
-                if let Some(name) = context
-                    .member_name((*field).into())
-                    .map_err(binding_query_error)?
-                {
+                if let Some(name) = context.member_name((*field).into()).map_err(binding_query_error)? {
                     if name.as_str() == "pointer" {
                         contract.transferred_inputs.push(reference);
                     }
 
-                    fields.insert(name.as_str(), ExecutionCondition::new(bray_checker::ExecutionConditionKind::Input(reference.into())));
+                    fields.insert(
+                        name.as_str(),
+                        ExecutionCondition::new(bray_checker::ExecutionConditionKind::Input(reference.into())),
+                    );
                 }
             }
         }
@@ -203,9 +193,13 @@ impl Compilation {
 
             let substitution = storage_contract_substitution(&context, symbol.into(), generic)?;
 
-            Ok(ExecutionCondition::new(bray_checker::ExecutionConditionKind::Trusted(std::sync::Arc::new(
-                ExecutionCondition::new(bray_checker::ExecutionConditionKind::Predicate(symbol.into(), substitution, arguments.into())),
-            ))))
+            Ok(ExecutionCondition::new(bray_checker::ExecutionConditionKind::Trusted(
+                std::sync::Arc::new(ExecutionCondition::new(bray_checker::ExecutionConditionKind::Predicate(
+                    symbol.into(),
+                    substitution,
+                    arguments.into(),
+                ))),
+            )))
         };
 
         if allocation {
@@ -221,9 +215,7 @@ impl Compilation {
                 vec![pointer.clone(), bytes.clone(), align.clone()],
             )?);
         } else {
-            let (Some(capacity), Some(initialized)) =
-                (fields.get("capacity"), fields.get("initialized"))
-            else {
+            let (Some(capacity), Some(initialized)) = (fields.get("capacity"), fields.get("initialized")) else {
                 contract.requirements.push(ExecutionCondition::unknown());
 
                 return Ok(Some(contract));
@@ -237,9 +229,8 @@ impl Compilation {
             let usize = self.compiler_known_type(bray_compiler_known::RepresentationRole::ScalarUsize)?;
 
             let layout_query = |name: &str| -> Result<_, FactQueryError> {
-                let bray_symbols::MemberLookupResult::Found(symbol) = context
-                    .lookup_member(owner, name)
-                    .map_err(binding_query_error)?
+                let bray_symbols::MemberLookupResult::Found(symbol) =
+                    context.lookup_member(owner, name).map_err(binding_query_error)?
                 else {
                     return Ok(ExecutionCondition::unknown());
                 };
@@ -264,22 +255,10 @@ impl Compilation {
             ));
 
             contract.requirements.extend([
-                predicate(
-                    "OwnedAllocation",
-                    &[],
-                    vec![pointer.clone(), bytes, layout_query("align_of")?],
-                )?,
-                predicate(
-                    "ValidWrite",
-                    &arguments,
-                    vec![pointer.clone(), capacity.clone()],
-                )?,
+                predicate("OwnedAllocation", &[], vec![pointer.clone(), bytes, layout_query("align_of")?])?,
+                predicate("ValidWrite", &arguments, vec![pointer.clone(), capacity.clone()])?,
                 predicate("AlignedFor", &arguments, vec![pointer.clone()])?,
-                predicate(
-                    "InitializedRangeAs",
-                    &arguments,
-                    vec![pointer.clone(), initialized.clone()],
-                )?,
+                predicate("InitializedRangeAs", &arguments, vec![pointer.clone(), initialized.clone()])?,
                 ExecutionCondition::new(bray_checker::ExecutionConditionKind::Operation(
                     bray_bound_tree::BoundOperator::LessEqual,
                     vec![initialized.clone(), capacity.clone()].into(),
@@ -324,12 +303,8 @@ fn storage_contract_substitution(
     let owner = bray_symbols::GenericOwnerId::try_new(symbol)
         .expect("storage contract declaration owns its generic parameters");
 
-    let substitution = bray_symbols::GenericSubstitutionData::try_new(
-        owner,
-        parameters,
-        arguments.iter().copied(),
-    )
-    .expect("closed storage contract has its declared generic arity");
+    let substitution = bray_symbols::GenericSubstitutionData::try_new(owner, parameters, arguments.iter().copied())
+        .expect("closed storage contract has its declared generic arity");
 
     context
         .semantic_values()
@@ -349,9 +324,7 @@ pub(super) fn recognized_declaration(
         .recognized_standard_library_declaration_by_key(&key)
         .expect("recognized declaration is present");
 
-    let bray_compiler_known::RecognizedStandardLibraryDeclarationOwner::Scope(scope) =
-        descriptor.owner()
-    else {
+    let bray_compiler_known::RecognizedStandardLibraryDeclarationOwner::Scope(scope) = descriptor.owner() else {
         unreachable!("recognized declaration belongs directly to its standard-library scope");
     };
 
@@ -366,10 +339,7 @@ pub(super) fn recognized_declaration(
 
     Ok(match symbol_key.data() {
         bray_symbols::SymbolKeyData::SourceDeclaration { owner, .. } => {
-            context
-                .compilation()
-                .package_source_authority()
-                .is_standard_library()
+            context.compilation().package_source_authority().is_standard_library()
                 && context
                     .member_name(symbol)
                     .map_err(binding_query_error)?
@@ -378,9 +348,7 @@ pub(super) fn recognized_declaration(
                 && matches!(owner.data(), bray_symbols::SymbolKeyData::Module { owner: bray_symbols::SymbolRootKey::Package(package), path: module } if package.as_str() == bray_standard_library::PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY && module.segments().eq(path.segments()))
         }
         bray_symbols::SymbolKeyData::External(key) => {
-            if key.package_identity().as_str()
-                != bray_standard_library::PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY
-            {
+            if key.package_identity().as_str() != bray_standard_library::PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY {
                 return Ok(false);
             }
 

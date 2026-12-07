@@ -98,9 +98,7 @@ impl DiagnosticLayoutProblem {
             Self::TagRequiresUnion => "tag_requires_union",
             Self::CUnionRequiresTag => "c_union_requires_tag",
             Self::OpaqueSizeRequiresBodylessStruct => "opaque_size_requires_bodyless_struct",
-            Self::BodylessStructRequiresSizeAndAlignment => {
-                "bodyless_struct_requires_size_and_alignment"
-            }
+            Self::BodylessStructRequiresSizeAndAlignment => "bodyless_struct_requires_size_and_alignment",
             Self::OpaqueStorageRequiresStableOrC => "opaque_storage_requires_stable_or_c",
             Self::OpaqueSizeNotAligned { .. } => "opaque_size_not_aligned",
             Self::TaglessUnionRequiresCLayout => "tagless_union_requires_c_layout",
@@ -195,9 +193,7 @@ impl DiagnosticCopyContractProblem {
         match self {
             Self::LifecycleBehavior => "lifecycle_behavior",
             Self::UnexpectedArguments { .. } => "unexpected_arguments",
-            Self::ConditionalMembersRequireGenericType => {
-                "conditional_members_require_generic_type"
-            }
+            Self::ConditionalMembersRequireGenericType => "conditional_members_require_generic_type",
             Self::NonCopyableMember => "non_copyable_member",
         }
     }
@@ -224,18 +220,12 @@ impl DiagnosticStoredTypeProblem {
     /// Returns the stable problem category key.
     pub const fn category(self) -> &'static str {
         match self {
-            Self::FlexibleArrayRequiresFinalCStructField => {
-                "flexible_array_requires_final_c_struct_field"
-            }
-            Self::FlexibleArrayElementRequiresPlainCStorage => {
-                "flexible_array_element_requires_plain_c_storage"
-            }
+            Self::FlexibleArrayRequiresFinalCStructField => "flexible_array_requires_final_c_struct_field",
+            Self::FlexibleArrayElementRequiresPlainCStorage => "flexible_array_element_requires_plain_c_storage",
             Self::Slice => "slice",
             Self::TraitView => "trait_view",
             Self::ContextualSelf => "contextual_self",
-            Self::ReferencedTypeHasNoFiniteRepresentation => {
-                "referenced_type_has_no_finite_representation"
-            }
+            Self::ReferencedTypeHasNoFiniteRepresentation => "referenced_type_has_no_finite_representation",
         }
     }
 }

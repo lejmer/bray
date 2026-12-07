@@ -5,10 +5,10 @@ use bray_source::TextSize;
 
 use super::{
     AnonymousCallableParameterSymbol, AnonymousCallableParameterSymbolId, AnonymousCallableSymbol,
-    AnonymousCallableSymbolId, AnyLocalSymbolId, LocalBindingSymbol, LocalBindingSymbolId,
-    LocalConstantSymbol, LocalConstantSymbolId, LocalScope, LocalScopeBoundary, LocalScopeId,
-    LocalSymbolBuildError, LocalSymbolKey, LocalSymbolRegionId, LocalSymbolRegionKey,
-    LocalSymbolSnapshot, PostconditionResultSymbol, PostconditionResultSymbolId,
+    AnonymousCallableSymbolId, AnyLocalSymbolId, LocalBindingSymbol, LocalBindingSymbolId, LocalConstantSymbol,
+    LocalConstantSymbolId, LocalScope, LocalScopeBoundary, LocalScopeId, LocalSymbolBuildError, LocalSymbolKey,
+    LocalSymbolRegionId, LocalSymbolRegionKey, LocalSymbolSnapshot, PostconditionResultSymbol,
+    PostconditionResultSymbolId,
 };
 use crate::{AnySymbolId, SymbolKind, SymbolName, SymbolOrdinal};
 
@@ -41,10 +41,20 @@ impl PendingScope {
 
 #[derive(Debug)]
 enum LocalSymbolMutation {
-    LocalName { scope: usize, name: SymbolName },
-    SurfaceName { scope: usize, name: SymbolName },
-    AnonymousParameter { callable: usize },
-    PostconditionResult { scope: usize },
+    LocalName {
+        scope: usize,
+        name: SymbolName,
+    },
+    SurfaceName {
+        scope: usize,
+        name: SymbolName,
+    },
+    AnonymousParameter {
+        callable: usize,
+    },
+    PostconditionResult {
+        scope: usize,
+    },
 }
 
 /// A checkpoint in one local-symbol builder.
@@ -109,17 +119,11 @@ impl LocalSymbolSnapshotBuilder {
     ) -> Result<LocalScopeId, LocalSymbolBuildError> {
         match (boundary, parent) {
             (LocalScopeBoundary::Root, Some(_)) => {
-                panic!(
-                    "local symbol construction: root scope has a parent in {:?}",
-                    self.region
-                );
+                panic!("local symbol construction: root scope has a parent in {:?}", self.region);
             }
             (LocalScopeBoundary::Root, None) if self.scopes.is_empty() => {}
             (LocalScopeBoundary::Root, None) => {
-                panic!(
-                    "local symbol construction: root scope already exists in {:?}",
-                    self.region
-                );
+                panic!("local symbol construction: root scope already exists in {:?}", self.region);
             }
             (_, None) => panic!("non-root scope requires a parent in {:?}", self.region),
             (_, Some(parent)) => {
@@ -157,8 +161,7 @@ impl LocalSymbolSnapshotBuilder {
         let key = local_key(&self.key, SymbolKind::LocalBinding, anchors, ordinal);
         let id = LocalBindingSymbolId::new(self.region, checked_slot(self.bindings.len())?);
 
-        self.bindings
-            .push(LocalBindingSymbol::new(id, key, scope, name, is_recovered));
+        self.bindings.push(LocalBindingSymbol::new(id, key, scope, name, is_recovered));
 
         Ok(id)
     }
@@ -214,10 +217,7 @@ impl LocalSymbolSnapshotBuilder {
 
         let key = local_key(&self.key, SymbolKind::AnonymousCallable, anchors, ordinal);
 
-        let id = AnonymousCallableSymbolId::new(
-            self.region,
-            checked_slot(self.anonymous_callables.len())?,
-        );
+        let id = AnonymousCallableSymbolId::new(self.region, checked_slot(self.anonymous_callables.len())?);
 
         self.anonymous_callables.push(AnonymousCallableSymbol::new(
             id,
@@ -262,41 +262,30 @@ impl LocalSymbolSnapshotBuilder {
             );
         }
 
-        let key = local_key(
-            &self.key,
-            SymbolKind::AnonymousCallableParameter,
-            anchors,
-            Some(ordinal),
-        );
+        let key = local_key(&self.key, SymbolKind::AnonymousCallableParameter, anchors, Some(ordinal));
 
-        let id = AnonymousCallableParameterSymbolId::new(
-            self.region,
-            checked_slot(self.anonymous_parameters.len())?,
-        );
+        let id = AnonymousCallableParameterSymbolId::new(self.region, checked_slot(self.anonymous_parameters.len())?);
 
         let parameters = self
             .anonymous_callable_parameters
             .get_mut(callable_index)
             .expect("local symbol invariant: anonymous callable must exist");
 
-        self.anonymous_parameters
-            .push(AnonymousCallableParameterSymbol::new(
-                id,
-                key,
-                callable,
-                scope,
-                name,
-                ordinal,
-                mode,
-                is_recovered,
-            ));
+        self.anonymous_parameters.push(AnonymousCallableParameterSymbol::new(
+            id,
+            key,
+            callable,
+            scope,
+            name,
+            ordinal,
+            mode,
+            is_recovered,
+        ));
 
         parameters.push(id);
 
         self.mutations
-            .push(LocalSymbolMutation::AnonymousParameter {
-                callable: callable_index,
-            });
+            .push(LocalSymbolMutation::AnonymousParameter { callable: callable_index });
 
         Ok(id)
     }
@@ -311,16 +300,10 @@ impl LocalSymbolSnapshotBuilder {
     ) -> Result<PostconditionResultSymbolId, LocalSymbolBuildError> {
         let scope_index = self.checked_scope_index(scope);
 
-        let scope_record = self
-            .scopes
-            .get(scope_index)
-            .expect("local symbol invariant: scope must exist");
+        let scope_record = self.scopes.get(scope_index).expect("local symbol invariant: scope must exist");
 
         if scope_record.boundary != LocalScopeBoundary::Contract {
-            panic!(
-                "local symbol construction invariant: InvalidScopeBoundary in {:?}",
-                self.region
-            );
+            panic!("local symbol construction invariant: InvalidScopeBoundary in {:?}", self.region);
         }
 
         if scope_record.postcondition_result.is_some() {
@@ -330,28 +313,14 @@ impl LocalSymbolSnapshotBuilder {
             );
         }
 
-        let key = local_key(
-            &self.key,
-            SymbolKind::PostconditionResult,
-            [syntax],
-            ordinal,
-        );
+        let key = local_key(&self.key, SymbolKind::PostconditionResult, [syntax], ordinal);
 
-        let id = PostconditionResultSymbolId::new(
-            self.region,
-            checked_slot(self.postcondition_results.len())?,
-        );
+        let id = PostconditionResultSymbolId::new(self.region, checked_slot(self.postcondition_results.len())?);
 
         let scope_record = &mut self.scopes[scope_index];
 
         self.postcondition_results
-            .push(PostconditionResultSymbol::new(
-                id,
-                key,
-                scope,
-                syntax,
-                is_recovered,
-            ));
+            .push(PostconditionResultSymbol::new(id, key, scope, syntax, is_recovered));
 
         scope_record.postcondition_result = Some(id);
 
@@ -386,25 +355,14 @@ impl LocalSymbolSnapshotBuilder {
 
         let scope_record = &mut self.scopes[scope_index];
 
-        scope_record
-            .local_names
-            .entry(name)
-            .or_default()
-            .push(symbol);
+        scope_record.local_names.entry(name).or_default().push(symbol);
 
-        self.mutations.push(LocalSymbolMutation::LocalName {
-            scope: scope_index,
-            name: mutation_name,
-        });
+        self.mutations
+            .push(LocalSymbolMutation::LocalName { scope: scope_index, name: mutation_name });
     }
 
     /// Inserts a declaration-surface symbol into one scope's ordinary-name index.
-    pub fn insert_surface_name(
-        &mut self,
-        scope: LocalScopeId,
-        name: SymbolName,
-        symbol: AnySymbolId,
-    ) {
+    pub fn insert_surface_name(&mut self, scope: LocalScopeId, name: SymbolName, symbol: AnySymbolId) {
         let scope_index = self.checked_scope_index(scope);
 
         // The scope index and rollback trail independently own the immutable shared name.
@@ -412,16 +370,10 @@ impl LocalSymbolSnapshotBuilder {
 
         let scope_record = &mut self.scopes[scope_index];
 
-        scope_record
-            .surface_names
-            .entry(name)
-            .or_default()
-            .push(symbol);
+        scope_record.surface_names.entry(name).or_default().push(symbol);
 
-        self.mutations.push(LocalSymbolMutation::SurfaceName {
-            scope: scope_index,
-            name: mutation_name,
-        });
+        self.mutations
+            .push(LocalSymbolMutation::SurfaceName { scope: scope_index, name: mutation_name });
     }
 
     /// Returns the current lexical parent of one scope.
@@ -455,31 +407,19 @@ impl LocalSymbolSnapshotBuilder {
         match symbol {
             AnyLocalSymbolId::Binding(id) => self
                 .bindings
-                .get(
-                    id.to_index()
-                        .expect("local symbol invariant: local symbol must exist"),
-                )
+                .get(id.to_index().expect("local symbol invariant: local symbol must exist"))
                 .map(LocalBindingSymbol::is_recovered),
             AnyLocalSymbolId::Constant(id) => self
                 .constants
-                .get(
-                    id.to_index()
-                        .expect("local symbol invariant: local symbol must exist"),
-                )
+                .get(id.to_index().expect("local symbol invariant: local symbol must exist"))
                 .map(LocalConstantSymbol::is_recovered),
             AnyLocalSymbolId::AnonymousCallableParameter(id) => self
                 .anonymous_parameters
-                .get(
-                    id.to_index()
-                        .expect("local symbol invariant: local symbol must exist"),
-                )
+                .get(id.to_index().expect("local symbol invariant: local symbol must exist"))
                 .map(AnonymousCallableParameterSymbol::is_recovered),
             AnyLocalSymbolId::PostconditionResult(id) => self
                 .postcondition_results
-                .get(
-                    id.to_index()
-                        .expect("local symbol invariant: local symbol must exist"),
-                )
+                .get(id.to_index().expect("local symbol invariant: local symbol must exist"))
                 .map(PostconditionResultSymbol::is_recovered),
             AnyLocalSymbolId::AnonymousCallable(_) => None,
         }
@@ -498,38 +438,23 @@ impl LocalSymbolSnapshotBuilder {
         let anchor = match symbol {
             AnyLocalSymbolId::Binding(id) => self
                 .bindings
-                .get(
-                    id.to_index()
-                        .expect("local symbol invariant: local symbol must exist"),
-                )
+                .get(id.to_index().expect("local symbol invariant: local symbol must exist"))
                 .and_then(|symbol| symbol.key().anchors().first().copied()),
             AnyLocalSymbolId::Constant(id) => self
                 .constants
-                .get(
-                    id.to_index()
-                        .expect("local symbol invariant: local symbol must exist"),
-                )
+                .get(id.to_index().expect("local symbol invariant: local symbol must exist"))
                 .and_then(|symbol| symbol.key().anchors().first().copied()),
             AnyLocalSymbolId::AnonymousCallable(id) => self
                 .anonymous_callables
-                .get(
-                    id.to_index()
-                        .expect("local symbol invariant: local symbol must exist"),
-                )
+                .get(id.to_index().expect("local symbol invariant: local symbol must exist"))
                 .and_then(|symbol| symbol.key().anchors().first().copied()),
             AnyLocalSymbolId::AnonymousCallableParameter(id) => self
                 .anonymous_parameters
-                .get(
-                    id.to_index()
-                        .expect("local symbol invariant: local symbol must exist"),
-                )
+                .get(id.to_index().expect("local symbol invariant: local symbol must exist"))
                 .and_then(|symbol| symbol.key().anchors().first().copied()),
             AnyLocalSymbolId::PostconditionResult(id) => self
                 .postcondition_results
-                .get(
-                    id.to_index()
-                        .expect("local symbol invariant: local symbol must exist"),
-                )
+                .get(id.to_index().expect("local symbol invariant: local symbol must exist"))
                 .map(PostconditionResultSymbol::syntax_anchor),
         };
 
@@ -601,34 +526,24 @@ impl LocalSymbolSnapshotBuilder {
         self.bindings.truncate(checkpoint.bindings);
         self.constants.truncate(checkpoint.constants);
 
-        self.anonymous_callables
-            .truncate(checkpoint.anonymous_callables);
+        self.anonymous_callables.truncate(checkpoint.anonymous_callables);
 
-        self.anonymous_callable_parameters
-            .truncate(checkpoint.anonymous_callables);
+        self.anonymous_callable_parameters.truncate(checkpoint.anonymous_callables);
 
-        self.anonymous_parameters
-            .truncate(checkpoint.anonymous_parameters);
+        self.anonymous_parameters.truncate(checkpoint.anonymous_parameters);
 
-        self.postcondition_results
-            .truncate(checkpoint.postcondition_results);
+        self.postcondition_results.truncate(checkpoint.postcondition_results);
 
         self.anonymous_callable_scopes.clear();
 
-        self.anonymous_callable_scopes.extend(
-            self.anonymous_callables
-                .iter()
-                .map(AnonymousCallableSymbol::callable_scope),
-        );
+        self.anonymous_callable_scopes
+            .extend(self.anonymous_callables.iter().map(AnonymousCallableSymbol::callable_scope));
     }
 
     /// Completes the local-symbol snapshot. Panics if no root scope was created.
     pub fn finish(self) -> LocalSymbolSnapshot {
         if self.scopes.is_empty() {
-            panic!(
-                "local symbol construction: root scope is absent in {:?}",
-                self.region
-            );
+            panic!("local symbol construction: root scope is absent in {:?}", self.region);
         }
 
         let scopes = self
@@ -659,11 +574,7 @@ impl LocalSymbolSnapshotBuilder {
     }
 
     fn checked_scope_index(&self, id: LocalScopeId) -> usize {
-        assert_eq!(
-            id.region(),
-            self.region,
-            "scope {id:?} belongs to another region"
-        );
+        assert_eq!(id.region(), self.region, "scope {id:?} belongs to another region");
 
         id.to_index().expect("local scope index must fit the host")
     }
@@ -672,10 +583,7 @@ impl LocalSymbolSnapshotBuilder {
         &self.scopes[self.checked_scope_index(id)]
     }
 
-    fn checked_anonymous_callable(
-        &self,
-        id: AnonymousCallableSymbolId,
-    ) -> (usize, &AnonymousCallableSymbol) {
+    fn checked_anonymous_callable(&self, id: AnonymousCallableSymbolId) -> (usize, &AnonymousCallableSymbol) {
         if id.region() != self.region {
             panic!(
                 "local symbol construction: symbol belongs to a foreign region in {:?}",
@@ -684,10 +592,7 @@ impl LocalSymbolSnapshotBuilder {
         }
 
         let Some(index) = id.to_index() else {
-            panic!(
-                "local symbol construction: anonymous callable is absent in {:?}",
-                self.region
-            );
+            panic!("local symbol construction: anonymous callable is absent in {:?}", self.region);
         };
 
         let callable = self
@@ -728,9 +633,7 @@ impl LocalSymbolSnapshotBuilder {
                         .expect("local symbol invariant: symbol must have an ordinary name"),
                 )
                 .map(|record| (record.scope(), record.name())),
-            AnyLocalSymbolId::AnonymousCallable(_) | AnyLocalSymbolId::PostconditionResult(_) => {
-                None
-            }
+            AnyLocalSymbolId::AnonymousCallable(_) | AnyLocalSymbolId::PostconditionResult(_) => None,
         }
         .expect("local symbol invariant: symbol must have an ordinary name")
     }
@@ -775,19 +678,16 @@ fn rollback_name_entry<I>(index: &mut BTreeMap<SymbolName, Vec<I>>, name: &Symbo
 
 #[cfg(test)]
 mod tests {
-    use bray_declarations::{
-        SyntaxAnchor, discover_source_unit_declarations, merge_declaration_chunks,
-    };
+    use bray_declarations::{SyntaxAnchor, discover_source_unit_declarations, merge_declaration_chunks};
     use bray_source::TextSize;
     use bray_testing::{test_source_at, test_source_store};
 
     use super::LocalSymbolSnapshotBuilder;
     use crate::{
-        AnonymousCallableParameterSymbolId, AnonymousCallableSymbolId, AnyLocalSymbolId,
-        AnySymbolId, LocalBindingSymbolId, LocalScopeBoundary, LocalScopeId, LocalSymbolRegionId,
-        LocalSymbolRegionKey, LocalSymbolRegionRole, LocalSymbolSnapshot, PackageIdentity,
-        PostconditionResultSymbolId, SymbolGraph, SymbolKey, SymbolName, SymbolOrdinal,
-        SymbolOrigin,
+        AnonymousCallableParameterSymbolId, AnonymousCallableSymbolId, AnyLocalSymbolId, AnySymbolId,
+        LocalBindingSymbolId, LocalScopeBoundary, LocalScopeId, LocalSymbolRegionId, LocalSymbolRegionKey,
+        LocalSymbolRegionRole, LocalSymbolSnapshot, PackageIdentity, PostconditionResultSymbolId, SymbolGraph,
+        SymbolKey, SymbolName, SymbolOrdinal, SymbolOrigin,
     };
 
     #[test]
@@ -801,16 +701,11 @@ mod tests {
         let first = binding(&mut builder, block, "value", syntax, 0, false);
         let duplicate = binding(&mut builder, block, "value", syntax, 1, true);
 
-        let constant = match builder.push_constant(
-            block,
-            symbol_name("limit"),
-            [syntax],
-            Some(SymbolOrdinal::new(0)),
-            false,
-        ) {
-            Ok(constant) => constant,
-            Err(error) => panic!("test local constant must build: {error:?}"),
-        };
+        let constant =
+            match builder.push_constant(block, symbol_name("limit"), [syntax], Some(SymbolOrdinal::new(0)), false) {
+                Ok(constant) => constant,
+                Err(error) => panic!("test local constant must build: {error:?}"),
+            };
 
         builder.insert_local_name(block, first.into());
         builder.insert_local_name(block, duplicate.into());
@@ -834,16 +729,9 @@ mod tests {
             ]
         );
 
-        assert!(
-            snapshot
-                .binding(duplicate)
-                .is_some_and(|symbol| symbol.is_recovered())
-        );
+        assert!(snapshot.binding(duplicate).is_some_and(|symbol| symbol.is_recovered()));
 
-        assert_eq!(
-            block_scope.local_symbols_named("limit"),
-            &[AnyLocalSymbolId::from(constant)]
-        );
+        assert_eq!(block_scope.local_symbols_named("limit"), &[AnyLocalSymbolId::from(constant)]);
 
         assert!(snapshot.constant(constant).is_some());
 
@@ -851,9 +739,7 @@ mod tests {
         assert_eq!(snapshot.syntax_anchor(constant.into()), Some(syntax));
 
         assert_eq!(
-            snapshot
-                .scope(root)
-                .map(|scope| scope.surface_symbols_named("surface")),
+            snapshot.scope(root).map(|scope| scope.surface_symbols_named("surface")),
             Some(&[surface_symbol][..])
         );
     }
@@ -866,23 +752,13 @@ mod tests {
 
         let root = scope(&mut builder, None, LocalScopeBoundary::Root, syntax);
 
-        let callable_scope = scope(
-            &mut builder,
-            Some(root),
-            LocalScopeBoundary::Callable,
-            syntax,
-        );
+        let callable_scope = scope(&mut builder, Some(root), LocalScopeBoundary::Callable, syntax);
 
-        let callable = match builder.push_anonymous_callable(
-            root,
-            callable_scope,
-            [syntax],
-            Some(SymbolOrdinal::new(0)),
-            false,
-        ) {
-            Ok(callable) => callable,
-            Err(error) => panic!("test anonymous callable must build: {error:?}"),
-        };
+        let callable =
+            match builder.push_anonymous_callable(root, callable_scope, [syntax], Some(SymbolOrdinal::new(0)), false) {
+                Ok(callable) => callable,
+                Err(error) => panic!("test anonymous callable must build: {error:?}"),
+            };
 
         let parameter = match builder.push_anonymous_parameter(
             callable,
@@ -899,12 +775,7 @@ mod tests {
 
         builder.insert_local_name(callable_scope, parameter.into());
 
-        let contract_scope = scope(
-            &mut builder,
-            Some(callable_scope),
-            LocalScopeBoundary::Contract,
-            syntax,
-        );
+        let contract_scope = scope(&mut builder, Some(callable_scope), LocalScopeBoundary::Contract, syntax);
 
         let result = match builder.push_postcondition_result(contract_scope, syntax, None, false) {
             Ok(result) => result,
@@ -925,37 +796,27 @@ mod tests {
         let snapshot = finish(builder);
 
         assert_eq!(
-            snapshot
-                .anonymous_parameter(parameter)
-                .map(|item| item.callable()),
+            snapshot.anonymous_parameter(parameter).map(|item| item.callable()),
             Some(callable)
         );
 
         assert_eq!(
-            snapshot
-                .anonymous_parameter(parameter)
-                .map(|item| item.ordinal()),
+            snapshot.anonymous_parameter(parameter).map(|item| item.ordinal()),
             Some(SymbolOrdinal::new(0))
         );
 
         assert_eq!(
-            snapshot
-                .anonymous_callable(callable)
-                .map(|item| item.parameters()),
+            snapshot.anonymous_callable(callable).map(|item| item.parameters()),
             Some(&[parameter][..])
         );
 
         assert_eq!(
-            snapshot
-                .anonymous_callable(callable)
-                .map(|item| item.callable_scope()),
+            snapshot.anonymous_callable(callable).map(|item| item.callable_scope()),
             Some(callable_scope)
         );
 
         assert_eq!(
-            snapshot
-                .scope(contract_scope)
-                .and_then(|scope| scope.postcondition_result()),
+            snapshot.scope(contract_scope).and_then(|scope| scope.postcondition_result()),
             Some(result)
         );
 
@@ -974,49 +835,24 @@ mod tests {
 
         let root = scope(&mut builder, None, LocalScopeBoundary::Root, syntax);
 
-        let callable_scope = scope(
-            &mut builder,
-            Some(root),
-            LocalScopeBoundary::Callable,
-            syntax,
-        );
+        let callable_scope = scope(&mut builder, Some(root), LocalScopeBoundary::Callable, syntax);
 
-        let unrelated_callable_scope = scope(
-            &mut builder,
-            Some(root),
-            LocalScopeBoundary::Callable,
-            syntax,
-        );
+        let unrelated_callable_scope = scope(&mut builder, Some(root), LocalScopeBoundary::Callable, syntax);
 
         let block_scope = scope(&mut builder, Some(root), LocalScopeBoundary::Block, syntax);
 
-        let wrong_parent_callable_scope = scope(
-            &mut builder,
-            Some(block_scope),
-            LocalScopeBoundary::Callable,
-            syntax,
-        );
+        let wrong_parent_callable_scope = scope(&mut builder, Some(block_scope), LocalScopeBoundary::Callable, syntax);
 
-        let callable = match builder.push_anonymous_callable(
-            root,
-            callable_scope,
-            [syntax],
-            Some(SymbolOrdinal::new(0)),
-            false,
-        ) {
-            Ok(callable) => callable,
-            Err(error) => panic!("test anonymous callable must build: {error:?}"),
-        };
+        let callable =
+            match builder.push_anonymous_callable(root, callable_scope, [syntax], Some(SymbolOrdinal::new(0)), false) {
+                Ok(callable) => callable,
+                Err(error) => panic!("test anonymous callable must build: {error:?}"),
+            };
 
         assert!(
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                let _ = builder.push_anonymous_callable(
-                    root,
-                    block_scope,
-                    [syntax],
-                    Some(SymbolOrdinal::new(1)),
-                    false,
-                );
+                let _ =
+                    builder.push_anonymous_callable(root, block_scope, [syntax], Some(SymbolOrdinal::new(1)), false);
             }))
             .is_err()
         );
@@ -1036,13 +872,8 @@ mod tests {
 
         assert!(
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                let _ = builder.push_anonymous_callable(
-                    root,
-                    callable_scope,
-                    [syntax],
-                    Some(SymbolOrdinal::new(3)),
-                    false,
-                );
+                let _ =
+                    builder.push_anonymous_callable(root, callable_scope, [syntax], Some(SymbolOrdinal::new(3)), false);
             }))
             .is_err()
         );
@@ -1087,8 +918,7 @@ mod tests {
         // Region keys contain shared immutable identity and syntax storage.
         let empty_snapshot_key = snapshot_key.clone();
 
-        let empty_builder =
-            LocalSymbolSnapshotBuilder::new(LocalSymbolRegionId::new(0), empty_snapshot_key);
+        let empty_builder = LocalSymbolSnapshotBuilder::new(LocalSymbolRegionId::new(0), empty_snapshot_key);
 
         assert!(
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -1097,8 +927,7 @@ mod tests {
             .is_err()
         );
 
-        let mut builder =
-            LocalSymbolSnapshotBuilder::new(LocalSymbolRegionId::new(1), snapshot_key);
+        let mut builder = LocalSymbolSnapshotBuilder::new(LocalSymbolRegionId::new(1), snapshot_key);
 
         assert!(
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -1123,25 +952,13 @@ mod tests {
             .is_err()
         );
 
-        let foreign_key = region_key(
-            SymbolKey::compiler_known_environment(),
-            SymbolOrdinal::new(2),
-            syntax,
-        );
+        let foreign_key = region_key(SymbolKey::compiler_known_environment(), SymbolOrdinal::new(2), syntax);
 
-        let mut foreign_builder =
-            LocalSymbolSnapshotBuilder::new(LocalSymbolRegionId::new(2), foreign_key);
+        let mut foreign_builder = LocalSymbolSnapshotBuilder::new(LocalSymbolRegionId::new(2), foreign_key);
 
         let foreign_root = scope(&mut foreign_builder, None, LocalScopeBoundary::Root, syntax);
 
-        let foreign_binding = binding(
-            &mut foreign_builder,
-            foreign_root,
-            "foreign",
-            syntax,
-            0,
-            false,
-        );
+        let foreign_binding = binding(&mut foreign_builder, foreign_root, "foreign", syntax, 0, false);
 
         assert!(
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -1216,10 +1033,7 @@ mod tests {
         let binding = binding(&mut first, root, "retained", syntax, 0, false);
 
         assert!(
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(
-                || first.rollback(second.checkpoint())
-            ))
-            .is_err()
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| first.rollback(second.checkpoint()))).is_err()
         );
 
         assert!(finish(first).binding(binding).is_some());
@@ -1233,35 +1047,19 @@ mod tests {
 
         let root = scope(&mut builder, None, LocalScopeBoundary::Root, syntax);
 
-        let callable_scope = scope(
-            &mut builder,
-            Some(root),
-            LocalScopeBoundary::Callable,
-            syntax,
-        );
+        let callable_scope = scope(&mut builder, Some(root), LocalScopeBoundary::Callable, syntax);
 
-        let contract_scope = scope(
-            &mut builder,
-            Some(callable_scope),
-            LocalScopeBoundary::Contract,
-            syntax,
-        );
+        let contract_scope = scope(&mut builder, Some(callable_scope), LocalScopeBoundary::Contract, syntax);
 
-        let callable = match builder.push_anonymous_callable(
-            root,
-            callable_scope,
-            [syntax],
-            Some(SymbolOrdinal::new(0)),
-            false,
-        ) {
-            Ok(callable) => callable,
-            Err(error) => panic!("test callable must build: {error:?}"),
-        };
+        let callable =
+            match builder.push_anonymous_callable(root, callable_scope, [syntax], Some(SymbolOrdinal::new(0)), false) {
+                Ok(callable) => callable,
+                Err(error) => panic!("test callable must build: {error:?}"),
+            };
 
         let checkpoint = builder.checkpoint();
 
-        let abandoned_parameter =
-            anonymous_parameter(&mut builder, callable, callable_scope, syntax);
+        let abandoned_parameter = anonymous_parameter(&mut builder, callable, callable_scope, syntax);
 
         let abandoned_result = postcondition_result(&mut builder, contract_scope, syntax);
 
@@ -1280,16 +1078,12 @@ mod tests {
         let snapshot = finish(builder);
 
         assert_eq!(
-            snapshot
-                .anonymous_callable(callable)
-                .map(|record| record.parameters()),
+            snapshot.anonymous_callable(callable).map(|record| record.parameters()),
             Some(&[reused_parameter][..])
         );
 
         assert_eq!(
-            snapshot
-                .scope(contract_scope)
-                .and_then(|scope| scope.postcondition_result()),
+            snapshot.scope(contract_scope).and_then(|scope| scope.postcondition_result()),
             Some(reused_result)
         );
     }
@@ -1341,17 +1135,8 @@ mod tests {
         (key, syntax, function.id().into())
     }
 
-    fn region_key(
-        owner: SymbolKey,
-        ordinal: SymbolOrdinal,
-        syntax: SyntaxAnchor,
-    ) -> LocalSymbolRegionKey {
-        match LocalSymbolRegionKey::try_new(
-            owner,
-            LocalSymbolRegionRole::CallableBody,
-            [syntax],
-            Some(ordinal),
-        ) {
+    fn region_key(owner: SymbolKey, ordinal: SymbolOrdinal, syntax: SyntaxAnchor) -> LocalSymbolRegionKey {
+        match LocalSymbolRegionKey::try_new(owner, LocalSymbolRegionRole::CallableBody, [syntax], Some(ordinal)) {
             Some(key) => key,
             None => panic!("test region key must be valid"),
         }

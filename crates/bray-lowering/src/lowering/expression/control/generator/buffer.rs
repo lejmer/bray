@@ -1,9 +1,8 @@
 use bray_bound_tree::{BoundExpressionId, CheckedMemoryOperationKind, MemoryLayoutQueryKind};
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    MirBinaryOperator, MirBlockId, MirBlockKind, MirEdge, MirMemoryOperation, MirOperand,
-    MirOperationKind, MirPanicCause, MirPlace, MirSourceAnchor, MirTerminatorKind,
-    MirUnaryOperator,
+    MirBinaryOperator, MirBlockId, MirBlockKind, MirEdge, MirMemoryOperation, MirOperand, MirOperationKind,
+    MirPanicCause, MirPlace, MirSourceAnchor, MirTerminatorKind, MirUnaryOperator,
 };
 use bray_symbols::{BorrowKind, TypeData, TypeId};
 
@@ -43,12 +42,7 @@ impl Lowerer<'_> {
                 ),
             )?;
 
-            fields.push(self.materialize_synthetic_place(
-                current,
-                Self::retained_source(source),
-                field,
-                integer,
-            )?);
+            fields.push(self.materialize_synthetic_place(current, Self::retained_source(source), field, integer)?);
         }
 
         let [initialized, capacity]: [MirPlace; 2] = fields
@@ -67,13 +61,9 @@ impl Lowerer<'_> {
             boolean,
         )?;
 
-        let ready = self
-            .builder
-            .push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
+        let ready = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
-        let grow = self
-            .builder
-            .push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
+        let grow = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
         self.set_terminator(
             current,
@@ -89,8 +79,7 @@ impl Lowerer<'_> {
 
         let (grown, capacity) = capacity;
 
-        let grown =
-            self.grow_generator_buffer(expression, grown, source, &buffer, element, capacity)?;
+        let grown = self.grow_generator_buffer(expression, grown, source, &buffer, element, capacity)?;
 
         self.set_terminator(
             grown,
@@ -127,8 +116,7 @@ impl Lowerer<'_> {
         let integer = capacity.ty();
         let boolean = self.representation_type(RepresentationRole::ScalarBool)?;
 
-        let constant =
-            |value| crate::operand::integer_constant(self.input.semantic_values(), integer, value);
+        let constant = |value| crate::operand::integer_constant(self.input.semantic_values(), integer, value);
 
         let zero = constant(0)?;
         let one = constant(1)?;
@@ -145,12 +133,7 @@ impl Lowerer<'_> {
             integer,
         )?;
 
-        let maximum = self.materialize_synthetic_place(
-            block,
-            Self::retained_source(source),
-            maximum,
-            integer,
-        )?;
+        let maximum = self.materialize_synthetic_place(block, Self::retained_source(source), maximum, integer)?;
 
         let exhausted = self.push_typed_value_operation(
             expression,
@@ -164,13 +147,9 @@ impl Lowerer<'_> {
             boolean,
         )?;
 
-        let failure = self
-            .builder
-            .push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
+        let failure = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
-        let available = self
-            .builder
-            .push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
+        let available = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
         self.set_terminator(
             block,
@@ -182,12 +161,7 @@ impl Lowerer<'_> {
             },
         )?;
 
-        self.generator_layout_failure(
-            expression,
-            failure,
-            source,
-            MirPanicCause::MemoryLayoutSizeOverflow,
-        )?;
+        self.generator_layout_failure(expression, failure, source, MirPanicCause::MemoryLayoutSizeOverflow)?;
 
         let small = self.push_typed_value_operation(
             expression,
@@ -201,17 +175,13 @@ impl Lowerer<'_> {
             boolean,
         )?;
 
-        let larger = self
-            .builder
-            .push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
+        let larger = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
-        let join = self
-            .builder
-            .push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
+        let join = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
-        let result =
-            self.builder
-                .push_block_parameter(join, Self::retained_source(source), integer)?;
+        let result = self
+            .builder
+            .push_block_parameter(join, Self::retained_source(source), integer)?;
 
         self.set_terminator(
             available,
@@ -247,13 +217,9 @@ impl Lowerer<'_> {
             boolean,
         )?;
 
-        let doubled = self
-            .builder
-            .push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
+        let doubled = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
-        let exact = self
-            .builder
-            .push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
+        let exact = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
         self.set_terminator(
             larger,
@@ -302,12 +268,7 @@ impl Lowerer<'_> {
     ) -> Result<MirBlockId, LoweringError> {
         let integer = self.representation_type(RepresentationRole::ScalarUsize)?;
 
-        let capacity = self.materialize_synthetic_place(
-            block,
-            Self::retained_source(source),
-            capacity,
-            integer,
-        )?;
+        let capacity = self.materialize_synthetic_place(block, Self::retained_source(source), capacity, integer)?;
 
         let block = self.check_generator_layout(expression, block, source, element, &capacity)?;
 
@@ -330,9 +291,8 @@ impl Lowerer<'_> {
             )?);
         }
 
-        let [stride, alignment]: [MirOperand; 2] = layout
-            .try_into()
-            .expect("allocation retains the checked stride and alignment");
+        let [stride, alignment]: [MirOperand; 2] =
+            layout.try_into().expect("allocation retains the checked stride and alignment");
 
         let bytes = self.push_typed_value_operation(
             expression,
@@ -346,19 +306,11 @@ impl Lowerer<'_> {
             integer,
         )?;
 
-        let bytes =
-            self.materialize_synthetic_place(block, Self::retained_source(source), bytes, integer)?;
+        let bytes = self.materialize_synthetic_place(block, Self::retained_source(source), bytes, integer)?;
 
-        let alignment = self.materialize_synthetic_place(
-            block,
-            Self::retained_source(source),
-            alignment,
-            integer,
-        )?;
+        let alignment = self.materialize_synthetic_place(block, Self::retained_source(source), alignment, integer)?;
 
-        let TypeData::Borrow { target: owner, .. } =
-            *self.input.semantic_values().type_data(buffer.ty())
-        else {
+        let TypeData::Borrow { target: owner, .. } = *self.input.semantic_values().type_data(buffer.ty()) else {
             panic!("generator accumulation retains a borrow of its owner");
         };
 
@@ -390,18 +342,11 @@ impl Lowerer<'_> {
             CallOutcome::Runtime,
         )?;
 
-        let MirOperand::Move(replacement) =
-            self.materialize_owned_input(block, source, replacement, owner)?
-        else {
+        let MirOperand::Move(replacement) = self.materialize_owned_input(block, source, replacement, owner)? else {
             panic!("generator growth retains its replacement owner until publication");
         };
 
-        let borrowed = self.generator_buffer_borrow(
-            expression,
-            block,
-            source,
-            Self::retained_place(&replacement),
-        )?;
+        let borrowed = self.generator_buffer_borrow(expression, block, source, Self::retained_place(&replacement))?;
 
         self.push_operation(
             block,
@@ -496,12 +441,7 @@ impl Lowerer<'_> {
             ),
         )?;
 
-        let status = self.materialize_synthetic_place(
-            block,
-            Self::retained_source(source),
-            status,
-            integer,
-        )?;
+        let status = self.materialize_synthetic_place(block, Self::retained_source(source), status, integer)?;
 
         let valid = self.push_typed_value_operation(
             expression,
@@ -515,13 +455,9 @@ impl Lowerer<'_> {
             boolean,
         )?;
 
-        let ready = self
-            .builder
-            .push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
+        let ready = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
-        let failure = self
-            .builder
-            .push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
+        let failure = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
         self.set_terminator(
             block,
@@ -545,13 +481,9 @@ impl Lowerer<'_> {
             boolean,
         )?;
 
-        let size_failure = self
-            .builder
-            .push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
+        let size_failure = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
-        let alignment_failure = self
-            .builder
-            .push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
+        let alignment_failure = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
         self.set_terminator(
             failure,
@@ -563,12 +495,7 @@ impl Lowerer<'_> {
             },
         )?;
 
-        self.generator_layout_failure(
-            expression,
-            size_failure,
-            source,
-            MirPanicCause::MemoryLayoutSizeOverflow,
-        )?;
+        self.generator_layout_failure(expression, size_failure, source, MirPanicCause::MemoryLayoutSizeOverflow)?;
 
         self.generator_layout_failure(
             expression,
@@ -589,10 +516,10 @@ impl Lowerer<'_> {
     ) -> Result<MirPlace, LoweringError> {
         let kind = BorrowKind::Mutable;
 
-        let ty = self.input.semantic_values().intern_type(TypeData::Borrow {
-            kind,
-            target: place.ty(),
-        })?;
+        let ty = self
+            .input
+            .semantic_values()
+            .intern_type(TypeData::Borrow { kind, target: place.ty() })?;
 
         let borrowed = self.push_typed_value_operation(
             expression,
@@ -612,9 +539,7 @@ impl Lowerer<'_> {
         source: &MirSourceAnchor,
         memory: MirMemoryOperation,
     ) -> Result<MirOperand, LoweringError> {
-        let ty = memory
-            .result_type()
-            .expect("generator memory observation publishes a value");
+        let ty = memory.result_type().expect("generator memory observation publishes a value");
 
         self.push_typed_value_operation(
             expression,

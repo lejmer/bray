@@ -4,26 +4,22 @@ use std::sync::{
 };
 
 use bray_base::Cancellation;
-use bray_declarations::{
-    DeclarationTable, discover_source_unit_declarations, merge_declaration_chunks,
-};
+use bray_declarations::{DeclarationTable, discover_source_unit_declarations, merge_declaration_chunks};
 use bray_diagnostics::DiagnosticResult;
 use bray_parser::{SyntaxTreeResult, parse_source_unit};
 use bray_source::{SourceIdentity, SourceInput, SourceStore, SourceVersion};
 use bray_symbols::{
-    AnySymbolId, CallableAbi, CallableConstness, CallableDependencyContracts,
-    CallableSignatureQuery, CallableSignatureTemplate, CallableTrust, CallableTypeData,
-    ConstantDeclaredTypeQuery, ConstantSymbolId, DependencyContractTemplateData,
-    ImportedSymbolSkeleton, ModuleSymbolId, NamedTypeSymbolId, PackageIdentity, SemanticValueStore,
-    SymbolGraph, SymbolQueryRequest, TypeAssociatedSurface, TypeData, TypeExpressionTemplate,
+    AnySymbolId, CallableAbi, CallableConstness, CallableDependencyContracts, CallableSignatureQuery,
+    CallableSignatureTemplate, CallableTrust, CallableTypeData, ConstantDeclaredTypeQuery, ConstantSymbolId,
+    DependencyContractTemplateData, ImportedSymbolSkeleton, ModuleSymbolId, NamedTypeSymbolId, PackageIdentity,
+    SemanticValueStore, SymbolGraph, SymbolQueryRequest, TypeAssociatedSurface, TypeData, TypeExpressionTemplate,
     TypeId,
 };
 use bray_syntax::SyntaxTree;
 use bray_target::TargetProfile;
 
 use super::{
-    BindingQueryContext, BindingQueryError, BindingQueryResult, SymbolQueryErrorProvider,
-    SymbolQueryProvider,
+    BindingQueryContext, BindingQueryError, BindingQueryResult, SymbolQueryErrorProvider, SymbolQueryProvider,
 };
 use crate::ImportedPathRoot;
 
@@ -103,10 +99,7 @@ impl BindingQueryContext for TestContext<'_> {
         self.symbols
     }
 
-    fn imported_path_root(
-        &self,
-        components: &[&str],
-    ) -> BindingQueryResult<Option<ImportedPathRoot<'_>>> {
+    fn imported_path_root(&self, components: &[&str]) -> BindingQueryResult<Option<ImportedPathRoot<'_>>> {
         let Some(symbols) = self.imported_symbols else {
             return Ok(None);
         };
@@ -127,8 +120,7 @@ impl BindingQueryContext for TestContext<'_> {
             })
             .max_by_key(|(_, component_count)| *component_count);
 
-        Ok(selected
-            .and_then(|(package, _)| ImportedPathRoot::for_path(symbols, package.id(), components)))
+        Ok(selected.and_then(|(package, _)| ImportedPathRoot::for_path(symbols, package.id(), components)))
     }
 
     fn imported_symbols(&self) -> BindingQueryResult<Option<&ImportedSymbolSkeleton>> {
@@ -249,16 +241,15 @@ impl TestFixture {
             Err(error) => panic!("test type should intern: {error:?}"),
         };
 
-        let symbol_result = Arc::new(DiagnosticResult::without_diagnostics(
-            TypeExpressionTemplate::Resolved(declared_type),
-        ));
+        let symbol_result = Arc::new(DiagnosticResult::without_diagnostics(TypeExpressionTemplate::Resolved(
+            declared_type,
+        )));
 
-        let dependency = match semantic_values
-            .intern_dependency_contract_template(DependencyContractTemplateData::new([]))
-        {
-            Ok(dependency) => dependency,
-            Err(error) => panic!("test dependency contract should intern: {error:?}"),
-        };
+        let dependency =
+            match semantic_values.intern_dependency_contract_template(DependencyContractTemplateData::new([])) {
+                Ok(dependency) => dependency,
+                Err(error) => panic!("test dependency contract should intern: {error:?}"),
+            };
 
         let callable_type = CallableTypeData::new(
             [],
@@ -274,14 +265,12 @@ impl TestFixture {
             Err(error) => panic!("test callable type should intern: {error:?}"),
         };
 
-        let callable_signature = Arc::new(DiagnosticResult::without_diagnostics(
-            CallableSignatureTemplate::new(
-                TypeExpressionTemplate::Resolved(callable_type),
-                None,
-                [],
-                TypeExpressionTemplate::Resolved(declared_type),
-            ),
-        ));
+        let callable_signature = Arc::new(DiagnosticResult::without_diagnostics(CallableSignatureTemplate::new(
+            TypeExpressionTemplate::Resolved(callable_type),
+            None,
+            [],
+            TypeExpressionTemplate::Resolved(declared_type),
+        )));
 
         Self {
             syntax,
@@ -296,9 +285,7 @@ impl TestFixture {
                 callable_signature,
             },
             target: bray_target::test_support::test_target_profile(),
-            cancellation: TestCancellation {
-                cancelled: AtomicBool::new(false),
-            },
+            cancellation: TestCancellation { cancelled: AtomicBool::new(false) },
         }
     }
 

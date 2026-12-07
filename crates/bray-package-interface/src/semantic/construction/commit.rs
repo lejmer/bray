@@ -17,9 +17,7 @@ pub fn commit_interface_semantic_fragments(
 
     extend_records(
         &mut base.constraints,
-        committed
-            .iter()
-            .flat_map(|fragment| fragment.constraints.iter().cloned()),
+        committed.iter().flat_map(|fragment| fragment.constraints.iter().cloned()),
     );
 
     extend_records(
@@ -59,9 +57,7 @@ pub fn commit_interface_semantic_fragments(
 
     extend_records(
         &mut base.declared_types,
-        committed
-            .iter()
-            .flat_map(|fragment| fragment.declared_types.iter().cloned()),
+        committed.iter().flat_map(|fragment| fragment.declared_types.iter().cloned()),
     );
 
     extend_records(
@@ -137,11 +133,7 @@ pub fn commit_interface_semantic_fragments(
     normalize_records(
         &mut base.declaration_templates,
         InterfaceSemanticRecordKind::DeclarationTemplate,
-        |left, right| {
-            left.owner() == right.owner()
-                && left.kind() == right.kind()
-                && left.ordinal() == right.ordinal()
-        },
+        |left, right| left.owner() == right.owner() && left.kind() == right.kind() && left.ordinal() == right.ordinal(),
         |record| record.owner.clone(),
     )?;
 

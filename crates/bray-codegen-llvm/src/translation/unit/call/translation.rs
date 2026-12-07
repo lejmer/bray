@@ -1,9 +1,6 @@
 use super::super::core::UnitTranslator;
 use super::super::support::pointer_value;
-use bray_codegen::{
-    CodegenCallSite, CodegenCallableSignature, CodegenFailure, CodegenHelperMapping,
-    CodegenTypeKind,
-};
+use bray_codegen::{CodegenCallSite, CodegenCallableSignature, CodegenFailure, CodegenHelperMapping, CodegenTypeKind};
 use bray_ir::{MirCall, MirCallArgument, MirCallTarget};
 use inkwell::values::{BasicValueEnum, FunctionValue};
 
@@ -23,21 +20,16 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let default_helper = match call.target() {
             MirCallTarget::Lifecycle { role, ty } => Some(super::super::support::next_helper(
                 &mut helpers,
-                &bray_ir::MirHelperReference::LifecycleFrame {
-                    role: *role,
-                    ty: *ty,
-                },
+                &bray_ir::MirHelperReference::LifecycleFrame { role: *role, ty: *ty },
             )),
             MirCallTarget::Predicate(reference) => Some(super::super::support::next_helper(
                 &mut helpers,
                 &bray_ir::MirHelperReference::Predicate(reference.clone()),
             )),
-            MirCallTarget::DefaultValue { provider, .. } => {
-                Some(super::super::support::next_helper(
-                    &mut helpers,
-                    &bray_ir::MirHelperReference::DefaultValue(*provider),
-                ))
-            }
+            MirCallTarget::DefaultValue { provider, .. } => Some(super::super::support::next_helper(
+                &mut helpers,
+                &bray_ir::MirHelperReference::DefaultValue(*provider),
+            )),
             _ => None,
         };
 
@@ -47,11 +39,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         // An async cleanup call constructs its already-admitted inactive frame.
         // Its lifecycle starts when the frame is activated, not at construction.
-        let outgoing = if call.is_cleanup()
-            && matches!(
-                call.result(),
-                bray_bound_tree::BoundCallResult::Immediate(_)
-            ) {
+        let outgoing = if call.is_cleanup() && matches!(call.result(), bray_bound_tree::BoundCallResult::Immediate(_)) {
             self.activate_outgoing_call(operation)?
         } else {
             None
@@ -65,9 +53,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     .request
                     .mappings()
                     .callable(self.instance.key(), CodegenCallSite::Operation(operation))
-                    .expect(
-                        "checked MIR call translation requires an established mapping or value",
-                    );
+                    .expect("checked MIR call translation requires an established mapping or value");
 
                 if let Some(intrinsic) = mapping.intrinsic_operation() {
                     let operand_type = call
@@ -75,16 +61,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                         .first()
                         .map(MirCallArgument::value)
                         .map(|operand| self.operand_type(operand))
-                        .expect(
-                            "checked MIR call translation requires an established mapping or value",
-                        );
+                        .expect("checked MIR call translation requires an established mapping or value");
 
-                    let result = self.translate_intrinsic_call(
-                        intrinsic,
-                        operand_type,
-                        call.result().ty(),
-                        semantic_arguments,
-                    )?;
+                    let result =
+                        self.translate_intrinsic_call(intrinsic, operand_type, call.result().ty(), semantic_arguments)?;
 
                     if retains_call_outcome {
                         let context = self.checked_call_panic_report_context()?;
@@ -99,55 +79,46 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     return Ok(Some(result));
                 }
 
-                let instance = mapping.instance().expect(
-                    "checked MIR call translation requires an established mapping or value",
-                );
+                let instance = mapping
+                    .instance()
+                    .expect("checked MIR call translation requires an established mapping or value");
 
-                let symbol = self.request.mappings().instance_symbol(instance).expect(
-                    "checked MIR call translation requires an established mapping or value",
-                );
+                let symbol = self
+                    .request
+                    .mappings()
+                    .instance_symbol(instance)
+                    .expect("checked MIR call translation requires an established mapping or value");
 
-                let function = self.module.get_function(symbol.name().as_str()).expect(
-                    "checked MIR call translation requires an established mapping or value",
-                );
+                let function = self
+                    .module
+                    .get_function(symbol.name().as_str())
+                    .expect("checked MIR call translation requires an established mapping or value");
 
                 // Owning the signature releases the immutable mapping borrow before invocation
                 // mutates translation state.
                 let signature = symbol.signature().clone();
 
-                self.invoke_call_function(
-                    call,
-                    retains_call_outcome,
-                    function,
-                    &signature,
-                    semantic_arguments,
-                )
+                self.invoke_call_function(call, retains_call_outcome, function, &signature, semantic_arguments)
             }
-            MirCallTarget::DefaultValue { .. }
-            | MirCallTarget::Predicate(_)
-            | MirCallTarget::Lifecycle { .. } => {
-                let helper = default_helper.expect(
-                    "checked MIR call translation requires an established mapping or value",
-                );
+            MirCallTarget::DefaultValue { .. } | MirCallTarget::Predicate(_) | MirCallTarget::Lifecycle { .. } => {
+                let helper =
+                    default_helper.expect("checked MIR call translation requires an established mapping or value");
 
                 if let Some(key) = helper.symbol() {
-                    let symbol = self.request.mappings().symbol(key).expect(
-                        "checked MIR call translation requires an established mapping or value",
-                    );
+                    let symbol = self
+                        .request
+                        .mappings()
+                        .symbol(key)
+                        .expect("checked MIR call translation requires an established mapping or value");
 
-                    let function = self.module.get_function(symbol.name().as_str()).expect(
-                        "checked MIR call translation requires an established mapping or value",
-                    );
+                    let function = self
+                        .module
+                        .get_function(symbol.name().as_str())
+                        .expect("checked MIR call translation requires an established mapping or value");
 
                     let signature = symbol.signature().clone();
 
-                    self.invoke_call_function(
-                        call,
-                        retains_call_outcome,
-                        function,
-                        &signature,
-                        semantic_arguments,
-                    )
+                    self.invoke_call_function(call, retains_call_outcome, function, &signature, semantic_arguments)
                 } else {
                     self.invoke_operation_helper(operation, helper, semantic_arguments)
                 }
@@ -168,11 +139,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             return Ok(result);
         }
 
-        let Some(result) = self
-            .unit
-            .operation(operation)
-            .and_then(bray_ir::MirOperation::result)
-        else {
+        let Some(result) = self.unit.operation(operation).and_then(bray_ir::MirOperation::result) else {
             return Ok(None);
         };
 
@@ -207,9 +174,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 .then(|| self.checked_call_panic_report_context())
                 .transpose()?;
 
-            self.invoke_function_with_panic_report_context(
-                function, signature, arguments, "call", context,
-            )
+            self.invoke_function_with_panic_report_context(function, signature, arguments, "call", context)
         } else {
             self.invoke_function(function, signature, arguments, "call")
         }
@@ -238,10 +203,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let pointer = pointer_value(self.operand(callee)?)
             .expect("checked MIR call translation requires an established mapping or value");
 
-        let pointer = if matches!(
-            call.result(),
-            bray_bound_tree::BoundCallResult::LazyFuture(_)
-        ) {
+        let pointer = if matches!(call.result(), bray_bound_tree::BoundCallResult::LazyFuture(_)) {
             crate::mapping::frame::factory_field(self.types.context(), &self.builder, pointer, 0)?
         } else {
             pointer
@@ -250,25 +212,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let function_type = self.types.function_type(&signature)?;
 
         if retains_call_outcome && signature.has_panic_report_context() {
-            self.invoke_checked_indirect(
-                function_type,
-                pointer,
-                &signature,
-                semantic_arguments,
-                "call.indirect",
-            )
+            self.invoke_checked_indirect(function_type, pointer, &signature, semantic_arguments, "call.indirect")
         } else if retains_call_outcome {
             let context = self.checked_call_panic_report_context()?;
 
             self.set_pending_call_context(context)?;
 
-            self.invoke_indirect(
-                function_type,
-                pointer,
-                &signature,
-                semantic_arguments,
-                "call.indirect",
-            )
+            self.invoke_indirect(function_type, pointer, &signature, semantic_arguments, "call.indirect")
         } else if call.has_non_unwinding_invocation() {
             let context = signature
                 .has_panic_report_context()
@@ -284,13 +234,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 context,
             )
         } else {
-            self.invoke_indirect(
-                function_type,
-                pointer,
-                &signature,
-                semantic_arguments,
-                "call.indirect",
-            )
+            self.invoke_indirect(function_type, pointer, &signature, semantic_arguments, "call.indirect")
         }
     }
 
@@ -303,9 +247,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             return Ok(value);
         }
 
-        let mapping = self
-            .type_mapping(ty)
-            .expect("call result retains its semantic type mapping");
+        let mapping = self.type_mapping(ty).expect("call result retains its semantic type mapping");
 
         assert!(
             mapping.layout().is_some_and(|layout| layout.size() == 0),
@@ -319,11 +261,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         &self,
         operation: bray_ir::MirOperationId,
     ) -> Result<Vec<CodegenHelperMapping>, CodegenFailure> {
-        if let Some(mapping) = self
-            .request
-            .mappings()
-            .operation(self.instance.key(), operation)
-        {
+        if let Some(mapping) = self.request.mappings().operation(self.instance.key(), operation) {
             return Ok(mapping.helpers().to_vec());
         }
 

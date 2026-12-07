@@ -1,9 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_symbols::{
-    CallableTypeData, GenericArgument, GenericParameterSymbolId, GenericSubstitutionData,
-    GenericSubstitutionId, GenericSubstitutionShapeError, ImplementationSymbolId,
-    SemanticValueStore, SemanticValueStoreError, TraitApplicationId, TypeData, TypeId,
+    CallableTypeData, GenericArgument, GenericParameterSymbolId, GenericSubstitutionData, GenericSubstitutionId,
+    GenericSubstitutionShapeError, ImplementationSymbolId, SemanticValueStore, SemanticValueStoreError,
+    TraitApplicationId, TypeData, TypeId,
 };
 
 use super::super::index::ImplementationHeader;
@@ -60,10 +60,7 @@ pub(super) struct HeaderMatcher<'values> {
 }
 
 impl<'values> HeaderMatcher<'values> {
-    pub(super) fn new(
-        parameters: &[GenericParameterSymbolId],
-        values: &'values SemanticValueStore,
-    ) -> Self {
+    pub(super) fn new(parameters: &[GenericParameterSymbolId], values: &'values SemanticValueStore) -> Self {
         Self {
             parameters: parameters.iter().copied().collect(),
             arguments: BTreeMap::new(),
@@ -101,9 +98,8 @@ impl<'values> HeaderMatcher<'values> {
             return Ok(None);
         };
 
-        let substitution =
-            GenericSubstitutionData::try_new(owner, parameters.iter().copied(), arguments)
-                .map_err(ImplementationMatchError::InvalidSubstitution)?;
+        let substitution = GenericSubstitutionData::try_new(owner, parameters.iter().copied(), arguments)
+            .map_err(ImplementationMatchError::InvalidSubstitution)?;
 
         self.values
             .intern_generic_substitution(substitution)
@@ -111,11 +107,7 @@ impl<'values> HeaderMatcher<'values> {
             .map_err(ImplementationMatchError::SemanticValue)
     }
 
-    pub(super) fn match_type(
-        &mut self,
-        pattern: TypeId,
-        actual: TypeId,
-    ) -> Result<bool, SemanticValueStoreError> {
+    pub(super) fn match_type(&mut self, pattern: TypeId, actual: TypeId) -> Result<bool, SemanticValueStoreError> {
         let pattern_id = pattern;
         let actual_id = actual;
         let pattern = self.values.type_data(pattern);
@@ -137,11 +129,7 @@ impl<'values> HeaderMatcher<'values> {
         self.match_type_data(pattern, actual)
     }
 
-    fn match_type_data(
-        &mut self,
-        pattern: &TypeData,
-        actual: &TypeData,
-    ) -> Result<bool, SemanticValueStoreError> {
+    fn match_type_data(&mut self, pattern: &TypeData, actual: &TypeData) -> Result<bool, SemanticValueStoreError> {
         match (pattern, actual) {
             (
                 TypeData::Named {
@@ -171,26 +159,16 @@ impl<'values> HeaderMatcher<'values> {
                     member: actual_member,
                 },
             ) => {
-                if pattern_member != actual_member
-                    || !self.match_type(*pattern_subject, *actual_subject)?
-                {
+                if pattern_member != actual_member || !self.match_type(*pattern_subject, *actual_subject)? {
                     return Ok(false);
                 }
 
                 self.match_trait_application(*pattern_application, *actual_application)
             }
-            (TypeData::Tuple(pattern), TypeData::Tuple(actual)) => {
-                self.match_types(pattern, actual)
-            }
+            (TypeData::Tuple(pattern), TypeData::Tuple(actual)) => self.match_types(pattern, actual),
             (
-                TypeData::Array {
-                    element: pattern_element,
-                    length: pattern_length,
-                },
-                TypeData::Array {
-                    element: actual_element,
-                    length: actual_length,
-                },
+                TypeData::Array { element: pattern_element, length: pattern_length },
+                TypeData::Array { element: actual_element, length: actual_length },
             ) => {
                 if !self.match_type(*pattern_element, *actual_element)? {
                     return Ok(false);
@@ -200,18 +178,10 @@ impl<'values> HeaderMatcher<'values> {
             }
             (TypeData::Slice(pattern), TypeData::Slice(actual))
             | (TypeData::Nullable(pattern), TypeData::Nullable(actual))
-            | (TypeData::Generator(pattern), TypeData::Generator(actual)) => {
-                self.match_type(*pattern, *actual)
-            }
+            | (TypeData::Generator(pattern), TypeData::Generator(actual)) => self.match_type(*pattern, *actual),
             (
-                TypeData::Borrow {
-                    kind: pattern_kind,
-                    target: pattern_target,
-                },
-                TypeData::Borrow {
-                    kind: actual_kind,
-                    target: actual_target,
-                },
+                TypeData::Borrow { kind: pattern_kind, target: pattern_target },
+                TypeData::Borrow { kind: actual_kind, target: actual_target },
             ) => {
                 if pattern_kind != actual_kind {
                     return Ok(false);
@@ -223,14 +193,8 @@ impl<'values> HeaderMatcher<'values> {
                 self.match_trait_application(*pattern, *actual)
             }
             (
-                TypeData::OwnedIndirection {
-                    storage: pattern_storage,
-                    target: pattern_target,
-                },
-                TypeData::OwnedIndirection {
-                    storage: actual_storage,
-                    target: actual_target,
-                },
+                TypeData::OwnedIndirection { storage: pattern_storage, target: pattern_target },
+                TypeData::OwnedIndirection { storage: actual_storage, target: actual_target },
             ) => {
                 if !self.match_type(*pattern_storage, *actual_storage)? {
                     return Ok(false);
@@ -238,9 +202,7 @@ impl<'values> HeaderMatcher<'values> {
 
                 self.match_type(*pattern_target, *actual_target)
             }
-            (TypeData::Callable(pattern), TypeData::Callable(actual)) => {
-                self.match_callable_type(pattern, actual)
-            }
+            (TypeData::Callable(pattern), TypeData::Callable(actual)) => self.match_callable_type(pattern, actual),
             _ => Ok(false),
         }
     }
@@ -259,10 +221,7 @@ impl<'values> HeaderMatcher<'values> {
             return Ok(false);
         }
 
-        if !self.match_dependency_contracts(
-            pattern.dependency_contracts(),
-            actual.dependency_contracts(),
-        )? {
+        if !self.match_dependency_contracts(pattern.dependency_contracts(), actual.dependency_contracts())? {
             return Ok(false);
         }
 
@@ -279,11 +238,7 @@ impl<'values> HeaderMatcher<'values> {
         self.match_type(pattern.result(), actual.result())
     }
 
-    fn match_types(
-        &mut self,
-        pattern: &[TypeId],
-        actual: &[TypeId],
-    ) -> Result<bool, SemanticValueStoreError> {
+    fn match_types(&mut self, pattern: &[TypeId], actual: &[TypeId]) -> Result<bool, SemanticValueStoreError> {
         if pattern.len() != actual.len() {
             return Ok(false);
         }
@@ -328,8 +283,7 @@ impl<'values> HeaderMatcher<'values> {
         let pattern = self.values.generic_substitution_data(pattern);
         let actual = self.values.generic_substitution_data(actual);
 
-        if pattern.owner() != actual.owner() || pattern.bindings().len() != actual.bindings().len()
-        {
+        if pattern.owner() != actual.owner() || pattern.bindings().len() != actual.bindings().len() {
             return Ok(false);
         }
 
@@ -350,9 +304,7 @@ impl<'values> HeaderMatcher<'values> {
         actual: GenericArgument,
     ) -> Result<bool, SemanticValueStoreError> {
         match (pattern, actual) {
-            (GenericArgument::Type(pattern), GenericArgument::Type(actual)) => {
-                self.match_type(pattern, actual)
-            }
+            (GenericArgument::Type(pattern), GenericArgument::Type(actual)) => self.match_type(pattern, actual),
             (GenericArgument::Constant(pattern), GenericArgument::Constant(actual)) => {
                 self.match_constant(pattern, actual)
             }
@@ -360,11 +312,7 @@ impl<'values> HeaderMatcher<'values> {
         }
     }
 
-    pub(super) fn bind(
-        &mut self,
-        parameter: GenericParameterSymbolId,
-        argument: GenericArgument,
-    ) -> bool {
+    pub(super) fn bind(&mut self, parameter: GenericParameterSymbolId, argument: GenericArgument) -> bool {
         match self.arguments.get(&parameter) {
             Some(previous) => *previous == argument,
             None => {
@@ -380,16 +328,16 @@ impl<'values> HeaderMatcher<'values> {
 mod tests {
     use bray_symbols::{
         ConstantTermData, GenericArgument, GenericConstParameterSymbolId, GenericParameterSymbolId,
-        GenericTypeParameterSymbolId, ImplementationSymbolId, InherentImplementationSymbolId,
-        SemanticValueStore, SymbolId, TypeData,
+        GenericTypeParameterSymbolId, ImplementationSymbolId, InherentImplementationSymbolId, SemanticValueStore,
+        SymbolId, TypeData,
     };
 
     use super::{HeaderMatcher, match_implementation_subject};
 
     #[test]
     fn equal_generic_parameters_are_recorded_as_substitution_arguments() {
-        let values = SemanticValueStore::try_new()
-            .unwrap_or_else(|error| panic!("semantic value store must build: {error:?}"));
+        let values =
+            SemanticValueStore::try_new().unwrap_or_else(|error| panic!("semantic value store must build: {error:?}"));
 
         let type_parameter = GenericTypeParameterSymbolId::from_symbol_id(SymbolId::new(1));
         let type_parameter_id = GenericParameterSymbolId::Type(type_parameter);
@@ -402,10 +350,7 @@ mod tests {
 
         assert_eq!(type_matcher.match_type(ty, ty), Ok(true));
 
-        assert_eq!(
-            type_matcher.arguments.get(&type_parameter_id),
-            Some(&GenericArgument::Type(ty))
-        );
+        assert_eq!(type_matcher.arguments.get(&type_parameter_id), Some(&GenericArgument::Type(ty)));
 
         let const_parameter = GenericConstParameterSymbolId::from_symbol_id(SymbolId::new(2));
         let const_parameter_id = GenericParameterSymbolId::Const(const_parameter);
@@ -426,12 +371,11 @@ mod tests {
 
     #[test]
     fn equal_open_subjects_produce_identity_substitutions() {
-        let values = SemanticValueStore::try_new()
-            .unwrap_or_else(|error| panic!("semantic value store must build: {error:?}"));
+        let values =
+            SemanticValueStore::try_new().unwrap_or_else(|error| panic!("semantic value store must build: {error:?}"));
 
-        let implementation = ImplementationSymbolId::Inherent(
-            InherentImplementationSymbolId::from_symbol_id(SymbolId::new(1)),
-        );
+        let implementation =
+            ImplementationSymbolId::Inherent(InherentImplementationSymbolId::from_symbol_id(SymbolId::new(1)));
 
         let parameter = GenericTypeParameterSymbolId::from_symbol_id(SymbolId::new(2));
         let parameter = GenericParameterSymbolId::Type(parameter);
@@ -456,19 +400,18 @@ mod tests {
 
     #[test]
     fn implementation_matching_retains_foreign_semantic_value_ids() {
-        let first = SemanticValueStore::try_new()
-            .unwrap_or_else(|error| panic!("first semantic store must build: {error:?}"));
+        let first =
+            SemanticValueStore::try_new().unwrap_or_else(|error| panic!("first semantic store must build: {error:?}"));
 
-        let second = SemanticValueStore::try_new()
-            .unwrap_or_else(|error| panic!("second semantic store must build: {error:?}"));
+        let second =
+            SemanticValueStore::try_new().unwrap_or_else(|error| panic!("second semantic store must build: {error:?}"));
 
         let pattern = first
             .intern_type(TypeData::Error)
             .unwrap_or_else(|error| panic!("pattern type must build: {error:?}"));
 
-        let implementation = ImplementationSymbolId::Inherent(
-            InherentImplementationSymbolId::from_symbol_id(SymbolId::new(1)),
-        );
+        let implementation =
+            ImplementationSymbolId::Inherent(InherentImplementationSymbolId::from_symbol_id(SymbolId::new(1)));
 
         assert!(
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {

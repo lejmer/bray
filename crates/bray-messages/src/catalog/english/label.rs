@@ -11,25 +11,20 @@ const INVALID_CHARACTER: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::Character),
 ];
 
-const MISPLACED_BOM: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("misplaced byte order mark")];
+const MISPLACED_BOM: &[MessageTemplatePart] = &[MessageTemplatePart::Text("misplaced byte order mark")];
 
-const LONE_CARRIAGE_RETURN: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("lone carriage return")];
+const LONE_CARRIAGE_RETURN: &[MessageTemplatePart] = &[MessageTemplatePart::Text("lone carriage return")];
 
-const NON_ASCII_IDENTIFIER: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("non-ASCII identifier")];
+const NON_ASCII_IDENTIFIER: &[MessageTemplatePart] = &[MessageTemplatePart::Text("non-ASCII identifier")];
 
-const INVALID_IDENTIFIER: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("invalid identifier")];
+const INVALID_IDENTIFIER: &[MessageTemplatePart] = &[MessageTemplatePart::Text("invalid identifier")];
 
 const INVALID_OPERATOR_OR_PUNCTUATION: &[MessageTemplatePart] =
     &[MessageTemplatePart::Text("invalid operator or punctuation")];
 
 const MALFORMED_LITERAL: &[MessageTemplatePart] = &[MessageTemplatePart::Text("malformed literal")];
 
-const INVALID_NUMERIC_SUFFIX: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("suffix starts here")];
+const INVALID_NUMERIC_SUFFIX: &[MessageTemplatePart] = &[MessageTemplatePart::Text("suffix starts here")];
 
 const UNTERMINATED_CHARACTER_LITERAL_START: &[MessageTemplatePart] =
     &[MessageTemplatePart::Text("character literal starts here")];
@@ -39,8 +34,7 @@ const UNTERMINATED_STRING_LITERAL_START: &[MessageTemplatePart] =
 
 const UNKNOWN_ESCAPE: &[MessageTemplatePart] = &[MessageTemplatePart::Text("unknown escape")];
 
-const INVALID_UNICODE_ESCAPE: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("invalid Unicode escape")];
+const INVALID_UNICODE_ESCAPE: &[MessageTemplatePart] = &[MessageTemplatePart::Text("invalid Unicode escape")];
 
 const UNTERMINATED_BLOCK_COMMENT_START: &[MessageTemplatePart] =
     &[MessageTemplatePart::Text("block comment starts here")];
@@ -82,21 +76,15 @@ const UNEXPECTED_EOF: &[MessageTemplatePart] = &[MessageTemplatePart::Text("sour
 
 const NAME_REFERENCE: &[MessageTemplatePart] = &[MessageTemplatePart::Text("name reference")];
 
-const NAME_DEFINITION: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("conflicting name definition")];
+const NAME_DEFINITION: &[MessageTemplatePart] = &[MessageTemplatePart::Text("conflicting name definition")];
 
-const ALTERNATIVE_PATTERN: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("incoherent alternative pattern")];
-const PATTERN_FAILURE: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("pattern rejected here")];
-const MATCH_COVERAGE: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("match coverage checked here")];
+const ALTERNATIVE_PATTERN: &[MessageTemplatePart] = &[MessageTemplatePart::Text("incoherent alternative pattern")];
+const PATTERN_FAILURE: &[MessageTemplatePart] = &[MessageTemplatePart::Text("pattern rejected here")];
+const MATCH_COVERAGE: &[MessageTemplatePart] = &[MessageTemplatePart::Text("match coverage checked here")];
 
-const CALLABLE_ABI_DIRECTIVE: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("callable ABI directive")];
+const CALLABLE_ABI_DIRECTIVE: &[MessageTemplatePart] = &[MessageTemplatePart::Text("callable ABI directive")];
 
-const DIRECTIVE_ARGUMENT: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("malformed directive argument")];
+const DIRECTIVE_ARGUMENT: &[MessageTemplatePart] = &[MessageTemplatePart::Text("malformed directive argument")];
 
 const MODULE_EXPORT: &[MessageTemplatePart] = &[MessageTemplatePart::Text("module export")];
 
@@ -107,10 +95,8 @@ const INVALID_RANGE_ELEMENT_TYPE: &[MessageTemplatePart] = &[MessageTemplatePart
 const INCOMPATIBLE_EXPRESSION_TYPE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "this expression has the incompatible type",
 )];
-const SELECTION_FAILURE: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("selection fails here")];
-const TRAIT_FULFILLMENT: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("trait fulfillment checked here")];
+const SELECTION_FAILURE: &[MessageTemplatePart] = &[MessageTemplatePart::Text("selection fails here")];
+const TRAIT_FULFILLMENT: &[MessageTemplatePart] = &[MessageTemplatePart::Text("trait fulfillment checked here")];
 
 const UNCONSTRAINED_EXPRESSION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "this expression has no determined type",
@@ -139,14 +125,11 @@ const UNSUPPORTED_TARGET_REQUIREMENT: &[MessageTemplatePart] = &[MessageTemplate
 const REFINEMENT_CAPACITY_EXCEEDED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "this unit exceeds the configured flow-sensitive analysis capacity",
 )];
-const MEMORY_OPERATION_FAILURE: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("memory operation fails here")];
+const MEMORY_OPERATION_FAILURE: &[MessageTemplatePart] = &[MessageTemplatePart::Text("memory operation fails here")];
 
-const DUPLICATE_DECLARATION: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("duplicate declaration")];
+const DUPLICATE_DECLARATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text("duplicate declaration")];
 
-const INVALID_DECLARATION: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("invalid declaration form")];
+const INVALID_DECLARATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text("invalid declaration form")];
 
 const INVALID_PRODUCT_ENTRY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "this callable does not satisfy the selected product entry contract",
@@ -160,10 +143,9 @@ const OVERLAPPING_IMPLEMENTATION: &[MessageTemplatePart] = &[MessageTemplatePart
     "this implementation overlaps another applicable implementation",
 )];
 
-const IMPLEMENTATION_COHERENCE_LIMIT_EXCEEDED: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text(
-        "coherence comparison reached the configured limit here",
-    )];
+const IMPLEMENTATION_COHERENCE_LIMIT_EXCEEDED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "coherence comparison reached the configured limit here",
+)];
 
 const UNGROUPED_IMPLEMENTATION_OVERLOAD: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "this implementation requires an explicit overload family",
@@ -173,8 +155,7 @@ const INVALID_OVERLOAD: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "this overload declaration is invalid",
 )];
 
-const DUPLICATE_OVERLOAD_ARM: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("this overload arm is repeated")];
+const DUPLICATE_OVERLOAD_ARM: &[MessageTemplatePart] = &[MessageTemplatePart::Text("this overload arm is repeated")];
 
 const CONFLICTING_OVERLOAD: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "this overload declaration conflicts with another declaration",
@@ -215,10 +196,9 @@ const UNAVAILABLE_TASK_START_DEPENDENCY: &[MessageTemplatePart] = &[MessageTempl
 const INVALID_ASYNC_OPERATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "this operation requires an asynchronous callable",
 )];
-const INVALID_TRUSTED_CAPABILITY_REQUIREMENT: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text(
-        "this trusted capability requirement is rejected",
-    )];
+const INVALID_TRUSTED_CAPABILITY_REQUIREMENT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this trusted capability requirement is rejected",
+)];
 
 const CONFLICTING_MODULE_DECLARATION: &[MessageTemplatePart] =
     &[MessageTemplatePart::Text("conflicting module declaration")];
@@ -232,37 +212,36 @@ pub(crate) const fn style(style: DiagnosticLabelStyle) -> &'static str {
 
 pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
     match kind {
-        DiagnosticLabelKind::ContractConditionNotPortable => MessageTemplate::new(&[MessageTemplatePart::Text("this condition has no portable contract representation")]),
-        DiagnosticLabelKind::ContractNotVerified => MessageTemplate::new(&[MessageTemplatePart::Text("this contract is not verified")]),
-        DiagnosticLabelKind::ExecutionProofFailure => MessageTemplate::new(&[MessageTemplatePart::Arg(DiagnosticArgName::ExecutionProofFailure)]),
+        DiagnosticLabelKind::ContractConditionNotPortable => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this condition has no portable contract representation",
+        )]),
+        DiagnosticLabelKind::ContractNotVerified => {
+            MessageTemplate::new(&[MessageTemplatePart::Text("this contract is not verified")])
+        }
+        DiagnosticLabelKind::ExecutionProofFailure => MessageTemplate::new(&[MessageTemplatePart::Arg(
+            DiagnosticArgName::ExecutionProofFailure,
+        )]),
         DiagnosticLabelKind::UnprovenContractCondition => MessageTemplate::new(&[
             MessageTemplatePart::Arg(DiagnosticArgName::ExecutionProofFailure),
-            MessageTemplatePart::Text(": "), MessageTemplatePart::Arg(DiagnosticArgName::ContractObligation),
+            MessageTemplatePart::Text(": "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ContractObligation),
         ]),
         DiagnosticLabelKind::InvalidCharacter => MessageTemplate::new(INVALID_CHARACTER),
         DiagnosticLabelKind::MisplacedBom => MessageTemplate::new(MISPLACED_BOM),
         DiagnosticLabelKind::LoneCarriageReturn => MessageTemplate::new(LONE_CARRIAGE_RETURN),
         DiagnosticLabelKind::NonAsciiIdentifier => MessageTemplate::new(NON_ASCII_IDENTIFIER),
         DiagnosticLabelKind::InvalidIdentifier => MessageTemplate::new(INVALID_IDENTIFIER),
-        DiagnosticLabelKind::InvalidOperatorOrPunctuation => {
-            MessageTemplate::new(INVALID_OPERATOR_OR_PUNCTUATION)
-        }
+        DiagnosticLabelKind::InvalidOperatorOrPunctuation => MessageTemplate::new(INVALID_OPERATOR_OR_PUNCTUATION),
         DiagnosticLabelKind::MalformedLiteral => MessageTemplate::new(MALFORMED_LITERAL),
         DiagnosticLabelKind::InvalidNumericSuffix => MessageTemplate::new(INVALID_NUMERIC_SUFFIX),
         DiagnosticLabelKind::UnterminatedCharacterLiteralStart => {
             MessageTemplate::new(UNTERMINATED_CHARACTER_LITERAL_START)
         }
-        DiagnosticLabelKind::UnterminatedStringLiteralStart => {
-            MessageTemplate::new(UNTERMINATED_STRING_LITERAL_START)
-        }
+        DiagnosticLabelKind::UnterminatedStringLiteralStart => MessageTemplate::new(UNTERMINATED_STRING_LITERAL_START),
         DiagnosticLabelKind::UnknownEscape => MessageTemplate::new(UNKNOWN_ESCAPE),
         DiagnosticLabelKind::InvalidUnicodeEscape => MessageTemplate::new(INVALID_UNICODE_ESCAPE),
-        DiagnosticLabelKind::UnterminatedBlockCommentStart => {
-            MessageTemplate::new(UNTERMINATED_BLOCK_COMMENT_START)
-        }
-        DiagnosticLabelKind::ExpectedTokenInsertionPoint => {
-            MessageTemplate::new(EXPECTED_TOKEN_INSERTION_POINT)
-        }
+        DiagnosticLabelKind::UnterminatedBlockCommentStart => MessageTemplate::new(UNTERMINATED_BLOCK_COMMENT_START),
+        DiagnosticLabelKind::ExpectedTokenInsertionPoint => MessageTemplate::new(EXPECTED_TOKEN_INSERTION_POINT),
         DiagnosticLabelKind::ExpectedExpression => MessageTemplate::new(EXPECTED_EXPRESSION),
         DiagnosticLabelKind::NestingLimitExceeded => MessageTemplate::new(NESTING_LIMIT_EXCEEDED),
         DiagnosticLabelKind::UnexpectedToken => MessageTemplate::new(UNEXPECTED_TOKEN),
@@ -276,86 +255,52 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::GenericApplication => {
             MessageTemplate::new(&[MessageTemplatePart::Text("generic application")])
         }
-        DiagnosticLabelKind::PanicArguments => {
-            MessageTemplate::new(&[MessageTemplatePart::Text("panic arguments")])
-        }
+        DiagnosticLabelKind::PanicArguments => MessageTemplate::new(&[MessageTemplatePart::Text("panic arguments")]),
         DiagnosticLabelKind::DirectiveArgument => MessageTemplate::new(DIRECTIVE_ARGUMENT),
         DiagnosticLabelKind::ModuleExport => MessageTemplate::new(MODULE_EXPORT),
-        DiagnosticLabelKind::IncompatibleExpressionType => {
-            MessageTemplate::new(INCOMPATIBLE_EXPRESSION_TYPE)
-        }
+        DiagnosticLabelKind::IncompatibleExpressionType => MessageTemplate::new(INCOMPATIBLE_EXPRESSION_TYPE),
         DiagnosticLabelKind::SelectionFailure => MessageTemplate::new(SELECTION_FAILURE),
         DiagnosticLabelKind::TraitFulfillment => MessageTemplate::new(TRAIT_FULFILLMENT),
-        DiagnosticLabelKind::IgnoredExpressionResult => {
-            MessageTemplate::new(&[MessageTemplatePart::Text(
-                "this expression produces an unused value",
-            )])
-        }
-        DiagnosticLabelKind::UnconstrainedExpression => {
-            MessageTemplate::new(UNCONSTRAINED_EXPRESSION)
-        }
-        DiagnosticLabelKind::RepeatedArrayElement => MessageTemplate::new(&[
-            MessageTemplatePart::Text("this repeated array requires a copy contract even for zero or one element"),
-        ]),
-        DiagnosticLabelKind::InvalidRangeElementType => {
-            MessageTemplate::new(INVALID_RANGE_ELEMENT_TYPE)
-        }
-        DiagnosticLabelKind::InvalidConstantExpression => {
-            MessageTemplate::new(INVALID_CONSTANT_EXPRESSION)
-        }
+        DiagnosticLabelKind::IgnoredExpressionResult => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this expression produces an unused value",
+        )]),
+        DiagnosticLabelKind::UnconstrainedExpression => MessageTemplate::new(UNCONSTRAINED_EXPRESSION),
+        DiagnosticLabelKind::RepeatedArrayElement => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this repeated array requires a copy contract even for zero or one element",
+        )]),
+        DiagnosticLabelKind::InvalidRangeElementType => MessageTemplate::new(INVALID_RANGE_ELEMENT_TYPE),
+        DiagnosticLabelKind::InvalidConstantExpression => MessageTemplate::new(INVALID_CONSTANT_EXPRESSION),
         DiagnosticLabelKind::InvalidTypeRepresentationContract => {
             MessageTemplate::new(INVALID_TYPE_REPRESENTATION_CONTRACT)
         }
-        DiagnosticLabelKind::IncompatiblePropagationBoundary => {
-            MessageTemplate::new(INCOMPATIBLE_PROPAGATION_BOUNDARY)
-        }
+        DiagnosticLabelKind::IncompatiblePropagationBoundary => MessageTemplate::new(INCOMPATIBLE_PROPAGATION_BOUNDARY),
         DiagnosticLabelKind::UnprovenArrayGeneratorCardinality => {
             MessageTemplate::new(UNPROVEN_ARRAY_GENERATOR_CARDINALITY)
         }
-        DiagnosticLabelKind::UnsupportedTargetRequirement => {
-            MessageTemplate::new(UNSUPPORTED_TARGET_REQUIREMENT)
-        }
+        DiagnosticLabelKind::UnsupportedTargetRequirement => MessageTemplate::new(UNSUPPORTED_TARGET_REQUIREMENT),
         DiagnosticLabelKind::RecursiveCondition => MessageTemplate::new(RECURSIVE_CONDITION),
-        DiagnosticLabelKind::PredicateNestingLimitExceeded => {
-            MessageTemplate::new(PREDICATE_NESTING_LIMIT_EXCEEDED)
-        }
-        DiagnosticLabelKind::CleanupRecursionLimitExceeded => {
-            MessageTemplate::new(CLEANUP_RECURSION_LIMIT_EXCEEDED)
-        }
-        DiagnosticLabelKind::CompilerCapacityExceeded => {
-            MessageTemplate::new(COMPILER_CAPACITY_EXCEEDED)
-        }
-        DiagnosticLabelKind::RefinementCapacityExceeded => {
-            MessageTemplate::new(REFINEMENT_CAPACITY_EXCEEDED)
-        }
-        DiagnosticLabelKind::MemoryOperationFailure => {
-            MessageTemplate::new(MEMORY_OPERATION_FAILURE)
-        }
-        DiagnosticLabelKind::TrustedObligationFailure => {
-            MessageTemplate::new(&[MessageTemplatePart::Text(
-                "the required condition is not established here",
-            )])
-        }
+        DiagnosticLabelKind::PredicateNestingLimitExceeded => MessageTemplate::new(PREDICATE_NESTING_LIMIT_EXCEEDED),
+        DiagnosticLabelKind::CleanupRecursionLimitExceeded => MessageTemplate::new(CLEANUP_RECURSION_LIMIT_EXCEEDED),
+        DiagnosticLabelKind::CompilerCapacityExceeded => MessageTemplate::new(COMPILER_CAPACITY_EXCEEDED),
+        DiagnosticLabelKind::RefinementCapacityExceeded => MessageTemplate::new(REFINEMENT_CAPACITY_EXCEEDED),
+        DiagnosticLabelKind::MemoryOperationFailure => MessageTemplate::new(MEMORY_OPERATION_FAILURE),
+        DiagnosticLabelKind::TrustedObligationFailure => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "the required condition is not established here",
+        )]),
         DiagnosticLabelKind::TrustedCallable => MessageTemplate::new(&[
             MessageTemplatePart::Text("trusted requirement of "),
             MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
         ]),
         DiagnosticLabelKind::DuplicateDeclaration => MessageTemplate::new(DUPLICATE_DECLARATION),
-        DiagnosticLabelKind::BoxStoragePolicy => {
-            MessageTemplate::new(&[MessageTemplatePart::Text(
-                "this box storage policy must contain exactly one type",
-            )])
-        }
-        DiagnosticLabelKind::CallableResultRequired => {
-            MessageTemplate::new(&[MessageTemplatePart::Text(
-                "a reachable path ends without returning a result",
-            )])
-        }
-        DiagnosticLabelKind::ExecutionRequirementFailure => {
-            MessageTemplate::new(&[MessageTemplatePart::Text(
-                "the caller must establish this execution-context condition",
-            )])
-        }
+        DiagnosticLabelKind::BoxStoragePolicy => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this box storage policy must contain exactly one type",
+        )]),
+        DiagnosticLabelKind::CallableResultRequired => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "a reachable path ends without returning a result",
+        )]),
+        DiagnosticLabelKind::ExecutionRequirementFailure => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "the caller must establish this execution-context condition",
+        )]),
         DiagnosticLabelKind::ChangedOwnedInput => MessageTemplate::new(&[MessageTemplatePart::Text(
             "this parameter no longer holds its entry value when the body completes",
         )]),
@@ -366,81 +311,49 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
             MessageTemplatePart::Text("this is "),
             MessageTemplatePart::Arg(DiagnosticArgName::UncheckableCondition),
         ]),
-        DiagnosticLabelKind::ForbiddenPredicateBlock => MessageTemplate::new(&[
-            MessageTemplatePart::Text("this expression introduces a block in a predicate context"),
-        ]),
-        DiagnosticLabelKind::ExecutionGuaranteeFailure => {
-            MessageTemplate::new(&[MessageTemplatePart::Text(
-                "this operation or its cleanup cannot establish the required execution guarantee",
-            )])
-        }
+        DiagnosticLabelKind::ForbiddenPredicateBlock => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this expression introduces a block in a predicate context",
+        )]),
+        DiagnosticLabelKind::ExecutionGuaranteeFailure => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this operation or its cleanup cannot establish the required execution guarantee",
+        )]),
         DiagnosticLabelKind::InvalidDeclaration => MessageTemplate::new(INVALID_DECLARATION),
         DiagnosticLabelKind::InvalidProductEntry => MessageTemplate::new(INVALID_PRODUCT_ENTRY),
-        DiagnosticLabelKind::InvalidForeignBoundary => {
-            MessageTemplate::new(INVALID_FOREIGN_BOUNDARY)
-        }
-        DiagnosticLabelKind::OverlappingImplementation => {
-            MessageTemplate::new(OVERLAPPING_IMPLEMENTATION)
-        }
+        DiagnosticLabelKind::InvalidForeignBoundary => MessageTemplate::new(INVALID_FOREIGN_BOUNDARY),
+        DiagnosticLabelKind::OverlappingImplementation => MessageTemplate::new(OVERLAPPING_IMPLEMENTATION),
         DiagnosticLabelKind::ImplementationCoherenceLimitExceeded => {
             MessageTemplate::new(IMPLEMENTATION_COHERENCE_LIMIT_EXCEEDED)
         }
-        DiagnosticLabelKind::UngroupedImplementationOverload => {
-            MessageTemplate::new(UNGROUPED_IMPLEMENTATION_OVERLOAD)
-        }
+        DiagnosticLabelKind::UngroupedImplementationOverload => MessageTemplate::new(UNGROUPED_IMPLEMENTATION_OVERLOAD),
         DiagnosticLabelKind::InvalidOverload => MessageTemplate::new(INVALID_OVERLOAD),
         DiagnosticLabelKind::DuplicateOverloadArm => MessageTemplate::new(DUPLICATE_OVERLOAD_ARM),
         DiagnosticLabelKind::ConflictingOverload => MessageTemplate::new(CONFLICTING_OVERLOAD),
-        DiagnosticLabelKind::InvalidProductConfiguration => {
-            MessageTemplate::new(INVALID_PRODUCT_CONFIGURATION)
-        }
-        DiagnosticLabelKind::DuplicateModuleContribution => {
-            MessageTemplate::new(DUPLICATE_MODULE_CONTRIBUTION)
-        }
+        DiagnosticLabelKind::InvalidProductConfiguration => MessageTemplate::new(INVALID_PRODUCT_CONFIGURATION),
+        DiagnosticLabelKind::DuplicateModuleContribution => MessageTemplate::new(DUPLICATE_MODULE_CONTRIBUTION),
         DiagnosticLabelKind::MovedStorageUse => MessageTemplate::new(MOVED_STORAGE_USE),
         DiagnosticLabelKind::UnresolvedFinalization => {
             MessageTemplate::new(&[MessageTemplatePart::Text("ownership ends here")])
         }
-        DiagnosticLabelKind::DestructorOwnershipOperation => {
-            MessageTemplate::new(&[MessageTemplatePart::Text(
-                "this operation must preserve or consume the dying owner's graceful obligations",
-            )])
-        }
-        DiagnosticLabelKind::IncompleteLifecycleStorage => {
-            MessageTemplate::new(&[MessageTemplatePart::Text(
-                "this storage is partial but its lifecycle requires a complete value",
-            )])
-        }
-        DiagnosticLabelKind::ConflictingBorrowOperation => {
-            MessageTemplate::new(CONFLICTING_BORROW_OPERATION)
-        }
-        DiagnosticLabelKind::MissingMutationAuthority => {
-            MessageTemplate::new(MISSING_MUTATION_AUTHORITY)
-        }
-        DiagnosticLabelKind::MissingStorageOwnership => {
-            MessageTemplate::new(MISSING_STORAGE_OWNERSHIP)
-        }
-        DiagnosticLabelKind::InactiveUnionPayload => {
-            MessageTemplate::new(&[MessageTemplatePart::Text(
-                "match this variant before using its fields",
-            )])
-        }
-        DiagnosticLabelKind::EscapingStorageDependency => {
-            MessageTemplate::new(ESCAPING_STORAGE_DEPENDENCY)
-        }
+        DiagnosticLabelKind::DestructorOwnershipOperation => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this operation must preserve or consume the dying owner's graceful obligations",
+        )]),
+        DiagnosticLabelKind::IncompleteLifecycleStorage => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this storage is partial but its lifecycle requires a complete value",
+        )]),
+        DiagnosticLabelKind::ConflictingBorrowOperation => MessageTemplate::new(CONFLICTING_BORROW_OPERATION),
+        DiagnosticLabelKind::MissingMutationAuthority => MessageTemplate::new(MISSING_MUTATION_AUTHORITY),
+        DiagnosticLabelKind::MissingStorageOwnership => MessageTemplate::new(MISSING_STORAGE_OWNERSHIP),
+        DiagnosticLabelKind::InactiveUnionPayload => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "match this variant before using its fields",
+        )]),
+        DiagnosticLabelKind::EscapingStorageDependency => MessageTemplate::new(ESCAPING_STORAGE_DEPENDENCY),
         DiagnosticLabelKind::DependencySelection => MessageTemplate::new(DEPENDENCY_SELECTION),
-        DiagnosticLabelKind::UnavailableAwaitDependency => {
-            MessageTemplate::new(UNAVAILABLE_AWAIT_DEPENDENCY)
-        }
-        DiagnosticLabelKind::UnavailableTaskStartDependency => {
-            MessageTemplate::new(UNAVAILABLE_TASK_START_DEPENDENCY)
-        }
+        DiagnosticLabelKind::UnavailableAwaitDependency => MessageTemplate::new(UNAVAILABLE_AWAIT_DEPENDENCY),
+        DiagnosticLabelKind::UnavailableTaskStartDependency => MessageTemplate::new(UNAVAILABLE_TASK_START_DEPENDENCY),
         DiagnosticLabelKind::InvalidAsyncOperation => MessageTemplate::new(INVALID_ASYNC_OPERATION),
         DiagnosticLabelKind::InvalidTrustedCapabilityRequirement => {
             MessageTemplate::new(INVALID_TRUSTED_CAPABILITY_REQUIREMENT)
         }
-        DiagnosticLabelKind::ConflictingModuleDeclaration => {
-            MessageTemplate::new(CONFLICTING_MODULE_DECLARATION)
-        }
+        DiagnosticLabelKind::ConflictingModuleDeclaration => MessageTemplate::new(CONFLICTING_MODULE_DECLARATION),
     }
 }

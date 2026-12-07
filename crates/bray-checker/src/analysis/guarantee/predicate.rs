@@ -1,15 +1,14 @@
 use bray_bound_tree::{
-    BoundControlTransferKind, BoundExpression, BoundExpressionId, BoundOperator,
-    BoundStructuredExpressionKind, BoundUnitKind, SelectedOperation, SemanticSelection,
-    StorageAccessPurpose, StoragePlan,
+    BoundControlTransferKind, BoundExpression, BoundExpressionId, BoundOperator, BoundStructuredExpressionKind,
+    BoundUnitKind, SelectedOperation, SemanticSelection, StorageAccessPurpose, StoragePlan,
 };
 use bray_symbols::BorrowKind;
 use num_bigint::BigInt;
 
 use super::flow::ExecutionFlowDomain;
 use super::integer::integer;
-use crate::execution_guarantees::Range;
 use super::state::ExecutionState;
+use crate::execution_guarantees::Range;
 use crate::{CheckerRequestContext, CheckerUnitView, ExecutionCondition};
 
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -26,8 +25,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         flow: &bray_bound_tree::StorageFlow,
         diagnostics: &mut bray_diagnostics::DiagnosticBag,
     ) {
-        use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel,
-            DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, SeverityKind};
+        use bray_diagnostics::{
+            Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+            DiagnosticNoteKind, SeverityKind,
+        };
 
         for (expression, bound) in self.request.unit().tree().expressions() {
             if !matches!(bound, BoundExpression::Block(_) | BoundExpression::Match(_)) {
@@ -40,12 +41,17 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
             let span = crate::diagnostic::expression_span(self.request, expression);
 
-            diagnostics.add(Diagnostic::new(crate::diagnostic::diagnostic_id(diagnostics.len()),
-                DiagnosticKind::CheckingPredicateBlockNotAllowed, SeverityKind::Error)
+            diagnostics.add(
+                Diagnostic::new(
+                    crate::diagnostic::diagnostic_id(diagnostics.len()),
+                    DiagnosticKind::CheckingPredicateBlockNotAllowed,
+                    SeverityKind::Error,
+                )
                 .with_primary_span(span)
                 .with_arg(DiagnosticArg::actual_syntax_kind(kind))
                 .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ForbiddenPredicateBlock, span))
-                .with_note(DiagnosticNote::new(DiagnosticNoteKind::PredicateControlFlowRequiresConstHelper)));
+                .with_note(DiagnosticNote::new(DiagnosticNoteKind::PredicateControlFlowRequiresConstHelper)),
+            );
         }
     }
 
@@ -100,9 +106,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 | BoundUnitKind::EmbeddedConstant
         );
 
-        let owns_locals = callable_body
-            || request.unit().key().is_static_initializer()
-            || generators.contains(expression);
+        let owns_locals =
+            callable_body || request.unit().key().is_static_initializer() || generators.contains(expression);
 
         let block = match request.view().expression(expression) {
             Some(BoundExpression::Block(_)) => Some(bray_syntax::SyntaxKind::BlockExpression),
@@ -119,31 +124,21 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 != bray_bound_tree::StorageMutationScope::Unbounded
         });
 
-        if storage
-            .node_plans(expression.into())
-            .any(|plan| match plan.purpose() {
-                StorageAccessPurpose::Write | StorageAccessPurpose::Assignment => {
-                    !confined_assignment
-                }
-                StorageAccessPurpose::Borrow(BorrowKind::Mutable) => false,
-                StorageAccessPurpose::Move => !owns_locals,
-                _ => false,
-            })
-        {
+        if storage.node_plans(expression.into()).any(|plan| match plan.purpose() {
+            StorageAccessPurpose::Write | StorageAccessPurpose::Assignment => !confined_assignment,
+            StorageAccessPurpose::Borrow(BorrowKind::Mutable) => false,
+            StorageAccessPurpose::Move => !owns_locals,
+            _ => false,
+        }) {
             return ExpressionEligibility::Forbidden;
         }
 
-        if matches!(
-            selections.expression(expression),
-            Some(SemanticSelection::ScopedUse(_))
-        ) {
+        if matches!(selections.expression(expression), Some(SemanticSelection::ScopedUse(_))) {
             return ExpressionEligibility::Forbidden;
         }
 
-        if matches!(
-            selections.expression(expression),
-            Some(SemanticSelection::StaticReference(_))
-        ) && !request.unit().key().is_static_initializer()
+        if matches!(selections.expression(expression), Some(SemanticSelection::StaticReference(_)))
+            && !request.unit().key().is_static_initializer()
         {
             return ExpressionEligibility::Forbidden;
         }
@@ -240,29 +235,19 @@ fn static_storage_is_address_only<C: CheckerRequestContext + ?Sized>(
         return false;
     }
 
-    let root = storage
-        .root_identity(plan.access())
-        .unwrap_or_else(|| {
-            panic!(
-                "checked static-initializer access retains its root: {plan:?}, access {:?}",
-                storage.access(plan.access())
-            )
-        });
+    let root = storage.root_identity(plan.access()).unwrap_or_else(|| {
+        panic!(
+            "checked static-initializer access retains its root: {plan:?}, access {:?}",
+            storage.access(plan.access())
+        )
+    });
 
-    let direct = matches!(
-        storage.identity(root),
-        Some(bray_bound_tree::StorageIdentity::Static(_))
-    );
+    let direct = matches!(storage.identity(root), Some(bray_bound_tree::StorageIdentity::Static(_)));
 
     let referred = flow
         .access_target(plan)
         .and_then(bray_bound_tree::StorageTarget::storage_path)
-        .is_some_and(|path| {
-            matches!(
-                storage.identity(path.root),
-                Some(bray_bound_tree::StorageIdentity::Static(_))
-            )
-        });
+        .is_some_and(|path| matches!(storage.identity(path.root), Some(bray_bound_tree::StorageIdentity::Static(_))));
 
     if !direct && !referred {
         return true;
@@ -324,9 +309,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 self.predicate_builtin_is_valid(state, expression, operator, maximum)
             }
             Some(SemanticSelection::Operation(SelectedOperation::Conversion(conversion))) => {
-                let Some(BoundExpression::Conversion(operation)) =
-                    self.request.view().expression(expression)
-                else {
+                let Some(BoundExpression::Conversion(operation)) = self.request.view().expression(expression) else {
                     return true;
                 };
 
@@ -339,11 +322,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         }
     }
 
-    fn predicate_invocation_inputs_fit(
-        &self,
-        state: &ExecutionState,
-        expression: BoundExpressionId,
-    ) -> bool {
+    fn predicate_invocation_inputs_fit(&self, state: &ExecutionState, expression: BoundExpressionId) -> bool {
         // Ordinary bodies materialize machine values of the checked input type.
         // Only exact predicate arithmetic can exceed that representation before a call.
         if self.request.unit().key().kind().uses_machine_arithmetic() {
@@ -366,9 +345,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
                 self.fits_type(state, &self.current_input(state, site), ty)
             } else {
-                input.expression().is_some_and(|expression| {
-                    self.fits_type(state, &self.operand(state, expression), ty)
-                })
+                input
+                    .expression()
+                    .is_some_and(|expression| self.fits_type(state, &self.operand(state, expression), ty))
             }
         })
     }
@@ -380,12 +359,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         operator: BoundOperator,
         maximum: &mut Option<(BoundExpressionId, u64)>,
     ) -> bool {
-        let operands = match self
-            .request
-            .view()
-            .expression(expression)
-            .expect("checked operator exists")
-        {
+        let operands = match self.request.view().expression(expression).expect("checked operator exists") {
             BoundExpression::Unary(operation) => operation.operands(),
             BoundExpression::Binary(operation) => operation.operands(),
             BoundExpression::Assignment(operation) => operation.operands(),
@@ -399,20 +373,16 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         }
 
         match (operator, operands) {
-            (
-                BoundOperator::ShiftLeft | BoundOperator::ShiftRight | BoundOperator::Exponentiate,
-                _,
-            ) if machine => true,
+            (BoundOperator::ShiftLeft | BoundOperator::ShiftRight | BoundOperator::Exponentiate, _) if machine => true,
             (BoundOperator::Divide | BoundOperator::Remainder, [_, denominator]) => {
                 self.valid_denominator(state, *denominator)
             }
-            (
-                BoundOperator::ShiftLeft | BoundOperator::ShiftRight | BoundOperator::Exponentiate,
-                [_, count],
-            ) => {
+            (BoundOperator::ShiftLeft | BoundOperator::ShiftRight | BoundOperator::Exponentiate, [_, count]) => {
                 let limit = BigInt::from(crate::ConstantEvaluationLimits::default().integer_bits());
 
-                state.ordinary_proof().range(&self.operand(state, *count))
+                state
+                    .ordinary_proof()
+                    .range(&self.operand(state, *count))
                     .filter(|range| range.fits(&Range::new(BigInt::ZERO, limit)))
                     .and_then(|range| range.maximum)
                     .is_some_and(|upper| {
@@ -452,27 +422,30 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             BoundOperator::ShiftLeft | BoundOperator::ShiftRight => {
                 let width = maximum.bits() + u64::from(minimum < BigInt::ZERO);
 
-                ExecutionCondition::operation(BoundOperator::LogicalAnd, vec![
-                    condition(BoundOperator::GreaterEqual, *right, BigInt::ZERO),
-                    condition(BoundOperator::Less, *right, BigInt::from(width)),
-                ])
+                ExecutionCondition::operation(
+                    BoundOperator::LogicalAnd,
+                    vec![
+                        condition(BoundOperator::GreaterEqual, *right, BigInt::ZERO),
+                        condition(BoundOperator::Less, *right, BigInt::from(width)),
+                    ],
+                )
             }
-            BoundOperator::Divide | BoundOperator::Remainder if minimum < BigInt::ZERO =>
-                ExecutionCondition::operation(BoundOperator::LogicalOr, vec![
-                    condition(BoundOperator::NotEqual, *left, minimum),
-                    condition(BoundOperator::NotEqual, *right, BigInt::from(-1)),
-                ]),
+            BoundOperator::Divide | BoundOperator::Remainder if minimum < BigInt::ZERO => {
+                ExecutionCondition::operation(
+                    BoundOperator::LogicalOr,
+                    vec![
+                        condition(BoundOperator::NotEqual, *left, minimum),
+                        condition(BoundOperator::NotEqual, *right, BigInt::from(-1)),
+                    ],
+                )
+            }
             _ => return true,
         };
 
         state.ordinary_proof().proves(&required)
     }
 
-    fn valid_denominator(
-        &self,
-        state: &ExecutionState,
-        expression: BoundExpressionId,
-    ) -> bool {
+    fn valid_denominator(&self, state: &ExecutionState, expression: BoundExpressionId) -> bool {
         let ty = self
             .semantics
             .types()
@@ -495,24 +468,17 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             Some(bray_compiler_known::NumericRepresentationKind::Integer) => {
                 bray_symbols::ConstantValueKind::Integer(integer_zero)
             }
-            Some(bray_compiler_known::NumericRepresentationKind::Real) => {
-                bray_symbols::ConstantValueKind::Real(
-                    crate::constant::floating::integer_to_real(&integer_zero, role)
-                        .expect("zero is representable in every real format"),
-                )
-            }
+            Some(bray_compiler_known::NumericRepresentationKind::Real) => bray_symbols::ConstantValueKind::Real(
+                crate::constant::floating::integer_to_real(&integer_zero, role)
+                    .expect("zero is representable in every real format"),
+            ),
             Some(bray_compiler_known::NumericRepresentationKind::Complex) => {
-                let component = role
-                    .complex_component()
-                    .expect("complex representation has a component type");
+                let component = role.complex_component().expect("complex representation has a component type");
 
                 let zero = crate::constant::floating::integer_to_real(&integer_zero, component)
                     .expect("complex zero is representable");
 
-                bray_symbols::ConstantValueKind::Complex {
-                    real: zero,
-                    imaginary: zero,
-                }
+                bray_symbols::ConstantValueKind::Complex { real: zero, imaginary: zero }
             }
             None => return false,
         };
@@ -523,9 +489,13 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             .intern_constant_value(bray_symbols::ConstantValueData::new(ty, kind))
             .expect("typed numeric zero belongs to this store");
 
-        let zero = ExecutionCondition::new(crate::ExecutionConditionKind::Literal(values.shared_constant_value_data(zero)));
+        let zero =
+            ExecutionCondition::new(crate::ExecutionConditionKind::Literal(values.shared_constant_value_data(zero)));
+
         let value = self.value(state, expression);
 
-        state.ordinary_proof().proves(&ExecutionCondition::operation(BoundOperator::NotEqual, vec![value, zero]))
+        state
+            .ordinary_proof()
+            .proves(&ExecutionCondition::operation(BoundOperator::NotEqual, vec![value, zero]))
     }
 }

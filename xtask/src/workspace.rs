@@ -41,24 +41,25 @@ pub fn temporary_directory() -> tempfile::TempDir {
 pub fn task_profile() -> String {
     let directory = task_directory();
 
-    let name = directory
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or_else(|| {
-            panic!(
-                "task executable directory {} must be a Cargo profile directory",
-                directory.display()
-            )
-        });
+    let name = directory.file_name().and_then(|name| name.to_str()).unwrap_or_else(|| {
+        panic!(
+            "task executable directory {} must be a Cargo profile directory",
+            directory.display()
+        )
+    });
 
     // Cargo places the `dev` profile's executables in `debug`.
-    if name == "debug" { "dev" } else { name }.to_owned()
+    if name == "debug" {
+        "dev"
+    } else {
+        name
+    }
+    .to_owned()
 }
 
 /// Returns the Cargo profile directory that holds the running task executable.
 pub fn task_directory() -> PathBuf {
-    let executable =
-        std::env::current_exe().expect("the running task executable must have a known path");
+    let executable = std::env::current_exe().expect("the running task executable must have a known path");
 
     executable
         .parent()
@@ -92,8 +93,8 @@ pub fn io_error(action: &str, path: &Path, error: std::io::Error) -> String {
 
 /// Appends every Rust source file beneath `directory` to `files`.
 pub fn collect_rust_files(directory: &Path, files: &mut Vec<PathBuf>) -> Result<(), String> {
-    let entries = std::fs::read_dir(directory)
-        .map_err(|error| format!("could not read {}: {error}", directory.display()))?;
+    let entries =
+        std::fs::read_dir(directory).map_err(|error| format!("could not read {}: {error}", directory.display()))?;
 
     for entry in entries {
         let entry = entry.map_err(|error| format!("could not read directory entry: {error}"))?;
@@ -127,10 +128,7 @@ mod tests {
     #[test]
     fn cargo_target_resolves_relative_overrides_from_the_workspace() {
         assert_eq!(
-            cargo_target_from(
-                Path::new("workspace"),
-                Some(OsString::from("artifacts/cargo")),
-            ),
+            cargo_target_from(Path::new("workspace"), Some(OsString::from("artifacts/cargo")),),
             Path::new("workspace").join("artifacts/cargo")
         );
     }
@@ -140,10 +138,7 @@ mod tests {
         let absolute = Path::new(env!("CARGO_MANIFEST_DIR")).join("bray-cargo-target");
 
         assert_eq!(
-            cargo_target_from(
-                Path::new("workspace"),
-                Some(absolute.clone().into_os_string())
-            ),
+            cargo_target_from(Path::new("workspace"), Some(absolute.clone().into_os_string())),
             absolute
         );
     }

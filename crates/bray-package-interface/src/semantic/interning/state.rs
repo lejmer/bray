@@ -1,7 +1,6 @@
 use bray_symbols::{
-    CallableInstanceId, ConstantTermId, ConstantValueId, DependencyContractTemplateId,
-    GenericSubstitutionId, ImplementationInstanceId, SemanticValueStore, TraitApplicationId,
-    TypeId,
+    CallableInstanceId, ConstantTermId, ConstantValueId, DependencyContractTemplateId, GenericSubstitutionId,
+    ImplementationInstanceId, SemanticValueStore, TraitApplicationId, TypeId,
 };
 
 use crate::InterfaceSemantics;
@@ -39,38 +38,13 @@ impl<'store> InternState<'store> {
         Self {
             store,
             types: semantics.types.iter().copied().map(Some).collect(),
-            constant_values: semantics
-                .constant_values
-                .iter()
-                .copied()
-                .map(Some)
-                .collect(),
+            constant_values: semantics.constant_values.iter().copied().map(Some).collect(),
             constant_terms: semantics.constant_terms.iter().copied().map(Some).collect(),
-            dependency_contracts: semantics
-                .dependency_contracts
-                .iter()
-                .copied()
-                .map(Some)
-                .collect(),
+            dependency_contracts: semantics.dependency_contracts.iter().copied().map(Some).collect(),
             substitutions: semantics.substitutions.iter().copied().map(Some).collect(),
-            trait_applications: semantics
-                .trait_applications
-                .iter()
-                .copied()
-                .map(Some)
-                .collect(),
-            callable_instances: semantics
-                .callable_instances
-                .iter()
-                .copied()
-                .map(Some)
-                .collect(),
-            implementation_instances: semantics
-                .implementation_instances
-                .iter()
-                .copied()
-                .map(Some)
-                .collect(),
+            trait_applications: semantics.trait_applications.iter().copied().map(Some).collect(),
+            callable_instances: semantics.callable_instances.iter().copied().map(Some).collect(),
+            implementation_instances: semantics.implementation_instances.iter().copied().map(Some).collect(),
         }
     }
 

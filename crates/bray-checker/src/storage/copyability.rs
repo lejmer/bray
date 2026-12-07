@@ -1,13 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_diagnostics::DiagnosticBag;
-use bray_symbols::{
-    BorrowKind, DeclaredCopyContract, GenericArgument, GenericParameterSymbolId, TypeData, TypeId,
-};
+use bray_symbols::{BorrowKind, DeclaredCopyContract, GenericArgument, GenericParameterSymbolId, TypeData, TypeId};
 
 use crate::{
-    CheckerOutcome, CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerUnitView,
-    SemanticUnitContext,
+    CheckerOutcome, CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerUnitView, SemanticUnitContext,
 };
 
 pub(super) fn storage_copyable_types<C>(
@@ -22,13 +19,10 @@ where
     for plan in storage.access_plans().iter().filter(|plan| {
         matches!(
             plan.purpose(),
-            bray_bound_tree::StorageAccessPurpose::Copy
-                | bray_bound_tree::StorageAccessPurpose::ValueTransfer
+            bray_bound_tree::StorageAccessPurpose::Copy | bray_bound_tree::StorageAccessPurpose::ValueTransfer
         )
     }) {
-        let access = storage
-            .access(plan.access())
-            .expect("checked transfer has committed storage");
+        let access = storage.access(plan.access()).expect("checked transfer has committed storage");
 
         resolver.resolve(access.reached_type())?;
     }
@@ -37,10 +31,7 @@ where
 }
 
 /// Checks whether one semantic type has a copy contract in the supplied static context.
-pub fn type_is_copyable<C>(
-    request: CheckerUnitView<'_, C>,
-    ty: TypeId,
-) -> CheckerOutcome<bool, C::UpstreamError>
+pub fn type_is_copyable<C>(request: CheckerUnitView<'_, C>, ty: TypeId) -> CheckerOutcome<bool, C::UpstreamError>
 where
     C: CheckerRequestContext + ?Sized,
 {
@@ -96,10 +87,7 @@ where
         Ok(copyable) => {
             let diagnostics = std::mem::take(&mut resolver.diagnostics);
 
-            CheckerOutcome::Complete(bray_diagnostics::DiagnosticResult::new(
-                copyable,
-                diagnostics,
-            ))
+            CheckerOutcome::Complete(bray_diagnostics::DiagnosticResult::new(copyable, diagnostics))
         }
         Err(CheckerQueryError::Cancelled) => CheckerOutcome::Cancelled,
         Err(CheckerQueryError::Upstream(error)) => CheckerOutcome::UpstreamFailure(error),
@@ -125,10 +113,7 @@ where
         Self::for_context(request.context(), request.semantic_context())
     }
 
-    fn for_context(
-        context: &'analysis C,
-        semantic_context: &'analysis SemanticUnitContext,
-    ) -> Self {
+    fn for_context(context: &'analysis C, semantic_context: &'analysis SemanticUnitContext) -> Self {
         Self {
             context,
             semantic_context: Some(semantic_context),
@@ -180,11 +165,7 @@ where
 
         match data {
             TypeData::Error | TypeData::ExactInteger { .. } => Ok(true),
-            TypeData::Borrow {
-                kind: BorrowKind::Shared,
-                ..
-            }
-            | TypeData::Callable(_) => Ok(true),
+            TypeData::Borrow { kind: BorrowKind::Shared, .. } | TypeData::Callable(_) => Ok(true),
             TypeData::Tuple(elements) => {
                 for element in elements.iter().copied() {
                     if !self.resolve(element)? {
@@ -195,19 +176,12 @@ where
                 Ok(true)
             }
             TypeData::Array { element, .. } | TypeData::Nullable(element) => self.resolve(*element),
-            TypeData::Named {
-                definition,
-                substitution,
-            } => {
+            TypeData::Named { definition, substitution } => {
                 let symbols = self.context.available_compiler_known_symbols();
 
                 if let Some(role) = match definition {
-                    bray_symbols::NamedTypeSymbolId::Struct(definition) => {
-                        symbols.symbol_representation(*definition)
-                    }
-                    bray_symbols::NamedTypeSymbolId::Union(definition) => {
-                        symbols.symbol_representation(*definition)
-                    }
+                    bray_symbols::NamedTypeSymbolId::Struct(definition) => symbols.symbol_representation(*definition),
+                    bray_symbols::NamedTypeSymbolId::Union(definition) => symbols.symbol_representation(*definition),
                 } {
                     return Ok(role.numeric_kind().is_some()
                         || matches!(
@@ -227,21 +201,17 @@ where
                 let representation = self.context.declared_type_representation(*definition)?;
 
                 // The storage-flow result owns diagnostics independently of representation queries.
-                self.diagnostics
-                    .add_range(representation.diagnostics().iter().cloned());
+                self.diagnostics.add_range(representation.diagnostics().iter().cloned());
 
                 match representation.value().copy_contract() {
                     DeclaredCopyContract::Absent => Ok(false),
                     DeclaredCopyContract::Unconditional => Ok(true),
                     DeclaredCopyContract::Conditional => {
-                        let substitution = self
-                            .context
-                            .semantic_values()
-                            .generic_substitution_data(*substitution);
+                        let substitution = self.context.semantic_values().generic_substitution_data(*substitution);
 
                         for parameter in representation.value().copy_dependencies() {
-                            let Some(GenericArgument::Type(argument)) = substitution
-                                .argument_for(GenericParameterSymbolId::Type(*parameter))
+                            let Some(GenericArgument::Type(argument)) =
+                                substitution.argument_for(GenericParameterSymbolId::Type(*parameter))
                             else {
                                 return Ok(false);
                             };
@@ -255,21 +225,16 @@ where
                     }
                 }
             }
-            TypeData::TypeParameter(_)
-            | TypeData::ContextualSelf(_)
-            | TypeData::TypeValuedMemberProjection { .. } => match self.semantic_context {
-                Some(semantic_context) => self
-                    .context
-                    .statically_establishes_copyability(semantic_context, ty),
-                None => Ok(false),
-            },
+            TypeData::TypeParameter(_) | TypeData::ContextualSelf(_) | TypeData::TypeValuedMemberProjection { .. } => {
+                match self.semantic_context {
+                    Some(semantic_context) => self.context.statically_establishes_copyability(semantic_context, ty),
+                    None => Ok(false),
+                }
+            }
             TypeData::FlexibleArray(_)
             | TypeData::Slice(_)
             | TypeData::Generator(_)
-            | TypeData::Borrow {
-                kind: BorrowKind::Mutable,
-                ..
-            }
+            | TypeData::Borrow { kind: BorrowKind::Mutable, .. }
             | TypeData::TraitView(_)
             | TypeData::OwnedIndirection { .. } => Ok(false),
         }

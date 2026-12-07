@@ -1,6 +1,4 @@
-use bray_symbols::{
-    AnySymbolId, LocalScopeBoundary, LocalScopeId, MemberLookupResult, ModuleSymbolId, SymbolGraph,
-};
+use bray_symbols::{AnySymbolId, LocalScopeBoundary, LocalScopeId, MemberLookupResult, ModuleSymbolId, SymbolGraph};
 
 use super::access::can_access_symbol;
 use super::category::ResolvedName;
@@ -103,12 +101,7 @@ pub(crate) fn lookup_unqualified_name(
         .map(|module| lookup_surface_name(symbols, module.into(), name, access))
         .unwrap_or(MemberLookupResult::NotFound);
 
-    let ambient_lookup = lookup_surface_name(
-        symbols,
-        symbols.compiler_known_environment().id().into(),
-        name,
-        access,
-    );
+    let ambient_lookup = lookup_surface_name(symbols, symbols.compiler_known_environment().id().into(), name, access);
 
     combine_name_lookups(module_lookup, ambient_lookup)
 }
@@ -132,19 +125,16 @@ fn lookup_enclosing_declaration(
         );
 
         let lookup =
-            lookup_surface_name(symbols, owner, name, NameAccess::Internal).classify(|candidate| {
-                match candidate {
-                    ResolvedName::Surface(
-                        AnySymbolId::GenericTypeParameter(_)
-                        | AnySymbolId::GenericConstParameter(_),
-                    ) => Some(candidate),
-                    ResolvedName::Surface(
-                        AnySymbolId::Constant(_)
-                        | AnySymbolId::TraitConstantMember(_)
-                        | AnySymbolId::TraitConstantFulfillment(_),
-                    ) if associated_scope => Some(candidate),
-                    ResolvedName::Local(_) | ResolvedName::Surface(_) => None,
+            lookup_surface_name(symbols, owner, name, NameAccess::Internal).classify(|candidate| match candidate {
+                ResolvedName::Surface(AnySymbolId::GenericTypeParameter(_) | AnySymbolId::GenericConstParameter(_)) => {
+                    Some(candidate)
                 }
+                ResolvedName::Surface(
+                    AnySymbolId::Constant(_)
+                    | AnySymbolId::TraitConstantMember(_)
+                    | AnySymbolId::TraitConstantFulfillment(_),
+                ) if associated_scope => Some(candidate),
+                ResolvedName::Local(_) | ResolvedName::Surface(_) => None,
             });
 
         match lookup {
@@ -168,9 +158,7 @@ pub(crate) fn lookup_surface_name(
         .lookup_member_with_access(owner, name, |member, visibility| {
             access.allows(
                 visibility,
-                symbols
-                    .symbol_origin(member)
-                    .expect("lookup candidate has a symbol origin"),
+                symbols.symbol_origin(member).expect("lookup candidate has a symbol origin"),
             ) && can_access_symbol(Some(symbols), None, member, access)
         })
         .map(ResolvedName::Surface, ResolvedName::Surface)
@@ -201,19 +189,9 @@ pub(crate) fn combine_name_lookups(
     let mut inaccessible = Vec::new();
     let mut has_malformed = false;
 
-    collect_lookup_candidates(
-        first,
-        &mut accessible,
-        &mut inaccessible,
-        &mut has_malformed,
-    );
+    collect_lookup_candidates(first, &mut accessible, &mut inaccessible, &mut has_malformed);
 
-    collect_lookup_candidates(
-        second,
-        &mut accessible,
-        &mut inaccessible,
-        &mut has_malformed,
-    );
+    collect_lookup_candidates(second, &mut accessible, &mut inaccessible, &mut has_malformed);
 
     accessible.sort_unstable();
     accessible.dedup();
@@ -270,8 +248,7 @@ mod tests {
         let mut unit = builder(&fixture, LocalSymbolRegionId::new(11));
         let scope = unit.root_scope();
 
-        let symbol =
-            bray_symbols::FunctionSymbolId::from_symbol_id(bray_symbols::SymbolId::new(u32::MAX));
+        let symbol = bray_symbols::FunctionSymbolId::from_symbol_id(bray_symbols::SymbolId::new(u32::MAX));
 
         unit.insert_surface_name(
             scope,
@@ -279,14 +256,7 @@ mod tests {
             symbol.into(),
         );
 
-        lookup_unqualified_name(
-            &unit,
-            &fixture.graph,
-            scope,
-            None,
-            "value",
-            NameAccess::Internal,
-        );
+        lookup_unqualified_name(&unit, &fixture.graph, scope, None, "value", NameAccess::Internal);
     }
 
     #[test]
@@ -296,13 +266,7 @@ mod tests {
         let unit = builder(&fixture, LocalSymbolRegionId::new(11));
         let foreign = builder(&fixture, LocalSymbolRegionId::new(12));
 
-        let _ = lookup_unqualified_name(
-            &unit,
-            &fixture.graph,
-            foreign.root_scope(),
-            None,
-            "value",
-            NameAccess::Internal,
-        );
+        let _ =
+            lookup_unqualified_name(&unit, &fixture.graph, foreign.root_scope(), None, "value", NameAccess::Internal);
     }
 }

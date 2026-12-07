@@ -3,8 +3,8 @@ use std::sync::Arc;
 use bray_bound_tree::{LifecycleAction, LifecycleCallable, LifecyclePhase};
 use bray_compiler_known::{CompilerKnownDeclarationKey, RepresentationRole};
 use bray_symbols::{
-    DeclaredStorageShape, DeclaredTypeRepresentation, GenericSubstitutionId, NamedTypeSymbolId,
-    SemanticValueStore, TypeAssociatedLifecycleSlot, TypeData, TypeExpressionTemplate, TypeId,
+    DeclaredStorageShape, DeclaredTypeRepresentation, GenericSubstitutionId, NamedTypeSymbolId, SemanticValueStore,
+    TypeAssociatedLifecycleSlot, TypeData, TypeExpressionTemplate, TypeId,
 };
 
 /// Semantic queries required to select a local lifecycle action.
@@ -28,10 +28,8 @@ pub trait LifecycleSelectionContext {
         member: &CompilerKnownDeclarationKey,
     ) -> Result<LifecycleCallable, Self::Error>;
     /// Returns the checked stored representation of a declaration.
-    fn declared_representation(
-        &self,
-        definition: NamedTypeSymbolId,
-    ) -> Result<DeclaredTypeRepresentation, Self::Error>;
+    fn declared_representation(&self, definition: NamedTypeSymbolId)
+    -> Result<DeclaredTypeRepresentation, Self::Error>;
     /// Substitutes a represented member type.
     fn resolve_type(
         &self,
@@ -57,11 +55,7 @@ pub fn select_lifecycle_action<C: LifecycleSelectionContext + ?Sized>(
 ) -> Result<LifecycleAction, C::Error> {
     let data = context.semantic_values().type_data(ty);
 
-    if let TypeData::Named {
-        definition,
-        substitution,
-    } = data
-    {
+    if let TypeData::Named { definition, substitution } = data {
         if matches!(
             phase,
             LifecyclePhase::Destroy | LifecyclePhase::Cancel | LifecyclePhase::Quiesce
@@ -128,10 +122,7 @@ fn select_represented_action<C: LifecycleSelectionContext + ?Sized>(
 ) -> Result<LifecycleAction, C::Error> {
     match data {
         TypeData::Tuple(elements) => Ok(LifecycleAction::Members(Arc::clone(elements))),
-        TypeData::Array { element, length } => Ok(LifecycleAction::Array {
-            element: *element,
-            length: *length,
-        }),
+        TypeData::Array { element, length } => Ok(LifecycleAction::Array { element: *element, length: *length }),
         TypeData::Nullable(target) => Ok(LifecycleAction::Nullable(*target)),
         TypeData::OwnedIndirection { storage, target } => {
             let select = |name: &str| {
@@ -157,12 +148,8 @@ fn select_represented_action<C: LifecycleSelectionContext + ?Sized>(
             })
         }
         TypeData::Generator(element) => Ok(LifecycleAction::Generator(*element)),
-        TypeData::Named {
-            definition,
-            substitution,
-        } => {
-            if matches!(definition, NamedTypeSymbolId::Struct(_))
-                && context.representation_role(*definition).is_some()
+        TypeData::Named { definition, substitution } => {
+            if matches!(definition, NamedTypeSymbolId::Struct(_)) && context.representation_role(*definition).is_some()
             {
                 panic!("lifecycle selection is missing represented cleanup for {ty:?}: {data:?}");
             }
@@ -194,15 +181,11 @@ fn select_represented_action<C: LifecycleSelectionContext + ?Sized>(
 
                     Ok(LifecycleAction::Alternatives(alternatives))
                 }
-                _ => panic!(
-                    "lifecycle selection requires a resolved representation for {ty:?}: {representation:?}"
-                ),
+                _ => panic!("lifecycle selection requires a resolved representation for {ty:?}: {representation:?}"),
             }
         }
         TypeData::Borrow { .. } | TypeData::Callable(_) => {
-            panic!(
-                "borrowed or callable value cannot require owned lifecycle cleanup: {ty:?}: {data:?}"
-            )
+            panic!("borrowed or callable value cannot require owned lifecycle cleanup: {ty:?}: {data:?}")
         }
         _ => panic!("lifecycle selection is missing represented cleanup for {ty:?}: {data:?}"),
     }
@@ -213,9 +196,7 @@ fn member_types<'a, C: LifecycleSelectionContext + ?Sized>(
     members: impl Iterator<Item = &'a TypeExpressionTemplate>,
     substitution: GenericSubstitutionId,
 ) -> Result<Arc<[TypeId]>, C::Error> {
-    members
-        .map(|member| context.resolve_type(member, substitution))
-        .collect()
+    members.map(|member| context.resolve_type(member, substitution)).collect()
 }
 
 /// Returns requirements of invoking a checked lifecycle callable. Async body
@@ -240,8 +221,7 @@ pub fn invocation_execution_requirements(
         {
             let term = values.constant_term_data(condition);
 
-            let bray_symbols::ConstantTermData::PredicateCall { predicate, .. } = term
-            else {
+            let bray_symbols::ConstantTermData::PredicateCall { predicate, .. } = term else {
                 continue;
             };
 
@@ -299,17 +279,12 @@ pub fn check_implicit_finalization<C: crate::CheckerRequestContext + ?Sized>(
 
     let asynchronous = matches!(
         request.unit().root(),
-        BoundUnitRoot::CallableBody {
-            execution: CallableExecution::Asynchronous,
-            ..
-        } | BoundUnitRoot::AnonymousCallable {
-            execution: CallableExecution::Asynchronous,
-            ..
-        }
+        BoundUnitRoot::CallableBody { execution: CallableExecution::Asynchronous, .. }
+            | BoundUnitRoot::AnonymousCallable { execution: CallableExecution::Asynchronous, .. }
     );
 
-    let unit_result = crate::representation::type_representation(request, cleanup.result)
-        == Some(RepresentationRole::Unit);
+    let unit_result =
+        crate::representation::type_representation(request, cleanup.result) == Some(RepresentationRole::Unit);
 
     let kind = if normal && !unit_result && completion == FinalizerCompletion::Unresolved {
         DiagnosticKind::CheckingUnresolvedFinalization
@@ -330,29 +305,22 @@ pub(crate) fn report_finalization<C: crate::CheckerRequestContext + ?Sized>(
     diagnostics: &mut bray_diagnostics::DiagnosticBag,
 ) -> Result<(), crate::CheckerQueryError<C::UpstreamError>> {
     use bray_diagnostics::{
-        Diagnostic, DiagnosticArg, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
-        DiagnosticNoteKind, SeverityKind,
+        Diagnostic, DiagnosticArg, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind,
+        SeverityKind,
     };
 
-    let origin = crate::diagnostic::bound_node_origin(request, node)
-        .expect("selected cleanup retains its source ownership end");
+    let origin =
+        crate::diagnostic::bound_node_origin(request, node).expect("selected cleanup retains its source ownership end");
 
     let span = request.source(origin.source_anchor()).span();
     let ty = crate::diagnostic_type(request.context(), ty)?;
 
     diagnostics.add(
-        Diagnostic::new(
-            crate::diagnostic::diagnostic_id(diagnostics.len()),
-            kind,
-            SeverityKind::Error,
-        )
-        .with_arg(DiagnosticArg::actual_type(ty))
-        .with_primary_span(span)
-        .with_label(DiagnosticLabel::primary(
-            DiagnosticLabelKind::UnresolvedFinalization,
-            span,
-        ))
-        .with_note(DiagnosticNote::new(DiagnosticNoteKind::ResolveFinalization)),
+        Diagnostic::new(crate::diagnostic::diagnostic_id(diagnostics.len()), kind, SeverityKind::Error)
+            .with_arg(DiagnosticArg::actual_type(ty))
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnresolvedFinalization, span))
+            .with_note(DiagnosticNote::new(DiagnosticNoteKind::ResolveFinalization)),
     );
 
     Ok(())
@@ -364,9 +332,9 @@ mod tests {
     use bray_bound_tree::{LifecycleAction, LifecycleCallable, LifecyclePhase};
     use bray_compiler_known::RepresentationRole;
     use bray_symbols::{
-        ConstantTermData, DeclaredTypeRepresentation, GenericSubstitutionId, IntegerConstant,
-        NamedTypeSymbolId, SemanticValueStore, TargetSizedIntegerType, TypeAssociatedLifecycleSlot,
-        TypeData, TypeExpressionTemplate, TypeId,
+        ConstantTermData, DeclaredTypeRepresentation, GenericSubstitutionId, IntegerConstant, NamedTypeSymbolId,
+        SemanticValueStore, TargetSizedIntegerType, TypeAssociatedLifecycleSlot, TypeData, TypeExpressionTemplate,
+        TypeId,
     };
 
     struct Context(SemanticValueStore);
@@ -391,17 +359,10 @@ mod tests {
         ) -> Result<LifecycleCallable, Self::Error> {
             panic!("no storage policy in this fixture")
         }
-        fn declared_representation(
-            &self,
-            _: NamedTypeSymbolId,
-        ) -> Result<DeclaredTypeRepresentation, Self::Error> {
+        fn declared_representation(&self, _: NamedTypeSymbolId) -> Result<DeclaredTypeRepresentation, Self::Error> {
             panic!("no declared type in this fixture")
         }
-        fn resolve_type(
-            &self,
-            _: &TypeExpressionTemplate,
-            _: GenericSubstitutionId,
-        ) -> Result<TypeId, Self::Error> {
+        fn resolve_type(&self, _: &TypeExpressionTemplate, _: GenericSubstitutionId) -> Result<TypeId, Self::Error> {
             panic!("no member substitution in this fixture")
         }
         fn raw_buffer_element(
@@ -419,9 +380,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "borrowed or callable value cannot require owned lifecycle cleanup")]
     fn owned_cleanup_of_borrow_exposes_the_selection_bug() {
-        let context = Context(
-            SemanticValueStore::try_new().expect("fixture semantic value store must be valid"),
-        );
+        let context = Context(SemanticValueStore::try_new().expect("fixture semantic value store must be valid"));
 
         let target = context
             .0
@@ -430,10 +389,7 @@ mod tests {
 
         let ty = context
             .0
-            .intern_type(TypeData::Borrow {
-                kind: bray_symbols::BorrowKind::Shared,
-                target,
-            })
+            .intern_type(TypeData::Borrow { kind: bray_symbols::BorrowKind::Shared, target })
             .expect("fixture type must be interned");
 
         let _ = select_lifecycle_action(&context, ty, LifecyclePhase::Destroy);
@@ -441,9 +397,7 @@ mod tests {
 
     #[test]
     fn repeated_members_preserve_distinct_ownership_positions() {
-        let context = Context(
-            SemanticValueStore::try_new().expect("fixture semantic value store must be valid"),
-        );
+        let context = Context(SemanticValueStore::try_new().expect("fixture semantic value store must be valid"));
 
         let leaf = context
             .0
@@ -463,8 +417,7 @@ mod tests {
 
         for phase in [LifecyclePhase::Cancel, LifecyclePhase::Quiesce] {
             assert_eq!(
-                select_lifecycle_action(&context, ty, phase)
-                    .expect("fixture lifecycle action must resolve"),
+                select_lifecycle_action(&context, ty, phase).expect("fixture lifecycle action must resolve"),
                 LifecycleAction::Members([leaf, leaf, leaf].into())
             );
         }
@@ -472,9 +425,7 @@ mod tests {
 
     #[test]
     fn array_selection_retains_symbolic_extent_without_visiting_elements() {
-        let context = Context(
-            SemanticValueStore::try_new().expect("fixture semantic value store must be valid"),
-        );
+        let context = Context(SemanticValueStore::try_new().expect("fixture semantic value store must be valid"));
 
         let element = context
             .0
@@ -505,9 +456,7 @@ mod tests {
 
     #[test]
     fn resolution_keeps_finalization_and_destruction_as_separate_obligations() {
-        let context = Context(
-            SemanticValueStore::try_new().expect("fixture semantic value store must be valid"),
-        );
+        let context = Context(SemanticValueStore::try_new().expect("fixture semantic value store must be valid"));
 
         let leaf = context
             .0

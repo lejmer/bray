@@ -23,11 +23,7 @@ pub struct SourceLocation<'source> {
 
 impl<'source> SourceLocation<'source> {
     /// Resolves a source span through a source snapshot and line index.
-    pub fn resolve(
-        snapshot: &'source SourceSnapshot,
-        line_index: &LineIndex,
-        span: SourceSpan,
-    ) -> Option<Self> {
+    pub fn resolve(snapshot: &'source SourceSnapshot, line_index: &LineIndex, span: SourceSpan) -> Option<Self> {
         if snapshot.source_id() != span.source_id() {
             return None;
         }
@@ -92,11 +88,7 @@ impl<'source> SourceLocation<'source> {
     }
 }
 
-fn line_column_end_position(
-    snapshot: &SourceSnapshot,
-    line_index: &LineIndex,
-    span: SourceSpan,
-) -> Option<LineColumn> {
+fn line_column_end_position(snapshot: &SourceSnapshot, line_index: &LineIndex, span: SourceSpan) -> Option<LineColumn> {
     if span.start() == span.end() {
         return line_index.line_column(span.end());
     }
@@ -120,8 +112,8 @@ fn line_column_end_position(
 mod tests {
     use super::SourceLocation;
     use crate::{
-        LineColumn, LineIndex, LspPosition, SourceId, SourceIdentity, SourceOrigin, SourceSnapshot,
-        SourceSpan, SourceVersion, TextRange, TextSize,
+        LineColumn, LineIndex, LspPosition, SourceId, SourceIdentity, SourceOrigin, SourceSnapshot, SourceSpan,
+        SourceVersion, TextRange, TextSize,
     };
 
     #[test]
@@ -136,10 +128,7 @@ mod tests {
 
         let line_index = line_index(snapshot.text());
 
-        let span = SourceSpan::new(
-            snapshot.source_id(),
-            TextRange::new(TextSize::new(4), TextSize::new(8)),
-        );
+        let span = SourceSpan::new(snapshot.source_id(), TextRange::new(TextSize::new(4), TextSize::new(8)));
 
         let location = match SourceLocation::resolve(&snapshot, &line_index, span) {
             Some(location) => location,
@@ -148,10 +137,7 @@ mod tests {
 
         assert_eq!(location.source_id(), SourceId::new(3));
 
-        assert_eq!(
-            location.origin().file_path().and_then(|path| path.to_str()),
-            Some("main.bray")
-        );
+        assert_eq!(location.origin().file_path().and_then(|path| path.to_str()), Some("main.bray"));
 
         assert_eq!(location.span(), span);
         assert_eq!(location.start(), LineColumn::new(2, 1));
@@ -173,10 +159,7 @@ mod tests {
 
         let line_index = line_index(snapshot.text());
 
-        let span = SourceSpan::new(
-            snapshot.source_id(),
-            TextRange::new(TextSize::ZERO, TextSize::new(3)),
-        );
+        let span = SourceSpan::new(snapshot.source_id(), TextRange::new(TextSize::ZERO, TextSize::new(3)));
 
         let location = match SourceLocation::resolve(&snapshot, &line_index, span) {
             Some(location) => location,
@@ -201,10 +184,7 @@ mod tests {
 
         let line_index = line_index(snapshot.text());
 
-        let span = SourceSpan::new(
-            snapshot.source_id(),
-            TextRange::new(TextSize::ZERO, TextSize::new(4)),
-        );
+        let span = SourceSpan::new(snapshot.source_id(), TextRange::new(TextSize::ZERO, TextSize::new(4)));
 
         let location = match SourceLocation::resolve(&snapshot, &line_index, span) {
             Some(location) => location,

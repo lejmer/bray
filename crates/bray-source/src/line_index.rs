@@ -144,19 +144,12 @@ impl LineIndex {
     }
 
     /// Returns the source text range covered by a zero-based LSP UTF-16 range.
-    pub fn text_range_for_lsp_range(
-        &self,
-        start: LspPosition,
-        end: LspPosition,
-    ) -> Option<TextRange> {
+    pub fn text_range_for_lsp_range(&self, start: LspPosition, end: LspPosition) -> Option<TextRange> {
         if start > end {
             return None;
         }
 
-        TextRange::try_new(
-            self.offset_for_lsp_position(start)?,
-            self.offset_for_lsp_position(end)?,
-        )
+        TextRange::try_new(self.offset_for_lsp_position(start)?, self.offset_for_lsp_position(end)?)
     }
 
     fn position(&self, offset: TextSize) -> Option<ResolvedPosition> {
@@ -192,10 +185,7 @@ fn source_line_break(
     let line_break_kind = newline_policy.line_break_kind(character, next_character)?;
     let consumes_next_character = line_break_kind == SourceLineBreakKind::CarriageReturnLineFeed;
 
-    Some(IndexedLineBreak::new(
-        line_break_kind.byte_len(),
-        consumes_next_character,
-    ))
+    Some(IndexedLineBreak::new(line_break_kind.byte_len(), consumes_next_character))
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -206,10 +196,7 @@ struct IndexedLineBreak {
 
 impl IndexedLineBreak {
     const fn new(byte_len: usize, consumes_next_character: bool) -> Self {
-        Self {
-            byte_len,
-            consumes_next_character,
-        }
+        Self { byte_len, consumes_next_character }
     }
 }
 
@@ -237,7 +224,11 @@ impl LineMetrics {
         self.character_offsets.push(offset);
         self.utf16_columns.push(self.utf16_len);
 
-        let units = if character.len_utf16() == 1 { 1 } else { 2 };
+        let units = if character.len_utf16() == 1 {
+            1
+        } else {
+            2
+        };
 
         // UTF-16 units for a scalar never exceed its UTF-8 byte length, and
         // source text byte length already fits in `TextSize`.
@@ -257,10 +248,7 @@ impl LineMetrics {
 
         let zero_based_column = u32::try_from(character_index).ok()?;
 
-        let line_column = LineColumn::new(
-            line_number.checked_add(1)?,
-            zero_based_column.checked_add(1)?,
-        );
+        let line_column = LineColumn::new(line_number.checked_add(1)?, zero_based_column.checked_add(1)?);
 
         let utf16_column = match self.utf16_columns.get(character_index) {
             Some(column) => *column,
@@ -269,18 +257,13 @@ impl LineMetrics {
 
         let lsp_position = LspPosition::new(line_number, utf16_column);
 
-        Some(ResolvedPosition {
-            line_column,
-            lsp_position,
-        })
+        Some(ResolvedPosition { line_column, lsp_position })
     }
 
     fn offset_for_lsp_character(&self, character: u32) -> Option<TextSize> {
         match self.utf16_columns.binary_search(&character) {
             Ok(index) => self.character_offsets.get(index).copied(),
-            Err(index) if index == self.utf16_columns.len() && character == self.utf16_len => {
-                Some(self.end)
-            }
+            Err(index) if index == self.utf16_columns.len() && character == self.utf16_len => Some(self.end),
             Err(_) => None,
         }
     }
@@ -305,107 +288,53 @@ mod tests {
         assert_eq!(index.line_start(0), Some(TextSize::new(0)));
         assert_eq!(index.line_start(1), Some(TextSize::new(4)));
 
-        assert_eq!(
-            index.line_column(TextSize::new(0)),
-            Some(LineColumn::new(1, 1))
-        );
+        assert_eq!(index.line_column(TextSize::new(0)), Some(LineColumn::new(1, 1)));
 
-        assert_eq!(
-            index.line_column(TextSize::new(1)),
-            Some(LineColumn::new(1, 2))
-        );
+        assert_eq!(index.line_column(TextSize::new(1)), Some(LineColumn::new(1, 2)));
 
-        assert_eq!(
-            index.line_column(TextSize::new(3)),
-            Some(LineColumn::new(1, 3))
-        );
+        assert_eq!(index.line_column(TextSize::new(3)), Some(LineColumn::new(1, 3)));
 
-        assert_eq!(
-            index.line_column(TextSize::new(4)),
-            Some(LineColumn::new(2, 1))
-        );
+        assert_eq!(index.line_column(TextSize::new(4)), Some(LineColumn::new(2, 1)));
 
-        assert_eq!(
-            index.line_column(TextSize::new(8)),
-            Some(LineColumn::new(2, 2))
-        );
+        assert_eq!(index.line_column(TextSize::new(8)), Some(LineColumn::new(2, 2)));
 
-        assert_eq!(
-            index.line_column(TextSize::new(9)),
-            Some(LineColumn::new(2, 3))
-        );
+        assert_eq!(index.line_column(TextSize::new(9)), Some(LineColumn::new(2, 3)));
     }
 
     #[test]
     fn line_index_maps_offsets_to_lsp_utf16_positions() {
         let index = line_index("aé\n𝄞b");
 
-        assert_eq!(
-            index.lsp_position(TextSize::new(0)),
-            Some(LspPosition::new(0, 0))
-        );
+        assert_eq!(index.lsp_position(TextSize::new(0)), Some(LspPosition::new(0, 0)));
 
-        assert_eq!(
-            index.lsp_position(TextSize::new(1)),
-            Some(LspPosition::new(0, 1))
-        );
+        assert_eq!(index.lsp_position(TextSize::new(1)), Some(LspPosition::new(0, 1)));
 
-        assert_eq!(
-            index.lsp_position(TextSize::new(3)),
-            Some(LspPosition::new(0, 2))
-        );
+        assert_eq!(index.lsp_position(TextSize::new(3)), Some(LspPosition::new(0, 2)));
 
-        assert_eq!(
-            index.lsp_position(TextSize::new(4)),
-            Some(LspPosition::new(1, 0))
-        );
+        assert_eq!(index.lsp_position(TextSize::new(4)), Some(LspPosition::new(1, 0)));
 
-        assert_eq!(
-            index.lsp_position(TextSize::new(8)),
-            Some(LspPosition::new(1, 2))
-        );
+        assert_eq!(index.lsp_position(TextSize::new(8)), Some(LspPosition::new(1, 2)));
 
-        assert_eq!(
-            index.lsp_position(TextSize::new(9)),
-            Some(LspPosition::new(1, 3))
-        );
+        assert_eq!(index.lsp_position(TextSize::new(9)), Some(LspPosition::new(1, 3)));
     }
 
     #[test]
     fn line_index_maps_lsp_utf16_positions_to_offsets() {
         let index = line_index("a𝄞b\né");
 
-        assert_eq!(
-            index.offset_for_lsp_position(LspPosition::new(0, 0)),
-            Some(TextSize::new(0))
-        );
+        assert_eq!(index.offset_for_lsp_position(LspPosition::new(0, 0)), Some(TextSize::new(0)));
 
-        assert_eq!(
-            index.offset_for_lsp_position(LspPosition::new(0, 1)),
-            Some(TextSize::new(1))
-        );
+        assert_eq!(index.offset_for_lsp_position(LspPosition::new(0, 1)), Some(TextSize::new(1)));
 
         assert_eq!(index.offset_for_lsp_position(LspPosition::new(0, 2)), None);
 
-        assert_eq!(
-            index.offset_for_lsp_position(LspPosition::new(0, 3)),
-            Some(TextSize::new(5))
-        );
+        assert_eq!(index.offset_for_lsp_position(LspPosition::new(0, 3)), Some(TextSize::new(5)));
 
-        assert_eq!(
-            index.offset_for_lsp_position(LspPosition::new(0, 4)),
-            Some(TextSize::new(6))
-        );
+        assert_eq!(index.offset_for_lsp_position(LspPosition::new(0, 4)), Some(TextSize::new(6)));
 
-        assert_eq!(
-            index.offset_for_lsp_position(LspPosition::new(1, 0)),
-            Some(TextSize::new(7))
-        );
+        assert_eq!(index.offset_for_lsp_position(LspPosition::new(1, 0)), Some(TextSize::new(7)));
 
-        assert_eq!(
-            index.offset_for_lsp_position(LspPosition::new(1, 1)),
-            Some(TextSize::new(9))
-        );
+        assert_eq!(index.offset_for_lsp_position(LspPosition::new(1, 1)), Some(TextSize::new(9)));
     }
 
     #[test]
@@ -442,15 +371,9 @@ mod tests {
 
         assert_eq!(index.line_count(), 2);
 
-        assert_eq!(
-            index.line_column(TextSize::new(2)),
-            Some(LineColumn::new(2, 1))
-        );
+        assert_eq!(index.line_column(TextSize::new(2)), Some(LineColumn::new(2, 1)));
 
-        assert_eq!(
-            index.lsp_position(TextSize::new(2)),
-            Some(LspPosition::new(1, 0))
-        );
+        assert_eq!(index.lsp_position(TextSize::new(2)), Some(LspPosition::new(1, 0)));
     }
 
     #[test]
@@ -459,20 +382,11 @@ mod tests {
 
         assert_eq!(index.line_count(), 2);
 
-        assert_eq!(
-            index.line_column(TextSize::new(1)),
-            Some(LineColumn::new(1, 2))
-        );
+        assert_eq!(index.line_column(TextSize::new(1)), Some(LineColumn::new(1, 2)));
 
-        assert_eq!(
-            index.line_column(TextSize::new(3)),
-            Some(LineColumn::new(2, 1))
-        );
+        assert_eq!(index.line_column(TextSize::new(3)), Some(LineColumn::new(2, 1)));
 
-        assert_eq!(
-            index.lsp_position(TextSize::new(3)),
-            Some(LspPosition::new(1, 0))
-        );
+        assert_eq!(index.lsp_position(TextSize::new(3)), Some(LspPosition::new(1, 0)));
     }
 
     #[test]
@@ -481,20 +395,11 @@ mod tests {
 
         assert_eq!(index.line_count(), 2);
 
-        assert_eq!(
-            index.line_column(TextSize::new(1)),
-            Some(LineColumn::new(1, 2))
-        );
+        assert_eq!(index.line_column(TextSize::new(1)), Some(LineColumn::new(1, 2)));
 
-        assert_eq!(
-            index.line_column(TextSize::new(2)),
-            Some(LineColumn::new(2, 1))
-        );
+        assert_eq!(index.line_column(TextSize::new(2)), Some(LineColumn::new(2, 1)));
 
-        assert_eq!(
-            index.lsp_position(TextSize::new(2)),
-            Some(LspPosition::new(1, 0))
-        );
+        assert_eq!(index.lsp_position(TextSize::new(2)), Some(LspPosition::new(1, 0)));
     }
 
     #[test]
@@ -507,20 +412,11 @@ mod tests {
         assert_eq!(index.line_start(2), Some(TextSize::new(5)));
         assert_eq!(index.line_start(3), Some(TextSize::new(7)));
 
-        assert_eq!(
-            index.line_column(TextSize::new(5)),
-            Some(LineColumn::new(3, 1))
-        );
+        assert_eq!(index.line_column(TextSize::new(5)), Some(LineColumn::new(3, 1)));
 
-        assert_eq!(
-            index.line_column(TextSize::new(6)),
-            Some(LineColumn::new(3, 2))
-        );
+        assert_eq!(index.line_column(TextSize::new(6)), Some(LineColumn::new(3, 2)));
 
-        assert_eq!(
-            index.line_column(TextSize::new(7)),
-            Some(LineColumn::new(4, 1))
-        );
+        assert_eq!(index.line_column(TextSize::new(7)), Some(LineColumn::new(4, 1)));
     }
 
     fn line_index(text: &str) -> LineIndex {

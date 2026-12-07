@@ -5,36 +5,30 @@ pub(crate) use bray_bound_tree::testing::{
     checked_expression_types, checked_expression_types_from_entries, push_expression,
 };
 use bray_bound_tree::{
-    BoundBlock, BoundBlockItem, BoundCallableBody, BoundCallableBodyId, BoundErrorExpression,
-    BoundExpression, BoundExpressionId, BoundLiteralExpression, BoundLiteralKind,
-    BoundNameExpression, BoundNodeOrigin, BoundReferenceTarget, BoundSourceAnchor, BoundTree,
-    BoundTreeBuilder, BoundUnit, BoundUnitId, BoundUnitKey, BoundUnitRoot,
+    BoundBlock, BoundBlockItem, BoundCallableBody, BoundCallableBodyId, BoundErrorExpression, BoundExpression,
+    BoundExpressionId, BoundLiteralExpression, BoundLiteralKind, BoundNameExpression, BoundNodeOrigin,
+    BoundReferenceTarget, BoundSourceAnchor, BoundTree, BoundTreeBuilder, BoundUnit, BoundUnitId, BoundUnitKey,
+    BoundUnitRoot,
 };
-use bray_declarations::{
-    DeclarationId, SyntaxAnchor, discover_source_unit_declarations, merge_declaration_chunks,
-};
+use bray_declarations::{DeclarationId, SyntaxAnchor, discover_source_unit_declarations, merge_declaration_chunks};
 use bray_parser::{SyntaxTreeResult, parse_source_unit};
-use bray_source::{
-    SourceId, SourceIdentity, SourceOrigin, SourceSnapshot, SourceVersion,
-    TextSizeOverflow,
-};
+use bray_source::{SourceId, SourceIdentity, SourceOrigin, SourceSnapshot, SourceVersion, TextSizeOverflow};
 use bray_symbols::{
-    AnySymbolId, CallableDefinitionId, CallableDependencyContracts, CallableInstanceData,
-    CallablePhaseBehaviors, ConstantTermData, DependencyContractTemplateData, ExactSymbolId,
-    FunctionSymbolId, GenericOwnerId, GenericSubstitutionData, IntegerConstant, IntegerSign,
-    LocalScopeBoundary, LocalSymbolRegionId, LocalSymbolRegionKey, LocalSymbolRegionRole,
-    LocalSymbolSnapshotBuilder, ModulePathKey, PackageIdentity, SemanticValueStore, SymbolGraph,
-    SymbolId, SymbolKey, SymbolKind, SymbolName, SymbolRootKey, TargetSizedIntegerType,
-    TraitCallableMemberSymbolId, TypeData, TypeId,
+    AnySymbolId, CallableDefinitionId, CallableDependencyContracts, CallableInstanceData, CallablePhaseBehaviors,
+    ConstantTermData, DependencyContractTemplateData, ExactSymbolId, FunctionSymbolId, GenericOwnerId,
+    GenericSubstitutionData, IntegerConstant, IntegerSign, LocalScopeBoundary, LocalSymbolRegionId,
+    LocalSymbolRegionKey, LocalSymbolRegionRole, LocalSymbolSnapshotBuilder, ModulePathKey, PackageIdentity,
+    SemanticValueStore, SymbolGraph, SymbolId, SymbolKey, SymbolKind, SymbolName, SymbolRootKey,
+    TargetSizedIntegerType, TraitCallableMemberSymbolId, TypeData, TypeId,
 };
 use bray_target::TargetProfile;
 
 pub(crate) use bray_symbols::testing::available_compiler_known_symbols;
 
 use crate::{
-    CheckerOutcome, CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider,
-    CheckerSource, CheckerUnitView, DeclaredUnitContext, DefaultExpressionTypeChecker,
-    ExpressionTypeChecker, ExpressionTypeInput, SemanticUnitContext,
+    CheckerOutcome, CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerSource,
+    CheckerUnitView, DeclaredUnitContext, DefaultExpressionTypeChecker, ExpressionTypeChecker, ExpressionTypeInput,
+    SemanticUnitContext,
 };
 
 pub(crate) struct TestCheckerContext {
@@ -120,7 +114,10 @@ impl CheckerRequestContext for TestCheckerContext {
         contract: &mut crate::TrustedCallContract,
         _: &mut bray_diagnostics::DiagnosticBag,
     ) -> CheckerQueryResult<(), Self::UpstreamError> {
-        assert!(contract.guarantees.is_empty(), "checker test signatures have no trusted completion declarations");
+        assert!(
+            contract.guarantees.is_empty(),
+            "checker test signatures have no trusted completion declarations"
+        );
 
         Ok(())
     }
@@ -129,10 +126,8 @@ impl CheckerRequestContext for TestCheckerContext {
         &self,
         context: &SemanticUnitContext,
         owner: GenericOwnerId,
-    ) -> CheckerQueryResult<
-        bray_diagnostics::DiagnosticResult<crate::GenericConstraintScope>,
-        Self::UpstreamError,
-    > {
+    ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<crate::GenericConstraintScope>, Self::UpstreamError>
+    {
         let scope = if context.key().kind() == bray_bound_tree::BoundUnitKind::Constraint
             && self.symbols().symbol_key(owner.symbol()) == Some(context.key().declared_owner())
         {
@@ -141,9 +136,7 @@ impl CheckerRequestContext for TestCheckerContext {
             crate::GenericConstraintScope::Complete
         };
 
-        Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(
-            scope,
-        ))
+        Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(scope))
     }
 
     fn inherited_callable_substitution(
@@ -153,16 +146,15 @@ impl CheckerRequestContext for TestCheckerContext {
         bray_diagnostics::DiagnosticResult<Option<bray_symbols::GenericSubstitutionId>>,
         Self::UpstreamError,
     > {
-        Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(
-            Some(instance.substitution()),
-        ))
+        Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(Some(
+            instance.substitution(),
+        )))
     }
 
     fn implementation_subject_type(
         &self,
         _implementation: bray_symbols::ImplementationSymbolId,
-    ) -> crate::CheckerQueryResult<bray_diagnostics::DiagnosticResult<TypeId>, Self::UpstreamError>
-    {
+    ) -> crate::CheckerQueryResult<bray_diagnostics::DiagnosticResult<TypeId>, Self::UpstreamError> {
         panic!(
             "Semantic-selection inputs do not describe the requested bound unit or operation category. in implementation_subject_type"
         )
@@ -171,8 +163,7 @@ impl CheckerRequestContext for TestCheckerContext {
     fn dispatch_requirement(
         &self,
         _dispatch: bray_symbols::TraitConstraintDispatch,
-    ) -> crate::CheckerQueryResult<bray_symbols::ImplementationRequirementKey, Self::UpstreamError>
-    {
+    ) -> crate::CheckerQueryResult<bray_symbols::ImplementationRequirementKey, Self::UpstreamError> {
         panic!(
             "Semantic-selection inputs do not describe the requested bound unit or operation category. in dispatch_requirement"
         )
@@ -197,24 +188,25 @@ impl CheckerRequestContext for TestCheckerContext {
     fn callable_result_dependencies(
         &self,
         _callable: bray_symbols::CallableSymbolId,
-    ) -> crate::CheckerQueryResult<bray_symbols::DependencyContractTemplateId, Self::UpstreamError>
-    {
-        Ok(self.semantic_values()
-            .empty_dependency_contract_template().unwrap_or_else(|error| panic!("callable_result_dependencies must satisfy its checked construction contract: {error:?}")))
+    ) -> crate::CheckerQueryResult<bray_symbols::DependencyContractTemplateId, Self::UpstreamError> {
+        Ok(self
+            .semantic_values()
+            .empty_dependency_contract_template()
+            .unwrap_or_else(|error| {
+                panic!("callable_result_dependencies must satisfy its checked construction contract: {error:?}")
+            }))
     }
     fn anonymous_result_dependencies(
         &self,
         _key: &bray_bound_tree::BoundUnitKey,
-    ) -> crate::CheckerQueryResult<bray_symbols::DependencyContractTemplateId, Self::UpstreamError>
-    {
+    ) -> crate::CheckerQueryResult<bray_symbols::DependencyContractTemplateId, Self::UpstreamError> {
         panic!("anonymous result tests require a checked source body");
     }
 
     fn static_result_dependencies(
         &self,
         _declaration: bray_symbols::StaticSymbolId,
-    ) -> crate::CheckerQueryResult<bray_symbols::DependencyContractTemplateId, Self::UpstreamError>
-    {
+    ) -> crate::CheckerQueryResult<bray_symbols::DependencyContractTemplateId, Self::UpstreamError> {
         Ok(self
             .semantic_values()
             .empty_dependency_contract_template()
@@ -224,8 +216,7 @@ impl CheckerRequestContext for TestCheckerContext {
     fn default_result_dependencies(
         &self,
         _provider: bray_symbols::DefaultValueProvider,
-    ) -> crate::CheckerQueryResult<bray_symbols::DependencyContractTemplateId, Self::UpstreamError>
-    {
+    ) -> crate::CheckerQueryResult<bray_symbols::DependencyContractTemplateId, Self::UpstreamError> {
         Ok(self
             .semantic_values()
             .empty_dependency_contract_template()
@@ -235,9 +226,7 @@ impl CheckerRequestContext for TestCheckerContext {
     type UpstreamError = std::convert::Infallible;
 
     fn semantic_values(&self) -> &SemanticValueStore {
-        self.semantic_values
-            .as_ref()
-            .unwrap_or_else(|| semantic_values())
+        self.semantic_values.as_ref().unwrap_or_else(|| semantic_values())
     }
 
     fn check_member_access(
@@ -253,9 +242,7 @@ impl CheckerRequestContext for TestCheckerContext {
             "checker fixtures contain only definition-site source and compiler-known declarations"
         );
 
-        Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(
-            true,
-        ))
+        Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(true))
     }
 
     fn symbols(&self) -> &SymbolGraph {
@@ -269,9 +256,7 @@ impl CheckerRequestContext for TestCheckerContext {
     fn selected_target(&self) -> &TargetProfile {
         self.target_observations.fetch_add(1, Ordering::Relaxed);
 
-        self.target
-            .as_ref()
-            .unwrap_or_else(|| test_target_profile())
+        self.target.as_ref().unwrap_or_else(|| test_target_profile())
     }
 
     fn checked_constant_expression(
@@ -287,9 +272,7 @@ impl CheckerRequestContext for TestCheckerContext {
         &self,
         term: bray_symbols::ConstantTermId,
     ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<bray_symbols::ConstantTermId>> {
-        Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(
-            term,
-        ))
+        Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(term))
     }
 
     fn normalize_constant_argument(
@@ -307,9 +290,7 @@ impl CheckerRequestContext for TestCheckerContext {
             "this test context requires pre-evaluated closed generic arguments"
         );
 
-        Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(
-            term,
-        ))
+        Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(term))
     }
 
     fn generic_constraints(
@@ -324,25 +305,18 @@ impl CheckerRequestContext for TestCheckerContext {
     fn storage_declaration_type(
         &self,
         member: AnySymbolId,
-    ) -> CheckerQueryResult<
-        std::sync::Arc<bray_diagnostics::DiagnosticResult<bray_symbols::TypeExpressionTemplate>>,
-    > {
+    ) -> CheckerQueryResult<std::sync::Arc<bray_diagnostics::DiagnosticResult<bray_symbols::TypeExpressionTemplate>>>
+    {
         match member {
-            AnySymbolId::StructField(field) => {
-                self.resolve_symbol_query(bray_symbols::SymbolQueryRequest::<
-                    bray_symbols::StructFieldTypeQuery,
-                >::new(field))
-            }
-            AnySymbolId::UnionPayloadField(field) => {
-                self.resolve_symbol_query(bray_symbols::SymbolQueryRequest::<
-                    bray_symbols::UnionPayloadFieldTypeQuery,
-                >::new(field))
-            }
-            AnySymbolId::Static(declaration) => {
-                self.resolve_symbol_query(bray_symbols::SymbolQueryRequest::<
-                    bray_symbols::StaticDeclaredTypeQuery,
-                >::new(declaration))
-            }
+            AnySymbolId::StructField(field) => self.resolve_symbol_query(bray_symbols::SymbolQueryRequest::<
+                bray_symbols::StructFieldTypeQuery,
+            >::new(field)),
+            AnySymbolId::UnionPayloadField(field) => self.resolve_symbol_query(bray_symbols::SymbolQueryRequest::<
+                bray_symbols::UnionPayloadFieldTypeQuery,
+            >::new(field)),
+            AnySymbolId::Static(declaration) => self.resolve_symbol_query(bray_symbols::SymbolQueryRequest::<
+                bray_symbols::StaticDeclaredTypeQuery,
+            >::new(declaration)),
             _ => panic!("storage declaration type requires a checked field or static: {member:?}"),
         }
     }
@@ -350,9 +324,7 @@ impl CheckerRequestContext for TestCheckerContext {
     fn declared_type_representation(
         &self,
         subject: bray_symbols::NamedTypeSymbolId,
-    ) -> CheckerQueryResult<
-        bray_diagnostics::DiagnosticResult<bray_symbols::DeclaredTypeRepresentation>,
-    > {
+    ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<bray_symbols::DeclaredTypeRepresentation>> {
         Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(
             bray_symbols::DeclaredTypeRepresentation::new(subject),
         ))
@@ -372,16 +344,11 @@ impl CheckerRequestContext for TestCheckerContext {
         _slot: bray_symbols::TypeAssociatedLifecycleSlot,
     ) -> CheckerQueryResult<
         bray_diagnostics::DiagnosticResult<
-            Option<(
-                bray_symbols::CallableInstanceData,
-                bray_symbols::CallableSignature,
-            )>,
+            Option<(bray_symbols::CallableInstanceData, bray_symbols::CallableSignature)>,
         >,
         Self::UpstreamError,
     > {
-        Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(
-            None,
-        ))
+        Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(None))
     }
 
     fn declared_type_lifecycle(
@@ -426,9 +393,7 @@ where
         &self,
         request: bray_symbols::SymbolQueryRequest<C>,
     ) -> CheckerQueryResult<
-        std::sync::Arc<
-            bray_diagnostics::DiagnosticResult<<C as bray_symbols::SymbolQueryContract>::Value>,
-        >,
+        std::sync::Arc<bray_diagnostics::DiagnosticResult<<C as bray_symbols::SymbolQueryContract>::Value>>,
     > {
         panic!(
             "A required semantic query could not be supplied. in resolve_symbol_query, symbol: {:?}, kind: {:?}",
@@ -502,9 +467,7 @@ pub(crate) fn compiler_known_symbol<I: ExactSymbolId>(key: &str) -> I {
     symbol
 }
 
-pub(crate) fn trait_callable_instance(
-    definition: TraitCallableMemberSymbolId,
-) -> CallableInstanceData {
+pub(crate) fn trait_callable_instance(definition: TraitCallableMemberSymbolId) -> CallableInstanceData {
     callable_instance(definition.into())
 }
 
@@ -566,9 +529,7 @@ pub(crate) fn callable_key() -> BoundUnitKey {
 
     let module = SymbolKey::module(SymbolRootKey::Package(package), path);
 
-    let Some(owner) =
-        SymbolKey::source_declaration(module, SymbolKind::Function, DeclarationId::new(0))
-    else {
+    let Some(owner) = SymbolKey::source_declaration(module, SymbolKind::Function, DeclarationId::new(0)) else {
         panic!("function symbols must be source-declared");
     };
 
@@ -579,10 +540,7 @@ pub(crate) fn callable_key() -> BoundUnitKey {
     key
 }
 
-pub(crate) fn recovered_tree(
-    unit: BoundUnitId,
-    key: &BoundUnitKey,
-) -> (BoundTree, BoundCallableBodyId) {
+pub(crate) fn recovered_tree(unit: BoundUnitId, key: &BoundUnitKey) -> (BoundTree, BoundCallableBodyId) {
     let mut builder = BoundTreeBuilder::new(unit);
     let origin = BoundNodeOrigin::source(key.source());
 
@@ -593,11 +551,7 @@ pub(crate) fn recovered_tree(
     (builder.finish(), root)
 }
 
-pub(crate) fn callable_unit(
-    key: &BoundUnitKey,
-    tree: BoundTree,
-    root: BoundCallableBodyId,
-) -> BoundUnit {
+pub(crate) fn callable_unit(key: &BoundUnitKey, tree: BoundTree, root: BoundCallableBodyId) -> BoundUnit {
     let region = LocalSymbolRegionId::new(tree.unit().raw());
 
     let Some(region_key) = LocalSymbolRegionKey::try_new(
@@ -653,10 +607,7 @@ pub(crate) fn expression_unit(
     (unit, expressions)
 }
 
-pub(crate) fn integer_expression_unit(
-    unit: BoundUnitId,
-    count: usize,
-) -> (BoundUnit, Vec<BoundExpressionId>) {
+pub(crate) fn integer_expression_unit(unit: BoundUnitId, count: usize) -> (BoundUnit, Vec<BoundExpressionId>) {
     expression_unit(unit, |tree, origin| {
         (0..count)
             .map(|_| push_expression(tree, integer_literal_expression(origin, None)))
@@ -694,10 +645,7 @@ pub(crate) fn literal_expression(
     ))
 }
 
-pub(crate) fn integer_literal_expression(
-    origin: BoundNodeOrigin,
-    ty: Option<TypeId>,
-) -> BoundExpression {
+pub(crate) fn integer_literal_expression(origin: BoundNodeOrigin, ty: Option<TypeId>) -> BoundExpression {
     literal_expression(origin, BoundLiteralKind::Integer, ty)
 }
 
@@ -728,10 +676,7 @@ pub(crate) fn array_type(element: TypeId, length: usize) -> TypeId {
     let value = IntegerConstant::new(IntegerSign::NonNegative, magnitude);
 
     let length = semantic_values()
-        .intern_constant_term(ConstantTermData::IntegerLiteral {
-            ty: TargetSizedIntegerType::Usize,
-            value,
-        })
+        .intern_constant_term(ConstantTermData::IntegerLiteral { ty: TargetSizedIntegerType::Usize, value })
         .unwrap_or_else(|error| panic!("test array length must be valid: {error:?}"));
 
     semantic_values()
@@ -760,8 +705,7 @@ pub(crate) fn declaration_key(kind: SymbolKind, declaration: u32) -> SymbolKey {
 
     let owner = SymbolKey::package(package);
 
-    let Some(key) = SymbolKey::source_declaration(owner, kind, DeclarationId::new(declaration))
-    else {
+    let Some(key) = SymbolKey::source_declaration(owner, kind, DeclarationId::new(declaration)) else {
         panic!("test declaration key must support the requested kind");
     };
 
@@ -846,20 +790,11 @@ pub(crate) fn test_source_origins() -> [BoundNodeOrigin; 3] {
         panic!("test source must contain its function declaration");
     };
 
-    let source = BoundSourceAnchor::new(
-        SyntaxAnchor::from_node(source_unit),
-        source_snapshot().version(),
-    );
+    let source = BoundSourceAnchor::new(SyntaxAnchor::from_node(source_unit), source_snapshot().version());
 
-    let module = BoundSourceAnchor::new(
-        SyntaxAnchor::from_node(&module),
-        source_snapshot().version(),
-    );
+    let module = BoundSourceAnchor::new(SyntaxAnchor::from_node(&module), source_snapshot().version());
 
-    let function = BoundSourceAnchor::new(
-        SyntaxAnchor::from_node(&function),
-        source_snapshot().version(),
-    );
+    let function = BoundSourceAnchor::new(SyntaxAnchor::from_node(&function), source_snapshot().version());
 
     [
         BoundNodeOrigin::source(source),

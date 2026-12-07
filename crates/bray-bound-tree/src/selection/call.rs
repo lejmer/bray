@@ -3,9 +3,9 @@ use std::sync::Arc;
 use bray_base::{shared_slice, sorted_unique_shared_slice};
 use bray_compiler_known::ImplementationHook;
 use bray_symbols::{
-    CallableAbi, CallableContractTemplate, CallableParameterDefaultProviderSymbolId,
-    CallableParameterSymbolId, CallablePhaseBehaviors, ImplementationInstanceId,
-    ImplementationRequirementKey, ReceiverMode, ReceiverParameterSymbolId, SymbolOrdinal,
+    CallableAbi, CallableContractTemplate, CallableParameterDefaultProviderSymbolId, CallableParameterSymbolId,
+    CallablePhaseBehaviors, ImplementationInstanceId, ImplementationRequirementKey, ReceiverMode,
+    ReceiverParameterSymbolId, SymbolOrdinal,
 };
 
 use crate::{BoundCallableTarget, BoundExpressionId, BoundResolvedCall, SelectedConversion};
@@ -81,14 +81,8 @@ pub struct SelectedImplementationWitness {
 
 impl SelectedImplementationWitness {
     /// Creates an exact requirement-to-witness association.
-    pub const fn new(
-        requirement: ImplementationRequirementKey,
-        witness: ImplementationInstanceId,
-    ) -> Self {
-        Self {
-            requirement,
-            witness,
-        }
+    pub const fn new(requirement: ImplementationRequirementKey, witness: ImplementationInstanceId) -> Self {
+        Self { requirement, witness }
     }
 
     /// Returns the implementation requirement being satisfied.
@@ -190,7 +184,9 @@ impl SelectedCall {
 
     /// Whether invocation evaluates any omitted declaration-owned parameter defaults.
     pub fn evaluates_defaults(&self) -> bool {
-        self.arguments.iter().any(|argument| matches!(argument, SelectedArgument::Default { .. }))
+        self.arguments
+            .iter()
+            .any(|argument| matches!(argument, SelectedArgument::Default { .. }))
     }
 
     /// Whether runtime invocation captures its actual inputs in private slots.
@@ -205,7 +201,9 @@ impl SelectedCall {
     }
 
     /// Returns the instantiated signature used during candidate selection.
-    pub const fn callable_type(&self) -> bray_symbols::TypeId { self.callable_type }
+    pub const fn callable_type(&self) -> bray_symbols::TypeId {
+        self.callable_type
+    }
 
     /// Returns the callable ABI participating in the selected call contract.
     pub const fn abi(&self) -> CallableAbi {
@@ -226,10 +224,7 @@ impl SelectedCall {
     /// Only unconditional totality supplies this guarantee before body behavior is checked.
     pub fn may_enter_current_run_cancellation(&self) -> bool {
         self.abi() == CallableAbi::Bray
-            && !matches!(
-                self.resolution().result(),
-                crate::BoundCallResult::LazyFuture(_)
-            )
+            && !matches!(self.resolution().result(), crate::BoundCallResult::LazyFuture(_))
             && (!matches!(
                 self.target(),
                 BoundCallableTarget::Declaration(_) | BoundCallableTarget::TraitView { .. }
@@ -274,10 +269,7 @@ impl SelectedCall {
     }
 
     /// Returns the receiver-first ordinal of a formal input.
-    pub fn input_ordinal(
-        &self,
-        root: bray_symbols::DependencySubjectRoot,
-    ) -> Option<SymbolOrdinal> {
+    pub fn input_ordinal(&self, root: bray_symbols::DependencySubjectRoot) -> Option<SymbolOrdinal> {
         root.input_ordinal(self.receiver.is_some())
     }
 
@@ -290,24 +282,18 @@ impl SelectedCall {
         if self.stages_inputs() {
             return self
                 .input_ordinal(root)
-                .map(|ordinal| crate::BoundExecutionSite::CallInput {
-                    expression,
-                    ordinal,
-                });
+                .map(|ordinal| crate::BoundExecutionSite::CallInput { expression, ordinal });
         }
 
         match root {
-            bray_symbols::DependencySubjectRoot::Receiver => self
-                .receiver
-                .as_ref()
-                .map(|receiver| receiver.expression().into()),
+            bray_symbols::DependencySubjectRoot::Receiver => {
+                self.receiver.as_ref().map(|receiver| receiver.expression().into())
+            }
             bray_symbols::DependencySubjectRoot::Parameter(ordinal) => {
                 self.arguments.iter().find_map(|argument| match argument {
-                    SelectedArgument::Explicit {
-                        expression,
-                        ordinal: actual,
-                        ..
-                    } if *actual == ordinal.raw() => Some((*expression).into()),
+                    SelectedArgument::Explicit { expression, ordinal: actual, .. } if *actual == ordinal.raw() => {
+                        Some((*expression).into())
+                    }
                     _ => None,
                 })
             }
@@ -328,10 +314,7 @@ impl SelectedCall {
     }
 
     fn set_member_dispatch(&mut self, member: Option<&crate::MemberTarget>) {
-        self.dispatch_implementation = match member
-            .map(crate::MemberTarget::witnesses)
-            .unwrap_or(&[])
-        {
+        self.dispatch_implementation = match member.map(crate::MemberTarget::witnesses).unwrap_or(&[]) {
             [] => None,
             [witness] => Some(witness.witness()),
             witnesses => panic!("selected member has one dispatch witness, actual: {witnesses:?}"),

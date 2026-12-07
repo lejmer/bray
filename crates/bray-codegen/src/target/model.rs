@@ -2,9 +2,7 @@ use std::sync::Arc;
 
 use bray_base::{NonEmptySharedStr, sorted_unique_shared_slice};
 use bray_runtime_interface::PanicAbiIdentity;
-use bray_target::{
-    CodeModel, RelocationModel, TargetIdentity, TargetMachineProperties, TargetProfile,
-};
+use bray_target::{CodeModel, RelocationModel, TargetIdentity, TargetMachineProperties, TargetProfile};
 
 use super::{TargetAbi, TargetCompatibility, TargetDataLayout, TargetSymbolConvention};
 
@@ -62,10 +60,7 @@ impl TargetMachineSelection {
             return Err(CodegenTargetBuildError::EmptyCpu);
         };
 
-        let features: Option<Vec<_>> = features
-            .into_iter()
-            .map(NonEmptySharedStr::try_new)
-            .collect();
+        let features: Option<Vec<_>> = features.into_iter().map(NonEmptySharedStr::try_new).collect();
 
         let Some(features) = features else {
             return Err(CodegenTargetBuildError::EmptyFeature);
@@ -108,12 +103,7 @@ impl CodegenTarget {
             return Err(CodegenTargetBuildError::EmptyTriple);
         };
 
-        Ok(Self {
-            profile,
-            triple,
-            contract,
-            selection,
-        })
+        Ok(Self { profile, triple, contract, selection })
     }
 
     /// Returns the stable target identity used by codegen inputs and artifacts.
@@ -178,10 +168,7 @@ impl CodegenTarget {
 
     /// Returns enabled target features in canonical deterministic order.
     pub fn features(&self) -> impl ExactSizeIterator<Item = &str> {
-        self.selection
-            .features
-            .iter()
-            .map(NonEmptySharedStr::as_str)
+        self.selection.features.iter().map(NonEmptySharedStr::as_str)
     }
 
     pub(crate) fn matches_mir_target(&self, target: &bray_ir::MirTargetContract) -> bool {

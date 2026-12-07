@@ -21,22 +21,12 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
         let mut result = BTreeSet::new();
 
         if crate::dependency::opaque_result(call)
-            && let Some(bray_bound_tree::BoundExpression::Call(bound)) =
-                self.request.view().expression(expression)
+            && let Some(bray_bound_tree::BoundExpression::Call(bound)) = self.request.view().expression(expression)
         {
-            result.extend(
-                self.state
-                    .values
-                    .get(&bound.callee().into())
-                    .into_iter()
-                    .flatten()
-                    .cloned(),
-            );
+            result.extend(self.state.values.get(&bound.callee().into()).into_iter().flatten().cloned());
         }
 
-        result.extend(self.mapped_result_values(template.requirements(), |root| {
-            call.input_site(expression, root)
-        })?);
+        result.extend(self.mapped_result_values(template.requirements(), |root| call.input_site(expression, root))?);
 
         Ok(result)
     }
@@ -57,8 +47,7 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
     pub(super) fn selected_result_template(
         &self,
         call: &bray_bound_tree::SelectedCall,
-    ) -> Result<bray_symbols::DependencyContractTemplateData, CheckerQueryError<C::UpstreamError>>
-    {
+    ) -> Result<bray_symbols::DependencyContractTemplateData, CheckerQueryError<C::UpstreamError>> {
         if let Some(template) = crate::dependency::witness::recursive_call_result(self.request, call)? {
             Ok(template)
         } else {
@@ -72,19 +61,15 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
         &self,
         invocation: bray_bound_tree::BoundExecutionSite,
     ) -> Result<BTreeSet<DependencyRequirement>, CheckerQueryError<C::UpstreamError>> {
-        let expression = invocation
-            .expression()
-            .expect("implicit result has its source owner");
+        let expression = invocation.expression().expect("implicit result has its source owner");
 
         let selection = self
             .selections
             .expression(expression)
             .expect("implicit invocation retains its selected protocol");
 
-        if matches!(
-            invocation,
-            bray_bound_tree::BoundExecutionSite::ScopedEnter(_)
-        ) && let SemanticSelection::ScopedUse(scoped) = selection
+        if matches!(invocation, bray_bound_tree::BoundExecutionSite::ScopedEnter(_))
+            && let SemanticSelection::ScopedUse(scoped) = selection
         {
             return self.scoped_values(scoped);
         }
@@ -98,12 +83,8 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
             .request
             .callable_result_dependencies(callable.definition().callable_symbol())?;
 
-        let template = crate::dependency::returned::resolved_result_template(
-            self.request,
-            Some(callable),
-            template,
-            None,
-        )?;
+        let template =
+            crate::dependency::returned::resolved_result_template(self.request, Some(callable), template, None)?;
 
         self.mapped_result_values(template.requirements(), |root| {
             selection.invocation_input_site(invocation, root)
@@ -144,17 +125,11 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
         } else {
             let template = self.request.callable_result_dependencies(symbol)?;
 
-            crate::dependency::returned::resolved_result_template(
-                self.request,
-                Some(instance),
-                template,
-                None,
-            )?
+            crate::dependency::returned::resolved_result_template(self.request, Some(instance), template, None)?
         };
 
         self.mapped_result_values(template.requirements(), |root| {
-            (root == bray_symbols::DependencySubjectRoot::Receiver)
-                .then_some(scoped.initializer().into())
+            (root == bray_symbols::DependencySubjectRoot::Receiver).then_some(scoped.initializer().into())
         })
     }
 
@@ -166,14 +141,17 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
         use bray_bound_tree::BoundExecutionSite;
 
         match occurrence {
-            BoundExecutionSite::CallInput { .. } =>
-                self.mapped_result_values(requirements, |root| self.input_argument_site(occurrence, root)),
+            BoundExecutionSite::CallInput { .. } => {
+                self.mapped_result_values(requirements, |root| self.input_argument_site(occurrence, root))
+            }
             BoundExecutionSite::Node(bray_bound_tree::AnyBoundNodeId::Expression(expression)) => {
                 match self.selections.expression(expression) {
-                    Some(SemanticSelection::Operation(operation)) =>
-                        self.operation_values(expression, operation, requirements),
-                    Some(SemanticSelection::Call(call)) =>
-                        self.mapped_result_values(requirements, |root| call.input_site(expression, root)),
+                    Some(SemanticSelection::Operation(operation)) => {
+                        self.operation_values(expression, operation, requirements)
+                    }
+                    Some(SemanticSelection::Call(call)) => {
+                        self.mapped_result_values(requirements, |root| call.input_site(expression, root))
+                    }
                     _ => panic!("report-producing invocation has a checked input mapping: {occurrence:?}"),
                 }
             }
@@ -181,7 +159,9 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
             | BoundExecutionSite::Next(expression)
             | BoundExecutionSite::ScopedEnter(expression)
             | BoundExecutionSite::ScopedExit(expression) => {
-                let selection = self.selections.expression(expression)
+                let selection = self
+                    .selections
+                    .expression(expression)
                     .expect("implicit report producer retains its selected protocol");
 
                 self.mapped_result_values(requirements, |root| selection.invocation_input_site(occurrence, root))
@@ -196,15 +176,11 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
         operation: &bray_bound_tree::SelectedOperation,
         requirements: &[DependencyRequirement],
     ) -> Result<BTreeSet<DependencyRequirement>, CheckerQueryError<C::UpstreamError>> {
-        let inputs =
-            crate::dependency::call::operation_inputs(self.request.view(), expression, operation);
+        let inputs = crate::dependency::call::operation_inputs(self.request.view(), expression, operation);
 
         Ok(
             crate::dependency::witness::map_requirements(requirements, &mut |subject, kind, role| {
-                let Some((_, input)) = inputs
-                    .iter()
-                    .find(|(root, _)| *root == subject.subject_root())
-                else {
+                let Some((_, input)) = inputs.iter().find(|(root, _)| *root == subject.subject_root()) else {
                     return Ok(vec![DependencyRequirement::direct(subject.clone(), kind)]);
                 };
 
@@ -222,10 +198,9 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
                     {
                         self.mapped_input_values(operand, subject.projections(), kind)
                     }
-                    crate::dependency::call::OperationInput::Borrow(operand, _) => Ok(self
-                        .borrowed_values(operand, subject.projections())
-                        .into_iter()
-                        .collect()),
+                    crate::dependency::call::OperationInput::Borrow(operand, _) => {
+                        Ok(self.borrowed_values(operand, subject.projections()).into_iter().collect())
+                    }
                     crate::dependency::call::OperationInput::Value(operand) => {
                         self.mapped_site_values(operand, subject.projections(), kind)
                     }
@@ -234,8 +209,7 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
                     }
                     crate::dependency::call::OperationInput::Nullable(None) => Ok(Vec::new()),
                 }
-            })
-            ?
+            })?
             .into_iter()
             .collect(),
         )
@@ -244,9 +218,7 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
     pub(super) fn mapped_result_values(
         &self,
         requirements: &[DependencyRequirement],
-        argument: impl Fn(
-            bray_symbols::DependencySubjectRoot,
-        ) -> Option<bray_bound_tree::BoundExecutionSite>,
+        argument: impl Fn(bray_symbols::DependencySubjectRoot) -> Option<bray_bound_tree::BoundExecutionSite>,
     ) -> Result<BTreeSet<DependencyRequirement>, CheckerQueryError<C::UpstreamError>> {
         Ok(
             crate::dependency::witness::map_requirements(requirements, &mut |subject, kind, role| {
@@ -299,9 +271,7 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
             }
 
             return Ok(vec![DependencyRequirement::direct(
-                bray_symbols::DependencySubject::root(
-                    bray_symbols::DependencySubjectRoot::EvaluationStorage,
-                ),
+                bray_symbols::DependencySubject::root(bray_symbols::DependencySubjectRoot::EvaluationStorage),
                 kind,
             )]);
         }
@@ -310,10 +280,7 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
             .into_iter()
             .flatten()
             .map(|source| {
-                DependencyRequirement::direct(
-                    super::sources::source_subject(source, path.iter().copied()),
-                    kind,
-                )
+                DependencyRequirement::direct(super::sources::source_subject(source, path.iter().copied()), kind)
             })
             .collect())
     }

@@ -1,9 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_ir::{
-    MirAsyncOperation, MirCall, MirCallTarget, MirCleanupEdge, MirEdge, MirFrameInitializer,
-    MirHostOperation, MirOperand, MirOperationKind, MirPanicCause, MirPatternPredicate, MirPlace,
-    MirProjectionKind, MirTerminatorKind, MirUnit,
+    MirAsyncOperation, MirCall, MirCallTarget, MirCleanupEdge, MirEdge, MirFrameInitializer, MirHostOperation,
+    MirOperand, MirOperationKind, MirPanicCause, MirPatternPredicate, MirPlace, MirProjectionKind, MirTerminatorKind,
+    MirUnit,
 };
 use bray_symbols::{ConstantValueId, ConstantValueKind, TypeId};
 
@@ -27,10 +27,7 @@ impl ConstantDemands {
 
 /// Returns constant values directly demanded by the retained MIR units.
 pub fn demanded_constants<'a>(units: impl IntoIterator<Item = &'a MirUnit>) -> ConstantDemands {
-    let mut demands = ConstantDemands {
-        values: BTreeSet::new(),
-        types: BTreeMap::new(),
-    };
+    let mut demands = ConstantDemands { values: BTreeSet::new(), types: BTreeMap::new() };
 
     for unit in units {
         for operation in unit.operations() {
@@ -54,9 +51,7 @@ pub fn child_constants(kind: &ConstantValueKind) -> impl Iterator<Item = Constan
         ConstantValueKind::NullablePresent(value) => vec![*value],
         ConstantValueKind::Tuple(values) | ConstantValueKind::Array(values) => values.to_vec(),
         ConstantValueKind::Product(fields) => fields.iter().map(|field| field.1).collect(),
-        ConstantValueKind::Union { fields, .. } => {
-            fields.iter().map(|field| field.1).collect()
-        }
+        ConstantValueKind::Union { fields, .. } => fields.iter().map(|field| field.1).collect(),
         ConstantValueKind::Error
         | ConstantValueKind::Boolean(_)
         | ConstantValueKind::Character(_)
@@ -81,31 +76,23 @@ fn collect_operation_values(operation: &MirOperationKind, demands: &mut Constant
 
     match operation {
         MirOperationKind::AnonymousCallable(_) | MirOperationKind::DeclaredCallable(_) => {}
-        MirOperationKind::AdmitOutgoing { owner, .. }
-        | MirOperationKind::DischargeOutgoing { owner, .. } => {
+        MirOperationKind::AdmitOutgoing { owner, .. } | MirOperationKind::DischargeOutgoing { owner, .. } => {
             if let bray_ir::MirOutgoingOwner::FrameFactory(callee) = owner {
                 collect_operand_value(callee, demands);
             }
         }
-        MirOperationKind::Store {
-            destination, value, ..
-        } => {
+        MirOperationKind::Store { destination, value, .. } => {
             collect_place_values(destination, demands);
             collect_operand_value(value, demands);
         }
-        MirOperationKind::TakeIncomingReport {
-            destination,
-            normal_report,
-        } => {
+        MirOperationKind::TakeIncomingReport { destination, normal_report } => {
             collect_place_values(destination, demands);
 
             if let Some(report) = normal_report {
                 collect_operand_value(report, demands);
             }
         }
-        MirOperationKind::SuppressReport {
-            report, incident, ..
-        } => {
+        MirOperationKind::SuppressReport { report, incident, .. } => {
             collect_place_values(report, demands);
             collect_place_values(incident, demands);
         }
@@ -143,9 +130,7 @@ fn collect_operation_values(operation: &MirOperationKind, demands: &mut Constant
             demands.values.extend(memory.kind().contract_constants());
             collect_operands(memory.operands(), demands);
         }
-        MirOperationKind::Destroy {
-            place, abandoned, ..
-        } => {
+        MirOperationKind::Destroy { place, abandoned, .. } => {
             collect_place_values(place, demands);
 
             if let Some(abandoned) = abandoned {
@@ -162,21 +147,12 @@ fn collect_operation_values(operation: &MirOperationKind, demands: &mut Constant
 fn collect_terminator_values(terminator: &MirTerminatorKind, demands: &mut ConstantDemands) {
     match terminator {
         MirTerminatorKind::Goto(edge) => collect_edge_values(edge, demands),
-        MirTerminatorKind::Branch {
-            condition,
-            then_edge,
-            else_edge,
-        } => {
+        MirTerminatorKind::Branch { condition, then_edge, else_edge } => {
             collect_operand_value(condition, demands);
             collect_edge_values(then_edge, demands);
             collect_edge_values(else_edge, demands);
         }
-        MirTerminatorKind::PatternBranch {
-            subject,
-            predicate,
-            matched,
-            unmatched,
-        } => {
+        MirTerminatorKind::PatternBranch { subject, predicate, matched, unmatched } => {
             collect_operand_value(subject, demands);
 
             if let MirPatternPredicate::Literal(literal) = predicate {
@@ -186,17 +162,11 @@ fn collect_terminator_values(terminator: &MirTerminatorKind, demands: &mut Const
             collect_edge_values(matched, demands);
             collect_edge_values(unmatched, demands);
         }
-        MirTerminatorKind::RangeIterate {
-            cursor, exhausted, ..
-        } => {
+        MirTerminatorKind::RangeIterate { cursor, exhausted, .. } => {
             collect_place_values(cursor, demands);
             collect_edge_values(exhausted, demands);
         }
-        MirTerminatorKind::Switch {
-            discriminant,
-            cases,
-            otherwise,
-        } => {
+        MirTerminatorKind::Switch { discriminant, cases, otherwise } => {
             collect_operand_value(discriminant, demands);
             collect_edge_values(otherwise, demands);
 
@@ -215,12 +185,7 @@ fn collect_terminator_values(terminator: &MirTerminatorKind, demands: &mut Const
             }
         }
         MirTerminatorKind::Unreachable => {}
-        MirTerminatorKind::Suspend {
-            payload,
-            resume,
-            cancellation,
-            ..
-        } => {
+        MirTerminatorKind::Suspend { payload, resume, cancellation, .. } => {
             if let Some(payload) = payload {
                 collect_operand_value(payload, demands);
             }
@@ -238,12 +203,7 @@ fn collect_terminator_values(terminator: &MirTerminatorKind, demands: &mut Const
             collect_edge_values(completed, demands);
             collect_place_values(report, demands);
         }
-        MirTerminatorKind::CheckCallOutcome {
-            completed,
-            panicked,
-            cancelled,
-            completed_report,
-        } => {
+        MirTerminatorKind::CheckCallOutcome { completed, panicked, cancelled, completed_report } => {
             collect_edge_values(completed, demands);
 
             if let Some(report) = completed_report {
@@ -260,8 +220,7 @@ fn collect_terminator_values(terminator: &MirTerminatorKind, demands: &mut Const
             collect_operand_value(report, demands);
             collect_cleanup_edge_values(cleanup, demands);
         }
-        MirTerminatorKind::PropagatePanic { report, .. }
-        | MirTerminatorKind::PropagateCancellation { report, .. } => {
+        MirTerminatorKind::PropagatePanic { report, .. } | MirTerminatorKind::PropagateCancellation { report, .. } => {
             collect_operand_value(report, demands);
         }
         MirTerminatorKind::CancelCurrentRun { cleanup } => {
@@ -278,11 +237,7 @@ fn collect_async_values(operation: &MirAsyncOperation, demands: &mut ConstantDem
                 collect_operand_value(task, demands);
             }
         },
-        MirAsyncOperation::MoveInactiveFrame {
-            source,
-            destination,
-            ..
-        } => {
+        MirAsyncOperation::MoveInactiveFrame { source, destination, .. } => {
             collect_place_values(source, demands);
             collect_place_values(destination, demands);
         }
@@ -296,23 +251,21 @@ fn collect_async_values(operation: &MirAsyncOperation, demands: &mut ConstantDem
         | MirAsyncOperation::DestroyInactiveFrame { frame, .. } => {
             collect_operand_value(frame, demands);
         }
-        MirAsyncOperation::ComposeAwaitedFrame { frame, .. }
-        | MirAsyncOperation::StartTask { value: frame, .. } => {
+        MirAsyncOperation::ComposeAwaitedFrame { frame, .. } | MirAsyncOperation::StartTask { value: frame, .. } => {
             collect_operand_value(frame, demands);
         }
         MirAsyncOperation::DestroyTerminalTask { task } => {
             collect_operand_value(task, demands);
         }
-        MirAsyncOperation::RequestTaskCancellation { task, .. }
-        | MirAsyncOperation::ResolveTask { task, .. } => collect_place_values(task, demands),
+        MirAsyncOperation::RequestTaskCancellation { task, .. } | MirAsyncOperation::ResolveTask { task, .. } => {
+            collect_place_values(task, demands)
+        }
         MirAsyncOperation::PublishTerminalState { state, .. } => {
             for operand in state.operands() {
                 collect_operand_value(operand, demands);
             }
         }
-        MirAsyncOperation::TransferCleanupIncident {
-            incident, report, ..
-        } => {
+        MirAsyncOperation::TransferCleanupIncident { incident, report, .. } => {
             collect_place_values(incident, demands);
             collect_place_values(report, demands);
         }
@@ -354,8 +307,7 @@ fn collect_panic_values(cause: &MirPanicCause, demands: &mut ConstantDemands) {
                 collect_operand_value(message, demands);
             }
         }
-        MirPanicCause::MemoryLayoutSizeOverflow
-        | MirPanicCause::MemoryLayoutUnsupportedAlignment => {}
+        MirPanicCause::MemoryLayoutSizeOverflow | MirPanicCause::MemoryLayoutUnsupportedAlignment => {}
     }
 }
 
@@ -414,26 +366,20 @@ fn collect_operand_value(operand: &MirOperand, demands: &mut ConstantDemands) {
 #[cfg(test)]
 mod tests {
     use bray_ir::{
-        MirBlockId, MirCallFailureEdge, MirEdge, MirOperand, MirPlace, MirProjection,
-        MirProjectionKind, MirStorageId, MirTerminatorKind, MirUnitId,
+        MirBlockId, MirCallFailureEdge, MirEdge, MirOperand, MirPlace, MirProjection, MirProjectionKind, MirStorageId,
+        MirTerminatorKind, MirUnitId,
     };
     use bray_symbols::{ConstantValueData, ConstantValueKind, SemanticValueStore, TypeData};
 
     #[test]
     fn call_failure_destinations_demand_their_projection_constants() {
-        let values =
-            SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
+        let values = SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
 
-        let ty = values
-            .intern_type(TypeData::tuple([]))
-            .expect("fixture type must be interned");
+        let ty = values.intern_type(TypeData::tuple([])).expect("fixture type must be interned");
 
         let constants = [false, true].map(|value| {
             values
-                .intern_constant_value(ConstantValueData::new(
-                    ty,
-                    ConstantValueKind::Boolean(value),
-                ))
+                .intern_constant_value(ConstantValueData::new(ty, ConstantValueKind::Boolean(value)))
                 .expect("fixture constant value must be interned")
         });
 
@@ -454,10 +400,7 @@ mod tests {
         let terminator = MirTerminatorKind::CheckCallOutcome {
             completed: MirEdge::new(MirBlockId::from_slot(unit, 1), []),
             panicked: MirCallFailureEdge::new(MirBlockId::from_slot(unit, 2), report(constants[0])),
-            cancelled: MirCallFailureEdge::new(
-                MirBlockId::from_slot(unit, 3),
-                report(constants[1]),
-            ),
+            cancelled: MirCallFailureEdge::new(MirBlockId::from_slot(unit, 3), report(constants[1])),
             completed_report: None,
         };
 
@@ -469,10 +412,7 @@ mod tests {
 
         assert_eq!(
             demands.types(),
-            &constants
-                .into_iter()
-                .map(|value| (value, [ty].into_iter().collect()))
-                .collect()
+            &constants.into_iter().map(|value| (value, [ty].into_iter().collect())).collect()
         );
     }
 }

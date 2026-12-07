@@ -1,16 +1,20 @@
 use bray_bound_tree::{
-    BoundExecutionSite, BoundExpressionId, StorageAccessId, StorageAccessPurpose,
-    StorageAccessRoot, StorageIdentity, StoragePath, StorageValueConsumptionPhase,
+    BoundExecutionSite, BoundExpressionId, StorageAccessId, StorageAccessPurpose, StorageAccessRoot, StorageIdentity,
+    StoragePath, StorageValueConsumptionPhase,
 };
 
 use super::super::plan::Planner;
 use crate::CheckerRequestContext;
 
 impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
-    pub(in crate::storage) fn value_consumer_phase(&self, expression: BoundExpressionId) -> StorageValueConsumptionPhase {
-        if self.selections.expression(expression).is_some_and(|selection| matches!(selection,
-            bray_bound_tree::SemanticSelection::Call(call) if call.stages_inputs()))
-            || self.selections.invoked_callable(expression.into()).is_some()
+    pub(in crate::storage) fn value_consumer_phase(
+        &self,
+        expression: BoundExpressionId,
+    ) -> StorageValueConsumptionPhase {
+        if self.selections.expression(expression).is_some_and(|selection| {
+            matches!(selection,
+            bray_bound_tree::SemanticSelection::Call(call) if call.stages_inputs())
+        }) || self.selections.invoked_callable(expression.into()).is_some()
         {
             StorageValueConsumptionPhase::Admission
         } else {
@@ -27,15 +31,18 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
     ) {
         let value = self.builder().value_slot(expression).filter(|root| {
             !(matches!(purpose, StorageAccessPurpose::Borrow(_) | StorageAccessPurpose::Read)
-            && !matches!(self.builder().identity(*root), Some(StorageIdentity::Evaluated(_)))
-            && !matches!(self.request.semantic_values().type_data(self.expression_type(expression).ty()),
-                bray_symbols::TypeData::Borrow { .. }))
+                && !matches!(self.builder().identity(*root), Some(StorageIdentity::Evaluated(_)))
+                && !matches!(
+                    self.request.semantic_values().type_data(self.expression_type(expression).ty()),
+                    bray_symbols::TypeData::Borrow { .. }
+                ))
         });
 
         // A projected place does not own its receiver's descriptor. Only the
         // operand's produced output is transferred by this consumer.
         if let Some(root) = value {
-            self.builder_mut().consume_value(occurrence, phase, StoragePath::root(root))
+            self.builder_mut()
+                .consume_value(occurrence, phase, StoragePath::root(root))
                 .expect("evaluated operand consumption names its registered output slot");
         }
     }
@@ -45,7 +52,10 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
         expression: BoundExpressionId,
         access: StorageAccessId,
     ) -> Option<StoragePath> {
-        let access = self.builder().access(access).expect("pattern retains its checked source access");
+        let access = self
+            .builder()
+            .access(access)
+            .expect("pattern retains its checked source access");
 
         if let StorageAccessRoot::Storage(root) = access.root() {
             match self.builder().identity(root) {

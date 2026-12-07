@@ -26,13 +26,7 @@ impl BuiltFixture {
         target: NativeTarget,
         build: impl FnOnce(&Path) -> Result<(), String>,
     ) -> Result<Self, String> {
-        Self::build(
-            prefix,
-            target,
-            "std",
-            build,
-            crate::native_product::managed_destination,
-        )
+        Self::build(prefix, target, "std", build, crate::native_product::managed_destination)
     }
 
     fn build(
@@ -46,21 +40,16 @@ impl BuiltFixture {
 
         build(output.path())?;
 
-        let executable =
-            executable_path(destination(output.path())?, package).map_err(|error| {
-                format!(
-                    "could not resolve {prefix} fixture for package {package} in {}: {error}",
-                    output.path().display()
-                )
-            })?;
+        let executable = executable_path(destination(output.path())?, package).map_err(|error| {
+            format!(
+                "could not resolve {prefix} fixture for package {package} in {}: {error}",
+                output.path().display()
+            )
+        })?;
 
         let objects = object_files(output.path(), target)?;
 
-        Ok(Self {
-            _output: output,
-            executable,
-            objects,
-        })
+        Ok(Self { _output: output, executable, objects })
     }
 
     pub(super) fn executable(&self) -> &Path {
@@ -84,14 +73,9 @@ mod tests {
         let executable = published_fixture(&directory);
         let object = directory.join("application.obj");
 
-        std::fs::write(&object, b"object")
-            .unwrap_or_else(|error| panic!("test object must write: {error:?}"));
+        std::fs::write(&object, b"object").unwrap_or_else(|error| panic!("test object must write: {error:?}"));
 
-        let fixture = BuiltFixture {
-            _output: output,
-            executable,
-            objects: vec![object],
-        };
+        let fixture = BuiltFixture { _output: output, executable, objects: vec![object] };
 
         assert!(fixture._output.path().is_dir());
         assert!(fixture.executable().is_file());
@@ -104,9 +88,8 @@ mod tests {
 
     fn published_fixture(root: &std::path::Path) -> bray_emitter::PublishedArtifact {
         use bray_emitter::{
-            ArtifactContribution, ArtifactKind, ArtifactPublisher, ArtifactRequirement,
-            EmissionPlanner, EmissionRequest, ReplacementPolicy, RequestedArtifact,
-            RequestedArtifactDestination,
+            ArtifactContribution, ArtifactKind, ArtifactPublisher, ArtifactRequirement, EmissionPlanner,
+            EmissionRequest, ReplacementPolicy, RequestedArtifact, RequestedArtifactDestination,
         };
 
         use bray_symbols::{PackageIdentity, ProductIdentity, ProductKind};
@@ -144,15 +127,10 @@ mod tests {
 
         let planned = &plan.artifacts()[0];
 
-        let content = bray_codegen::ArtifactContent::try_memory(b"fixture".as_slice())
-            .expect("fixture memory must succeed");
+        let content =
+            bray_codegen::ArtifactContent::try_memory(b"fixture".as_slice()).expect("fixture memory must succeed");
 
-        let contribution = ArtifactContribution::new(
-            planned.id().clone(),
-            planned.producer().clone(),
-            content,
-            None,
-        );
+        let contribution = ArtifactContribution::new(planned.id().clone(), planned.producer().clone(), content, None);
 
         let outcome = ArtifactPublisher::new(&|| false).publish(&plan, [contribution]);
 

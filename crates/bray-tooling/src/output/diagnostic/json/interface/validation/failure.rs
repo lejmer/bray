@@ -1,8 +1,6 @@
 use super::super::super::DiagnosticProblemJson;
 use super::super::identity::{DiagnosticProblemFieldJson, DiagnosticProblemFieldValueJson};
-use super::problem::{
-    interface_symbol_graph_problem_json, problem, problem_count_u64, problem_text,
-};
+use super::problem::{interface_symbol_graph_problem_json, problem, problem_count_u64, problem_text};
 
 pub(in crate::output::diagnostic::json) fn interface_validation_failure_json(
     failure: &bray_diagnostics::DiagnosticInterfaceValidationFailure,
@@ -10,10 +8,7 @@ pub(in crate::output::diagnostic::json) fn interface_validation_failure_json(
     use bray_diagnostics::DiagnosticInterfaceValidationFailure as Failure;
 
     match failure {
-        Failure::InvalidMagic { actual } => problem(
-            failure.as_str(),
-            [problem_text("actual", hex_bytes(actual))],
-        ),
+        Failure::InvalidMagic { actual } => problem(failure.as_str(), [problem_text("actual", hex_bytes(actual))]),
         Failure::UnsupportedFormatRevision { expected, actual }
         | Failure::UnsupportedLanguageRevision { expected, actual } => problem(
             failure.as_str(),
@@ -47,11 +42,7 @@ pub(in crate::output::diagnostic::json) fn interface_validation_failure_json(
                 problem_count_u64("actual_length", *actual_length),
             ]),
         ),
-        Failure::TrailingBytes {
-            context,
-            offset,
-            count,
-        } => problem(
+        Failure::TrailingBytes { context, offset, count } => problem(
             failure.as_str(),
             validation_context_fields(context).into_iter().chain([
                 problem_count_u64("offset", *offset),
@@ -64,13 +55,7 @@ pub(in crate::output::diagnostic::json) fn interface_validation_failure_json(
                 .into_iter()
                 .chain(malformed_cause_fields(*cause)),
         ),
-        Failure::InvalidUtf8 {
-            context,
-            field,
-            offset,
-            length,
-            cause,
-        } => problem(
+        Failure::InvalidUtf8 { context, field, offset, length, cause } => problem(
             failure.as_str(),
             validation_context_fields(context)
                 .into_iter()
@@ -94,11 +79,7 @@ pub(in crate::output::diagnostic::json) fn interface_validation_failure_json(
                 .into_iter()
                 .chain([problem_text("field", field.as_str())]),
         ),
-        Failure::AllocationUnavailable {
-            context,
-            field,
-            requested,
-        } => problem(
+        Failure::AllocationUnavailable { context, field, requested } => problem(
             failure.as_str(),
             validation_context_fields(context).into_iter().chain([
                 problem_text("field", field.as_str()),
@@ -109,25 +90,14 @@ pub(in crate::output::diagnostic::json) fn interface_validation_failure_json(
             failure.as_str(),
             [DiagnosticProblemFieldJson {
                 name: "cause",
-                value: DiagnosticProblemFieldValueJson::Problem(Box::new(
-                    interface_symbol_graph_problem_json(cause),
-                )),
+                value: DiagnosticProblemFieldValueJson::Problem(Box::new(interface_symbol_graph_problem_json(cause))),
             }],
         ),
-        Failure::ArtifactHashMismatch { expected, actual }
-        | Failure::ContentHashMismatch { expected, actual } => {
+        Failure::ArtifactHashMismatch { expected, actual } | Failure::ContentHashMismatch { expected, actual } => {
             problem(failure.as_str(), digest_fields(expected, actual))
         }
-        Failure::PayloadChecksumMismatch {
-            context,
-            expected,
-            actual,
-        }
-        | Failure::PayloadContentHashMismatch {
-            context,
-            expected,
-            actual,
-        } => problem(
+        Failure::PayloadChecksumMismatch { context, expected, actual }
+        | Failure::PayloadContentHashMismatch { context, expected, actual } => problem(
             failure.as_str(),
             validation_context_fields(context)
                 .into_iter()
@@ -148,11 +118,7 @@ pub(in crate::output::diagnostic::json) fn interface_validation_failure_json(
                 nested_problem("actual", package_interface_identity_json(actual)),
             ],
         ),
-        Failure::ImplementationDependencyMismatch {
-            index,
-            expected,
-            actual,
-        } => problem(
+        Failure::ImplementationDependencyMismatch { index, expected, actual } => problem(
             failure.as_str(),
             [
                 problem_count_u64("index", *index),
@@ -160,26 +126,14 @@ pub(in crate::output::diagnostic::json) fn interface_validation_failure_json(
                 nested_problem("actual", interface_dependency_json(actual.as_deref())),
             ],
         ),
-        Failure::SectionChecksumMismatch {
-            section,
-            expected,
-            actual,
-        }
-        | Failure::SectionContentHashMismatch {
-            section,
-            expected,
-            actual,
-        } => problem(
+        Failure::SectionChecksumMismatch { section, expected, actual }
+        | Failure::SectionContentHashMismatch { section, expected, actual } => problem(
             failure.as_str(),
             [problem_text("section", section.as_str())]
                 .into_iter()
                 .chain(digest_fields(expected, actual)),
         ),
-        Failure::UnknownSectionChecksumMismatch {
-            raw_tag,
-            expected,
-            actual,
-        } => problem(
+        Failure::UnknownSectionChecksumMismatch { raw_tag, expected, actual } => problem(
             failure.as_str(),
             [problem_count_u64("raw_tag", u64::from(*raw_tag))]
                 .into_iter()
@@ -232,11 +186,7 @@ pub(in crate::output::diagnostic::json) fn interface_validation_failure_json(
 
             problem(failure.as_str(), fields)
         }
-        Failure::ResourceLimitExceeded {
-            limit,
-            actual,
-            maximum,
-        } => problem(
+        Failure::ResourceLimitExceeded { limit, actual, maximum } => problem(
             failure.as_str(),
             [
                 problem_text("limit", limit.as_str()),
@@ -335,34 +285,17 @@ fn malformed_cause_fields(
             fields.push(problem_text("field", field.as_str()));
             fields.push(problem_count_u64("actual", actual));
         }
-        Cause::CountMismatch {
-            field,
-            expected,
-            actual,
-        }
-        | Cause::LengthMismatch {
-            field,
-            expected,
-            actual,
-        } => {
+        Cause::CountMismatch { field, expected, actual } | Cause::LengthMismatch { field, expected, actual } => {
             fields.push(problem_text("field", field.as_str()));
             fields.push(problem_count_u64("expected", expected));
             fields.push(problem_count_u64("actual", actual));
         }
-        Cause::InvalidReference {
-            field,
-            index,
-            available,
-        } => {
+        Cause::InvalidReference { field, index, available } => {
             fields.push(problem_text("field", field.as_str()));
             fields.push(problem_count_u64("index", index));
             fields.push(problem_count_u64("available", available));
         }
-        Cause::OrderingViolation {
-            field,
-            previous,
-            actual,
-        } => {
+        Cause::OrderingViolation { field, previous, actual } => {
             fields.push(problem_text("field", field.as_str()));
             fields.push(problem_count_u64("previous", previous));
             fields.push(problem_count_u64("actual", actual));
@@ -371,11 +304,7 @@ fn malformed_cause_fields(
             fields.push(problem_text("field", field.as_str()));
             fields.push(problem_count_u64("index", index));
         }
-        Cause::NumericOverflow {
-            field,
-            value,
-            target,
-        } => {
+        Cause::NumericOverflow { field, value, target } => {
             fields.push(problem_text("field", field.as_str()));
             fields.push(problem_count_u64("value", value));
             fields.push(problem_text("target", target.as_str()));
@@ -395,20 +324,12 @@ fn malformed_cause_fields(
             fields.push(problem_count_u64("conflicting_offset", conflicting_offset));
             fields.push(problem_count_u64("conflicting_length", conflicting_length));
         }
-        Cause::ValueMismatch {
-            field,
-            expected,
-            actual,
-        } => {
+        Cause::ValueMismatch { field, expected, actual } => {
             fields.push(problem_text("field", field.as_str()));
             fields.push(problem_count_u64("expected", expected));
             fields.push(problem_count_u64("actual", actual));
         }
-        Cause::InvalidAlignment {
-            field,
-            value,
-            alignment,
-        } => {
+        Cause::InvalidAlignment { field, value, alignment } => {
             fields.push(problem_text("field", field.as_str()));
             fields.push(problem_count_u64("value", value));
             fields.push(problem_count_u64("alignment", alignment));
@@ -426,8 +347,7 @@ fn compression_failure_fields(
     let mut fields = vec![problem_text("cause", failure.as_str())];
 
     match failure {
-        Failure::FrameLengthMismatch { expected, actual }
-        | Failure::DecodedLengthMismatch { expected, actual } => {
+        Failure::FrameLengthMismatch { expected, actual } | Failure::DecodedLengthMismatch { expected, actual } => {
             fields.push(problem_count_u64("expected", expected));
             fields.push(problem_count_u64("actual", actual));
         }
@@ -461,16 +381,12 @@ fn compression_failure_fields(
     fields
 }
 
-fn utf8_failure_fields(
-    failure: bray_diagnostics::DiagnosticInterfaceUtf8Failure,
-) -> Vec<DiagnosticProblemFieldJson> {
+fn utf8_failure_fields(failure: bray_diagnostics::DiagnosticInterfaceUtf8Failure) -> Vec<DiagnosticProblemFieldJson> {
     match failure {
-        bray_diagnostics::DiagnosticInterfaceUtf8Failure::InvalidSequence {
-            error_length: Some(length),
-        } => vec![problem_count_u64("error_length", length)],
-        bray_diagnostics::DiagnosticInterfaceUtf8Failure::InvalidSequence {
-            error_length: None,
+        bray_diagnostics::DiagnosticInterfaceUtf8Failure::InvalidSequence { error_length: Some(length) } => {
+            vec![problem_count_u64("error_length", length)]
         }
+        bray_diagnostics::DiagnosticInterfaceUtf8Failure::InvalidSequence { error_length: None }
         | bray_diagnostics::DiagnosticInterfaceUtf8Failure::IncompleteSequence => Vec::new(),
     }
 }
@@ -486,11 +402,7 @@ fn digest_fields(
 }
 
 fn digest_text(digest: &bray_diagnostics::DiagnosticArtifactDigest) -> String {
-    format!(
-        "{}:{}",
-        digest.algorithm().as_str(),
-        hex_bytes(digest.bytes())
-    )
+    format!("{}:{}", digest.algorithm().as_str(), hex_bytes(digest.bytes()))
 }
 
 fn hex_bytes(bytes: &[u8]) -> String {

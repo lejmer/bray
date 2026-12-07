@@ -37,8 +37,7 @@ fn numeric_truncation_values_agree_in_source_and_imported_constants() {
         "#
         );
 
-        let local =
-            standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source.as_str()]));
+        let local = standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source.as_str()]));
 
         let imported = execution_consumer(&provider, &source);
 
@@ -78,8 +77,7 @@ fn numeric_truncation_rejects_invalid_constant_domains_with_requirement_context(
         "#
         );
 
-        let local =
-            standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source.as_str()]));
+        let local = standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source.as_str()]));
 
         let imported = execution_consumer(&provider, &source);
 
@@ -127,8 +125,7 @@ fn numeric_truncation_rejects_unsupported_types_before_lowering() {
         "#
         );
 
-        let local =
-            standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source.as_str()]));
+        let local = standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source.as_str()]));
 
         let imported = execution_consumer(&provider, &source);
 
@@ -218,10 +215,7 @@ fn numeric_truncation_preserves_callable_value_and_predicate_contracts() {
 
         assert!(
             compilation
-                .codegen_instance_count_for_test(|key| matches!(
-                    key,
-                    bray_ir::MirUnitKey::CompilerProvidedCallable(_)
-                ))
+                .codegen_instance_count_for_test(|key| matches!(key, bray_ir::MirUnitKey::CompilerProvidedCallable(_)))
                 .expect("fixture `codegen_instance_count_for_test` call must succeed")
                 > 0
         );
@@ -277,10 +271,7 @@ fn integer_truncation_has_no_runtime_requirement_helper_before_llvm() {
 
         assert_eq!(
             compilation
-                .codegen_instance_count_for_test(|key| matches!(
-                    key,
-                    bray_ir::MirUnitKey::Predicate(_)
-                ))
+                .codegen_instance_count_for_test(|key| matches!(key, bray_ir::MirUnitKey::Predicate(_)))
                 .expect("fixture `codegen_instance_count_for_test` call must succeed"),
             0
         );
@@ -428,8 +419,7 @@ fn numeric_truncation_respects_optional_target_formats() {
         "#
         );
 
-        let local =
-            standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source.as_str()]));
+        let local = standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source.as_str()]));
 
         let imported = execution_consumer(&provider, &source);
 
@@ -497,8 +487,7 @@ fn numeric_truncation_query_values_keep_their_static_domains() {
         "#
         );
 
-        let local =
-            standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source.as_str()]));
+        let local = standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source.as_str()]));
 
         let imported = execution_consumer(&provider, &source);
 
@@ -564,8 +553,7 @@ fn numeric_truncation_unsupported_support_queries_are_false_without_runtime_help
             compilation
                 .codegen_instance_count_for_test(|key| matches!(
                     key,
-                    bray_ir::MirUnitKey::CompilerProvidedCallable(_)
-                        | bray_ir::MirUnitKey::Predicate(_)
+                    bray_ir::MirUnitKey::CompilerProvidedCallable(_) | bray_ir::MirUnitKey::Predicate(_)
                 ))
                 .expect("fixture `codegen_instance_count_for_test` call must succeed"),
             0

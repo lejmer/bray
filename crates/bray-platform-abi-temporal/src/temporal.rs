@@ -1,13 +1,10 @@
 use bray_platform_abi_support::{MemoryRegion, disjoint, native_platform_export};
 use bray_runtime_abi::{
-    NativePlatformDateTime, NativePlatformStatus, NativePlatformTemporalObservation,
-    NativePlatformTemporalResolution, NativePlatformTemporalValue, NativePlatformText,
+    NativePlatformDateTime, NativePlatformStatus, NativePlatformTemporalObservation, NativePlatformTemporalResolution,
+    NativePlatformTemporalValue, NativePlatformText,
 };
 
-#[expect(
-    unsafe_code,
-    reason = "the pinned C++ temporal provider is called only through validated fixed-layout values"
-)]
+#[expect(unsafe_code, reason = "the pinned C++ temporal provider is called only through validated fixed-layout values")]
 unsafe extern "C" {
     fn bray_temporal_date_validate(year: i32, month: u32, day: u32) -> u32;
     fn bray_temporal_date_add(
@@ -22,12 +19,7 @@ unsafe extern "C" {
     fn bray_temporal_zone_local(handle: *mut u64) -> u32;
     fn bray_temporal_zone_retain(handle: u64) -> u32;
     fn bray_temporal_zone_close(handle: u64) -> u32;
-    fn bray_temporal_zone_name(
-        handle: u64,
-        destination: *mut u8,
-        capacity: u64,
-        written_or_required: *mut u64,
-    ) -> u32;
+    fn bray_temporal_zone_name(handle: u64, destination: *mut u8, capacity: u64, written_or_required: *mut u64) -> u32;
     fn bray_temporal_observe(
         zone: u64,
         fixed_offset_seconds: i32,

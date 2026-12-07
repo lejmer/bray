@@ -1,9 +1,7 @@
 use crate::CheckerRequestContext;
 
 impl crate::analysis::storage_flow::model::StorageFlowInput {
-    pub(in crate::analysis::storage_flow) fn prepare_buffer_fields<
-        C: CheckerRequestContext + ?Sized,
-    >(
+    pub(in crate::analysis::storage_flow) fn prepare_buffer_fields<C: CheckerRequestContext + ?Sized>(
         &mut self,
         request: crate::CheckerUnitView<'_, C>,
         types: impl Iterator<Item = bray_symbols::TypeId>,
@@ -14,13 +12,16 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
             .collect::<std::collections::BTreeSet<_>>();
 
         for ty in types {
-            if self.raw_buffers.contains_key(&ty) { continue; }
+            if self.raw_buffers.contains_key(&ty) {
+                continue;
+            }
 
             let Some(fields) = crate::representation::raw_buffer_fields(request, ty)? else {
                 continue;
             };
 
-            if let std::collections::btree_map::Entry::Vacant(entry) = self.buffer_element_sources.entry(fields.element) {
+            if let std::collections::btree_map::Entry::Vacant(entry) = self.buffer_element_sources.entry(fields.element)
+            {
                 entry.insert(self.footprint.prepare_inline_whole_sources(request, fields.element)?);
             }
 
@@ -30,9 +31,7 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
                 bray_symbols::DependencyProjection::ProductField(fields.pointer),
             )?;
 
-            let pointer_type = pointer_type
-                .value()
-                .expect("recognized buffer pointer has its checked type");
+            let pointer_type = pointer_type.value().expect("recognized buffer pointer has its checked type");
 
             demands.entry(ty).or_default().insert((
                 std::sync::Arc::from([bray_bound_tree::StorageProjection::ProductField(
@@ -47,9 +46,7 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
         Ok(())
     }
 
-    pub(in crate::analysis::storage_flow) fn prepare_buffer_cleanup<
-        C: CheckerRequestContext + ?Sized,
-    >(
+    pub(in crate::analysis::storage_flow) fn prepare_buffer_cleanup<C: CheckerRequestContext + ?Sized>(
         &mut self,
         request: crate::CheckerUnitView<'_, C>,
         types: impl Iterator<Item = bray_symbols::TypeId>,
@@ -62,12 +59,15 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
                 continue;
             }
 
-            let effects = crate::dependency::resolve_cleanup_effects(request, &[
-                bray_symbols::DependencyStorageEffect::Direct { addressed: true,
+            let effects = crate::dependency::resolve_cleanup_effects(
+                request,
+                &[bray_symbols::DependencyStorageEffect::Direct {
+                    addressed: true,
                     subject: bray_symbols::DependencySubject::root(bray_symbols::DependencySubjectRoot::Receiver),
-                    kind: bray_symbols::DependencyMutationKind::Dispose(ty), access_type: Some(ty),
-                },
-            ])?;
+                    kind: bray_symbols::DependencyMutationKind::Dispose(ty),
+                    access_type: Some(ty),
+                }],
+            )?;
 
             let mut subjects = std::collections::BTreeMap::new();
 
@@ -80,11 +80,14 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
                     continue;
                 };
 
-                let Some(projections) = crate::storage::storage_projections(request.semantic_values(), subject.projections()) else {
+                let Some(projections) =
+                    crate::storage::storage_projections(request.semantic_values(), subject.projections())
+                else {
                     continue;
                 };
 
-                let Some((reached, path)) = crate::storage::reference_path(request, owner, projections.into(), None)? else {
+                let Some((reached, path)) = crate::storage::reference_path(request, owner, projections.into(), None)?
+                else {
                     continue;
                 };
 
@@ -93,7 +96,9 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
                 demands.entry(owner).or_default().insert((path.projections().into(), reached));
 
                 for (prefix, pointer) in path.backing_descriptors() {
-                    let descriptor = prefix.iter().copied()
+                    let descriptor = prefix
+                        .iter()
+                        .copied()
                         .chain([bray_bound_tree::StorageProjection::ProductField(pointer)])
                         .collect::<std::sync::Arc<[_]>>();
 
@@ -103,7 +108,9 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
                 }
 
                 for end in 0..=path.projections().len() {
-                    if let Some((prefix, _)) = crate::storage::reference_path(request, owner, path.projections()[..end].into(), None)? {
+                    if let Some((prefix, _)) =
+                        crate::storage::reference_path(request, owner, path.projections()[..end].into(), None)?
+                    {
                         nested.insert(prefix);
                     }
                 }
@@ -115,7 +122,8 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
                 subjects.get(subject).map(|(ty, _)| *ty)
             })?;
 
-            let storage = bray_bound_tree::BoundCallStorage::new(subjects, [], Default::default()).with_effect_paths(paths);
+            let storage =
+                bray_bound_tree::BoundCallStorage::new(subjects, [], Default::default()).with_effect_paths(paths);
 
             self.buffer_cleanup_effects.insert(ty, effects);
             self.buffer_cleanup_storage.insert(ty, storage);
@@ -124,9 +132,7 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
         self.prepare_buffer_fields(request, nested.into_iter(), demands)
     }
 
-    pub(in crate::analysis::storage_flow) fn prepare_lifecycle_references<
-        C: CheckerRequestContext + ?Sized,
-    >(
+    pub(in crate::analysis::storage_flow) fn prepare_lifecycle_references<C: CheckerRequestContext + ?Sized>(
         &mut self,
         request: crate::CheckerUnitView<'_, C>,
         cleanup: &crate::analysis::guarantee::CleanupPlan,
@@ -143,30 +149,39 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
 
             let template = &dependencies.lifecycle_dependencies()[&callable];
 
-            let storage = crate::dependency::prepare_call_storage(request, template, [], [], [],
-                Some(lifecycle.call.receiver), |subject| {
-                // The selected cleanup receiver already denotes its physical storage.
-                let owner = if subject.subject_root() == bray_symbols::DependencySubjectRoot::Receiver {
-                    *ty
-                } else if let Some(ty) = crate::storage::static_subject_type(request, subject.subject_root())? {
-                    ty
-                } else {
-                    return Ok(None);
-                };
+            let storage = crate::dependency::prepare_call_storage(
+                request,
+                template,
+                [],
+                [],
+                [],
+                Some(lifecycle.call.receiver),
+                |subject| {
+                    // The selected cleanup receiver already denotes its physical storage.
+                    let owner = if subject.subject_root() == bray_symbols::DependencySubjectRoot::Receiver {
+                        *ty
+                    } else if let Some(ty) = crate::storage::static_subject_type(request, subject.subject_root())? {
+                        ty
+                    } else {
+                        return Ok(None);
+                    };
 
-                let prepared = crate::dependency::reference_subject_path(request, subject, owner)?;
+                    let prepared = crate::dependency::reference_subject_path(request, subject, owner)?;
 
-                if let Some((ty, path)) = &prepared {
-                    demands.entry(owner).or_default().insert((std::sync::Arc::from(path.projections()), *ty));
-                }
+                    if let Some((ty, path)) = &prepared {
+                        demands
+                            .entry(owner)
+                            .or_default()
+                            .insert((std::sync::Arc::from(path.projections()), *ty));
+                    }
 
-                Ok(prepared)
-            })?;
+                    Ok(prepared)
+                },
+            )?;
 
             self.lifecycle_storage.insert(callable, storage);
         }
 
         Ok(demands)
     }
-
 }

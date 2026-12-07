@@ -5,13 +5,11 @@ pub(super) fn runtime_failure(status: bray_runtime_abi::NativeRuntimeStatus) -> 
 }
 
 pub(super) fn allocation_failure() -> NativeRunOutcome {
-    NativeRunOutcome::panicked(crate::frame::native_report(
-        bray_runtime_abi::NativePanicPrimary::new(
-            bray_runtime_abi::NativePanicCause::ALLOCATION_FAILURE,
-            bray_runtime_abi::NativeSourceAnchor::unavailable(),
-            bray_runtime_abi::NativePanicMessage::empty(),
-        ),
-    ))
+    NativeRunOutcome::panicked(crate::frame::native_report(bray_runtime_abi::NativePanicPrimary::new(
+        bray_runtime_abi::NativePanicCause::ALLOCATION_FAILURE,
+        bray_runtime_abi::NativeSourceAnchor::unavailable(),
+        bray_runtime_abi::NativePanicMessage::empty(),
+    )))
 }
 
 /// Appends a later panic without replacing an already-published primary owner.
@@ -36,14 +34,11 @@ pub(super) fn append_panic(
 #[cfg(test)]
 mod tests {
     use crate::report_provider::{
-        bray_runtime_outgoing_activation, bray_runtime_outgoing_admission,
-        bray_runtime_outgoing_discharge, bray_runtime_outgoing_retirement,
-        bray_runtime_panic_report_suppression,
+        bray_runtime_outgoing_activation, bray_runtime_outgoing_admission, bray_runtime_outgoing_discharge,
+        bray_runtime_outgoing_retirement, bray_runtime_panic_report_suppression,
     };
     use bray_runtime_abi::NativeRunOutcome;
-    use bray_runtime_abi::{
-        NativePanicCause, NativePanicMessage, NativePanicPrimary, NativeSourceAnchor,
-    };
+    use bray_runtime_abi::{NativePanicCause, NativePanicMessage, NativePanicPrimary, NativeSourceAnchor};
     use std::cell::RefCell;
 
     thread_local! { static RELEASES: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) }; }
@@ -55,10 +50,7 @@ mod tests {
     fn admit(count: usize) -> bool {
         let mut outcome = NativeRunOutcome::new(bray_runtime_abi::NativeRunState::COMPLETED, 0);
 
-        bray_runtime_outgoing_admission(
-            &bray_runtime_abi::NativeCleanupStorageBundle::new(count, &[]),
-            &mut outcome,
-        );
+        bray_runtime_outgoing_admission(&bray_runtime_abi::NativeCleanupStorageBundle::new(count, &[]), &mut outcome);
 
         outcome.state() == bray_runtime_abi::NativeRunState::COMPLETED
     }
@@ -117,11 +109,9 @@ mod tests {
 
         let mut admitted = crate::outgoing::OutgoingRecords::admit(2).expect("report admission");
 
-        let mut records =
-            crate::RuntimePanic::from_native(outcome(1).take_report()).into_records(&mut admitted);
+        let mut records = crate::RuntimePanic::from_native(outcome(1).take_report()).into_records(&mut admitted);
 
-        let mut later =
-            crate::RuntimePanic::from_native(outcome(2).take_report()).into_records(&mut admitted);
+        let mut later = crate::RuntimePanic::from_native(outcome(2).take_report()).into_records(&mut admitted);
 
         records.append(&mut later);
         assert_eq!(admitted.len(), 0);

@@ -1,5 +1,3 @@
-// rust-style: allow(module-too-large, reason = "operation validation keeps exhaustive cross-operation invariants auditable together")
-
 use std::collections::BTreeSet;
 
 use bray_bound_tree::BoundUnitKind;
@@ -7,9 +5,9 @@ use bray_runtime_interface::RuntimeAbiRole;
 use bray_symbols::AnySymbolId;
 
 use crate::{
-    MirAggregateKind, MirAsyncOperation, MirBlockKind, MirCallArgument, MirCallTarget, MirOperand,
-    MirOperation, MirOperationId, MirOperationKind, MirPlace, MirProjectionKind, MirStorage,
-    MirStorageId, MirStorageKind, MirTaskTerminalState, MirUnit, MirValueId,
+    MirAggregateKind, MirAsyncOperation, MirBlockKind, MirCallArgument, MirCallTarget, MirOperand, MirOperation,
+    MirOperationId, MirOperationKind, MirPlace, MirProjectionKind, MirStorage, MirStorageId, MirStorageKind,
+    MirTaskTerminalState, MirUnit, MirValueId,
 };
 
 use super::core::{validate_frame_state, validate_runtime_role};
@@ -60,9 +58,7 @@ pub(super) fn validate_operation(
             }
         }
         MirOperationKind::DeclaredCallable(_) => {}
-        MirOperationKind::Store {
-            destination, value, ..
-        } => {
+        MirOperationKind::Store { destination, value, .. } => {
             validate_place(unit, destination, block, Some(id))?;
             validate_operand(unit, value, block, Some(id))?;
 
@@ -70,10 +66,7 @@ pub(super) fn validate_operation(
                 return None;
             }
         }
-        MirOperationKind::TakeIncomingReport {
-            destination,
-            normal_report,
-        } => {
+        MirOperationKind::TakeIncomingReport { destination, normal_report } => {
             validate_place(unit, destination, block, Some(id))?;
 
             if let Some(report) = normal_report {
@@ -84,11 +77,7 @@ pub(super) fn validate_operation(
                 }
             }
         }
-        MirOperationKind::SuppressReport {
-            report,
-            incident,
-            runtime,
-        } => {
+        MirOperationKind::SuppressReport { report, incident, runtime } => {
             validate_place(unit, report, block, Some(id))?;
             validate_place(unit, incident, block, Some(id))?;
 
@@ -105,9 +94,7 @@ pub(super) fn validate_operation(
         | MirOperationKind::Cleanup { place, .. } => {
             validate_place(unit, place, block, Some(id))?;
         }
-        MirOperationKind::Destroy {
-            place, abandoned, ..
-        } => {
+        MirOperationKind::Destroy { place, abandoned, .. } => {
             validate_place(unit, place, block, Some(id))?;
 
             if let Some(abandoned) = abandoned {
@@ -136,8 +123,7 @@ pub(super) fn validate_operation(
             validate_operand(unit, subject, block, Some(id))?;
         }
         MirOperationKind::PanicReport(cause) => match cause {
-            crate::MirPanicCause::Message(message)
-            | crate::MirPanicCause::ExplicitTestFailure(message) => {
+            crate::MirPanicCause::Message(message) | crate::MirPanicCause::ExplicitTestFailure(message) => {
                 validate_operand(unit, message, block, Some(id))?;
             }
             crate::MirPanicCause::Assertion(message) => {
@@ -145,16 +131,14 @@ pub(super) fn validate_operation(
                     validate_operand(unit, message, block, Some(id))?;
                 }
             }
-            crate::MirPanicCause::MemoryLayoutSizeOverflow
-            | crate::MirPanicCause::MemoryLayoutUnsupportedAlignment => {}
+            crate::MirPanicCause::MemoryLayoutSizeOverflow | crate::MirPanicCause::MemoryLayoutUnsupportedAlignment => {
+            }
         },
         MirOperationKind::Aggregate(aggregate) => {
             let valid_arity = match aggregate.kind() {
                 MirAggregateKind::Tuple | MirAggregateKind::Array => true,
                 MirAggregateKind::Range => aggregate.operands().len() == 2,
-                MirAggregateKind::RepeatedArray | MirAggregateKind::NullablePresent => {
-                    aggregate.operands().len() == 1
-                }
+                MirAggregateKind::RepeatedArray | MirAggregateKind::NullablePresent => aggregate.operands().len() == 1,
             };
 
             if !valid_arity {
@@ -224,12 +208,8 @@ fn validate_operation_block(block_kind: MirBlockKind, kind: &MirOperationKind) -
         | MirOperationKind::Quiesce { .. }
         | MirOperationKind::Destroy { .. } => block_kind != MirBlockKind::CleanupBroadcast,
         MirOperationKind::Cleanup { phase, .. } => match phase {
-            crate::MirCleanupPhase::TaskCancellation => {
-                block_kind == MirBlockKind::CleanupBroadcast
-            }
-            crate::MirCleanupPhase::LifecycleResolution => {
-                block_kind != MirBlockKind::CleanupBroadcast
-            }
+            crate::MirCleanupPhase::TaskCancellation => block_kind == MirBlockKind::CleanupBroadcast,
+            crate::MirCleanupPhase::LifecycleResolution => block_kind != MirBlockKind::CleanupBroadcast,
         },
         MirOperationKind::AnonymousCallable(_)
         | MirOperationKind::DeclaredCallable(_)
@@ -281,10 +261,7 @@ fn validate_operation_result(unit: &MirUnit, operation: &MirOperation) -> Option
             | MirOperationKind::PanicReport(_)
             | MirOperationKind::Async(
                 MirAsyncOperation::CreateFrame { .. }
-                    | MirAsyncOperation::CommitAwaitedCompletion {
-                        completion: Some(_),
-                        ..
-                    }
+                    | MirAsyncOperation::CommitAwaitedCompletion { completion: Some(_), .. }
                     | MirAsyncOperation::StartTask { .. }
                     | MirAsyncOperation::ObserveFrameCancellation
                     | MirAsyncOperation::ObserveCurrentRunCancellation { .. }
@@ -292,8 +269,8 @@ fn validate_operation_result(unit: &MirUnit, operation: &MirOperation) -> Option
             )
     );
 
-    let requires_result = requires_result
-        || matches!(operation.kind(), MirOperationKind::Text(text) if text.result_type().is_some());
+    let requires_result =
+        requires_result || matches!(operation.kind(), MirOperationKind::Text(text) if text.result_type().is_some());
 
     let rejects_result = matches!(
         operation.kind(),
@@ -311,10 +288,7 @@ fn validate_operation_result(unit: &MirUnit, operation: &MirOperation) -> Option
                 MirAsyncOperation::MoveInactiveFrame { .. }
                     | MirAsyncOperation::ResumeFrame { .. }
                     | MirAsyncOperation::ComposeAwaitedFrame { .. }
-                    | MirAsyncOperation::CommitAwaitedCompletion {
-                        completion: None,
-                        ..
-                    }
+                    | MirAsyncOperation::CommitAwaitedCompletion { completion: None, .. }
                     | MirAsyncOperation::RequestTaskCancellation { .. }
                     | MirAsyncOperation::PublishTerminalState { .. }
                     | MirAsyncOperation::BroadcastInactiveFrame { .. }
@@ -326,8 +300,8 @@ fn validate_operation_result(unit: &MirUnit, operation: &MirOperation) -> Option
             )
     );
 
-    let rejects_result = rejects_result
-        || matches!(operation.kind(), MirOperationKind::Text(text) if text.result_type().is_none());
+    let rejects_result =
+        rejects_result || matches!(operation.kind(), MirOperationKind::Text(text) if text.result_type().is_none());
 
     if requires_result && operation.result().is_none() {
         return None;
@@ -345,9 +319,7 @@ fn validate_operation_result(unit: &MirUnit, operation: &MirOperation) -> Option
         }
     }
 
-    if let (MirOperationKind::NullableQuery(query), Some(result)) =
-        (operation.kind(), operation.result())
-    {
+    if let (MirOperationKind::NullableQuery(query), Some(result)) = (operation.kind(), operation.result()) {
         let result = unit.value(result)?;
 
         if result.ty() != query.result_type() {
@@ -355,19 +327,10 @@ fn validate_operation_result(unit: &MirUnit, operation: &MirOperation) -> Option
         }
     }
 
-    if let (
-        MirOperationKind::Convert {
-            operand,
-            conversion,
-        },
-        Some(result),
-    ) = (operation.kind(), operation.result())
-    {
+    if let (MirOperationKind::Convert { operand, conversion }, Some(result)) = (operation.kind(), operation.result()) {
         let result = unit.value(result)?;
 
-        if unit.operand_type(operand)? != conversion.source_type()
-            || result.ty() != conversion.target_type()
-        {
+        if unit.operand_type(operand)? != conversion.source_type() || result.ty() != conversion.target_type() {
             return None;
         }
     }
@@ -396,10 +359,8 @@ fn validate_operation_result(unit: &MirUnit, operation: &MirOperation) -> Option
         }
     }
 
-    if let (
-        MirOperationKind::Async(MirAsyncOperation::CreateFrame { initializer, .. }),
-        Some(result),
-    ) = (operation.kind(), operation.result())
+    if let (MirOperationKind::Async(MirAsyncOperation::CreateFrame { initializer, .. }), Some(result)) =
+        (operation.kind(), operation.result())
     {
         let result = unit.value(result)?;
 
@@ -417,8 +378,8 @@ fn validate_operation_result(unit: &MirUnit, operation: &MirOperation) -> Option
 )]
 mod tests {
     use bray_bound_tree::{
-        CheckedMemoryOperationKind, InlineAssemblyContract, MemoryAddressKind, MemoryCopyKind,
-        MemoryLayoutQueryKind, MemoryOffsetUnit, MemoryReadKind,
+        CheckedMemoryOperationKind, InlineAssemblyContract, MemoryAddressKind, MemoryCopyKind, MemoryLayoutQueryKind,
+        MemoryOffsetUnit, MemoryReadKind,
     };
 
     use crate::test_support::{test_constant_value, test_other_type, test_type};
@@ -443,98 +404,51 @@ mod tests {
         .unwrap_or_else(|| panic!("test assembly contract must validate"));
 
         let cases = [
+            (CheckedMemoryOperationKind::UninitNew { element: ty }, 0, true),
             (
-                CheckedMemoryOperationKind::UninitNew { element: ty },
-                0,
-                true,
-            ),
-            (
-                CheckedMemoryOperationKind::UninitPointer {
-                    kind: MemoryAddressKind::Shared,
-                    element: ty,
-                },
+                CheckedMemoryOperationKind::UninitPointer { kind: MemoryAddressKind::Shared, element: ty },
                 1,
                 true,
             ),
+            (CheckedMemoryOperationKind::UninitWrite { element: ty }, 2, true),
+            (CheckedMemoryOperationKind::UninitAssumeInitialized { element: ty }, 1, true),
+            (CheckedMemoryOperationKind::UninitMove { element: ty }, 1, true),
             (
-                CheckedMemoryOperationKind::UninitWrite { element: ty },
+                CheckedMemoryOperationKind::BorrowFrom { kind: MemoryAddressKind::Mutable, pointee: ty },
                 2,
                 true,
             ),
             (
-                CheckedMemoryOperationKind::UninitAssumeInitialized { element: ty },
-                1,
-                true,
-            ),
-            (
-                CheckedMemoryOperationKind::UninitMove { element: ty },
-                1,
-                true,
-            ),
-            (
-                CheckedMemoryOperationKind::BorrowFrom {
-                    kind: MemoryAddressKind::Mutable,
-                    pointee: ty,
-                },
-                2,
-                true,
-            ),
-            (
-                CheckedMemoryOperationKind::Address {
-                    kind: MemoryAddressKind::Shared,
-                    pointee: ty,
-                },
+                CheckedMemoryOperationKind::Address { kind: MemoryAddressKind::Shared, pointee: ty },
                 1,
                 true,
             ),
             (CheckedMemoryOperationKind::Null { pointee: ty }, 0, true),
             (CheckedMemoryOperationKind::IsNull { pointee: ty }, 1, true),
             (
-                CheckedMemoryOperationKind::Offset {
-                    unit: MemoryOffsetUnit::Element,
-                    pointee: ty,
-                },
+                CheckedMemoryOperationKind::Offset { unit: MemoryOffsetUnit::Element, pointee: ty },
                 2,
                 true,
             ),
+            (CheckedMemoryOperationKind::Reinterpret { source: ty, target: other }, 1, true),
             (
-                CheckedMemoryOperationKind::Reinterpret {
-                    source: ty,
-                    target: other,
-                },
-                1,
-                true,
-            ),
-            (
-                CheckedMemoryOperationKind::Read {
-                    pointee: ty,
-                    kind: MemoryReadKind::Move,
-                },
+                CheckedMemoryOperationKind::Read { pointee: ty, kind: MemoryReadKind::Move },
                 1,
                 true,
             ),
             (CheckedMemoryOperationKind::Write { pointee: ty }, 2, false),
             (
-                CheckedMemoryOperationKind::Copy {
-                    pointee: ty,
-                    kind: MemoryCopyKind::NonOverlapping,
-                },
+                CheckedMemoryOperationKind::Copy { pointee: ty, kind: MemoryCopyKind::NonOverlapping },
                 3,
                 false,
             ),
             (
-                CheckedMemoryOperationKind::LayoutQuery {
-                    ty,
-                    kind: MemoryLayoutQueryKind::Size,
-                },
+                CheckedMemoryOperationKind::LayoutQuery { ty, kind: MemoryLayoutQueryKind::Size },
                 0,
                 true,
             ),
             (
-                CheckedMemoryOperationKind::LayoutQuery {
-                    ty,
-                    kind: MemoryLayoutQueryKind::Layout,
-                },
+                CheckedMemoryOperationKind::LayoutQuery { ty, kind: MemoryLayoutQueryKind::Layout },
                 1,
                 true,
             ),
@@ -543,47 +457,15 @@ mod tests {
             (CheckedMemoryOperationKind::Allocate, 1, true),
             (CheckedMemoryOperationKind::Deallocate, 1, false),
             (CheckedMemoryOperationKind::RawBufferCapacity, 1, true),
-            (
-                CheckedMemoryOperationKind::RawBufferInitializedCount,
-                1,
-                true,
-            ),
+            (CheckedMemoryOperationKind::RawBufferInitializedCount, 1, true),
             (CheckedMemoryOperationKind::RawBufferPointer, 1, true),
-            (
-                CheckedMemoryOperationKind::RawBufferInitializedSlice,
-                1,
-                true,
-            ),
-            (
-                CheckedMemoryOperationKind::RawBufferInitializedSliceMut,
-                1,
-                true,
-            ),
-            (
-                CheckedMemoryOperationKind::RawBufferSparePointer { element: ty },
-                1,
-                true,
-            ),
-            (
-                CheckedMemoryOperationKind::RawBufferRelocate { element: ty },
-                2,
-                false,
-            ),
-            (
-                CheckedMemoryOperationKind::RawBufferSetInitializedCount,
-                2,
-                false,
-            ),
-            (
-                CheckedMemoryOperationKind::RawBufferRelease { element: ty },
-                1,
-                false,
-            ),
-            (
-                CheckedMemoryOperationKind::RawBufferReplace { element: ty },
-                2,
-                false,
-            ),
+            (CheckedMemoryOperationKind::RawBufferInitializedSlice, 1, true),
+            (CheckedMemoryOperationKind::RawBufferInitializedSliceMut, 1, true),
+            (CheckedMemoryOperationKind::RawBufferSparePointer { element: ty }, 1, true),
+            (CheckedMemoryOperationKind::RawBufferRelocate { element: ty }, 2, false),
+            (CheckedMemoryOperationKind::RawBufferSetInitializedCount, 2, false),
+            (CheckedMemoryOperationKind::RawBufferRelease { element: ty }, 1, false),
+            (CheckedMemoryOperationKind::RawBufferReplace { element: ty }, 2, false),
             (CheckedMemoryOperationKind::ByteBufferFill, 3, false),
             (CheckedMemoryOperationKind::ByteBufferRead, 2, true),
             (CheckedMemoryOperationKind::SequenceLength, 1, true),
@@ -604,16 +486,8 @@ mod tests {
                 2,
                 false,
             ),
-            (
-                CheckedMemoryOperationKind::ExposeAddress { pointee: ty },
-                1,
-                true,
-            ),
-            (
-                CheckedMemoryOperationKind::FromExposedAddress { pointee: ty },
-                1,
-                true,
-            ),
+            (CheckedMemoryOperationKind::ExposeAddress { pointee: ty }, 1, true),
+            (CheckedMemoryOperationKind::FromExposedAddress { pointee: ty }, 1, true),
             (
                 CheckedMemoryOperationKind::CompareAddress {
                     pointee: ty,
@@ -634,11 +508,7 @@ mod tests {
             (CheckedMemoryOperationKind::DebuggerTrap, 0, false),
             (CheckedMemoryOperationKind::UnreachableTermination, 0, false),
             (CheckedMemoryOperationKind::SpinLoopHint, 0, false),
-            (
-                CheckedMemoryOperationKind::TargetFeatureEnabled { feature: constant },
-                0,
-                true,
-            ),
+            (CheckedMemoryOperationKind::TargetFeatureEnabled { feature: constant }, 0, true),
             (
                 CheckedMemoryOperationKind::InlineAssembly {
                     inputs: ty,
@@ -674,29 +544,19 @@ fn validate_call(
     operation: MirOperationId,
     call: &crate::MirCall,
 ) -> Option<()> {
-    if call.is_cleanup()
-        && !matches!(
-            call.target(),
-            MirCallTarget::Direct(_) | MirCallTarget::Lifecycle { .. }
-        )
-    {
+    if call.is_cleanup() && !matches!(call.target(), MirCallTarget::Direct(_) | MirCallTarget::Lifecycle { .. }) {
         return None;
     }
 
     match call.target() {
         MirCallTarget::Lifecycle { role, .. } => {
             if !call.is_cleanup()
-                || !matches!(
-                    call.result(),
-                    bray_bound_tree::BoundCallResult::LazyFuture(_)
-                )
+                || !matches!(call.result(), bray_bound_tree::BoundCallResult::LazyFuture(_))
                 || !matches!(
                     role,
                     crate::MirGeneratedLifecycleRole::Quiesce
                         | crate::MirGeneratedLifecycleRole::ReleaseBuffer
-                        | crate::MirGeneratedLifecycleRole::Destroy(
-                            crate::MirDestructionDisposition::Dynamic
-                        )
+                        | crate::MirGeneratedLifecycleRole::Destroy(crate::MirDestructionDisposition::Dynamic)
                 )
             {
                 return None;
@@ -712,28 +572,19 @@ fn validate_call(
             }
         }
         MirCallTarget::Predicate(_) => {
-            if !matches!(
-                call.result(),
-                bray_bound_tree::BoundCallResult::Immediate(_)
-            ) {
+            if !matches!(call.result(), bray_bound_tree::BoundCallResult::Immediate(_)) {
                 return None;
             }
         }
         MirCallTarget::DefaultValue { owner, provider } => {
             let accepts_default = match owner {
-                crate::MirDefaultOwner::Callable(_) => matches!(
-                    provider,
-                    bray_symbols::DefaultValueProvider::CallableParameter(_)
-                ),
+                crate::MirDefaultOwner::Callable(_) => {
+                    matches!(provider, bray_symbols::DefaultValueProvider::CallableParameter(_))
+                }
                 crate::MirDefaultOwner::Type { target, .. } => target.accepts_default(*provider),
             };
 
-            if !accepts_default
-                || !matches!(
-                    call.result(),
-                    bray_bound_tree::BoundCallResult::Immediate(_)
-                )
-            {
+            if !accepts_default || !matches!(call.result(), bray_bound_tree::BoundCallResult::Immediate(_)) {
                 return None;
             }
         }
@@ -756,11 +607,7 @@ fn validate_call(
         {
             return None;
         }
-        (
-            bray_bound_tree::BoundCallResult::Immediate(_)
-            | bray_bound_tree::BoundCallResult::LazyFuture(_),
-            _,
-        ) => {}
+        (bray_bound_tree::BoundCallResult::Immediate(_) | bray_bound_tree::BoundCallResult::LazyFuture(_), _) => {}
     }
 
     let mut parameters = BTreeSet::new();
@@ -781,11 +628,7 @@ fn validate_call(
                     return None;
                 }
             }
-            MirCallArgument::Explicit {
-                parameter,
-                ordinal,
-                value,
-            } => {
+            MirCallArgument::Explicit { parameter, ordinal, value } => {
                 if !ordinals.insert(*ordinal) {
                     return None;
                 }
@@ -816,9 +659,7 @@ fn validate_construction(
     for supplied in construction.inputs() {
         let input = supplied.input();
 
-        if !construction.target().accepts_input(input)
-            || !inputs.insert(input)
-            || !ordinals.insert(supplied.ordinal())
+        if !construction.target().accepts_input(input) || !inputs.insert(input) || !ordinals.insert(supplied.ordinal())
         {
             return None;
         }
@@ -847,35 +688,20 @@ fn validate_async_operation(
         MirAsyncOperation::CreateFrame { initializer, .. } => {
             validate_frame_initializer(unit, block, operation_id, initializer)?;
         }
-        MirAsyncOperation::MoveInactiveFrame {
-            source,
-            destination,
-            ..
-        } => {
+        MirAsyncOperation::MoveInactiveFrame { source, destination, .. } => {
             validate_place(unit, source, block, Some(operation_id))?;
             validate_place(unit, destination, block, Some(operation_id))?;
 
             validate_place_storage_kind(unit, source, MirStorageKind::InactiveFrame)?;
             validate_place_storage_kind(unit, destination, MirStorageKind::InactiveFrame)?;
         }
-        MirAsyncOperation::ResumeFrame {
-            frame,
-            state,
-            storage,
-            runtime,
-        } => {
+        MirAsyncOperation::ResumeFrame { frame, state, storage, runtime } => {
             validate_current_frame(unit, *frame)?;
             validate_frame_state(unit, *state)?;
             validate_storage_kind(unit, *storage, MirStorageKind::CurrentFrame)?;
             validate_runtime_role(unit, *runtime, RuntimeAbiRole::FrameResume)?;
         }
-        MirAsyncOperation::ComposeAwaitedFrame {
-            parent,
-            resume_state,
-            frame,
-            composition,
-            ..
-        } => {
+        MirAsyncOperation::ComposeAwaitedFrame { parent, resume_state, frame, composition, .. } => {
             if let Some(completion) = composition.completion() {
                 validate_storage_kind(unit, completion, MirStorageKind::Temporary)?;
             }
@@ -895,12 +721,7 @@ fn validate_async_operation(
                 }
             }
         }
-        MirAsyncOperation::StartTask {
-            value,
-            allocation,
-            start,
-            ..
-        } => {
+        MirAsyncOperation::StartTask { value, allocation, start, .. } => {
             validate_operand(unit, value, block, Some(operation_id))?;
 
             validate_runtime_role(unit, *allocation, RuntimeAbiRole::TaskAllocation)?;
@@ -914,11 +735,7 @@ fn validate_async_operation(
             unit.frame_descriptor()?;
         }
         MirAsyncOperation::ObserveCurrentRunCancellation { runtime } => {
-            validate_runtime_role(
-                unit,
-                *runtime,
-                RuntimeAbiRole::CurrentRunCancellationObservation,
-            )?;
+            validate_runtime_role(unit, *runtime, RuntimeAbiRole::CurrentRunCancellationObservation)?;
         }
         MirAsyncOperation::ResolveTask { task, runtime, .. } => {
             validate_place(unit, task, block, Some(operation_id))?;
@@ -944,12 +761,7 @@ fn validate_async_operation(
             validate_operand(unit, frame, block, Some(operation_id))?;
             validate_runtime_role(unit, *runtime, RuntimeAbiRole::InactiveFrameDestruction)?;
         }
-        MirAsyncOperation::TransferCleanupIncident {
-            incident,
-            report,
-            runtime,
-            ..
-        } => {
+        MirAsyncOperation::TransferCleanupIncident { incident, report, runtime, .. } => {
             validate_place(unit, incident, block, Some(operation_id))?;
             validate_place(unit, report, block, Some(operation_id))?;
             validate_runtime_role(unit, *runtime, RuntimeAbiRole::CleanupIncidentTransfer)?;
@@ -1001,12 +813,8 @@ pub(super) fn validate_operand(
 ) -> Option<()> {
     match operand {
         MirOperand::Value(value) => validate_value_at(unit, *value, block, before),
-        MirOperand::Constant { .. }
-        | MirOperand::ConstantTerm { .. }
-        | MirOperand::Immediate { .. } => Some(()),
-        MirOperand::Copy(place) | MirOperand::Move(place) => {
-            validate_place(unit, place, block, before)
-        }
+        MirOperand::Constant { .. } | MirOperand::ConstantTerm { .. } | MirOperand::Immediate { .. } => Some(()),
+        MirOperand::Copy(place) | MirOperand::Move(place) => validate_place(unit, place, block, before),
     }
 }
 
@@ -1060,10 +868,7 @@ pub(super) fn validate_place(
     Some(())
 }
 
-fn validate_current_frame(
-    unit: &MirUnit,
-    frame: bray_runtime_interface::ProtectedAsyncFrameId,
-) -> Option<()> {
+fn validate_current_frame(unit: &MirUnit, frame: bray_runtime_interface::ProtectedAsyncFrameId) -> Option<()> {
     if unit.kind().protected_frame() != Some(frame) {
         return None;
     }
@@ -1077,11 +882,7 @@ fn validate_storage(unit: &MirUnit, storage: MirStorageId) -> Option<()> {
     Some(())
 }
 
-fn validate_storage_kind(
-    unit: &MirUnit,
-    storage: MirStorageId,
-    expected: MirStorageKind,
-) -> Option<()> {
+fn validate_storage_kind(unit: &MirUnit, storage: MirStorageId, expected: MirStorageKind) -> Option<()> {
     validate_storage(unit, storage)?;
 
     if unit.storage(storage).map(MirStorage::kind) != Some(&expected) {
@@ -1091,11 +892,7 @@ fn validate_storage_kind(
     Some(())
 }
 
-fn validate_place_storage_kind(
-    unit: &MirUnit,
-    place: &MirPlace,
-    expected: MirStorageKind,
-) -> Option<()> {
+fn validate_place_storage_kind(unit: &MirUnit, place: &MirPlace, expected: MirStorageKind) -> Option<()> {
     validate_storage_kind(unit, place.storage(), expected)
 }
 
@@ -1118,9 +915,7 @@ fn validate_value_at(
     let valid = match value_data.origin() {
         crate::MirValueOrigin::BlockParameter(owner) => owner == block,
         crate::MirValueOrigin::Operation(operation) => {
-            let owner = unit
-                .block(block)
-                .is_some_and(|block| block.operations().contains(&operation));
+            let owner = unit.block(block).is_some_and(|block| block.operations().contains(&operation));
 
             let ordered = before.is_none_or(|before| operation.to_index() < before.to_index());
 

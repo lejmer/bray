@@ -5,20 +5,15 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use bray_formatter::{
-    FormatBytesError, FormatFileError, FormatFileFailure, FormatFileOutcome, FormatMode,
-    FormatterConfiguration, format_files,
+    FormatBytesError, FormatFileError, FormatFileFailure, FormatFileOutcome, FormatMode, FormatterConfiguration,
+    format_files,
 };
 use bray_source::LineIndex;
 use unicode_width::UnicodeWidthStr;
 
 use crate::{command, workspace};
 
-const MAINTAINED_SOURCE_ROOTS: &[&str] = &[
-    "standard-library",
-    "runtime",
-    "examples",
-    "xtask/fixtures",
-];
+const MAINTAINED_SOURCE_ROOTS: &[&str] = &["standard-library", "runtime", "examples", "xtask/fixtures"];
 
 pub(crate) fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
     let result = match arguments.next().as_deref() {
@@ -96,12 +91,8 @@ fn format_failure(error: &FormatFileError) -> String {
                     .map(|start| format!(":{}:{}", start.line(), start.column()))
                     .unwrap_or_default();
 
-                write!(
-                    failure,
-                    "\n  {path}{location}: {}",
-                    diagnostic.kind().as_str()
-                )
-                .expect("writing to a string must succeed");
+                write!(failure, "\n  {path}{location}: {}", diagnostic.kind().as_str())
+                    .expect("writing to a string must succeed");
             }
 
             failure
@@ -127,12 +118,11 @@ fn collect_sources(directory: &Path, paths: &mut Vec<PathBuf>) -> Result<(), Str
         return Ok(());
     }
 
-    let entries = fs::read_dir(directory)
-        .map_err(|error| format!("could not read {}: {error}", directory.display()))?;
+    let entries =
+        fs::read_dir(directory).map_err(|error| format!("could not read {}: {error}", directory.display()))?;
 
     for entry in entries {
-        let entry =
-            entry.map_err(|error| format!("could not read {}: {error}", directory.display()))?;
+        let entry = entry.map_err(|error| format!("could not read {}: {error}", directory.display()))?;
 
         let file_type = entry
             .file_type()
@@ -144,11 +134,7 @@ fn collect_sources(directory: &Path, paths: &mut Vec<PathBuf>) -> Result<(), Str
             if !is_generated_directory(&path) {
                 collect_sources(&path, paths)?;
             }
-        } else if file_type.is_file()
-            && path
-                .extension()
-                .is_some_and(|extension| extension == "bray")
-        {
+        } else if file_type.is_file() && path.extension().is_some_and(|extension| extension == "bray") {
             paths.push(path);
         }
     }
@@ -161,13 +147,8 @@ fn is_generated_directory(path: &Path) -> bool {
         .is_some_and(|name| matches!(name.to_str(), Some("build" | "target")))
 }
 
-fn collect_width_failures(
-    path: &Path,
-    maximum_width: usize,
-    failures: &mut Vec<String>,
-) -> Result<(), String> {
-    let source = fs::read_to_string(path)
-        .map_err(|error| format!("could not read {}: {error}", path.display()))?;
+fn collect_width_failures(path: &Path, maximum_width: usize, failures: &mut Vec<String>) -> Result<(), String> {
+    let source = fs::read_to_string(path).map_err(|error| format!("could not read {}: {error}", path.display()))?;
 
     for (index, line) in source.lines().enumerate() {
         let width = UnicodeWidthStr::width(line);
@@ -207,8 +188,7 @@ mod tests {
 
         assert!(check_workspace(workspace.path()).is_err());
 
-        write_workspace(workspace.path())
-            .unwrap_or_else(|error| panic!("maintained source must format: {error}"));
+        write_workspace(workspace.path()).unwrap_or_else(|error| panic!("maintained source must format: {error}"));
 
         check_workspace(workspace.path())
             .unwrap_or_else(|error| panic!("formatted source must pass check mode: {error}"));
@@ -219,8 +199,7 @@ mod tests {
         assert_eq!(maintained, vec![example, runtime]);
 
         assert_eq!(
-            fs::read_to_string(&ignored)
-                .unwrap_or_else(|error| panic!("ignored source must remain readable: {error}")),
+            fs::read_to_string(&ignored).unwrap_or_else(|error| panic!("ignored source must remain readable: {error}")),
             "module ignored;"
         );
     }
@@ -232,9 +211,7 @@ mod tests {
         // Discovered paths use the platform separator, so build the expected one by component.
         let broken = ["examples", "demo", "src", "broken.bray"]
             .iter()
-            .fold(workspace.path().to_path_buf(), |path, component| {
-                path.join(component)
-            });
+            .fold(workspace.path().to_path_buf(), |path, component| path.join(component));
 
         write_source(
             &broken,
@@ -247,21 +224,15 @@ func main()
 "#,
         );
 
-        let error = check_workspace(workspace.path())
-            .expect_err("a maintained source with syntax errors must fail check mode");
+        let error =
+            check_workspace(workspace.path()).expect_err("a maintained source with syntax errors must fail check mode");
 
         assert!(
-            error.contains(&format!(
-                "source has syntax errors and was not formatted: {}",
-                broken.display()
-            )),
+            error.contains(&format!("source has syntax errors and was not formatted: {}", broken.display())),
             "{error}"
         );
 
-        assert!(
-            error.contains(&format!("{}:5:17: ", broken.display())),
-            "{error}"
-        );
+        assert!(error.contains(&format!("{}:5:17: ", broken.display())), "{error}");
     }
 
     #[test]
@@ -278,14 +249,12 @@ func main()
         assert!(write_workspace(workspace.path()).is_err());
 
         assert_eq!(
-            fs::read_to_string(&broken)
-                .unwrap_or_else(|error| panic!("broken source must remain readable: {error}")),
+            fs::read_to_string(&broken).unwrap_or_else(|error| panic!("broken source must remain readable: {error}")),
             broken_source
         );
 
         assert_eq!(
-            fs::read_to_string(&valid)
-                .unwrap_or_else(|error| panic!("valid source must remain readable: {error}")),
+            fs::read_to_string(&valid).unwrap_or_else(|error| panic!("valid source must remain readable: {error}")),
             r#"module valid;
 
 func main()
@@ -297,14 +266,10 @@ func main()
     }
 
     fn write_source(path: &Path, source: &str) {
-        let parent = path
-            .parent()
-            .unwrap_or_else(|| panic!("test source must have a parent"));
+        let parent = path.parent().unwrap_or_else(|| panic!("test source must have a parent"));
 
-        fs::create_dir_all(parent)
-            .unwrap_or_else(|error| panic!("test source parent must be created: {error}"));
+        fs::create_dir_all(parent).unwrap_or_else(|error| panic!("test source parent must be created: {error}"));
 
-        fs::write(path, source)
-            .unwrap_or_else(|error| panic!("test source must be written: {error}"));
+        fs::write(path, source).unwrap_or_else(|error| panic!("test source must be written: {error}"));
     }
 }

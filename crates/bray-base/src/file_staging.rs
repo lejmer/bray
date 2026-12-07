@@ -97,11 +97,7 @@ impl StagedFile {
 
         let file = builder.tempfile_in(staging_directory)?;
 
-        Ok(Self {
-            file,
-            final_permissions,
-            replacement,
-        })
+        Ok(Self { file, final_permissions, replacement })
     }
 
     /// Returns the private staging path.
@@ -161,11 +157,7 @@ impl CompletedStagedFile {
 
     /// Publishes the staged file according to its replacement mode.
     pub fn promote(self, destination: &Path) -> io::Result<()> {
-        let Self {
-            path,
-            final_permissions,
-            replacement,
-        } = self;
+        let Self { path, final_permissions, replacement } = self;
 
         if let Some(permissions) = final_permissions {
             std::fs::set_permissions(&path, permissions)?;
@@ -201,10 +193,7 @@ fn destination_directory(destination: &Path) -> &Path {
         .unwrap_or_else(|| Path::new("."))
 }
 
-fn replacement_permissions(
-    destination: &Path,
-    replacement: FileReplacementMode,
-) -> io::Result<Option<Permissions>> {
+fn replacement_permissions(destination: &Path, replacement: FileReplacementMode) -> io::Result<Option<Permissions>> {
     if replacement == FileReplacementMode::ReplaceExisting {
         match std::fs::symlink_metadata(destination) {
             Ok(metadata) if metadata.file_type().is_file() => {
@@ -231,8 +220,7 @@ mod tests {
         let directory = crate::test_support::temporary_directory();
         let destination = directory.path().join("source.rs");
 
-        super::write_file_atomically(&destination, b"original")
-            .expect("fixture contents must be replaced atomically");
+        super::write_file_atomically(&destination, b"original").expect("fixture contents must be replaced atomically");
 
         let mut reader = std::fs::File::open(&destination).expect("fixture file must open");
 
@@ -305,19 +293,13 @@ mod tests {
         let public_directory = directory.path().join("native").join("debug");
         let destination = public_directory.join("application");
 
-        if std::fs::create_dir_all(&staging_directory).is_err()
-            || std::fs::create_dir_all(&public_directory).is_err()
-        {
+        if std::fs::create_dir_all(&staging_directory).is_err() || std::fs::create_dir_all(&public_directory).is_err() {
             panic!("test publication directories must be created");
         }
 
-        let mut staging = StagedFile::create_in(
-            &staging_directory,
-            &destination,
-            FileReplacementMode::ReplaceExisting,
-            None,
-        )
-        .unwrap_or_else(|error| panic!("test staging file must be created: {error:?}"));
+        let mut staging =
+            StagedFile::create_in(&staging_directory, &destination, FileReplacementMode::ReplaceExisting, None)
+                .unwrap_or_else(|error| panic!("test staging file must be created: {error:?}"));
 
         write_staging(&mut staging, b"published");
 
@@ -338,11 +320,7 @@ mod tests {
     fn promotions_support_windows_paths_beyond_the_legacy_limit() {
         let directory = crate::test_support::temporary_directory();
 
-        let staging_directory = directory
-            .path()
-            .join("private")
-            .join("a".repeat(120))
-            .join("b".repeat(120));
+        let staging_directory = directory.path().join("private").join("a".repeat(120)).join("b".repeat(120));
 
         std::fs::create_dir_all(&staging_directory)
             .unwrap_or_else(|error| panic!("long staging directory must be created: {error}"));
@@ -359,9 +337,8 @@ mod tests {
                 write(&destination, b"existing");
             }
 
-            let mut staging =
-                StagedFile::create_in(&staging_directory, &destination, replacement, None)
-                    .unwrap_or_else(|error| panic!("long staging file must be created: {error}"));
+            let mut staging = StagedFile::create_in(&staging_directory, &destination, replacement, None)
+                .unwrap_or_else(|error| panic!("long staging file must be created: {error}"));
 
             write_staging(&mut staging, b"published");
 

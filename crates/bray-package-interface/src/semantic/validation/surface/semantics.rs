@@ -2,9 +2,8 @@ use bray_symbols::{DeclaredStorageShape, SymbolKind};
 
 use crate::validation::is_strictly_sorted;
 use crate::{
-    InterfaceIds, InterfaceLimit, InterfaceSemanticRecordKind, InterfaceSemantics,
-    InterfaceSymbolReference, InterfaceValidationError, InterfaceValidationLimits,
-    PackageInterfaceSurface,
+    InterfaceIds, InterfaceLimit, InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceSymbolReference,
+    InterfaceValidationError, InterfaceValidationLimits, PackageInterfaceSurface,
 };
 
 use super::super::declaration::validate_predicate_definition;
@@ -36,33 +35,14 @@ impl InterfaceSemantics {
         surface: &PackageInterfaceSurface,
     ) -> Result<(), InterfaceValidationError> {
         for ty in &*self.types {
-            if let crate::InterfaceType::TypeValuedMemberProjection {
-                application,
-                member,
-                ..
-            } = ty
-            {
-                self.validate_trait_member_reference(
-                    *application,
-                    member,
-                    SymbolKind::TraitTypeMember,
-                    surface,
-                )?;
+            if let crate::InterfaceType::TypeValuedMemberProjection { application, member, .. } = ty {
+                self.validate_trait_member_reference(*application, member, SymbolKind::TraitTypeMember, surface)?;
             }
         }
 
         for term in &*self.constant_terms {
-            if let crate::InterfaceConstantTerm::TraitConstant {
-                requirement: (_, application),
-                member,
-            } = term
-            {
-                self.validate_trait_member_reference(
-                    *application,
-                    member,
-                    SymbolKind::TraitConstantMember,
-                    surface,
-                )?;
+            if let crate::InterfaceConstantTerm::TraitConstant { requirement: (_, application), member } = term {
+                self.validate_trait_member_reference(*application, member, SymbolKind::TraitConstantMember, surface)?;
             }
         }
 
@@ -95,18 +75,9 @@ impl InterfaceSemantics {
             .constraints
             .windows(2)
             .all(|pair| (&pair[0].owner, pair[0].constraint.ordinal()) < (&pair[1].owner, pair[1].constraint.ordinal()))
-            || !self
-                .callable_contracts
-                .windows(2)
-                .all(|pair| pair[0].owner < pair[1].owner)
-            || !self
-                .callable_signatures
-                .windows(2)
-                .all(|pair| pair[0].owner < pair[1].owner)
-            || !self
-                .generic_declarations
-                .windows(2)
-                .all(|pair| pair[0].owner < pair[1].owner)
+            || !self.callable_contracts.windows(2).all(|pair| pair[0].owner < pair[1].owner)
+            || !self.callable_signatures.windows(2).all(|pair| pair[0].owner < pair[1].owner)
+            || !self.generic_declarations.windows(2).all(|pair| pair[0].owner < pair[1].owner)
             || !self
                 .callable_parameter_defaults
                 .windows(2)
@@ -115,10 +86,7 @@ impl InterfaceSemantics {
                 .predicate_definitions
                 .windows(2)
                 .all(|pair| pair[0].signature().owner() < pair[1].signature().owner())
-            || !self
-                .declared_types
-                .windows(2)
-                .all(|pair| pair[0].owner < pair[1].owner)
+            || !self.declared_types.windows(2).all(|pair| pair[0].owner < pair[1].owner)
             || !self
                 .type_representations
                 .windows(2)
@@ -128,17 +96,12 @@ impl InterfaceSemantics {
                 .windows(2)
                 .all(|pair| pair[0].implementation < pair[1].implementation)
             || !is_strictly_sorted(&self.coherence)
-            || !self.target_dependencies.windows(2).all(|pair| {
-                (&pair[0].owner, pair[0].dependency.input()) < (&pair[1].owner, pair[1].dependency.input())
-            })
             || !self
-                .abi_dependencies
+                .target_dependencies
                 .windows(2)
-                .all(|pair| pair[0].symbol < pair[1].symbol)
-            || !self
-                .runtime_requirements
-                .windows(2)
-                .all(|pair| pair[0].owner < pair[1].owner)
+                .all(|pair| (&pair[0].owner, pair[0].dependency.input()) < (&pair[1].owner, pair[1].dependency.input()))
+            || !self.abi_dependencies.windows(2).all(|pair| pair[0].symbol < pair[1].symbol)
+            || !self.runtime_requirements.windows(2).all(|pair| pair[0].owner < pair[1].owner)
             || !is_strictly_sorted(&self.provenance)
         {
             return Err(crate::semantic::codec::invalid_value(
@@ -165,9 +128,8 @@ impl InterfaceSemantics {
                 Ok(())
             })();
 
-            validation.map_err(|error| {
-                semantic_record_error(error, InterfaceSemanticRecordKind::GenericConstraint, index)
-            })?;
+            validation
+                .map_err(|error| semantic_record_error(error, InterfaceSemanticRecordKind::GenericConstraint, index))?;
         }
 
         Ok(())
@@ -202,20 +164,15 @@ impl InterfaceSemantics {
             })();
 
             validation.map_err(|error| {
-                semantic_record_error(
-                    error,
-                    InterfaceSemanticRecordKind::PredicateDefinition,
-                    index,
-                )
+                semantic_record_error(error, InterfaceSemanticRecordKind::PredicateDefinition, index)
             })?;
         }
 
         for (index, declared) in self.declared_types.iter().enumerate() {
             let validation = self.validate_references(declared, symbol_count, dependency_count);
 
-            validation.map_err(|error| {
-                semantic_record_error(error, InterfaceSemanticRecordKind::DeclaredType, index)
-            })?;
+            validation
+                .map_err(|error| semantic_record_error(error, InterfaceSemanticRecordKind::DeclaredType, index))?;
         }
 
         Ok(())
@@ -248,8 +205,7 @@ impl InterfaceSemantics {
                 }
 
                 if owner_kind != SymbolKind::Union
-                    && (representation.union_tag_type().is_some()
-                        || !representation.union_tags().is_empty())
+                    && (representation.union_tag_type().is_some() || !representation.union_tags().is_empty())
                 {
                     return Err(crate::semantic::codec::invalid_value(
                         crate::InterfaceValidationField::Reference,
@@ -261,10 +217,7 @@ impl InterfaceSemantics {
 
                     if validate_symbol_kind(&tag.variant(), surface)? != SymbolKind::UnionVariant
                         || !surface
-                            .relationships_for(
-                                owner,
-                                bray_symbols::SymbolRelationshipKind::UnionVariant,
-                            )
+                            .relationships_for(owner, bray_symbols::SymbolRelationshipKind::UnionVariant)
                             .iter()
                             .any(|relationship| relationship.member() == variant)
                     {
@@ -274,12 +227,7 @@ impl InterfaceSemantics {
                     }
                 }
 
-                validate_storage_shape(
-                    representation.storage(),
-                    owner,
-                    owner_kind,
-                    surface,
-                )?;
+                validate_storage_shape(representation.storage(), owner, owner_kind, surface)?;
 
                 if representation.copy_contract() == bray_symbols::DeclaredCopyContract::Conditional {
                     if representation.copy_dependencies().is_empty()
@@ -298,13 +246,9 @@ impl InterfaceSemantics {
                 for dependency in representation.copy_dependencies() {
                     let parameter = local_symbol(dependency)?;
 
-                    if validate_symbol_kind(dependency, surface)?
-                        != SymbolKind::GenericTypeParameter
+                    if validate_symbol_kind(dependency, surface)? != SymbolKind::GenericTypeParameter
                         || !surface
-                            .relationships_for(
-                                owner,
-                                bray_symbols::SymbolRelationshipKind::GenericParameter,
-                            )
+                            .relationships_for(owner, bray_symbols::SymbolRelationshipKind::GenericParameter)
                             .iter()
                             .any(|relationship| relationship.member() == parameter)
                     {
@@ -318,11 +262,7 @@ impl InterfaceSemantics {
             })();
 
             validation.map_err(|error| {
-                semantic_record_error(
-                    error,
-                    InterfaceSemanticRecordKind::TypeRepresentation,
-                    index,
-                )
+                semantic_record_error(error, InterfaceSemanticRecordKind::TypeRepresentation, index)
             })?;
         }
 
@@ -337,19 +277,15 @@ impl InterfaceSemantics {
         for (index, implementation) in self.implementations.iter().enumerate() {
             let validation = self.validate_references(implementation, symbol_count, dependency_count);
 
-            validation.map_err(|error| {
-                semantic_record_error(error, InterfaceSemanticRecordKind::Implementation, index)
-            })?;
+            validation
+                .map_err(|error| semantic_record_error(error, InterfaceSemanticRecordKind::Implementation, index))?;
         }
 
         for coherence in &*self.coherence {
             self.validate_references(coherence, symbol_count, dependency_count)?;
 
             if coherence.implementations.is_empty()
-                || !coherence
-                    .implementations
-                    .windows(2)
-                    .all(|pair| pair[0] < pair[1])
+                || !coherence.implementations.windows(2).all(|pair| pair[0] < pair[1])
             {
                 return Err(crate::semantic::codec::invalid_value(
                     crate::InterfaceValidationField::Reference,
@@ -369,15 +305,13 @@ impl InterfaceSemantics {
         for (index, target) in self.target_dependencies.iter().enumerate() {
             let validation = self.validate_references(target, symbol_count, dependency_count);
 
-            validation.map_err(|error| {
-                semantic_record_error(error, InterfaceSemanticRecordKind::TargetProperty, index)
-            })?;
+            validation
+                .map_err(|error| semantic_record_error(error, InterfaceSemanticRecordKind::TargetProperty, index))?;
         }
 
         for (index, dependency) in self.abi_dependencies.iter().enumerate() {
-            self.validate_references(dependency, symbol_count, dependency_count).map_err(
-                |error| semantic_record_error(error, InterfaceSemanticRecordKind::Abi, index),
-            )?;
+            self.validate_references(dependency, symbol_count, dependency_count)
+                .map_err(|error| semantic_record_error(error, InterfaceSemanticRecordKind::Abi, index))?;
         }
 
         self.validate_runtime_requirements(symbol_count, dependency_count, limits)?;
@@ -385,10 +319,7 @@ impl InterfaceSemantics {
         for provenance in &*self.provenance {
             validate_symbol(&provenance.symbol, symbol_count, dependency_count)?;
 
-            limits.check(
-                InterfaceLimit::StringLength,
-                saturating_u64(provenance.document.as_str().len()),
-            )?;
+            limits.check(InterfaceLimit::StringLength, saturating_u64(provenance.document.as_str().len()))?;
 
             if provenance.start > provenance.end {
                 return Err(crate::semantic::codec::invalid_value(
@@ -410,10 +341,7 @@ impl InterfaceSemantics {
             let validation = (|| {
                 validate_symbol(runtime.owner(), symbol_count, dependency_count)?;
 
-                limits.check(
-                    InterfaceLimit::RecordCount,
-                    saturating_u64(runtime.frames().len()),
-                )?;
+                limits.check(InterfaceLimit::RecordCount, saturating_u64(runtime.frames().len()))?;
 
                 if runtime.requirements().runtime().is_some()
                     || !runtime.requirements().roles().is_empty()
@@ -432,18 +360,13 @@ impl InterfaceSemantics {
                 }
 
                 if let Some(identity) = runtime.requirements().runtime() {
-                    limits.check(
-                        InterfaceLimit::StringLength,
-                        saturating_u64(identity.as_str().len()),
-                    )?;
+                    limits.check(InterfaceLimit::StringLength, saturating_u64(identity.as_str().len()))?;
                 }
 
                 Ok(())
             })();
 
-            validation.map_err(|error| {
-                semantic_record_error(error, InterfaceSemanticRecordKind::Runtime, index)
-            })?;
+            validation.map_err(|error| semantic_record_error(error, InterfaceSemanticRecordKind::Runtime, index))?;
         }
 
         Ok(())
@@ -527,23 +450,21 @@ fn validate_storage_member(
 #[cfg(test)]
 mod tests {
     use crate::{
-        InterfaceConstantTerm, InterfaceGenericSubstitution, InterfaceGenericSubstitutionId,
-        InterfaceProductIdentity, InterfaceSemantics, InterfaceSymbolReference,
-        InterfaceTraitApplication, InterfaceTraitApplicationId, InterfaceType, InterfaceTypeId,
+        InterfaceConstantTerm, InterfaceGenericSubstitution, InterfaceGenericSubstitutionId, InterfaceProductIdentity,
+        InterfaceSemantics, InterfaceSymbolReference, InterfaceTraitApplication, InterfaceTraitApplicationId,
+        InterfaceType, InterfaceTypeId,
     };
     use bray_symbols::{PackageIdentity, SymbolKind};
 
     #[test]
     fn trait_member_projections_reject_wrong_owners_and_kinds() {
-        let package =
-            PackageIdentity::try_new("example.projections").expect("fixture package is valid");
+        let package = PackageIdentity::try_new("example.projections").expect("fixture package is valid");
 
         let module = crate::test_support::module_key(package.clone(), "api");
         let first = crate::test_support::named_key(module.clone(), SymbolKind::Trait, "First");
         let second = crate::test_support::named_key(module, SymbolKind::Trait, "Second");
 
-        let constant =
-            crate::test_support::named_key(first.clone(), SymbolKind::TraitConstantMember, "VALUE");
+        let constant = crate::test_support::named_key(first.clone(), SymbolKind::TraitConstantMember, "VALUE");
 
         let ty = crate::test_support::named_key(first.clone(), SymbolKind::TraitTypeMember, "Item");
 
@@ -555,11 +476,7 @@ mod tests {
         );
 
         let reference = |key| {
-            InterfaceSymbolReference::Local(
-                surface
-                    .symbol_by_external_key(key)
-                    .expect("fixture symbol is exported"),
-            )
+            InterfaceSymbolReference::Local(surface.symbol_by_external_key(key).expect("fixture symbol is exported"))
         };
 
         let first = reference(&first);
@@ -606,14 +523,8 @@ mod tests {
                         InterfaceGenericSubstitution::new(second.clone(), []),
                     ],
                     [
-                        InterfaceTraitApplication::new(
-                            first.clone(),
-                            InterfaceGenericSubstitutionId::new(0),
-                        ),
-                        InterfaceTraitApplication::new(
-                            second.clone(),
-                            InterfaceGenericSubstitutionId::new(1),
-                        ),
+                        InterfaceTraitApplication::new(first.clone(), InterfaceGenericSubstitutionId::new(0)),
+                        InterfaceTraitApplication::new(second.clone(), InterfaceGenericSubstitutionId::new(1)),
                     ],
                     [],
                     [],
@@ -621,9 +532,7 @@ mod tests {
                 .with_values([], types, [], terms);
 
             assert_eq!(
-                semantics
-                    .validate_trait_member_projections(&surface)
-                    .is_ok(),
+                semantics.validate_trait_member_projections(&surface).is_ok(),
                 !wrong_owner && !wrong_kind
             );
         }

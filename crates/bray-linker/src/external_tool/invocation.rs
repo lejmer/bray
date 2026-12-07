@@ -25,10 +25,7 @@ impl ExternalToolResponseFile {
             return Err(ExternalToolResponseFileBuildError::EmptyPath);
         }
 
-        Ok(Self {
-            path,
-            contents: contents.into(),
-        })
+        Ok(Self { path, contents: contents.into() })
     }
 
     /// Returns the exact path where the compiler host materializes the response file.
@@ -159,10 +156,7 @@ fn canonical_response_files(
 
     response_files.sort_unstable_by(|left, right| left.path.cmp(&right.path));
 
-    if response_files
-        .windows(2)
-        .any(|pair| pair[0].path == pair[1].path)
-    {
+    if response_files.windows(2).any(|pair| pair[0].path == pair[1].path) {
         return Err(ExternalToolInvocationBuildError::DuplicateResponseFile);
     }
 
@@ -235,9 +229,7 @@ mod tests {
     use std::ffi::{OsStr, OsString};
     use std::sync::Arc;
 
-    use super::{
-        ExternalToolInvocation, ExternalToolInvocationBuildError, ExternalToolResponseFile,
-    };
+    use super::{ExternalToolInvocation, ExternalToolInvocationBuildError, ExternalToolResponseFile};
 
     #[test]
     fn invocations_canonicalize_environment_and_response_files() {
@@ -253,10 +245,7 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("test invocation should be valid: {error:?}"));
 
-        assert_eq!(
-            invocation.arguments(),
-            [OsStr::new("first"), OsStr::new("second")]
-        );
+        assert_eq!(invocation.arguments(), [OsStr::new("first"), OsStr::new("second")]);
 
         assert_eq!(
             invocation
@@ -268,11 +257,7 @@ mod tests {
         );
 
         assert_eq!(
-            invocation
-                .response_files()
-                .iter()
-                .map(|file| file.path())
-                .collect::<Vec<_>>(),
+            invocation.response_files().iter().map(|file| file.path()).collect::<Vec<_>>(),
             [std::path::Path::new("a.rsp"), std::path::Path::new("z.rsp")]
         );
     }

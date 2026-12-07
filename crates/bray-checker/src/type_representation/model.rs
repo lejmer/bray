@@ -6,9 +6,9 @@ use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticResult;
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AvailableCompilerKnownSymbols, DeclarationExpressionTemplate, DirectiveSurface,
-    IntegerConstant, NamedTypeSymbolId, SemanticValueStore, StructFieldSymbolId,
-    TypeExpressionTemplate, TypeId, UnionPayloadFieldSymbolId, UnionVariantSymbolId,
+    AvailableCompilerKnownSymbols, DeclarationExpressionTemplate, DirectiveSurface, IntegerConstant, NamedTypeSymbolId,
+    SemanticValueStore, StructFieldSymbolId, TypeExpressionTemplate, TypeId, UnionPayloadFieldSymbolId,
+    UnionVariantSymbolId,
 };
 
 /// The exact declaration represented by one storage member.
@@ -32,16 +32,8 @@ pub struct RepresentationIntegerType {
 
 impl RepresentationIntegerType {
     /// Creates one integer type usable by a source-level tag contract.
-    pub const fn new(
-        ty: TypeId,
-        representation: IntegerRepresentation,
-        target_width: NonZeroU16,
-    ) -> Self {
-        Self {
-            ty,
-            representation,
-            target_width,
-        }
+    pub const fn new(ty: TypeId, representation: IntegerRepresentation, target_width: NonZeroU16) -> Self {
+        Self { ty, representation, target_width }
     }
 
     /// Returns the canonical semantic type.
@@ -61,9 +53,7 @@ impl RepresentationIntegerType {
 
     /// Returns whether this type can represent one integer tag.
     pub fn accepts(self, value: &IntegerConstant) -> bool {
-        crate::constant::fits_integer_representation(value, self.representation, || {
-            self.target_width
-        })
+        crate::constant::fits_integer_representation(value, self.representation, || self.target_width)
     }
 }
 
@@ -318,10 +308,7 @@ pub trait TypeRepresentationContext: Sync {
     fn imported_type_representation(
         &self,
         subject: NamedTypeSymbolId,
-    ) -> CheckerQueryResult<
-        DiagnosticResult<Option<bray_symbols::DeclaredTypeRepresentation>>,
-        Self::UpstreamError,
-    >;
+    ) -> CheckerQueryResult<DiagnosticResult<Option<bray_symbols::DeclaredTypeRepresentation>>, Self::UpstreamError>;
 
     /// Resolves one directive expression to its exact source text.
     fn source(&self, syntax: SyntaxAnchor) -> CheckerSource<'_>;

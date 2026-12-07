@@ -66,27 +66,11 @@ fn pattern_conditions_refine_exact_paths_and_preserve_only_common_outcomes() {
     use PatternPredicate::{NullableAbsent, NullablePresent};
 
     for (condition, present, absent) in [
-        (
-            "value matches (?_, _)",
-            Some(NullablePresent),
-            Some(NullableAbsent),
-        ),
+        ("value matches (?_, _)", Some(NullablePresent), Some(NullableAbsent)),
         ("value matches (?0, _)", Some(NullablePresent), None),
-        (
-            "value matches (?0, _) | (?1, _)",
-            Some(NullablePresent),
-            None,
-        ),
-        (
-            "value matches (?0, _) || value matches (?1, _)",
-            Some(NullablePresent),
-            None,
-        ),
-        (
-            "!(value matches (?_, _))",
-            Some(NullableAbsent),
-            Some(NullablePresent),
-        ),
+        ("value matches (?0, _) | (?1, _)", Some(NullablePresent), None),
+        ("value matches (?0, _) || value matches (?1, _)", Some(NullablePresent), None),
+        ("!(value matches (?_, _))", Some(NullableAbsent), Some(NullablePresent)),
     ] {
         let source = format!(
             "module app; func main(pos value: (i32?, i32?)) {{ if {condition} {{ _ = 11; }} else {{ _ = 22; }} _ = 33; }}"
@@ -115,12 +99,8 @@ fn pattern_conditions_refine_exact_paths_and_preserve_only_common_outcomes() {
             .expect("fixture callable must have checked refinements");
 
         for (marker, expected) in [("11;", present), ("22;", absent), ("33;", None)] {
-            let offset = u32::try_from(
-                source
-                    .find(marker)
-                    .expect("fixture lookup must find its expected value"),
-            )
-            .expect("fixture value must fit the requested representation");
+            let offset = u32::try_from(source.find(marker).expect("fixture lookup must find its expected value"))
+                .expect("fixture value must fit the requested representation");
 
             let node = unit.value().tree().expressions().find_map(|(id, expression)| {
                     matches!(expression, BoundExpression::Literal(literal) if literal.spelling_range().start().bytes() == offset).then_some(id)
@@ -150,12 +130,7 @@ fn pattern_conditions_refine_exact_paths_and_preserve_only_common_outcomes() {
 
             let expected = expected
                 .into_iter()
-                .map(|predicate| {
-                    (
-                        predicate,
-                        vec![StorageProjection::TupleElement(SymbolOrdinal::new(0))],
-                    )
-                })
+                .map(|predicate| (predicate, vec![StorageProjection::TupleElement(SymbolOrdinal::new(0))]))
                 .collect::<Vec<_>>();
 
             assert_eq!(actual, expected, "{condition} at {marker}");
@@ -193,10 +168,7 @@ fn payload_field_access_requires_a_proven_active_variant() {
             "if shape matches Square(..) { shape.side = 3; } return 0;",
             DiagnosticKind::CheckingMissingMutationAuthority,
         ),
-        (
-            "return shape.radius;",
-            DiagnosticKind::CheckingInactiveUnionPayload,
-        ),
+        ("return shape.radius;", DiagnosticKind::CheckingInactiveUnionPayload),
         (
             "if shape matches Square(..) { return shape.radius; } return 0;",
             DiagnosticKind::CheckingInactiveUnionPayload,
@@ -209,10 +181,7 @@ fn payload_field_access_requires_a_proven_active_variant() {
             "if shape matches Square(..) { return shape.depth; } return 0;",
             DiagnosticKind::BindingAmbiguousName,
         ),
-        (
-            "return Shape.radius;",
-            DiagnosticKind::CheckingNoApplicableCandidate,
-        ),
+        ("return Shape.radius;", DiagnosticKind::CheckingNoApplicableCandidate),
     ] {
         let compilation = compilation(&shape_source(body));
 
@@ -295,22 +264,13 @@ fn payload_field_access_supports_borrows_moves_and_constants() {
 #[test]
 fn boolean_condition_refinements_respect_later_operand_mutation() {
     for (body, expected) in [
-        (
-            "if !(value matches none || { value = none; yield false; }) { _ = 11; }",
-            None,
-        ),
+        ("if !(value matches none || { value = none; yield false; }) { _ = 11; }", None),
         (
             "if !(value matches ?_ && { value = none; yield true; }) {} else { _ = 11; }",
             None,
         ),
-        (
-            "if value matches ?_ && ({ value = none; yield true; }) { _ = 11; }",
-            None,
-        ),
-        (
-            "assert(!(value matches none || { value = none; yield false; })); _ = 11;",
-            None,
-        ),
+        ("if value matches ?_ && ({ value = none; yield true; }) { _ = 11; }", None),
+        ("assert(!(value matches none || { value = none; yield false; })); _ = 11;", None),
         (
             "match true { case true when !(value matches none || false) { _ = 11; } case _ {} }",
             Some(PatternPredicate::NullablePresent),
@@ -332,8 +292,7 @@ fn boolean_condition_refinements_respect_later_operand_mutation() {
             Some(PatternPredicate::NullablePresent),
         ),
     ] {
-        let source =
-            format!("module app; func main(pos mut value: i32?, pos mut other: i32?) {{ {body} }}");
+        let source = format!("module app; func main(pos mut value: i32?, pos mut other: i32?) {{ {body} }}");
 
         let compilation = compilation(&source);
 
@@ -353,12 +312,8 @@ fn boolean_condition_refinements_respect_later_operand_mutation() {
             .refinements(key)
             .expect("fixture callable must have checked refinements");
 
-        let offset = u32::try_from(
-            source
-                .find("11;")
-                .expect("fixture lookup must find its expected value"),
-        )
-        .expect("fixture value must fit the requested representation");
+        let offset = u32::try_from(source.find("11;").expect("fixture lookup must find its expected value"))
+            .expect("fixture value must fit the requested representation");
 
         let marker = unit.value().tree().expressions().find_map(|(id, expression)| {
                 matches!(expression, BoundExpression::Literal(literal) if literal.spelling_range().start().bytes() == offset).then_some(id)
@@ -370,9 +325,7 @@ fn boolean_condition_refinements_respect_later_operand_mutation() {
             .iter()
             .filter_map(|refinement| match refinement.kind() {
                 RefinementKind::Pattern {
-                    predicate:
-                        predicate @ (PatternPredicate::NullablePresent
-                        | PatternPredicate::NullableAbsent),
+                    predicate: predicate @ (PatternPredicate::NullablePresent | PatternPredicate::NullableAbsent),
                     value: true,
                     ..
                 } => Some(predicate),
@@ -431,12 +384,8 @@ fn calls_preserve_unexposed_scalar_refinements() {
             .refinements(key)
             .expect("fixture callable must have checked refinements");
 
-        let offset = u32::try_from(
-            source
-                .find("11;")
-                .expect("fixture lookup must find its expected value"),
-        )
-        .expect("fixture value must fit the requested representation");
+        let offset = u32::try_from(source.find("11;").expect("fixture lookup must find its expected value"))
+            .expect("fixture value must fit the requested representation");
 
         let marker = unit.value().tree().expressions().find_map(|(id, expression)| {
                 matches!(expression, BoundExpression::Literal(literal) if literal.spelling_range().start().bytes() == offset).then_some(id)
@@ -647,12 +596,8 @@ fn replacing_a_nullable_owner_invalidates_its_presence_condition() {
         .refinements(key)
         .expect("fixture callable must have checked refinements");
 
-    let offset = u32::try_from(
-        source
-            .find("11;")
-            .expect("fixture lookup must find its expected value"),
-    )
-    .expect("fixture value must fit the requested representation");
+    let offset = u32::try_from(source.find("11;").expect("fixture lookup must find its expected value"))
+        .expect("fixture value must fit the requested representation");
 
     let marker = unit.value().tree().expressions().find_map(|(id, expression)| {
         matches!(expression, BoundExpression::Literal(literal) if literal.spelling_range().start().bytes() == offset).then_some(id)
@@ -727,8 +672,7 @@ fn replacing_a_borrowed_nullable_invalidates_total_call_evidence() {
         compilation
             .check_diagnostics()
             .iter()
-            .any(|diagnostic| diagnostic.kind()
-                == DiagnosticKind::CheckingExecutionGuaranteeNotProven),
+            .any(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingExecutionGuaranteeNotProven),
         "{:#?}",
         compilation.check_diagnostics()
     );
@@ -743,8 +687,7 @@ fn compound_completion_refinements_do_not_prune_effectful_entry_paths() {
             "match value { case ?_ { panic(\"unreachable\"); } case none {} }",
             "while value matches ?_ { panic(\"unreachable\"); }",
         ] {
-            let source =
-                format!("module app; func run(pos value: {ty}) executes(total) {{ {body} }}");
+            let source = format!("module app; func run(pos value: {ty}) executes(total) {{ {body} }}");
 
             let compilation = compilation(&source);
 

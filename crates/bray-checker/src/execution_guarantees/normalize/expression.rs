@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundUnit,
-    CheckedExpressionSemantics, OperatorTarget, SelectedOperation, SemanticSelection,
+    BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundUnit, CheckedExpressionSemantics, OperatorTarget,
+    SelectedOperation, SemanticSelection,
 };
 use bray_symbols::{AnyLocalSymbolId, AnySymbolId, ConstantValueKind, SemanticValueStore};
 
@@ -19,7 +19,9 @@ fn is_floating_point(
 ) -> bool {
     use bray_compiler_known::NumericRepresentationKind::{Complex, Real};
 
-    semantics.types().expression(expression)
+    semantics
+        .types()
+        .expression(expression)
         .and_then(|entry| known.type_representation(values, entry.ty()))
         .is_some_and(|role| matches!(role.numeric_kind(), Some(Real | Complex)))
 }
@@ -35,22 +37,13 @@ pub(crate) fn expression_condition(
     known: &bray_symbols::AvailableCompilerKnownSymbols,
     storage: Option<&bray_bound_tree::StoragePlan>,
     literals: &BTreeMap<BoundExpressionId, ExecutionCondition>,
-    patterns: &BTreeMap<
-        bray_bound_tree::BoundPatternId,
-        crate::execution_guarantees::PatternMeaning,
-    >,
+    patterns: &BTreeMap<bray_bound_tree::BoundPatternId, crate::execution_guarantees::PatternMeaning>,
     current: &(impl crate::execution_guarantees::ExecutionValues + ?Sized),
     evaluated: &impl Fn(BoundExpressionId) -> Option<ExecutionCondition>,
     expression: BoundExpressionId,
-    predicates: Option<
-        &BTreeMap<bray_symbols::PredicateInstanceData, crate::PredicateConditionInput>,
-    >,
+    predicates: Option<&BTreeMap<bray_symbols::PredicateInstanceData, crate::PredicateConditionInput>>,
 ) -> ExecutionCondition {
-    let Some(bound) = unit
-        .view()
-        .expression(expression)
-        .filter(|bound| !bound.is_recovered())
-    else {
+    let Some(bound) = unit.view().expression(expression).filter(|bound| !bound.is_recovered()) else {
         return ExecutionCondition::unknown();
     };
 
@@ -69,54 +62,38 @@ pub(crate) fn expression_condition(
     {
         let place = crate::ExecutionPlace::constant_reference(term);
 
-        return current
-            .get_value(&place)
-            .cloned()
-            .unwrap_or_else(|| ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::initial(&place))));
+        return current.get_value(&place).cloned().unwrap_or_else(|| {
+            ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::initial(&place)))
+        });
     }
 
     if let Some(condition) = selected_condition(
-        unit, semantics, values, known, storage, literals, patterns, current, evaluated, expression,
-        predicates,
+        unit, semantics, values, known, storage, literals, patterns, current, evaluated, expression, predicates,
     ) {
         return condition;
     }
 
-    if let Some(constructed) =
-        constructed_condition(expression, bound, semantics, values, &mut |source| {
-            expression_condition(
-                unit, semantics, values, known, storage, literals, patterns, current, evaluated, source,
-                predicates,
-            )
-        })
-    {
+    if let Some(constructed) = constructed_condition(expression, bound, semantics, values, &mut |source| {
+        expression_condition(
+            unit, semantics, values, known, storage, literals, patterns, current, evaluated, source, predicates,
+        )
+    }) {
         return constructed;
     }
 
-    if let Some(condition) = pattern_condition(
-        patterns,
-        semantics,
-        values,
-        expression,
-        bound,
-        &mut |source| {
-            expression_condition(
-                unit, semantics, values, known, storage, literals, patterns, current, evaluated, source,
-                predicates,
-            )
-        },
-    ) {
+    if let Some(condition) = pattern_condition(patterns, semantics, values, expression, bound, &mut |source| {
+        expression_condition(
+            unit, semantics, values, known, storage, literals, patterns, current, evaluated, source, predicates,
+        )
+    }) {
         return condition;
     }
 
-    if let Some(condition) =
-        conversion_condition(expression, bound, semantics, values, &mut |source| {
-            expression_condition(
-                unit, semantics, values, known, storage, literals, patterns, current, evaluated, source,
-                predicates,
-            )
-        })
-    {
+    if let Some(condition) = conversion_condition(expression, bound, semantics, values, &mut |source| {
+        expression_condition(
+            unit, semantics, values, known, storage, literals, patterns, current, evaluated, source, predicates,
+        )
+    }) {
         return condition;
     }
 
@@ -128,20 +105,18 @@ pub(crate) fn expression_condition(
     }
 
     match bound {
-        BoundExpression::AnonymousCallable(_) => ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expression)),
-        BoundExpression::Name(name) => name_condition(
-            name.target(),
-            semantics.selections().expression(expression),
-            current,
-        ),
+        BoundExpression::AnonymousCallable(_) => {
+            ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expression))
+        }
+        BoundExpression::Name(name) => {
+            name_condition(name.target(), semantics.selections().expression(expression), current)
+        }
         BoundExpression::PatternReference(reference) => current
             .get_value(&BoundReferenceTarget::Local(reference.binding().into()).into())
             .cloned()
             .unwrap_or_else(ExecutionCondition::unknown),
         BoundExpression::MemberAccess(member) => {
-            if let Some(bray_bound_tree::BoundMemberSelector::TupleElement(index)) =
-                member.selector()
-            {
+            if let Some(bray_bound_tree::BoundMemberSelector::TupleElement(index)) = member.selector() {
                 return expression_condition(
                     unit,
                     semantics,
@@ -166,13 +141,12 @@ pub(crate) fn expression_condition(
                 return ExecutionCondition::unknown();
             };
 
-            if let Some(value) = current.get_value(&BoundReferenceTarget::Surface(target.member()).into())
-            {
+            if let Some(value) = current.get_value(&BoundReferenceTarget::Surface(target.member()).into()) {
                 return value.clone();
             }
 
-            if let Some(value) = expression_place(unit, semantics, values, expression)
-                .and_then(|place| current.get_value(&place))
+            if let Some(value) =
+                expression_place(unit, semantics, values, expression).and_then(|place| current.get_value(&place))
             {
                 return value.clone();
             }
@@ -228,8 +202,10 @@ pub(crate) fn expression_condition(
                 return ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expression));
             }
 
-            let floating = operator.equality_complement().is_some() && operands.first()
-                .is_some_and(|operand| is_floating_point(semantics, values, known, *operand));
+            let floating = operator.equality_complement().is_some()
+                && operands
+                    .first()
+                    .is_some_and(|operand| is_floating_point(semantics, values, known, *operand));
 
             let operands = operands
                 .iter()
@@ -241,7 +217,11 @@ pub(crate) fn expression_condition(
                 })
                 .collect();
 
-            let operation = if floating { ExecutionCondition::floating_equality } else { ExecutionCondition::operation };
+            let operation = if floating {
+                ExecutionCondition::floating_equality
+            } else {
+                ExecutionCondition::operation
+            };
 
             operation(operator, operands)
         }
@@ -256,8 +236,7 @@ pub(crate) fn expression_condition(
             operation,
             &mut |source| {
                 expression_condition(
-                    unit, semantics, values, known, storage, literals, patterns, current, evaluated, source,
-                    predicates,
+                    unit, semantics, values, known, storage, literals, patterns, current, evaluated, source, predicates,
                 )
             },
         ),
@@ -305,9 +284,7 @@ pub(crate) fn expression_place(
                 return Some(place);
             }
             BoundExpression::PatternReference(reference) => {
-                let mut place = crate::ExecutionPlace::from(BoundReferenceTarget::Local(
-                    reference.binding().into(),
-                ));
+                let mut place = crate::ExecutionPlace::from(BoundReferenceTarget::Local(reference.binding().into()));
 
                 for projection in projections.into_iter().rev() {
                     place = place.component(projection);
@@ -316,12 +293,8 @@ pub(crate) fn expression_place(
                 return Some(place);
             }
             BoundExpression::MemberAccess(member) => {
-                if let Some(bray_bound_tree::BoundMemberSelector::TupleElement(index)) =
-                    member.selector()
-                {
-                    projections.push(StorageProjection::TupleElement(
-                        bray_symbols::SymbolOrdinal::new(*index),
-                    ));
+                if let Some(bray_bound_tree::BoundMemberSelector::TupleElement(index)) = member.selector() {
+                    projections.push(StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(*index)));
 
                     expression = member.receiver();
 
@@ -339,8 +312,7 @@ pub(crate) fn expression_place(
                 expression = member.receiver();
             }
             BoundExpression::Structured(operation)
-                if operation.kind()
-                    == bray_bound_tree::BoundStructuredExpressionKind::ElementIndex
+                if operation.kind() == bray_bound_tree::BoundStructuredExpressionKind::ElementIndex
                     && matches!(
                         semantics.selections().expression(expression),
                         Some(SemanticSelection::Operation(SelectedOperation::Index {
@@ -367,9 +339,7 @@ pub(crate) fn expression_place(
 
                 let index = index.to_u64().and_then(|index| u32::try_from(index).ok())?;
 
-                projections.push(StorageProjection::ElementFromStart(
-                    bray_symbols::SymbolOrdinal::new(index),
-                ));
+                projections.push(StorageProjection::ElementFromStart(bray_symbols::SymbolOrdinal::new(index)));
 
                 expression = *receiver;
             }
@@ -419,9 +389,7 @@ fn name_condition(
                 current.formal_input(&place).unwrap_or_else(ExecutionCondition::unknown)
             }
         }
-        BoundReferenceTarget::Local(AnyLocalSymbolId::PostconditionResult(_)) => {
-            ExecutionCondition::result()
-        }
+        BoundReferenceTarget::Local(AnyLocalSymbolId::PostconditionResult(_)) => ExecutionCondition::result(),
         _ => ExecutionCondition::unknown(),
     }
 }

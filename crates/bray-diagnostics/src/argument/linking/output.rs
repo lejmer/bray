@@ -3,10 +3,7 @@ use super::super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue};
 impl DiagnosticArg {
     /// Creates the ordinal of one linked output staging destination.
     pub const fn link_output_ordinal(ordinal: u32) -> Self {
-        Self::new(
-            DiagnosticArgName::LinkOutputOrdinal,
-            DiagnosticArgValue::Count(ordinal as u64),
-        )
+        Self::new(DiagnosticArgName::LinkOutputOrdinal, DiagnosticArgValue::Count(ordinal as u64))
     }
 
     /// Creates the ordinal of a conflicting linked output staging destination.

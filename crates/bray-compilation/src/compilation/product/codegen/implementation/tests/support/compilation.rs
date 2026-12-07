@@ -1,21 +1,13 @@
 use crate::compilation::product::codegen::ConcreteCodegenRoot;
 use crate::compilation::product::specialization::ConcreteCodegenReachability;
-use crate::{
-    CancellationToken, CompilationOptions, CompilationRequest, NativeProductPlan,
-    NativeProductPlanningError,
-};
-use bray_codegen::{
-    CodeGenerator, CodeGeneratorRegistry, CodegenConfiguration, CodegenOptions, CodegenTarget,
-};
+use crate::{CancellationToken, CompilationOptions, CompilationRequest, NativeProductPlan, NativeProductPlanningError};
+use bray_codegen::{CodeGenerator, CodeGeneratorRegistry, CodegenConfiguration, CodegenOptions, CodegenTarget};
 use bray_symbols::ProductIdentity;
 use std::sync::Arc;
 
 pub(in super::super) fn codegen_compilation(
     request: CompilationRequest,
-) -> (
-    Arc<bray_codegen_llvm::LlvmCodeGenerator>,
-    crate::Compilation,
-) {
+) -> (Arc<bray_codegen_llvm::LlvmCodeGenerator>, crate::Compilation) {
     let (backend, codegen) = codegen_configuration();
 
     let compilation = crate::Compilation::load_with_codegen(request, codegen)
@@ -35,8 +27,7 @@ pub(in super::super) fn source_request_with_runtime(
     sources: &[&str],
     options: CompilationOptions,
 ) -> CompilationRequest {
-    let runtime_dependency =
-        crate::test_support::runtime_standard_library_dependency(options.selected_target());
+    let runtime_dependency = crate::test_support::runtime_standard_library_dependency(options.selected_target());
 
     CompilationRequest::with_options(
         crate::test_support::package_identity(),
@@ -46,8 +37,7 @@ pub(in super::super) fn source_request_with_runtime(
             .map(|(identity, source)| {
                 crate::test_support::source_input(
                     source,
-                    u32::try_from(identity)
-                        .unwrap_or_else(|_| panic!("test source identity must fit u32")),
+                    u32::try_from(identity).unwrap_or_else(|_| panic!("test source identity must fit u32")),
                 )
             })
             .collect(),
@@ -65,13 +55,7 @@ pub(in super::super) fn test_product_identity() -> ProductIdentity {
 pub(in super::super) fn development_native_plan(
     compilation: &crate::Compilation,
 ) -> Result<Arc<NativeProductPlan>, Arc<NativeProductPlanningError>> {
-    compilation.native_product_plan(
-        test_product_identity(),
-        crate::BuildConfiguration::Development,
-        None,
-        [],
-        None,
-    )
+    compilation.native_product_plan(test_product_identity(), crate::BuildConfiguration::Development, None, [], None)
 }
 
 /// Returns the code-generation target that a compilation selected.
@@ -112,10 +96,7 @@ pub(in super::super) fn product_codegen_reachability(
     )
 }
 
-pub(in super::super) fn codegen_configuration() -> (
-    Arc<bray_codegen_llvm::LlvmCodeGenerator>,
-    CodegenConfiguration,
-) {
+pub(in super::super) fn codegen_configuration() -> (Arc<bray_codegen_llvm::LlvmCodeGenerator>, CodegenConfiguration) {
     let backend = Arc::new(
         bray_codegen_llvm::LlvmCodeGenerator::try_new()
             .unwrap_or_else(|error| panic!("LLVM backend must initialize: {error:?}")),

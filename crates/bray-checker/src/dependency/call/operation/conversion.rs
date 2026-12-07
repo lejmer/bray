@@ -1,8 +1,7 @@
 use bray_bound_tree::{ConversionTarget, SelectedConversion};
 use bray_symbols::{
-    DependencyContractTemplateData, DependencyProjection, DependencyRequirement,
-    DependencyRequirementKind, DependencyStorageEffect, DependencySubject, DependencySubjectRoot,
-    SymbolOrdinal, TypeData,
+    DependencyContractTemplateData, DependencyProjection, DependencyRequirement, DependencyRequirementKind,
+    DependencyStorageEffect, DependencySubject, DependencySubjectRoot, SymbolOrdinal, TypeData,
 };
 
 use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitView};
@@ -12,36 +11,27 @@ pub(in crate::dependency::call) fn conversion_dependencies<C: CheckerRequestCont
     conversion: &SelectedConversion,
 ) -> Result<DependencyContractTemplateData, CheckerQueryError<C::UpstreamError>> {
     match conversion.target() {
-        ConversionTarget::Trait { fulfillment, .. } => super::templates::invocation_dependencies(
-            request,
-            *fulfillment,
-            None,
-            [DependencySubjectRoot::Receiver],
-        ),
-        ConversionTarget::TraitConstraint {
-            member, dispatch, ..
-        } => super::templates::invocation_dependencies(
+        ConversionTarget::Trait { fulfillment, .. } => {
+            super::templates::invocation_dependencies(request, *fulfillment, None, [DependencySubjectRoot::Receiver])
+        }
+        ConversionTarget::TraitConstraint { member, dispatch, .. } => super::templates::invocation_dependencies(
             request,
             *member,
             Some(*dispatch),
             [DependencySubjectRoot::Receiver],
         ),
         ConversionTarget::Composite(children) => {
-            let shape = request
-                .semantic_values()
-                .type_data(conversion.source_type());
+            let shape = request.semantic_values().type_data(conversion.source_type());
 
             let mut result = DependencyContractTemplateData::new([]).with_possible_effects([]);
 
             let may_skip_child = match shape {
                 TypeData::Nullable(_) => true,
-                TypeData::Array { length, .. } => {
-                    match request.semantic_values().constant_term_integer(*length) {
-                        Some(length) if length.is_zero() => return Ok(result),
-                        Some(_) => false,
-                        None => true,
-                    }
-                }
+                TypeData::Array { length, .. } => match request.semantic_values().constant_term_integer(*length) {
+                    Some(length) if length.is_zero() => return Ok(result),
+                    Some(_) => false,
+                    None => true,
+                },
                 TypeData::Tuple(_) => false,
                 _ => panic!("composite conversion retains its checked aggregate shape"),
             };
@@ -63,9 +53,7 @@ pub(in crate::dependency::call) fn conversion_dependencies<C: CheckerRequestCont
                                 // Array elements form one dependency summary. Retain the
                                 // aggregate instead of manufacturing an element identity.
                                 let subject = project_subject(subject, ordinal, shape)
-                                    .unwrap_or_else(|| {
-                                        DependencySubject::root(DependencySubjectRoot::Receiver)
-                                    });
+                                    .unwrap_or_else(|| DependencySubject::root(DependencySubjectRoot::Receiver));
 
                                 Ok(vec![DependencyRequirement::direct(subject, kind)])
                             },
@@ -82,62 +70,85 @@ pub(in crate::dependency::call) fn conversion_dependencies<C: CheckerRequestCont
                     }
 
                     let cells = bray_base::sorted_unique_shared_slice(
-                        cells?.iter().map(project_effect).filter(DependencyStorageEffect::is_cell_change)
+                        cells?
+                            .iter()
+                            .map(project_effect)
+                            .filter(DependencyStorageEffect::is_cell_change),
                     );
 
                     (!cells.is_empty()).then_some(cells)
                 };
 
-                let outcomes = child.captured_values().iter().cloned().map(|mut outcome| {
-                    let project = |path: &bray_symbols::DependencyStoredValuePath| {
-                        let subject = path.subject();
+                let outcomes = child
+                    .captured_values()
+                    .iter()
+                    .cloned()
+                    .map(|mut outcome| {
+                        let project = |path: &bray_symbols::DependencyStoredValuePath| {
+                            let subject = path.subject();
 
-                        if !matches!(subject.subject_root(), DependencySubjectRoot::Receiver | DependencySubjectRoot::Result) {
-                            return path.clone();
-                        }
+                            if !matches!(
+                                subject.subject_root(),
+                                DependencySubjectRoot::Receiver | DependencySubjectRoot::Result
+                            ) {
+                                return path.clone();
+                            }
 
-                        match project_component(subject, ordinal, shape) {
-                            Some(subject) => bray_symbols::DependencyStoredValuePath::new(
-                                subject, path.dereferences(),
-                            ),
-                            None => bray_symbols::DependencyStoredValuePath::new(
-                                DependencySubject::root(subject.subject_root()), 0,
-                            ),
-                        }
-                    };
+                            match project_component(subject, ordinal, shape) {
+                                Some(subject) => {
+                                    bray_symbols::DependencyStoredValuePath::new(subject, path.dereferences())
+                                }
+                                None => bray_symbols::DependencyStoredValuePath::new(
+                                    DependencySubject::root(subject.subject_root()),
+                                    0,
+                                ),
+                            }
+                        };
 
-                    outcome.stored_values = bray_symbols::DependencyStoredValue::normalize(
-                        outcome.stored_values.iter().map(|stored| bray_symbols::DependencyStoredValue::new(
-                            project(stored.destination()),
-                            stored.sources().iter().map(project),
-                            stored.is_complete() && !matches!(shape, TypeData::Array { .. }),
-                        )),
-                    );
+                        outcome.stored_values = bray_symbols::DependencyStoredValue::normalize(
+                            outcome.stored_values.iter().map(|stored| {
+                                bray_symbols::DependencyStoredValue::new(
+                                    project(stored.destination()),
+                                    stored.sources().iter().map(project),
+                                    stored.is_complete() && !matches!(shape, TypeData::Array { .. }),
+                                )
+                            }),
+                        );
 
-                    let effects = outcome.effects.iter().map(project_effect).collect::<Vec<_>>();
+                        let effects = outcome.effects.iter().map(project_effect).collect::<Vec<_>>();
 
-                    outcome.cell_changes = project_cell_changes(outcome.cell_changes.as_deref());
+                        outcome.cell_changes = project_cell_changes(outcome.cell_changes.as_deref());
 
-                    outcome.with_effects(effects)
-                }).collect::<Vec<_>>();
+                        outcome.with_effects(effects)
+                    })
+                    .collect::<Vec<_>>();
 
-                let failures = child.failure_outcomes().map(|rows| rows.iter().cloned().map(|mut row| {
-                    // A child guard names the child's receiver. Composition loses its
-                    // condition when the outer conversion cannot name that receiver.
-                    row.guard = None;
+                let failures = child.failure_outcomes().map(|rows| {
+                    rows.iter()
+                        .cloned()
+                        .map(|mut row| {
+                            // A child guard names the child's receiver. Composition loses its
+                            // condition when the outer conversion cannot name that receiver.
+                            row.guard = None;
 
-                    row.effects = row.effects.as_deref().map(|effects|
-                        bray_base::sorted_unique_shared_slice(effects.iter().map(project_effect)));
+                            row.effects = row.effects.as_deref().map(|effects| {
+                                bray_base::sorted_unique_shared_slice(effects.iter().map(project_effect))
+                            });
 
-                    row.cell_changes = project_cell_changes(row.cell_changes.as_deref());
+                            row.cell_changes = project_cell_changes(row.cell_changes.as_deref());
 
-                    // Component operands are not the aggregate receiver's entry values.
-                    row.writes = std::sync::Arc::new([]);
+                            // Component operands are not the aggregate receiver's entry values.
+                            row.writes = std::sync::Arc::new([]);
 
-                    row
-                }).collect::<Vec<_>>());
+                            row
+                        })
+                        .collect::<Vec<_>>()
+                });
 
-                let child = child.with_captured_values(outcomes).with_failure_outcomes(failures).with_possible_effects(effects);
+                let child = child
+                    .with_captured_values(outcomes)
+                    .with_failure_outcomes(failures)
+                    .with_possible_effects(effects);
 
                 let child = if matches!(shape, TypeData::Nullable(_)) {
                     child
@@ -147,9 +158,9 @@ pub(in crate::dependency::call) fn conversion_dependencies<C: CheckerRequestCont
                             }
 
                             Ok::<_, std::convert::Infallible>(vec![DependencyRequirement::guarded(
-                                bray_symbols::DependencyGuard::NullablePresent(
-                                    DependencySubject::root(DependencySubjectRoot::Receiver),
-                                ),
+                                bray_symbols::DependencyGuard::NullablePresent(DependencySubject::root(
+                                    DependencySubjectRoot::Receiver,
+                                )),
                                 requirements.iter().cloned(),
                             )])
                         })
@@ -176,16 +187,12 @@ pub(in crate::dependency::call) fn conversion_dependencies<C: CheckerRequestCont
 
             if matches!(
                 conversion.target(),
-                ConversionTarget::Identity
-                    | ConversionTarget::CallableContract
-                    | ConversionTarget::NullablePresent
+                ConversionTarget::Identity | ConversionTarget::CallableContract | ConversionTarget::NullablePresent
             ) {
                 let values = request.semantic_values();
 
                 let input = values
-                    .intern_constant_term(bray_symbols::ConstantTermData::CallableArgument(
-                        SymbolOrdinal::new(0),
-                    ))
+                    .intern_constant_term(bray_symbols::ConstantTermData::CallableArgument(SymbolOrdinal::new(0)))
                     .expect("canonical conversion input belongs to the checked semantic store");
 
                 let nullable = matches!(conversion.target(), ConversionTarget::NullablePresent);
@@ -193,19 +200,24 @@ pub(in crate::dependency::call) fn conversion_dependencies<C: CheckerRequestCont
 
                 let value = if nullable {
                     bray_symbols::CapturedValueTemplate::Operation(
-                        bray_symbols::CapturedValueOperation::Present, [value].into(),
+                        bray_symbols::CapturedValueOperation::Present,
+                        [value].into(),
                     )
                 } else {
                     value
                 };
 
                 let transfer = bray_symbols::DependencyOwnedTransfer::new(
-                    input, nullable.then_some(bray_symbols::ConstantProjectionKind::NullableValue),
-                ).with_preservation(bray_symbols::DependencyValuePreservation::all());
+                    input,
+                    nullable.then_some(bray_symbols::ConstantProjectionKind::NullableValue),
+                )
+                .with_preservation(bray_symbols::DependencyValuePreservation::all());
 
-                let outcome = bray_symbols::CapturedValueOutcome::new(None, [
-                    (DependencySubject::root(DependencySubjectRoot::Result), value),
-                ]).with_ownership(bray_symbols::DependencyOwnedResult::Transfer(transfer));
+                let outcome = bray_symbols::CapturedValueOutcome::new(
+                    None,
+                    [(DependencySubject::root(DependencySubjectRoot::Result), value)],
+                )
+                .with_ownership(bray_symbols::DependencyOwnedResult::Transfer(transfer));
 
                 result = result.with_captured_values([outcome]);
             }
@@ -215,11 +227,7 @@ pub(in crate::dependency::call) fn conversion_dependencies<C: CheckerRequestCont
     }
 }
 
-fn project_subject(
-    subject: &DependencySubject,
-    ordinal: usize,
-    shape: &TypeData,
-) -> Option<DependencySubject> {
+fn project_subject(subject: &DependencySubject, ordinal: usize, shape: &TypeData) -> Option<DependencySubject> {
     if subject.subject_root() != DependencySubjectRoot::Receiver {
         return Some(subject.clone());
     }
@@ -227,11 +235,7 @@ fn project_subject(
     project_component(subject, ordinal, shape)
 }
 
-fn project_component(
-    subject: &DependencySubject,
-    ordinal: usize,
-    shape: &TypeData,
-) -> Option<DependencySubject> {
+fn project_component(subject: &DependencySubject, ordinal: usize, shape: &TypeData) -> Option<DependencySubject> {
     let prefix = match shape {
         TypeData::Tuple(_) => DependencyProjection::TupleElement(SymbolOrdinal::new(
             u32::try_from(ordinal).expect("tuple conversion has a finite component count"),
@@ -247,11 +251,7 @@ fn project_component(
     ))
 }
 
-fn project_effect(
-    effect: &DependencyStorageEffect,
-    ordinal: usize,
-    shape: &TypeData,
-) -> DependencyStorageEffect {
+fn project_effect(effect: &DependencyStorageEffect, ordinal: usize, shape: &TypeData) -> DependencyStorageEffect {
     // Projection retains the callee's immutable reference suffix and mutation kind.
     let (effect, discharged) = effect.retirement_parts();
 
@@ -259,20 +259,25 @@ fn project_effect(
         DependencyStorageEffect::OrderedRetirement { .. } => unreachable!("retirement has one discharge prefix"),
         DependencyStorageEffect::Direct { addressed, subject, kind, access_type } => {
             project_subject(subject, ordinal, shape)
-                .map(|subject| DependencyStorageEffect::Direct { addressed: *addressed,
+                .map(|subject| DependencyStorageEffect::Direct {
+                    addressed: *addressed,
                     subject,
                     kind: *kind,
                     access_type: *access_type,
                 })
                 .unwrap_or_else(|| DependencyStorageEffect::unresolved(*kind, *access_type))
         }
-        DependencyStorageEffect::Indirect { addressed, reads,
+        DependencyStorageEffect::Indirect {
+            addressed,
+            reads,
             reference,
             projections,
             kind,
             access_type,
         } => project_subject(reference, ordinal, shape)
-            .map(|reference| DependencyStorageEffect::Indirect { addressed: *addressed, reads: std::sync::Arc::clone(reads),
+            .map(|reference| DependencyStorageEffect::Indirect {
+                addressed: *addressed,
+                reads: std::sync::Arc::clone(reads),
                 reference,
                 projections: std::sync::Arc::clone(projections),
                 kind: *kind,
@@ -292,7 +297,9 @@ fn project_effect(
     };
 
     if projected.is_addressed_retirement() && !discharged.is_empty() {
-        let duties = discharged.iter().map(|effect| project_effect(effect, ordinal, shape))
+        let duties = discharged
+            .iter()
+            .map(|effect| project_effect(effect, ordinal, shape))
             .filter(DependencyStorageEffect::is_addressed_discharge);
 
         projected.with_retirement_discharges(bray_base::sorted_unique_shared_slice(duties))
@@ -305,23 +312,13 @@ pub(super) fn sequence_dependencies(
     first: DependencyContractTemplateData,
     next: DependencyContractTemplateData,
 ) -> DependencyContractTemplateData {
-    let requirements = first
-        .requirements()
-        .iter()
-        .chain(next.requirements())
-        .cloned();
+    let requirements = first.requirements().iter().chain(next.requirements()).cloned();
 
     let normal = first.normal_completion() && next.normal_completion();
 
     let mut result = DependencyContractTemplateData::new(requirements)
         .with_possible_effects(first.effects().iter().chain(next.effects()).cloned())
-        .with_synchronous_cleanup(
-            first
-                .synchronous_cleanup()
-                .iter()
-                .chain(next.synchronous_cleanup())
-                .cloned(),
-        )
+        .with_synchronous_cleanup(first.synchronous_cleanup().iter().chain(next.synchronous_cleanup()).cloned())
         .with_normal_completion(normal);
 
     let reports = [first.completion_reports(), next.completion_reports()];
@@ -329,34 +326,41 @@ pub(super) fn sequence_dependencies(
     if normal {
         let effects = first.normal_effects().iter().chain(next.normal_effects()).cloned();
 
-        let cells = if next.normal_effects().is_empty() { &first } else { &next };
-        let cell_changes = bray_symbols::common_cell_changes(cells.captured_values().iter().map(|row| row.cell_changes.as_ref()));
+        let cells = if next.normal_effects().is_empty() {
+            &first
+        } else {
+            &next
+        };
+
+        let cell_changes =
+            bray_symbols::common_cell_changes(cells.captured_values().iter().map(|row| row.cell_changes.as_ref()));
+
         let stored = [first.stored_values(), next.stored_values()];
 
         let report = reports.iter().any(Option::is_some).then(|| {
             bray_base::sorted_unique_shared_slice(reports.iter().flatten().flat_map(|report| report.iter().cloned()))
         });
 
-        result = result.with_captured_values([
-            bray_symbols::CapturedValueOutcome::new(None, [])
-                .with_effects(effects)
-                .with_cell_changes(cell_changes)
-                .with_storage([], stored.iter().flat_map(|values| values.iter().cloned()))
-                .with_report(report),
-        ]);
+        result = result.with_captured_values([bray_symbols::CapturedValueOutcome::new(None, [])
+            .with_effects(effects)
+            .with_cell_changes(cell_changes)
+            .with_storage([], stored.iter().flat_map(|values| values.iter().cloned()))
+            .with_report(report)]);
     }
 
     let failures = |contract: &DependencyContractTemplateData| {
-        contract.failure_outcomes().map(<[_]>::to_vec).unwrap_or_else(|| vec![bray_symbols::CapturedFailureOutcome {
-            kind: None,
-            guard: None,
-            report: None,
-            effects: Some(contract.effects().into()),
-            cell_changes: None,
-            writes: std::sync::Arc::new([]),
-            references: std::sync::Arc::new([]),
-            stored_values: std::sync::Arc::new([]),
-        }])
+        contract.failure_outcomes().map(<[_]>::to_vec).unwrap_or_else(|| {
+            vec![bray_symbols::CapturedFailureOutcome {
+                kind: None,
+                guard: None,
+                report: None,
+                effects: Some(contract.effects().into()),
+                cell_changes: None,
+                writes: std::sync::Arc::new([]),
+                references: std::sync::Arc::new([]),
+                stored_values: std::sync::Arc::new([]),
+            }]
+        })
     };
 
     let mut outcomes = failures(&first);
@@ -365,11 +369,14 @@ pub(super) fn sequence_dependencies(
         outcomes.extend(failures(&next).into_iter().map(|mut row| {
             let effects = row.effects.as_deref().unwrap_or(next.effects());
 
-            row.effects = Some(bray_base::sorted_unique_shared_slice(first.normal_effects().iter().chain(effects).cloned()));
+            row.effects = Some(bray_base::sorted_unique_shared_slice(
+                first.normal_effects().iter().chain(effects).cloned(),
+            ));
 
             if let Some(completed) = &reports[0] {
-                row.report = Some(bray_base::sorted_unique_shared_slice(completed.iter()
-                    .chain(row.report.as_deref().into_iter().flatten()).cloned()));
+                row.report = Some(bray_base::sorted_unique_shared_slice(
+                    completed.iter().chain(row.report.as_deref().into_iter().flatten()).cloned(),
+                ));
             }
 
             row

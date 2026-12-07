@@ -2,13 +2,11 @@ use std::sync::Arc;
 
 use bray_base::shared_slice;
 use bray_bound_tree::{
-    BoundArgument, BoundExpressionId, BoundGenericArgument, BoundResolvedCall,
-    DeclaredValueTypeTerm, MemberTarget,
+    BoundArgument, BoundExpressionId, BoundGenericArgument, BoundResolvedCall, DeclaredValueTypeTerm, MemberTarget,
 };
 use bray_symbols::{
-    CallableContractTemplate, CallableParameterDefaultProviderSymbolId, CallableParameterSymbolId,
-    CallableSignature, GenericConstraintTemplate, GenericSubstitutionId,
-    ImplementationRequirementKey, ImplementationSelection, TypeId,
+    CallableContractTemplate, CallableParameterDefaultProviderSymbolId, CallableParameterSymbolId, CallableSignature,
+    GenericConstraintTemplate, GenericSubstitutionId, ImplementationRequirementKey, ImplementationSelection, TypeId,
 };
 
 use super::SelectionCandidateKey;
@@ -36,10 +34,7 @@ pub struct ReceiverSelection {
 impl ReceiverSelection {
     /// Creates a method receiver selection input.
     pub const fn new(expression: BoundExpressionId, capability: ReceiverCapability) -> Self {
-        Self {
-            expression,
-            capability,
-        }
+        Self { expression, capability }
     }
 
     /// Returns the receiver expression occurrence.
@@ -75,14 +70,8 @@ pub struct ImplementationSelectionEvidence {
 
 impl ImplementationSelectionEvidence {
     /// Creates evidence for one exact implementation requirement.
-    pub const fn new(
-        requirement: ImplementationRequirementKey,
-        selection: ImplementationSelection,
-    ) -> Self {
-        Self {
-            requirement,
-            selection,
-        }
+    pub const fn new(requirement: ImplementationRequirementKey, selection: ImplementationSelection) -> Self {
+        Self { requirement, selection }
     }
 
     /// Returns the exact implementation requirement.
@@ -106,12 +95,7 @@ pub struct CallableCandidate {
     parameter_borrows: Option<Arc<[Option<bray_symbols::BorrowKind>]>>,
     contract: Option<Arc<CallableContractTemplate>>,
     result: TypeId,
-    defaults: Arc<
-        [(
-            CallableParameterSymbolId,
-            CallableParameterDefaultProviderSymbolId,
-        )],
-    >,
+    defaults: Arc<[(CallableParameterSymbolId, CallableParameterDefaultProviderSymbolId)]>,
     generic_constraints: Arc<[GenericConstraintTemplate]>,
     generic_substitution: Option<GenericSubstitutionId>,
     implementation_selections: Arc<[ImplementationSelectionEvidence]>,
@@ -124,21 +108,14 @@ impl CallableCandidate {
         key: impl Into<SelectionCandidateKey>,
         resolution: BoundResolvedCall,
         signature: CallableSignature,
-        defaults: impl IntoIterator<
-            Item = (
-                CallableParameterSymbolId,
-                CallableParameterDefaultProviderSymbolId,
-            ),
-        >,
+        defaults: impl IntoIterator<Item = (CallableParameterSymbolId, CallableParameterDefaultProviderSymbolId)>,
         state: CallableCandidateState,
     ) -> Self {
         let mut defaults = defaults.into_iter().collect::<Vec<_>>();
 
         let substitution = match resolution.target() {
             bray_bound_tree::BoundCallableTarget::Declaration(instance)
-            | bray_bound_tree::BoundCallableTarget::TraitView {
-                member: instance, ..
-            } => Some(instance.substitution()),
+            | bray_bound_tree::BoundCallableTarget::TraitView { member: instance, .. } => Some(instance.substitution()),
             _ => None,
         };
 
@@ -188,18 +165,11 @@ impl CallableCandidate {
     pub(crate) fn with_declaration(
         mut self,
         signature: CallableSignature,
-        defaults: impl IntoIterator<
-            Item = (
-                CallableParameterSymbolId,
-                CallableParameterDefaultProviderSymbolId,
-            ),
-        >,
+        defaults: impl IntoIterator<Item = (CallableParameterSymbolId, CallableParameterDefaultProviderSymbolId)>,
     ) -> Self {
         let substitution = match self.resolution.target() {
             bray_bound_tree::BoundCallableTarget::Declaration(instance)
-            | bray_bound_tree::BoundCallableTarget::TraitView {
-                member: instance, ..
-            } => instance.substitution(),
+            | bray_bound_tree::BoundCallableTarget::TraitView { member: instance, .. } => instance.substitution(),
             _ => unreachable!("declaration semantics require a declaration target"),
         };
 
@@ -263,10 +233,7 @@ impl CallableCandidate {
         self
     }
 
-    pub(crate) const fn with_generic_substitution(
-        mut self,
-        substitution: GenericSubstitutionId,
-    ) -> Self {
+    pub(crate) const fn with_generic_substitution(mut self, substitution: GenericSubstitutionId) -> Self {
         self.generic_substitution = Some(substitution);
 
         self
@@ -280,10 +247,7 @@ impl CallableCandidate {
     }
 
     /// Preserves abstract member dispatch after generic arguments are inferred.
-    pub(crate) fn with_trait_dispatch(
-        mut self,
-        dispatch: bray_symbols::TraitConstraintDispatch,
-    ) -> Self {
+    pub(crate) fn with_trait_dispatch(mut self, dispatch: bray_symbols::TraitConstraintDispatch) -> Self {
         self.resolution = self.resolution.with_trait_dispatch(dispatch);
 
         self
@@ -301,24 +265,17 @@ impl CallableCandidate {
             .implementation_witnesses()
             .iter()
             .copied()
-            .chain(
-                selections
-                    .iter()
-                    .filter_map(|selection| match selection.selection() {
-                        ImplementationSelection::Selected(witness) => Some(*witness),
-                        ImplementationSelection::Deferred
-                        | ImplementationSelection::Unavailable
-                        | ImplementationSelection::Ambiguous(_) => None,
-                    }),
-            )
+            .chain(selections.iter().filter_map(|selection| match selection.selection() {
+                ImplementationSelection::Selected(witness) => Some(*witness),
+                ImplementationSelection::Deferred
+                | ImplementationSelection::Unavailable
+                | ImplementationSelection::Ambiguous(_) => None,
+            }))
             .collect::<Vec<_>>();
 
         selections.sort_unstable_by_key(ImplementationSelectionEvidence::requirement);
 
-        self.resolution = self
-            .resolution
-            .clone()
-            .with_implementation_witnesses(witnesses);
+        self.resolution = self.resolution.clone().with_implementation_witnesses(witnesses);
 
         self.implementation_selections = selections.into();
 
@@ -358,12 +315,7 @@ impl CallableCandidate {
     }
 
     /// Returns available parameter defaults in parameter-ID order.
-    pub fn defaults(
-        &self,
-    ) -> &[(
-        CallableParameterSymbolId,
-        CallableParameterDefaultProviderSymbolId,
-    )] {
+    pub fn defaults(&self) -> &[(CallableParameterSymbolId, CallableParameterDefaultProviderSymbolId)] {
         &self.defaults
     }
 
@@ -380,9 +332,7 @@ impl CallableCandidate {
         self.generic_substitution
     }
 
-    pub(in crate::selection) fn implementation_selections(
-        &self,
-    ) -> &[ImplementationSelectionEvidence] {
+    pub(in crate::selection) fn implementation_selections(&self) -> &[ImplementationSelectionEvidence] {
         &self.implementation_selections
     }
 }

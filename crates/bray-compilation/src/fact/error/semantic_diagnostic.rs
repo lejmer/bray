@@ -1,12 +1,10 @@
 use bray_diagnostics::{DiagnosticFailureField, DiagnosticSemanticQueryFailure};
 
-use super::diagnostic_context::{count_field, identity_field, natural_field, key_field};
+use super::diagnostic_context::{count_field, identity_field, key_field, natural_field};
 use super::semantic_context::semantic_query_context;
 use crate::compilation::{SemanticDataKind, SemanticQueryError, SemanticQueryFailure};
 
-pub(crate) fn diagnostic_semantic_query_failure(
-    error: &SemanticQueryError,
-) -> DiagnosticSemanticQueryFailure {
+pub(crate) fn diagnostic_semantic_query_failure(error: &SemanticQueryError) -> DiagnosticSemanticQueryFailure {
     let (reason, context) = match error.cause() {
         SemanticQueryFailure::Contract(failure) => {
             let mut context = semantic_query_context(failure.context());
@@ -21,10 +19,7 @@ pub(crate) fn diagnostic_semantic_query_failure(
             ("semantic_query_capacity_exceeded", context)
         }
         SemanticQueryFailure::GenericSubstitution { owner, .. } => {
-            let context = owner
-                .iter()
-                .map(|owner| identity_field("owner", owner))
-                .collect();
+            let context = owner.iter().map(|owner| identity_field("owner", owner)).collect();
 
             ("generic_substitution_ordinal_overflow", context)
         }
@@ -40,18 +35,11 @@ pub(crate) fn push_generic_substitution_failure(
     use bray_symbols::GenericSubstitutionShapeError as Error;
 
     match cause {
-        Error::ArgumentCountMismatch {
-            parameter_count,
-            argument_count,
-        } => {
+        Error::ArgumentCountMismatch { parameter_count, argument_count } => {
             context.push(natural_field("parameter_count", *parameter_count));
             context.push(natural_field("argument_count", *argument_count));
         }
-        Error::ArgumentKindMismatch {
-            ordinal,
-            expected,
-            actual,
-        } => {
+        Error::ArgumentKindMismatch { ordinal, expected, actual } => {
             context.push(count_field("ordinal", u64::from(*ordinal)));
             context.push(key_field("expected", generic_argument_kind(*expected)));
             context.push(key_field("actual", generic_argument_kind(*actual)));
@@ -71,9 +59,7 @@ pub(crate) fn push_semantic_value_failure(
     }
 }
 
-pub(crate) const fn generic_substitution_reason(
-    cause: &bray_symbols::GenericSubstitutionShapeError,
-) -> &'static str {
+pub(crate) const fn generic_substitution_reason(cause: &bray_symbols::GenericSubstitutionShapeError) -> &'static str {
     use bray_symbols::GenericSubstitutionShapeError as Error;
 
     match cause {

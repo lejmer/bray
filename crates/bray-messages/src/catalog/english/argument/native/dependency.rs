@@ -22,25 +22,15 @@ pub(crate) const fn format_english_dependency_requirement(
 
     match kind {
         DiagnosticDependencyRequirementKind::StorageAlive => "remain alive",
-        DiagnosticDependencyRequirementKind::ValueDependencies => {
-            "preserve the dependencies carried by its value"
-        }
+        DiagnosticDependencyRequirementKind::ValueDependencies => "preserve the dependencies carried by its value",
         DiagnosticDependencyRequirementKind::StorageInitialized => "remain initialized",
         DiagnosticDependencyRequirementKind::SharedBorrowActive => "retain its shared borrow",
         DiagnosticDependencyRequirementKind::MutableBorrowActive => "retain its mutable borrow",
-        DiagnosticDependencyRequirementKind::ExclusiveMutationAuthority => {
-            "retain exclusive mutation authority"
-        }
+        DiagnosticDependencyRequirementKind::ExclusiveMutationAuthority => "retain exclusive mutation authority",
         DiagnosticDependencyRequirementKind::ScopedCapabilityLive => "remain live",
-        DiagnosticDependencyRequirementKind::DestructionAttached => {
-            "retain its destruction obligation"
-        }
-        DiagnosticDependencyRequirementKind::FinalizationAttached => {
-            "retain its finalization obligation"
-        }
-        DiagnosticDependencyRequirementKind::CancellationAttached => {
-            "retain its cancellation obligation"
-        }
+        DiagnosticDependencyRequirementKind::DestructionAttached => "retain its destruction obligation",
+        DiagnosticDependencyRequirementKind::FinalizationAttached => "retain its finalization obligation",
+        DiagnosticDependencyRequirementKind::CancellationAttached => "retain its cancellation obligation",
         DiagnosticDependencyRequirementKind::JoiningAttached => "retain its joining obligation",
     }
 }

@@ -1,8 +1,5 @@
 use bray_diagnostics::DiagnosticBag;
-use bray_symbols::{
-    GenericConstraintObligationKey, GenericConstraintTemplate, ImplementationCandidate,
-    ProofOutcome,
-};
+use bray_symbols::{GenericConstraintObligationKey, GenericConstraintTemplate, ImplementationCandidate, ProofOutcome};
 
 use super::super::Compilation;
 use crate::fact::{CancellationToken, FactQueryError};
@@ -15,11 +12,7 @@ impl Compilation {
         cancellation: &CancellationToken,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<ProofOutcome, FactQueryError> {
-        if self.implementation_candidate_constraints_are_established(
-            candidate,
-            evidence,
-            cancellation,
-        )? {
+        if self.implementation_candidate_constraints_are_established(candidate, evidence, cancellation)? {
             return Ok(ProofOutcome::Proven);
         }
 
@@ -27,8 +20,7 @@ impl Compilation {
 
         let substitution = values.generic_substitution_data(candidate.substitution());
 
-        let obligation =
-            GenericConstraintObligationKey::new(substitution.owner(), candidate.substitution());
+        let obligation = GenericConstraintObligationKey::new(substitution.owner(), candidate.substitution());
 
         match self.generic_constraint_satisfaction_with_cancellation(obligation, cancellation) {
             Ok(result) => {
@@ -56,10 +48,8 @@ impl Compilation {
         for constraint in candidate.constraints() {
             let (subject, application) = match constraint {
                 GenericConstraintTemplate::Resolved(constraint) => {
-                    let bray_symbols::CheckedConstraintKind::TraitSatisfaction {
-                        subject,
-                        application,
-                    } = constraint.kind()
+                    let bray_symbols::CheckedConstraintKind::TraitSatisfaction { subject, application } =
+                        constraint.kind()
                     else {
                         return Ok(false);
                     };
@@ -74,11 +64,7 @@ impl Compilation {
 
                     (subject, application)
                 }
-                GenericConstraintTemplate::TraitSatisfaction {
-                    subject,
-                    application,
-                    ..
-                } => {
+                GenericConstraintTemplate::TraitSatisfaction { subject, application, .. } => {
                     let resolved = self.resolve_trait_satisfaction_constraint(
                         subject,
                         application,
@@ -92,8 +78,9 @@ impl Compilation {
 
                     *resolved
                 }
-                GenericConstraintTemplate::Source { .. }
-                | GenericConstraintTemplate::TypeEquality { .. } => return Ok(false),
+                GenericConstraintTemplate::Source { .. } | GenericConstraintTemplate::TypeEquality { .. } => {
+                    return Ok(false);
+                }
             };
 
             if !evidence.contains(&(subject, application)) {

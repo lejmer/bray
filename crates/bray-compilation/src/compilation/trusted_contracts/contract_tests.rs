@@ -8,9 +8,9 @@ mod arithmetic;
 mod async_composition;
 mod atomic;
 mod attachment_protocol;
+mod bootstrap;
 mod borrow;
 mod borrow_completion;
-mod bootstrap;
 mod buffer;
 mod callable_contracts;
 mod carrier_authority;
@@ -48,6 +48,4 @@ mod task_cleanup;
 mod thread;
 mod totality;
 
-pub(in crate::compilation) use fixtures::{
-    production_host_compilation, production_host_compilation_for_target,
-};
+pub(in crate::compilation) use fixtures::{production_host_compilation, production_host_compilation_for_target};

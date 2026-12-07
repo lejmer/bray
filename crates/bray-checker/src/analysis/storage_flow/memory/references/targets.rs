@@ -1,8 +1,8 @@
-use std::sync::Arc;
-use super::super::model::{Origin, Place, AddressValue, ReachedAccess, State, Target, ValueBinding};
+use super::super::model::{AddressValue, Origin, Place, ReachedAccess, State, Target, ValueBinding};
 use bray_bound_tree::{BorrowCapabilityId, BoundExpressionId};
 use bray_symbols::TypeId;
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 pub(in crate::analysis::storage_flow) fn borrow_chain_from(
     storage: &bray_bound_tree::StoragePlan,
@@ -51,7 +51,9 @@ impl State {
         let contents = self.contents.get(target);
         let allocation = self.allocation_contents(target);
 
-        let invalidated = contents.into_iter().chain(allocation)
+        let invalidated = contents
+            .into_iter()
+            .chain(allocation)
             .any(|contents| !contents.invalidations.is_empty());
 
         if invalidated {
@@ -59,7 +61,11 @@ impl State {
         }
 
         let initialized = contents.is_some_and(|contents| contents.is_initialized(ty));
-        let allocated = contents.into_iter().chain(allocation).any(|contents| !contents.allocations.is_empty());
+
+        let allocated = contents
+            .into_iter()
+            .chain(allocation)
+            .any(|contents| !contents.allocations.is_empty());
 
         Some((allocated || initialized, initialized))
     }
@@ -67,12 +73,16 @@ impl State {
     pub(in crate::analysis::storage_flow) fn entry_cell_changes(
         &self,
     ) -> impl Iterator<Item = (&Target, bray_symbols::DependencyMutationKind)> {
-        self.contents.iter().filter(|(target, contents)| {
-            matches!(target.origin, Origin::Entry { kind, .. }
+        self.contents
+            .iter()
+            .filter(|(target, contents)| {
+                matches!(target.origin, Origin::Entry { kind, .. }
                 if kind == bray_symbols::DependencyReferenceKind::Address
                     || target.projections().last() == Some(&bray_bound_tree::StorageProjection::UninitPayload))
-                && target.is_exact() && contents.invalidations.is_empty()
-        }).flat_map(|(target, contents)| contents.cell_changes().map(move |kind| (target, kind)))
+                    && target.is_exact()
+                    && contents.invalidations.is_empty()
+            })
+            .flat_map(|(target, contents)| contents.cell_changes().map(move |kind| (target, kind)))
     }
 
     #[cfg(test)]
@@ -82,7 +92,12 @@ impl State {
         source: Place,
         ty: TypeId,
     ) {
-        self.borrow_target_storage(crate::test_support::semantic_values(), capability, [Target::storage(source)], ty);
+        self.borrow_target_storage(
+            crate::test_support::semantic_values(),
+            capability,
+            [Target::storage(source)],
+            ty,
+        );
     }
 
     pub(in crate::analysis::storage_flow) fn reborrow_access(&self, source: ReachedAccess) -> ReachedAccess {
@@ -96,14 +111,16 @@ impl State {
         for slot in &source.address.targets {
             let value = self.reached_route_binding(slot, None);
             let value = value.as_deref();
-            let loan = value.and_then(super::super::model::ValueBinding::borrow_capability).or(source.loan);
 
-            let incoming = value.and_then(|value| value.address.as_ref())
-                .or_else(|| {
-                    slot.storage_path()
-                        .filter(|path| path.projections.is_empty())
-                        .and_then(|_| loan.and_then(|parent| self.borrow_address(parent)))
-                });
+            let loan = value
+                .and_then(super::super::model::ValueBinding::borrow_capability)
+                .or(source.loan);
+
+            let incoming = value.and_then(|value| value.address.as_ref()).or_else(|| {
+                slot.storage_path()
+                    .filter(|path| path.projections.is_empty())
+                    .and_then(|_| loan.and_then(|parent| self.borrow_address(parent)))
+            });
 
             if let Some(incoming) = incoming {
                 references.merge(incoming);
@@ -118,8 +135,10 @@ impl State {
             });
         }
 
-        let loan = if references.has_values() && !references.targets.is_empty()
-            && references.targets.iter().all(|target| !target.previous) {
+        let loan = if references.has_values()
+            && !references.targets.is_empty()
+            && references.targets.iter().all(|target| !target.previous)
+        {
             common_loan.flatten()
         } else {
             None
@@ -137,15 +156,14 @@ impl State {
 
         if let Some(references) = self.borrow_address(capability).cloned() {
             // The destination owns a reference value after the expression's capability expires.
-            Arc::make_mut(&mut self.values)
-                .insert(Target::storage(destination), super::super::model::ValueBinding::borrowed(references, capability));
+            Arc::make_mut(&mut self.values).insert(
+                Target::storage(destination),
+                super::super::model::ValueBinding::borrowed(references, capability),
+            );
         }
     }
 
-    pub(in crate::analysis::storage_flow) fn has_borrow(
-        &self,
-        capability: BorrowCapabilityId,
-    ) -> bool {
+    pub(in crate::analysis::storage_flow) fn has_borrow(&self, capability: BorrowCapabilityId) -> bool {
         self.borrows.contains_key(&capability)
     }
 
@@ -160,23 +178,13 @@ impl State {
         self.values.get(target)?.borrow_capability()
     }
 
-    pub(in crate::analysis::storage_flow) fn end_borrows(
-        &mut self,
-        ended: &BTreeSet<BorrowCapabilityId>,
-    ) {
-        self.borrows
-            .retain(|capability, _| !ended.contains(capability));
+    pub(in crate::analysis::storage_flow) fn end_borrows(&mut self, ended: &BTreeSet<BorrowCapabilityId>) {
+        self.borrows.retain(|capability, _| !ended.contains(capability));
     }
 
     #[cfg(test)]
-    pub(in crate::analysis::storage_flow) fn referent(
-        &self,
-        place: &Place,
-        ty: TypeId,
-    ) -> Option<Place> {
-        self.value_target(&Target::storage(place.clone()), ty)?
-            .storage_path()
-            .cloned()
+    pub(in crate::analysis::storage_flow) fn referent(&self, place: &Place, ty: TypeId) -> Option<Place> {
+        self.value_target(&Target::storage(place.clone()), ty)?.storage_path().cloned()
     }
 
     #[cfg(test)]
@@ -187,11 +195,8 @@ impl State {
         ty: TypeId,
         origin: BoundExpressionId,
     ) {
-        let references = self.addressed_target(
-            Target::storage(source),
-            ty,
-            bray_symbols::DependencyReferenceKind::Address,
-        );
+        let references =
+            self.addressed_target(Target::storage(source), ty, bray_symbols::DependencyReferenceKind::Address);
 
         self.publish_exposed_address(&destination, ty, origin, &references.into());
     }
@@ -211,18 +216,18 @@ impl State {
     }
 
     #[cfg(test)]
-    pub(in crate::analysis::storage_flow) fn expose_address(&mut self, slot: &Place, ty: TypeId, origin: BoundExpressionId) {
+    pub(in crate::analysis::storage_flow) fn expose_address(
+        &mut self,
+        slot: &Place,
+        ty: TypeId,
+        origin: BoundExpressionId,
+    ) {
         if let Some(value) = self.values.get(&Target::storage(slot.clone())).cloned() {
             self.observe_address_exposure(&value, ty, origin);
         }
     }
 
-    fn observe_address_exposure(
-        &mut self,
-        value: &ValueBinding,
-        ty: TypeId,
-        origin: BoundExpressionId,
-    ) {
+    fn observe_address_exposure(&mut self, value: &ValueBinding, ty: TypeId, origin: BoundExpressionId) {
         let exact = value.address.as_ref().is_some_and(AddressValue::is_exact);
 
         for references in value.possible_references() {
@@ -249,15 +254,15 @@ impl State {
     }
 
     pub(in crate::analysis::storage_flow) fn borrow_view(&mut self, slot: &Place, ty: TypeId) {
-        let Some(references) = Arc::make_mut(&mut self.values).get_mut(&Target::storage(slot.clone())).and_then(|value| value.address.as_mut()) else {
+        let Some(references) = Arc::make_mut(&mut self.values)
+            .get_mut(&Target::storage(slot.clone()))
+            .and_then(|value| value.address.as_mut())
+        else {
             return;
         };
 
         if references.is_exact() {
-            let target = references
-                .targets
-                .first()
-                .expect("exact reference has one target");
+            let target = references.targets.first().expect("exact reference has one target");
 
             // A checked borrow may interpret a differently typed region. Keep
             // its provenance without making the view that region's declaration.
@@ -265,18 +270,18 @@ impl State {
                 .contents
                 .get(target)
                 .and_then(|contents| contents.storage_type)
-                .is_some_and(|declared| declared != ty) {
+                .is_some_and(|declared| declared != ty)
+            {
                 references.bound();
             }
         }
     }
-    pub(in crate::analysis::storage_flow::memory) fn references(
-        &self,
-        slot: &Target,
-    ) -> AddressValue {
+    pub(in crate::analysis::storage_flow::memory) fn references(&self, slot: &Target) -> AddressValue {
         // Transfers and mutations need an owned snapshot while changing their reached targets.
         if slot.is_exact() {
-            self.reached_route_binding(slot, None).and_then(|value| value.captured_reference()).unwrap_or_else(AddressValue::unknown)
+            self.reached_route_binding(slot, None)
+                .and_then(|value| value.captured_reference())
+                .unwrap_or_else(AddressValue::unknown)
         } else {
             AddressValue::unknown()
         }
@@ -287,7 +292,10 @@ impl State {
         self.values.get(slot).is_some_and(|value| self.invalidated_capture(value))
     }
 
-    pub(in crate::analysis::storage_flow::memory) fn invalidated_capture(&self, value: &super::super::model::ValueBinding) -> bool {
+    pub(in crate::analysis::storage_flow::memory) fn invalidated_capture(
+        &self,
+        value: &super::super::model::ValueBinding,
+    ) -> bool {
         self.captured_referent_contents(value)
             .any(|contents| !contents.invalidations.is_empty())
     }
@@ -296,61 +304,49 @@ impl State {
         &'a self,
         value: &'a super::super::model::ValueBinding,
     ) -> impl Iterator<Item = &'a bray_bound_tree::StorageContents> + 'a {
-        value.possible_references()
+        value
+            .possible_references()
             .flat_map(|references| &references.targets)
             .flat_map(|target| self.contents.get(target).into_iter().chain(self.allocation_contents(target)))
     }
 
     #[cfg(test)]
-    pub(in crate::analysis::storage_flow::memory) fn initialized(
-        &self,
-        slot: &Target,
-        ty: TypeId,
-    ) -> bool {
+    pub(in crate::analysis::storage_flow::memory) fn initialized(&self, slot: &Target, ty: TypeId) -> bool {
         self.initialized_targets(&self.references(slot), ty)
     }
 
-    pub(in crate::analysis::storage_flow) fn initialized_targets(
-        &self,
-        references: &AddressValue,
-        ty: TypeId,
-    ) -> bool {
+    pub(in crate::analysis::storage_flow) fn initialized_targets(&self, references: &AddressValue, ty: TypeId) -> bool {
         references.has_values()
             && !references.targets.is_empty()
             && references.targets.iter().all(|target| {
-                target.is_exact()
-                    && matches!(self.reached_dependency_storage(target, ty), Some((_, true)))
+                target.is_exact() && matches!(self.reached_dependency_storage(target, ty), Some((_, true)))
             })
     }
 
-    pub(in crate::analysis::storage_flow::memory) fn affected_targets(
-        &self,
-        references: &AddressValue,
-    ) -> Vec<Target> {
+    pub(in crate::analysis::storage_flow::memory) fn affected_targets(&self, references: &AddressValue) -> Vec<Target> {
         let regions = references.regions();
 
         // Each source is sorted, and most targets appear in more than one. A
         // merged walk decides each target once and yields them sorted and unique.
-        merged_unique(merged_unique(self.contents.keys(), self.values.keys()), references.targets.iter())
-            .filter(|candidate| {
-                let reaches = |target: &Target| {
-                    self.target_relationship(target, candidate)
-                        != bray_bound_tree::StorageRelationship::Disjoint
-                };
+        merged_unique(
+            merged_unique(self.contents.keys(), self.values.keys()),
+            references.targets.iter(),
+        )
+        .filter(|candidate| {
+            let reaches = |target: &Target| {
+                self.target_relationship(target, candidate) != bray_bound_tree::StorageRelationship::Disjoint
+            };
 
-                match &regions {
-                    Some(regions) => regions.iter().any(reaches),
-                    // An unresolved pointer can still retain explicit possible
-                    // targets. Its unknown part cannot address private inline slots.
-                    None => {
-                        self.unknown_reference_may_reach(candidate)
-                            || references.targets.iter().any(reaches)
-                    }
-                }
-            })
-            // Targets share immutable paths while each transition owns its affected set.
-            .cloned()
-            .collect()
+            match &regions {
+                Some(regions) => regions.iter().any(reaches),
+                // An unresolved pointer can still retain explicit possible
+                // targets. Its unknown part cannot address private inline slots.
+                None => self.unknown_reference_may_reach(candidate) || references.targets.iter().any(reaches),
+            }
+        })
+        // Targets share immutable paths while each transition owns its affected set.
+        .cloned()
+        .collect()
     }
 
     /// Current ordinary storage reached by this pointer. The boolean identifies a must-target.
@@ -376,12 +372,7 @@ impl State {
         let regions = references.regions();
 
         let targets = regions.as_ref().map_or_else(
-            || {
-                self.contents
-                    .keys()
-                    .chain(references.targets.iter())
-                    .collect::<BTreeSet<_>>()
-            },
+            || self.contents.keys().chain(references.targets.iter()).collect::<BTreeSet<_>>(),
             |regions| regions.iter().collect(),
         );
 
@@ -404,9 +395,7 @@ impl State {
                     {
                         Some((
                             place.clone(),
-                            self.contents
-                                .get(target)
-                                .and_then(|contents| contents.storage_type),
+                            self.contents.get(target).and_then(|contents| contents.storage_type),
                             definite,
                         ))
                     }
@@ -418,10 +407,7 @@ impl State {
 
     /// Only fully located ordinary targets can narrow observation invalidation.
     #[cfg(test)]
-    pub(in crate::analysis::storage_flow) fn located_storage(
-        &self,
-        slot: &Target,
-    ) -> Option<Vec<Place>> {
+    pub(in crate::analysis::storage_flow) fn located_storage(&self, slot: &Target) -> Option<Vec<Place>> {
         let references = self.references(slot);
 
         located_storage(references)
@@ -440,8 +426,11 @@ impl State {
         &'a self,
         slot: &'a Target,
     ) -> impl Iterator<Item = &'a bray_bound_tree::StorageContents> + 'a {
-        self.values.get(slot).filter(|_| slot.is_exact())
-            .into_iter().flat_map(|value| self.captured_referent_contents(value))
+        self.values
+            .get(slot)
+            .filter(|_| slot.is_exact())
+            .into_iter()
+            .flat_map(|value| self.captured_referent_contents(value))
     }
 
     #[cfg(test)]
@@ -449,7 +438,8 @@ impl State {
         &'a self,
         slot: &'a Target,
     ) -> impl Iterator<Item = BoundExpressionId> + 'a {
-        self.referent_contents(slot).flat_map(|contents| contents.allocations.iter().copied())
+        self.referent_contents(slot)
+            .flat_map(|contents| contents.allocations.iter().copied())
     }
 
     #[cfg(test)]
@@ -457,7 +447,8 @@ impl State {
         &'a self,
         slot: &'a Target,
     ) -> impl Iterator<Item = bray_bound_tree::BoundExecutionSite> + 'a {
-        self.referent_contents(slot).flat_map(|contents| contents.invalidations.iter().copied())
+        self.referent_contents(slot)
+            .flat_map(|contents| contents.invalidations.iter().copied())
     }
 
     #[cfg(test)]
@@ -465,7 +456,8 @@ impl State {
         &'a self,
         slot: &'a Target,
     ) -> impl Iterator<Item = BoundExpressionId> + 'a {
-        self.referent_contents(slot).flat_map(|contents| contents.pending.values().flatten().copied())
+        self.referent_contents(slot)
+            .flat_map(|contents| contents.pending.values().flatten().copied())
     }
 }
 

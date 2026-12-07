@@ -1,7 +1,5 @@
 use crate::node::define_source_syntax_node;
-use crate::{
-    ExpressionSyntax, SyntaxKind, SyntaxToken, TypeExpressionSyntax, TypedIdentifierSyntax,
-};
+use crate::{ExpressionSyntax, SyntaxKind, SyntaxToken, TypeExpressionSyntax, TypedIdentifierSyntax};
 
 define_source_syntax_node! {
     /// Generic type parameter.
@@ -320,13 +318,11 @@ mod tests {
     use bray_source::TextSize;
 
     use super::{
-        GenericArgumentListSyntax, GenericArgumentSyntax, GenericConstParameterSyntax,
-        GenericParameterListSyntax, GenericTypeParameterSyntax, TypeFormArgumentListSyntax,
-        TypeFormArgumentSyntax,
+        GenericArgumentListSyntax, GenericArgumentSyntax, GenericConstParameterSyntax, GenericParameterListSyntax,
+        GenericTypeParameterSyntax, TypeFormArgumentListSyntax, TypeFormArgumentSyntax,
     };
     use crate::test_support::{
-        identifier_type_expression, keyword, snapshot as test_snapshot, token, token_expression,
-        typed_identifier,
+        identifier_type_expression, keyword, snapshot as test_snapshot, token, token_expression, typed_identifier,
     };
     use crate::{SyntaxKind, SyntaxText};
 
@@ -334,24 +330,15 @@ mod tests {
     fn generic_parameter_lists_store_type_const_and_separator_children() {
         let snapshot = test_snapshot("syntax-generic-test", "<T, const N: Int,>");
 
-        let mut type_parameter =
-            GenericTypeParameterSyntax::builder(snapshot.clone(), TextSize::new(1));
+        let mut type_parameter = GenericTypeParameterSyntax::builder(snapshot.clone(), TextSize::new(1));
 
         type_parameter.push_identifier_token(token(SyntaxKind::IdentifierToken, 1, 2));
 
-        let mut const_parameter =
-            GenericConstParameterSyntax::builder(snapshot.clone(), TextSize::new(4));
+        let mut const_parameter = GenericConstParameterSyntax::builder(snapshot.clone(), TextSize::new(4));
 
         const_parameter.push_const_keyword(keyword(SyntaxKind::ConstKeyword, 4, 9, true));
 
-        const_parameter.push_typed_identifier(typed_identifier(
-            snapshot.clone(),
-            10,
-            11,
-            13,
-            16,
-            false,
-        ));
+        const_parameter.push_typed_identifier(typed_identifier(snapshot.clone(), 10, 11, 13, 16, false));
 
         let mut list = GenericParameterListSyntax::builder(snapshot, TextSize::ZERO);
 
@@ -376,18 +363,9 @@ mod tests {
             None => panic!("expected generic const parameter"),
         };
 
-        assert_eq!(
-            const_parameter.identifier_token().kind(),
-            SyntaxKind::IdentifierToken
-        );
+        assert_eq!(const_parameter.identifier_token().kind(), SyntaxKind::IdentifierToken);
 
-        assert_eq!(
-            const_parameter
-                .typed_identifier()
-                .type_expression()
-                .full_text(),
-            "Int"
-        );
+        assert_eq!(const_parameter.typed_identifier().type_expression().full_text(), "Int");
     }
 
     #[test]
@@ -397,8 +375,7 @@ mod tests {
 
         type_argument.push_type_expression(identifier_type_expression(snapshot.clone(), 1, 2));
 
-        let mut constant_argument =
-            GenericArgumentSyntax::builder(snapshot.clone(), TextSize::new(4));
+        let mut constant_argument = GenericArgumentSyntax::builder(snapshot.clone(), TextSize::new(4));
 
         constant_argument.push_expression(token_expression(
             snapshot.clone(),
@@ -437,8 +414,7 @@ mod tests {
 
         type_argument.push_type_expression(identifier_type_expression(snapshot.clone(), 1, 2));
 
-        let mut constant_argument =
-            TypeFormArgumentSyntax::builder(snapshot.clone(), TextSize::new(4));
+        let mut constant_argument = TypeFormArgumentSyntax::builder(snapshot.clone(), TextSize::new(4));
 
         constant_argument.push_expression(token_expression(
             snapshot.clone(),

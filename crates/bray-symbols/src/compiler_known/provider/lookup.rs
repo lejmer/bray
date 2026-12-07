@@ -4,8 +4,8 @@ use bray_compiler_known::{CatalogDeclarationSurfaceSyntax, CatalogSurfaceElement
 
 use super::CompilerKnownSymbolProvider;
 use crate::{
-    AnySymbolId, MemberEntry, MemberLookupIndex, MemberLookupResult, MemberValidity,
-    MemberVisibility, NamedTypeSymbolId, SymbolKind, SymbolName,
+    AnySymbolId, MemberEntry, MemberLookupIndex, MemberLookupResult, MemberValidity, MemberVisibility,
+    NamedTypeSymbolId, SymbolKind, SymbolName,
 };
 
 pub(super) fn add_member_entry(
@@ -55,19 +55,11 @@ impl CompilerKnownSymbolProvider {
 
     /// Returns one compiler-known member's ordinary name.
     pub fn member_name(&self, owner: AnySymbolId, member: AnySymbolId) -> Option<&SymbolName> {
-        self.member_indexes
-            .get(&owner)
-            .and_then(|index| index.name(member))
+        self.member_indexes.get(&owner).and_then(|index| index.name(member))
     }
 
-    pub(crate) fn member_entry(
-        &self,
-        owner: AnySymbolId,
-        member: AnySymbolId,
-    ) -> Option<&MemberEntry<AnySymbolId>> {
-        self.member_indexes
-            .get(&owner)
-            .and_then(|index| index.entry(member))
+    pub(crate) fn member_entry(&self, owner: AnySymbolId, member: AnySymbolId) -> Option<&MemberEntry<AnySymbolId>> {
+        self.member_indexes.get(&owner).and_then(|index| index.entry(member))
     }
 
     /// Resolves one compiler-known ordinary member through caller-provided visibility policy.
@@ -77,17 +69,13 @@ impl CompilerKnownSymbolProvider {
         name: &str,
         is_accessible: impl FnMut(AnySymbolId, MemberVisibility) -> bool,
     ) -> MemberLookupResult<AnySymbolId> {
-        self.member_indexes
-            .get(&owner)
-            .map_or(MemberLookupResult::NotFound, |index| {
-                index.lookup_with_access(name, is_accessible)
-            })
+        self.member_indexes.get(&owner).map_or(MemberLookupResult::NotFound, |index| {
+            index.lookup_with_access(name, is_accessible)
+        })
     }
 }
 
-pub(super) fn internal_types(
-    provider: &CompilerKnownSymbolProvider,
-) -> BTreeMap<SymbolName, NamedTypeSymbolId> {
+pub(super) fn internal_types(provider: &CompilerKnownSymbolProvider) -> BTreeMap<SymbolName, NamedTypeSymbolId> {
     let mut types = BTreeMap::new();
 
     for symbol in provider.declaration_symbols().values().copied() {
@@ -106,8 +94,7 @@ pub(super) fn internal_types(
             continue;
         }
 
-        let name = member_name(surface, symbol.kind())
-            .expect("compiler-known hidden type has a declaration name");
+        let name = member_name(surface, symbol.kind()).expect("compiler-known hidden type has a declaration name");
 
         assert!(
             types.insert(name.clone(), ty).is_none(),
@@ -118,10 +105,7 @@ pub(super) fn internal_types(
     types
 }
 
-pub(super) fn member_name(
-    surface: &CatalogDeclarationSurfaceSyntax,
-    kind: SymbolKind,
-) -> Option<SymbolName> {
+pub(super) fn member_name(surface: &CatalogDeclarationSurfaceSyntax, kind: SymbolKind) -> Option<SymbolName> {
     if matches!(
         kind,
         SymbolKind::InherentImplementation
@@ -143,12 +127,10 @@ pub(super) fn member_name(
     }
 
     surface.elements().iter().find_map(|element| match element {
-        CatalogSurfaceElement::Token(token) if token.is_identifier() => {
-            SymbolName::try_new(token.spelling())
+        CatalogSurfaceElement::Token(token) if token.is_identifier() => SymbolName::try_new(token.spelling()),
+        CatalogSurfaceElement::EnterNode(_) | CatalogSurfaceElement::Token(_) | CatalogSurfaceElement::ExitNode(_) => {
+            None
         }
-        CatalogSurfaceElement::EnterNode(_)
-        | CatalogSurfaceElement::Token(_)
-        | CatalogSurfaceElement::ExitNode(_) => None,
     })
 }
 

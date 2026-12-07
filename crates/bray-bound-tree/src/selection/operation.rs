@@ -2,15 +2,14 @@ use std::sync::Arc;
 
 use bray_base::{shared_slice, sorted_unique_shared_slice};
 use bray_symbols::{
-    AnySymbolId, BorrowKind, CallableInstanceData, CallableParameterDefaultProviderSymbolId,
-    CallableParameterSymbolId, CallableSignature, DefaultValueProvider,
-    ImplementationRequirementKey, ReceiverParameterSignature, StructFieldSymbolId, StructSymbolId,
-    TypeId, UnionPayloadFieldSymbolId, UnionVariantSymbolId,
+    AnySymbolId, BorrowKind, CallableInstanceData, CallableParameterDefaultProviderSymbolId, CallableParameterSymbolId,
+    CallableSignature, DefaultValueProvider, ImplementationRequirementKey, ReceiverParameterSignature,
+    StructFieldSymbolId, StructSymbolId, TypeId, UnionPayloadFieldSymbolId, UnionVariantSymbolId,
 };
 
 use crate::{
-    BoundExpression, BoundExpressionId, BoundOperator, BoundStructuredExpressionKind,
-    CallableDeclarationTemplate, SelectedImplementationWitness,
+    BoundExpression, BoundExpressionId, BoundOperator, BoundStructuredExpressionKind, CallableDeclarationTemplate,
+    SelectedImplementationWitness,
 };
 
 /// The semantic operation category retained by a checked selection.
@@ -57,12 +56,7 @@ pub struct MemberTarget {
     constant_reference: Option<bray_symbols::ConstantTermId>,
     callable_signature: Option<CallableSignature>,
     callable_template: Option<CallableDeclarationTemplate>,
-    callable_defaults: Arc<
-        [(
-            CallableParameterSymbolId,
-            CallableParameterDefaultProviderSymbolId,
-        )],
-    >,
+    callable_defaults: Arc<[(CallableParameterSymbolId, CallableParameterDefaultProviderSymbolId)]>,
     trait_dispatch: Option<bray_symbols::TraitConstraintDispatch>,
     trait_view_dispatch: Option<(bray_symbols::SymbolOrdinal, bray_symbols::SymbolOrdinal)>,
     witnesses: Arc<[SelectedImplementationWitness]>,
@@ -101,14 +95,10 @@ impl MemberTarget {
     pub fn projection(&self) -> Option<crate::StorageProjection> {
         match self.member {
             AnySymbolId::StructField(field) => Some(crate::StorageProjection::ProductField(field)),
-            AnySymbolId::UnionPayloadField(field) => {
-                Some(crate::StorageProjection::ActiveUnionPayloadField {
-                    variant: self
-                        .payload_variant
-                        .expect("selected payload field retains its variant"),
-                    field,
-                })
-            }
+            AnySymbolId::UnionPayloadField(field) => Some(crate::StorageProjection::ActiveUnionPayloadField {
+                variant: self.payload_variant.expect("selected payload field retains its variant"),
+                field,
+            }),
             _ => None,
         }
     }
@@ -124,9 +114,7 @@ impl MemberTarget {
     pub const fn is_type_qualifier(&self) -> bool {
         matches!(
             self.member,
-            AnySymbolId::InherentTypeMember(_)
-                | AnySymbolId::TraitTypeMember(_)
-                | AnySymbolId::TraitTypeFulfillment(_)
+            AnySymbolId::InherentTypeMember(_) | AnySymbolId::TraitTypeMember(_) | AnySymbolId::TraitTypeFulfillment(_)
         )
     }
 
@@ -140,12 +128,7 @@ impl MemberTarget {
         mut self,
         callable: CallableInstanceData,
         signature: CallableSignature,
-        defaults: impl IntoIterator<
-            Item = (
-                CallableParameterSymbolId,
-                CallableParameterDefaultProviderSymbolId,
-            ),
-        >,
+        defaults: impl IntoIterator<Item = (CallableParameterSymbolId, CallableParameterDefaultProviderSymbolId)>,
     ) -> Self {
         self.callable_instance = Some(callable);
         self.callable_signature = Some(signature);
@@ -162,10 +145,7 @@ impl MemberTarget {
     }
 
     /// Returns a member target dispatched through one surrounding generic constraint.
-    pub const fn with_trait_dispatch(
-        mut self,
-        dispatch: bray_symbols::TraitConstraintDispatch,
-    ) -> Self {
+    pub const fn with_trait_dispatch(mut self, dispatch: bray_symbols::TraitConstraintDispatch) -> Self {
         self.trait_dispatch = Some(dispatch);
 
         self
@@ -183,9 +163,7 @@ impl MemberTarget {
     }
 
     /// Returns the method slot and first parameter-default slot for runtime dispatch.
-    pub const fn trait_view_dispatch(
-        &self,
-    ) -> Option<(bray_symbols::SymbolOrdinal, bray_symbols::SymbolOrdinal)> {
+    pub const fn trait_view_dispatch(&self) -> Option<(bray_symbols::SymbolOrdinal, bray_symbols::SymbolOrdinal)> {
         self.trait_view_dispatch
     }
 
@@ -221,12 +199,7 @@ impl MemberTarget {
     }
 
     /// Returns the declaration defaults available when this member is invoked directly.
-    pub fn callable_defaults(
-        &self,
-    ) -> &[(
-        CallableParameterSymbolId,
-        CallableParameterDefaultProviderSymbolId,
-    )] {
+    pub fn callable_defaults(&self) -> &[(CallableParameterSymbolId, CallableParameterDefaultProviderSymbolId)] {
         &self.callable_defaults
     }
 
@@ -284,9 +257,7 @@ impl OperatorTarget {
     /// Returns the exact source operator implemented by this target.
     pub const fn operator(self) -> BoundOperator {
         match self {
-            Self::BuiltIn(operator)
-            | Self::Trait { operator, .. }
-            | Self::TraitConstraint { operator, .. } => operator,
+            Self::BuiltIn(operator) | Self::Trait { operator, .. } | Self::TraitConstraint { operator, .. } => operator,
         }
     }
 }
@@ -332,9 +303,7 @@ impl IndexTarget {
     /// Returns the borrow capability required by a custom indexing contract.
     pub const fn custom_borrow_kind(self) -> Option<BorrowKind> {
         match self {
-            Self::Custom { borrow_kind, .. } | Self::TraitConstraint { borrow_kind, .. } => {
-                Some(borrow_kind)
-            }
+            Self::Custom { borrow_kind, .. } | Self::TraitConstraint { borrow_kind, .. } => Some(borrow_kind),
             Self::ArrayElement | Self::SliceElement | Self::ArraySlice | Self::Slice => None,
         }
     }
@@ -365,10 +334,7 @@ impl ConstructionTarget {
             (self, provider),
             (Self::Struct(_), DefaultValueProvider::StructField(_))
                 | (Self::UnionVariant(_), DefaultValueProvider::UnionPayload(_))
-                | (
-                    Self::TypeForm { .. },
-                    DefaultValueProvider::CallableParameter(_)
-                )
+                | (Self::TypeForm { .. }, DefaultValueProvider::CallableParameter(_))
         )
     }
 
@@ -377,14 +343,8 @@ impl ConstructionTarget {
         matches!(
             (self, input),
             (Self::Struct(_), ConstructionInputId::StructField(_))
-                | (
-                    Self::UnionVariant(_),
-                    ConstructionInputId::UnionPayloadField(_)
-                )
-                | (
-                    Self::TypeForm { .. },
-                    ConstructionInputId::CallableParameter(_)
-                )
+                | (Self::UnionVariant(_), ConstructionInputId::UnionPayloadField(_))
+                | (Self::TypeForm { .. }, ConstructionInputId::CallableParameter(_))
         )
     }
 }
@@ -415,14 +375,8 @@ impl ConstructionInputId {
         matches!(
             (self, provider),
             (Self::StructField(_), DefaultValueProvider::StructField(_))
-                | (
-                    Self::UnionPayloadField(_),
-                    DefaultValueProvider::UnionPayload(_)
-                )
-                | (
-                    Self::CallableParameter(_),
-                    DefaultValueProvider::CallableParameter(_)
-                )
+                | (Self::UnionPayloadField(_), DefaultValueProvider::UnionPayload(_))
+                | (Self::CallableParameter(_), DefaultValueProvider::CallableParameter(_))
         )
     }
 }
@@ -479,11 +433,7 @@ impl SelectedConstruction {
         result_type: TypeId,
         inputs: impl IntoIterator<Item = SelectedConstructionInput>,
     ) -> Self {
-        Self {
-            target,
-            result_type,
-            inputs: shared_slice(inputs),
-        }
+        Self { target, result_type, inputs: shared_slice(inputs) }
     }
 
     /// Returns the exact declaration or type-form construction target.
@@ -570,9 +520,7 @@ impl SelectedConversion {
 
         while let Some(conversion) = pending.pop() {
             match conversion.target() {
-                ConversionTarget::Composite(conversions) => {
-                    pending.extend(conversions.iter().rev())
-                }
+                ConversionTarget::Composite(conversions) => pending.extend(conversions.iter().rev()),
                 target => visit(target),
             }
         }
@@ -594,11 +542,7 @@ impl SelectedConversion {
 
     /// Creates one explicit conversion plan.
     pub const fn new(source_type: TypeId, target_type: TypeId, target: ConversionTarget) -> Self {
-        Self {
-            source_type,
-            target_type,
-            target,
-        }
+        Self { source_type, target_type, target }
     }
 
     /// Returns the converted source type.
@@ -628,11 +572,7 @@ pub struct SelectedCompoundAssignment {
 impl SelectedCompoundAssignment {
     /// Creates one checked compound-assignment operation.
     pub const fn new(target: OperatorTarget, value_type: TypeId, result_type: TypeId) -> Self {
-        Self {
-            target,
-            value_type,
-            result_type,
-        }
+        Self { target, value_type, result_type }
     }
 
     /// Returns the selected operator implementation.
@@ -738,16 +678,12 @@ impl SelectedOperation {
     /// Returns whether this built-in operation is only defined for some of its operands' values.
     pub const fn has_restricted_domain(&self) -> bool {
         match self {
-            Self::Operator { target, .. }
-            | Self::CompoundAssignment(SelectedCompoundAssignment { target, .. }) => {
+            Self::Operator { target, .. } | Self::CompoundAssignment(SelectedCompoundAssignment { target, .. }) => {
                 matches!(target, OperatorTarget::BuiltIn(operator) if operator.builtin_may_panic())
             }
             Self::Index { target, .. } => matches!(
                 target,
-                IndexTarget::ArrayElement
-                    | IndexTarget::SliceElement
-                    | IndexTarget::ArraySlice
-                    | IndexTarget::Slice
+                IndexTarget::ArrayElement | IndexTarget::SliceElement | IndexTarget::ArraySlice | IndexTarget::Slice
             ),
             _ => false,
         }
@@ -756,18 +692,20 @@ impl SelectedOperation {
     /// Returns whether this operation can panic directly or through a selected implementation.
     pub fn may_propagate_synchronous_panic(&self, expression: &BoundExpression) -> bool {
         match self {
-            Self::Operator { target, .. }
-            | Self::CompoundAssignment(SelectedCompoundAssignment { target, .. }) => match target {
-                OperatorTarget::BuiltIn(operator) => operator.builtin_may_panic(),
-                OperatorTarget::Trait { .. } | OperatorTarget::TraitConstraint { .. } => true,
-            },
-            Self::Index { target, .. } => matches!(
-                target,
-                IndexTarget::Custom { .. } | IndexTarget::TraitConstraint { .. }
-            ),
+            Self::Operator { target, .. } | Self::CompoundAssignment(SelectedCompoundAssignment { target, .. }) => {
+                match target {
+                    OperatorTarget::BuiltIn(operator) => operator.builtin_may_panic(),
+                    OperatorTarget::Trait { .. } | OperatorTarget::TraitConstraint { .. } => true,
+                }
+            }
+            Self::Index { target, .. } => {
+                matches!(target, IndexTarget::Custom { .. } | IndexTarget::TraitConstraint { .. })
+            }
             Self::Conversion(conversion) => conversion.invokes_source(),
-            Self::Construction(construction) => matches!(construction.target(), ConstructionTarget::TypeForm { .. })
-                || matches!(expression, BoundExpression::BoxConstruction(_)),
+            Self::Construction(construction) => {
+                matches!(construction.target(), ConstructionTarget::TypeForm { .. })
+                    || matches!(expression, BoundExpression::BoxConstruction(_))
+            }
             Self::Member(_) => false,
             Self::Implementation(_) | Self::TraitView { .. } => false,
         }
@@ -810,12 +748,8 @@ impl SelectedOperation {
         match (self, expression) {
             (Self::Member(_), BoundExpression::MemberAccess(_))
             | (Self::Member(_), BoundExpression::TraitQualifiedMember(_)) => true,
-            (Self::Operator { target, .. }, BoundExpression::Unary(source)) => {
-                target.operator() == source.operator()
-            }
-            (Self::Operator { target, .. }, BoundExpression::Binary(source)) => {
-                target.operator() == source.operator()
-            }
+            (Self::Operator { target, .. }, BoundExpression::Unary(source)) => target.operator() == source.operator(),
+            (Self::Operator { target, .. }, BoundExpression::Binary(source)) => target.operator() == source.operator(),
             (Self::Operator { target, .. }, BoundExpression::Assignment(source)) => {
                 source.operator().binary_operator() == Some(target.operator())
             }
@@ -838,9 +772,9 @@ impl SelectedOperation {
                 | BoundExpression::MemberAccess(_)
                 | BoundExpression::Call(_),
             ) => matches!(construction.target(), ConstructionTarget::UnionVariant(_)),
-            (Self::Conversion(conversion), BoundExpression::Conversion(source)) => source
-                .target_type()
-                .is_none_or(|target| target == conversion.target_type()),
+            (Self::Conversion(conversion), BoundExpression::Conversion(source)) => {
+                source.target_type().is_none_or(|target| target == conversion.target_type())
+            }
             (Self::Implementation(_), _) => true,
             (Self::TraitView { .. }, BoundExpression::Structured(source)) => {
                 source.kind() == BoundStructuredExpressionKind::Borrow
@@ -854,48 +788,28 @@ impl SelectedOperation {
         let mut witnesses = match self {
             Self::Member(target) => target.witnesses().to_vec(),
             Self::Operator {
-                target:
-                    OperatorTarget::Trait {
-                        requirement,
-                        witness,
-                        ..
-                    },
+                target: OperatorTarget::Trait { requirement, witness, .. },
                 ..
             }
             | Self::CompoundAssignment(SelectedCompoundAssignment {
-                target:
-                    OperatorTarget::Trait {
-                        requirement,
-                        witness,
-                        ..
-                    },
+                target: OperatorTarget::Trait { requirement, witness, .. },
                 ..
             })
             | Self::Index {
-                target:
-                    IndexTarget::Custom {
-                        requirement,
-                        witness,
-                        ..
-                    },
+                target: IndexTarget::Custom { requirement, witness, .. },
                 ..
             } => vec![SelectedImplementationWitness::new(*requirement, *witness)],
             Self::Conversion(conversion) => conversion_witnesses(conversion),
             Self::Implementation(witness) => vec![*witness],
             Self::Construction(construction) => match construction.target() {
-                ConstructionTarget::TypeForm {
-                    requirement,
-                    witness,
-                    ..
-                } => vec![SelectedImplementationWitness::new(requirement, witness)],
+                ConstructionTarget::TypeForm { requirement, witness, .. } => {
+                    vec![SelectedImplementationWitness::new(requirement, witness)]
+                }
                 ConstructionTarget::Struct(_) | ConstructionTarget::UnionVariant(_) => Vec::new(),
             },
-            Self::TraitView { methods, .. } => methods
-                .iter()
-                .flatten()
-                .flat_map(MemberTarget::witnesses)
-                .copied()
-                .collect(),
+            Self::TraitView { methods, .. } => {
+                methods.iter().flatten().flat_map(MemberTarget::witnesses).copied().collect()
+            }
             Self::Operator { .. } | Self::CompoundAssignment(_) | Self::Index { .. } => Vec::new(),
         };
 
@@ -910,11 +824,9 @@ fn conversion_witnesses(conversion: &SelectedConversion) -> Vec<SelectedImplemen
     let mut witnesses = Vec::new();
 
     conversion.visit_targets(|target| match target {
-        ConversionTarget::Trait {
-            requirement,
-            witness,
-            ..
-        } => witnesses.push(SelectedImplementationWitness::new(*requirement, *witness)),
+        ConversionTarget::Trait { requirement, witness, .. } => {
+            witnesses.push(SelectedImplementationWitness::new(*requirement, *witness))
+        }
         ConversionTarget::Composite(_) => {}
         ConversionTarget::Identity
         | ConversionTarget::CallableContract

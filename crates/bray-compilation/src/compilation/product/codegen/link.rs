@@ -4,12 +4,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_codegen::CodegenTarget;
 use bray_emitter::ProductLinkInputs;
 use bray_linker::{
-    DeadStripPolicy, DebugLinkPolicy, LinkInputProvenance, LinkInputSpec, LinkModel, LinkPolicy,
-    LinkTarget, LinkedProductKind, SectionGarbageCollectionPolicy,
+    DeadStripPolicy, DebugLinkPolicy, LinkInputProvenance, LinkInputSpec, LinkModel, LinkPolicy, LinkTarget,
+    LinkedProductKind, SectionGarbageCollectionPolicy,
 };
-use bray_runtime_interface::{
-    ExecutableHostContract, RuntimeArtifactPlan, RuntimeArtifactSelection,
-};
+use bray_runtime_interface::{ExecutableHostContract, RuntimeArtifactPlan, RuntimeArtifactSelection};
 #[cfg(test)]
 use bray_symbols::ProductKind;
 use bray_symbols::{NativeLinkKind, NativeLinkRequirement, NativeSymbolBinding};
@@ -62,10 +60,7 @@ impl Compilation {
         product_host: Option<&bray_codegen::CodegenProductHostMapping>,
         target: &CodegenTarget,
         configuration: crate::BuildConfiguration,
-    ) -> Result<
-        (ProductLinkInputs, Vec<super::reuse::SelectedNativePayload>),
-        NativeProductPlanningError,
-    > {
+    ) -> Result<(ProductLinkInputs, Vec<super::reuse::SelectedNativePayload>), NativeProductPlanningError> {
         let link_model = product_link_model(target.machine().object_format());
 
         // Link inputs own the Arc-backed target identity independently of codegen inputs.
@@ -82,8 +77,7 @@ impl Compilation {
 
         let linked_debug = match configuration {
             crate::BuildConfiguration::Development
-                if configuration
-                    .requires_linked_debug_companion(target.machine().object_format()) =>
+                if configuration.requires_linked_debug_companion(target.machine().object_format()) =>
             {
                 DebugLinkPolicy::Companion
             }
@@ -139,8 +133,7 @@ impl Compilation {
             ),
         };
 
-        let policy = if configuration.uses_thin_lto() && product != LinkedProductKind::StaticLibrary
-        {
+        let policy = if configuration.uses_thin_lto() && product != LinkedProductKind::StaticLibrary {
             policy.with_optimization(bray_linker::LinkTimeOptimizationPolicy::ThinLto {
                 jobs: self.worker_budget().nonzero(),
             })
@@ -162,7 +155,10 @@ impl Compilation {
                     .filter(|symbol| match symbol.key() {
                         bray_codegen::CodegenSymbolKey::Runtime(reference) => !host
                             .and_then(|host| host.role_binding(reference.role()))
-                            .is_some_and(|binding| binding.implementation() == bray_runtime_interface::RuntimeRoleImplementation::CompilerLowering),
+                            .is_some_and(|binding| {
+                                binding.implementation()
+                                    == bray_runtime_interface::RuntimeRoleImplementation::CompilerLowering
+                            }),
                         _ => true,
                     })
                     .map(|symbol| symbol.name().as_str())
@@ -223,19 +219,13 @@ impl Compilation {
             let artifact = runtime.contract().artifact().clone();
 
             runtime.native_links().map(move |requirement| {
-                native_link_input(
-                    requirement,
-                    LinkInputProvenance::RuntimeDependency(artifact.clone()),
-                )
+                native_link_input(requirement, LinkInputProvenance::RuntimeDependency(artifact.clone()))
             })
         });
 
-        let native_inputs = configured_inputs
-            .chain(runtime_inputs)
-            .collect::<Result<Vec<_>, _>>()?;
+        let native_inputs = configured_inputs.chain(runtime_inputs).collect::<Result<Vec<_>, _>>()?;
 
-        let mut inputs =
-            ProductLinkInputs::new(link_target, policy).with_native_inputs(native_inputs);
+        let mut inputs = ProductLinkInputs::new(link_target, policy).with_native_inputs(native_inputs);
 
         if let Some(runtime) = libraries.runtime {
             inputs = inputs.with_runtime(runtime);
@@ -245,10 +235,9 @@ impl Compilation {
             inputs = inputs.with_entry_point(host.native_entry().clone());
         }
 
-        let mut preservation_roots =
-            super::plan::product_preservation_roots(mappings, product_host)
-                .cloned()
-                .collect::<BTreeSet<_>>();
+        let mut preservation_roots = super::plan::product_preservation_roots(mappings, product_host)
+            .cloned()
+            .collect::<BTreeSet<_>>();
 
         preservation_roots.extend(platform_override_symbols);
 
@@ -323,25 +312,18 @@ impl Compilation {
             });
         }
 
-        let libraries = self.native_libraries(
-            configuration.codegen_options(),
-            configuration.uses_thin_lto(),
-        )?;
+        let libraries = self.native_libraries(configuration.codegen_options(), configuration.uses_thin_lto())?;
 
         let target = bray_target::NativeTarget::for_identity(target.identity())
             .expect("native selection requires a supported native target");
 
-        let demands = imported_symbols
-            .iter()
-            .map(|name| required_native_symbol(&target, name));
+        let demands = imported_symbols.iter().map(|name| required_native_symbol(&target, name));
 
         let provided = provided_symbols.iter().map(|(name, &binding)| {
             (
                 bray_symbols::NativeSymbolIdentity::Name(
-                    bray_base::NonEmptySharedStr::try_new(
-                        target.object_symbol_name(name.as_ref()).as_ref(),
-                    )
-                    .expect("mapped provided symbol must be nonempty"),
+                    bray_base::NonEmptySharedStr::try_new(target.object_symbol_name(name.as_ref()).as_ref())
+                        .expect("mapped provided symbol must be nonempty"),
                 ),
                 binding,
             )
@@ -360,10 +342,7 @@ impl Compilation {
             provided,
             static_demands,
             runtime.as_ref(),
-            &native_links
-                .iter()
-                .map(|(link, _)| link.clone())
-                .collect::<Vec<_>>(),
+            &native_links.iter().map(|(link, _)| link.clone()).collect::<Vec<_>>(),
         )?;
 
         let package_units = selection
@@ -388,15 +367,12 @@ impl Compilation {
         let mut artifacts = BTreeMap::new();
 
         for (&location, payload) in package_units.iter().zip(&payloads) {
-            let entry = artifacts
-                .entry(libraries.path(location))
-                .or_insert((0_u32, 0_u64));
+            let entry = artifacts.entry(libraries.path(location)).or_insert((0_u32, 0_u64));
 
             if payload.kind == bray_native_artifact::NativeUnitKind::Bitcode {
                 entry.0 += 1;
 
-                entry.1 += u64::try_from(payload.bytes.len())
-                    .expect("payload length must fit profile counter");
+                entry.1 += u64::try_from(payload.bytes.len()).expect("payload length must fit profile counter");
             }
         }
 
@@ -432,23 +408,12 @@ impl Compilation {
         product_kind: ProductKind,
         imported_symbols: &BTreeSet<&str>,
         platform_overrides: &BTreeSet<bray_runtime_interface::PlatformServiceRole>,
-    ) -> Result<
-        (Vec<LinkInputSpec>, Vec<super::reuse::SelectedNativePayload>),
-        NativeProductPlanningError,
-    > {
-        let target = self
-            .requested_target()
-            .codegen_target()
-            .map_err(FactQueryError::from)?;
+    ) -> Result<(Vec<LinkInputSpec>, Vec<super::reuse::SelectedNativePayload>), NativeProductPlanningError> {
+        let target = self.requested_target().codegen_target().map_err(FactQueryError::from)?;
 
         let provided = platform_overrides
             .iter()
-            .map(|role| {
-                (
-                    Cow::Borrowed(role.native_symbol()),
-                    NativeSymbolBinding::Strong,
-                )
-            })
+            .map(|role| (Cow::Borrowed(role.native_symbol()), NativeSymbolBinding::Strong))
             .collect::<BTreeMap<_, _>>();
 
         let native_links = self
@@ -490,50 +455,28 @@ pub(super) fn product_native_definitions(
     let mut definitions = BTreeMap::new();
 
     for mapping in mappings {
-        for symbol in mapping
-            .symbols()
-            .iter()
-            .filter(|symbol| symbol.defines_in(mapping.unit()))
-        {
+        for symbol in mapping.symbols().iter().filter(|symbol| symbol.defines_in(mapping.unit())) {
             if let Some(binding) = product_symbol_binding(symbol.linkage()) {
                 // An emitted LinkOnce body satisfies its references without selecting another copy.
-                insert_product_definition(
-                    &mut definitions,
-                    Cow::Borrowed(symbol.name().as_str()),
-                    binding,
-                );
+                insert_product_definition(&mut definitions, Cow::Borrowed(symbol.name().as_str()), binding);
             }
 
             if let Some(entry) = symbol.native_entry() {
                 let binding = product_symbol_binding(entry.linkage())
                     .expect("emitted native callback must have definition linkage");
 
-                insert_product_definition(
-                    &mut definitions,
-                    Cow::Borrowed(entry.name().as_str()),
-                    binding,
-                );
+                insert_product_definition(&mut definitions, Cow::Borrowed(entry.name().as_str()), binding);
             }
         }
 
-        for storage in mapping
-            .static_storages()
-            .iter()
-            .filter(|storage| storage.defines_storage())
-        {
+        for storage in mapping.static_storages().iter().filter(|storage| storage.defines_storage()) {
             insert_product_definition(
                 &mut definitions,
                 Cow::Borrowed(storage.symbol().as_str()),
-                storage
-                    .native_binding()
-                    .unwrap_or(NativeSymbolBinding::Strong),
+                storage.native_binding().unwrap_or(NativeSymbolBinding::Strong),
             );
 
-            insert_product_definition(
-                &mut definitions,
-                Cow::Owned(storage.host_name()),
-                NativeSymbolBinding::Strong,
-            );
+            insert_product_definition(&mut definitions, Cow::Owned(storage.host_name()), NativeSymbolBinding::Strong);
         }
 
         for storage in mapping
@@ -541,20 +484,14 @@ pub(super) fn product_native_definitions(
             .iter()
             .filter(|storage| storage.direction() == bray_symbols::ForeignCallableDirection::Export)
         {
-            insert_product_definition(
-                &mut definitions,
-                Cow::Borrowed(storage.symbol().as_str()),
-                storage.binding(),
-            );
+            insert_product_definition(&mut definitions, Cow::Borrowed(storage.symbol().as_str()), storage.binding());
         }
     }
 
     definitions
 }
 
-pub(super) fn product_symbol_binding(
-    linkage: bray_codegen::CodegenLinkage,
-) -> Option<NativeSymbolBinding> {
+pub(super) fn product_symbol_binding(linkage: bray_codegen::CodegenLinkage) -> Option<NativeSymbolBinding> {
     match linkage {
         bray_codegen::CodegenLinkage::Internal
         | bray_codegen::CodegenLinkage::External
@@ -579,12 +516,10 @@ pub(super) fn insert_product_definition<Name: Ord>(
 
 pub(super) const fn product_link_model(object_format: bray_target::ObjectFormat) -> LinkModel {
     match object_format {
-        bray_target::ObjectFormat::Coff
-        | bray_target::ObjectFormat::Elf
-        | bray_target::ObjectFormat::MachO => LinkModel::Dynamic,
-        bray_target::ObjectFormat::WebAssembly | bray_target::ObjectFormat::Xcoff => {
-            LinkModel::Static
+        bray_target::ObjectFormat::Coff | bray_target::ObjectFormat::Elf | bray_target::ObjectFormat::MachO => {
+            LinkModel::Dynamic
         }
+        bray_target::ObjectFormat::WebAssembly | bray_target::ObjectFormat::Xcoff => LinkModel::Static,
     }
 }
 
@@ -595,9 +530,7 @@ pub(super) fn native_link_input(
     let diagnostic_provenance = provenance.clone();
 
     let input = match requirement.kind() {
-        NativeLinkKind::Static => {
-            LinkInputSpec::try_static_native_library(requirement.name(), provenance)
-        }
+        NativeLinkKind::Static => LinkInputSpec::try_static_native_library(requirement.name(), provenance),
         NativeLinkKind::Dynamic | NativeLinkKind::System => {
             LinkInputSpec::try_native_library(requirement.name(), provenance)
         }
@@ -605,12 +538,10 @@ pub(super) fn native_link_input(
     };
 
     input.ok_or_else(|| {
-        NativeProductPlanningError::InvalidNativeLinkInput(
-            NativeLinkInputPlanningError::InvalidRequirement {
-                requirement: requirement.clone(),
-                provenance: diagnostic_provenance,
-            },
-        )
+        NativeProductPlanningError::InvalidNativeLinkInput(NativeLinkInputPlanningError::InvalidRequirement {
+            requirement: requirement.clone(),
+            provenance: diagnostic_provenance,
+        })
     })
 }
 

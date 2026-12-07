@@ -2,9 +2,7 @@ use std::collections::BTreeMap;
 
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundReferenceTarget, BoundUnitKey};
-use bray_checker::{
-    ExecutionObligation, execution_condition_is_implied, remap_execution_condition_inputs,
-};
+use bray_checker::{ExecutionObligation, execution_condition_is_implied, remap_execution_condition_inputs};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{AnySymbolId, CallableSignatureQuery, CallableSymbolId, SymbolQueryRequest};
 
@@ -14,10 +12,7 @@ use crate::fact::{CancellationToken, FactQueryError};
 struct ConformanceExecutionDomain {
     entry: Vec<bray_checker::ExecutionCondition>,
     properties: Vec<bray_checker::ExecutionProperty>,
-    postconditions: Vec<(
-        bray_checker::ExecutionCondition,
-        bray_checker::ExecutionClauseId,
-    )>,
+    postconditions: Vec<(bray_checker::ExecutionCondition, bray_checker::ExecutionClauseId)>,
 }
 
 impl Compilation {
@@ -30,8 +25,7 @@ impl Compilation {
         let required = self.conformance_execution_domains(requirement, cancellation)?;
         let provided = self.conformance_execution_domains(fulfillment, cancellation)?;
 
-        let inputs =
-            self.execution_contract_input_mapping(fulfillment, requirement, cancellation)?;
+        let inputs = self.execution_contract_input_mapping(fulfillment, requirement, cancellation)?;
 
         let mut diagnostics = DiagnosticBag::merged_all([
             required.diagnostics(),
@@ -41,11 +35,7 @@ impl Compilation {
 
         let mut valid = !diagnostics.has_errors();
 
-        let identity = inputs
-            .value()
-            .values()
-            .map(|input| (*input, *input))
-            .collect();
+        let identity = inputs.value().values().map(|input| (*input, *input)).collect();
 
         let graph = self.symbol_graph()?;
 
@@ -59,14 +49,19 @@ impl Compilation {
             let mut postconditions = Vec::new();
 
             for candidate in provided.value() {
-                if candidate.entry.iter().all(|condition| {
-                    execution_condition_is_implied(condition, &domain.entry, inputs.value())
-                }) {
+                if candidate
+                    .entry
+                    .iter()
+                    .all(|condition| execution_condition_is_implied(condition, &domain.entry, inputs.value()))
+                {
                     properties.extend(candidate.properties.iter().copied());
 
-                    postconditions.extend(candidate.postconditions.iter().map(|(condition, _)| {
-                        remap_execution_condition_inputs(condition, inputs.value())
-                    }));
+                    postconditions.extend(
+                        candidate
+                            .postconditions
+                            .iter()
+                            .map(|(condition, _)| remap_execution_condition_inputs(condition, inputs.value())),
+                    );
                 }
             }
 
@@ -79,9 +74,7 @@ impl Compilation {
             let missing_posts = domain
                 .postconditions
                 .iter()
-                .filter(|(condition, _)| {
-                    !execution_condition_is_implied(condition, &postconditions, &identity)
-                })
+                .filter(|(condition, _)| !execution_condition_is_implied(condition, &postconditions, &identity))
                 .map(|(_, clause)| ExecutionObligation::Postcondition(*clause));
 
             for obligation in missing_properties.chain(missing_posts) {
@@ -89,8 +82,12 @@ impl Compilation {
 
                 if let Some(source) = source {
                     diagnostics.add(super::failure::guarantee_diagnostic(
-                        obligation, source, bray_checker::ExecutionVerificationFailure { condition: None,
-                            source, cause: bray_diagnostics::DiagnosticExecutionProofFailure::ContractMismatch,
+                        obligation,
+                        source,
+                        bray_checker::ExecutionVerificationFailure {
+                            condition: None,
+                            source,
+                            cause: bray_diagnostics::DiagnosticExecutionProofFailure::ContractMismatch,
                         },
                     ));
                 }
@@ -133,24 +130,14 @@ impl Compilation {
 
                 let entry = self.execution_condition_inputs(&owner, &anchors, cancellation)?;
 
-                let posts =
-                    self.execution_condition_inputs(&owner, &domain.postconditions, cancellation)?;
+                let posts = self.execution_condition_inputs(&owner, &domain.postconditions, cancellation)?;
 
                 diagnostics.add_range(entry.diagnostics().iter().cloned());
                 diagnostics.add_range(posts.diagnostics().iter().cloned());
 
                 domains.push(ConformanceExecutionDomain {
-                    entry: entry
-                        .into_parts()
-                        .0
-                        .into_iter()
-                        .map(|(condition, _)| condition)
-                        .collect(),
-                    properties: domain
-                        .properties
-                        .iter()
-                        .map(|property| property.property)
-                        .collect(),
+                    entry: entry.into_parts().0.into_iter().map(|(condition, _)| condition).collect(),
+                    properties: domain.properties.iter().map(|property| property.property).collect(),
                     postconditions: posts
                         .into_parts()
                         .0
@@ -163,23 +150,15 @@ impl Compilation {
             let context = self.binding_context(cancellation)?;
 
             let contract = context
-                .resolve_symbol_query(
-                    SymbolQueryRequest::<bray_symbols::CallableContractsQuery>::new(callable),
-                )
+                .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::CallableContractsQuery>::new(callable))
                 .map_err(crate::compilation::binder::binding_query_error)?;
 
             diagnostics.add_range(contract.diagnostics().iter().cloned());
 
-            if self.symbol_graph()?.symbol_origin(symbol)
-                == Some(bray_symbols::SymbolOrigin::CompilerKnown)
-            {
+            if self.symbol_graph()?.symbol_origin(symbol) == Some(bray_symbols::SymbolOrigin::CompilerKnown) {
                 domains.push(ConformanceExecutionDomain {
                     entry: Vec::new(),
-                    properties: contract
-                        .value()
-                        .invocation_behavior()
-                        .execution_properties()
-                        .to_vec(),
+                    properties: contract.value().invocation_behavior().execution_properties().to_vec(),
                     postconditions: Vec::new(),
                 });
             }
@@ -202,12 +181,7 @@ impl Compilation {
                     .iter()
                     .map(|(ordinal, term)| {
                         bray_checker::execution_condition_from_term(values, *term, &inputs)
-                            .map(|condition| {
-                                (
-                                    condition,
-                                    bray_checker::ExecutionClauseId::Imported(*ordinal),
-                                )
-                            })
+                            .map(|condition| (condition, bray_checker::ExecutionClauseId::Imported(*ordinal)))
                             .map_err(FactQueryError::SemanticValueStore)
                     })
                     .collect::<Result<Vec<_>, _>>()?;
@@ -241,10 +215,7 @@ impl Compilation {
         };
 
         // The clause key retains the declaration's shared identity independently of the graph.
-        Ok(BoundUnitKey::contract_clause(
-            owner.clone(),
-            self.bound_source(anchor)?,
-        ))
+        Ok(BoundUnitKey::contract_clause(owner.clone(), self.bound_source(anchor)?))
     }
 
     pub(in crate::compilation) fn callable_declared_execution_promises(
@@ -282,8 +253,7 @@ impl Compilation {
                 .iter()
                 .filter(|domain| !domain.guards.is_empty() && !domain.properties.is_empty())
             {
-                let checked =
-                    self.predicate_condition_inputs(&owner, &domain.guards, cancellation)?;
+                let checked = self.predicate_condition_inputs(&owner, &domain.guards, cancellation)?;
 
                 diagnostics.add_range(checked.diagnostics().iter().cloned());
 
@@ -292,13 +262,10 @@ impl Compilation {
                     .0
                     .into_iter()
                     .map(|(condition, domain, _)| {
-                        let term = bray_checker::execution_condition_term(
-                            values, &condition, &inputs, boolean,
-                        )?;
+                        let term = bray_checker::execution_condition_term(values, &condition, &inputs, boolean)?;
 
                         Ok::<_, FactQueryError>(
-                            bray_symbols::PredicateSemanticSummary::new(dependency)
-                                .with_condition(term, domain),
+                            bray_symbols::PredicateSemanticSummary::new(dependency).with_condition(term, domain),
                         )
                     })
                     .collect::<Result<Vec<_>, _>>()?;
@@ -320,9 +287,7 @@ impl Compilation {
             }
 
             let contract = context
-                .resolve_symbol_query(
-                    SymbolQueryRequest::<bray_symbols::CallableContractsQuery>::new(callable),
-                )
+                .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::CallableContractsQuery>::new(callable))
                 .map_err(crate::compilation::binder::binding_query_error)?;
 
             diagnostics.add_range(contract.diagnostics().iter().cloned());
@@ -344,16 +309,12 @@ impl Compilation {
         source: AnySymbolId,
         target: AnySymbolId,
         cancellation: &CancellationToken,
-    ) -> Result<
-        DiagnosticResult<BTreeMap<BoundReferenceTarget, BoundReferenceTarget>>,
-        FactQueryError,
-    > {
+    ) -> Result<DiagnosticResult<BTreeMap<BoundReferenceTarget, BoundReferenceTarget>>, FactQueryError> {
         let mut mapping = BTreeMap::new();
 
-        let (Some(source), Some(target)) = (
-            CallableSymbolId::try_from_any(source),
-            CallableSymbolId::try_from_any(target),
-        ) else {
+        let (Some(source), Some(target)) =
+            (CallableSymbolId::try_from_any(source), CallableSymbolId::try_from_any(target))
+        else {
             return Ok(DiagnosticResult::new(mapping, DiagnosticBag::new()));
         };
 
@@ -369,20 +330,14 @@ impl Compilation {
 
         let diagnostics = source.diagnostics().merged(target.diagnostics());
 
-        for (source, target) in source
-            .value()
-            .parameters()
-            .iter()
-            .zip(target.value().parameters())
-        {
+        for (source, target) in source.value().parameters().iter().zip(target.value().parameters()) {
             mapping.insert(
                 BoundReferenceTarget::Surface((*source).into()),
                 BoundReferenceTarget::Surface((*target).into()),
             );
         }
 
-        if let (Some(source), Some(target)) = (source.value().receiver(), target.value().receiver())
-        {
+        if let (Some(source), Some(target)) = (source.value().receiver(), target.value().receiver()) {
             mapping.insert(
                 BoundReferenceTarget::Surface(source.parameter().into()),
                 BoundReferenceTarget::Surface(target.parameter().into()),
@@ -465,24 +420,9 @@ mod tests {
                 "return &mut storage.value;",
                 true,
             ),
-            (
-                "",
-                "return &storage.value;",
-                "return &mut storage.value;",
-                false,
-            ),
-            (
-                "executes(pure)",
-                "return &storage.value;",
-                "return &mut storage.value;",
-                false,
-            ),
-            (
-                "executes(total)",
-                "return &storage.value;",
-                "return &mut storage.value;",
-                false,
-            ),
+            ("", "return &storage.value;", "return &mut storage.value;", false),
+            ("executes(pure)", "return &storage.value;", "return &mut storage.value;", false),
+            ("executes(total)", "return &storage.value;", "return &mut storage.value;", false),
             (
                 "executes(pure, total) requires(storage.value == 0)",
                 "return &storage.value;",
@@ -507,12 +447,7 @@ mod tests {
                 "return &mut storage.value;",
                 false,
             ),
-            (
-                "executes(pure, total)",
-                "return &storage.value;",
-                "loop {}",
-                false,
-            ),
+            ("executes(pure, total)", "return &storage.value;", "loop {}", false),
             (
                 "executes(pure, total)",
                 "return &storage.value;",
@@ -559,31 +494,10 @@ mod tests {
     fn abstract_calls_use_only_declared_unconditional_trait_promises() {
         for (parameters, subject, constraint, promise, property, valid) in [
             ("", "Value", "", "executes(total)", "total", true),
-            (
-                "<T>",
-                "T",
-                "with(T: Readable)",
-                "executes(total)",
-                "total",
-                true,
-            ),
+            ("<T>", "T", "with(T: Readable)", "executes(total)", "total", true),
             ("<T>", "T", "with(T: Readable)", "", "total", false),
-            (
-                "",
-                "view Readable",
-                "",
-                "executes(pure, total)",
-                "pure",
-                true,
-            ),
-            (
-                "",
-                "view Readable",
-                "",
-                "executes(pure, total)",
-                "total",
-                false,
-            ),
+            ("", "view Readable", "", "executes(pure, total)", "pure", true),
+            ("", "view Readable", "", "executes(pure, total)", "total", false),
             ("", "view Readable", "", "", "pure", false),
         ] {
             let source = r#"
@@ -682,8 +596,14 @@ mod tests {
     #[test]
     fn trait_fulfillments_ignore_contract_assertions() {
         for (required, provided) in [
-            ("requires(value > 0) ensures(result > 0)", "requires(assert(value > 0)) ensures(assert(result > 0))"),
-            ("requires(assert(value > 0)) ensures(assert(result > 0))", "requires(value > 0) ensures(result > 0)"),
+            (
+                "requires(value > 0) ensures(result > 0)",
+                "requires(assert(value > 0)) ensures(assert(result > 0))",
+            ),
+            (
+                "requires(assert(value > 0)) ensures(assert(result > 0))",
+                "requires(value > 0) ensures(result > 0)",
+            ),
         ] {
             let source = r#"
                 module app;

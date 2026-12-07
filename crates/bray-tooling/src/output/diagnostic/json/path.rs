@@ -28,12 +28,7 @@ fn encoded_path(path: &Path) -> (&'static str, Vec<u32>) {
 
     (
         "unix_bytes",
-        path.as_os_str()
-            .as_bytes()
-            .iter()
-            .copied()
-            .map(u32::from)
-            .collect(),
+        path.as_os_str().as_bytes().iter().copied().map(u32::from).collect(),
     )
 }
 
@@ -76,21 +71,13 @@ mod tests {
 fn encoded_path(path: &Path) -> (&'static str, Vec<u32>) {
     use std::os::windows::ffi::OsStrExt;
 
-    (
-        "windows_wide",
-        path.as_os_str().encode_wide().map(u32::from).collect(),
-    )
+    ("windows_wide", path.as_os_str().encode_wide().map(u32::from).collect())
 }
 
 #[cfg(not(any(unix, windows)))]
 fn encoded_path(path: &Path) -> (&'static str, Vec<u32>) {
     (
         "platform_bytes",
-        path.as_os_str()
-            .as_encoded_bytes()
-            .iter()
-            .copied()
-            .map(u32::from)
-            .collect(),
+        path.as_os_str().as_encoded_bytes().iter().copied().map(u32::from).collect(),
     )
 }

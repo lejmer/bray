@@ -11,9 +11,7 @@ const ROUND: RoundingMode = RoundingMode::ToEven;
 pub fn power(format: BinaryFormat, base: [u128; 2], exponent: [u128; 2]) -> [u128; 2] {
     let one = format.encode(&BigFloat::from_u8(1, 128));
 
-    if exponent.into_iter().all(|bits| format.is_zero(bits))
-        || (base[0] == one && format.is_zero(base[1]))
-    {
+    if exponent.into_iter().all(|bits| format.is_zero(bits)) || (base[0] == one && format.is_zero(base[1])) {
         return [one, 0];
     }
 
@@ -27,11 +25,7 @@ pub fn power(format: BinaryFormat, base: [u128; 2], exponent: [u128; 2]) -> [u12
         });
     }
 
-    if base
-        .into_iter()
-        .chain(exponent)
-        .any(|bits| format.is_nan(bits))
-    {
+    if base.into_iter().chain(exponent).any(|bits| format.is_nan(bits)) {
         return [format.nan(); 2];
     }
 
@@ -39,12 +33,7 @@ pub fn power(format: BinaryFormat, base: [u128; 2], exponent: [u128; 2]) -> [u12
     // positions as well as component precision and two guard words.
     let probe = exponent.map(|bits| format.decode(bits, 128));
 
-    let growth = probe
-        .iter()
-        .filter_map(BigFloat::exponent)
-        .max()
-        .unwrap_or(0)
-        .max(0);
+    let growth = probe.iter().filter_map(BigFloat::exponent).max().unwrap_or(0).max(0);
 
     let precision = working_precision(format, growth);
 
@@ -79,21 +68,26 @@ pub(crate) fn magnitude_power(
     }
 
     if exponent.is_inf() {
-        let grows =
-            (base.cmp(&one).is_some_and(|order| order > 0)) == (exponent.sign() == Some(Sign::Pos));
+        let grows = (base.cmp(&one).is_some_and(|order| order > 0)) == (exponent.sign() == Some(Sign::Pos));
 
-        return if grows { INF_POS } else { zero };
+        return if grows {
+            INF_POS
+        } else {
+            zero
+        };
     }
 
     if base.is_zero() || base.is_inf() {
         let grows = (exponent.sign() == Some(Sign::Pos)) == base.is_inf();
 
-        return if grows { INF_POS } else { zero };
+        return if grows {
+            INF_POS
+        } else {
+            zero
+        };
     }
 
-    if let Some((negative, count)) =
-        integer_exponent(exponent, base.exponent().unwrap_or(0).unsigned_abs())
-    {
+    if let Some((negative, count)) = integer_exponent(exponent, base.exponent().unwrap_or(0).unsigned_abs()) {
         let count = usize::try_from(count).expect("bounded power exponent fits usize");
         let result = base.powi(count, precision, ROUND);
 
@@ -124,12 +118,7 @@ fn positive_exponential(value: &BigFloat, precision: usize, constants: &mut Cons
     result
 }
 
-fn evaluate(
-    base: &[BigFloat; 2],
-    exponent: &[BigFloat; 2],
-    precision: usize,
-    constants: &mut Consts,
-) -> [BigFloat; 2] {
+fn evaluate(base: &[BigFloat; 2], exponent: &[BigFloat; 2], precision: usize, constants: &mut Consts) -> [BigFloat; 2] {
     let [a, b] = base;
 
     let [c, d] = exponent;
@@ -148,7 +137,11 @@ fn evaluate(
         let mut imaginary = zero;
         let negative = (b.sign() == Some(Sign::Neg)) != (c.sign() == Some(Sign::Neg));
 
-        imaginary.set_sign(if negative { Sign::Neg } else { Sign::Pos });
+        imaginary.set_sign(if negative {
+            Sign::Neg
+        } else {
+            Sign::Pos
+        });
 
         return [real, imaginary];
     }
@@ -219,9 +212,7 @@ fn evaluate(
 
     let squared = sum(&product(a, a), &product(b, b));
 
-    let logarithm = squared
-        .ln(precision, ROUND, constants)
-        .mul(&half, precision, ROUND);
+    let logarithm = squared.ln(precision, ROUND, constants).mul(&half, precision, ROUND);
 
     let magnitude_exponent =
         c.mul(&logarithm, precision, ROUND)
@@ -264,19 +255,20 @@ fn axis_power(
 
         (magnitude, exponent.clone()) // Retain the exponent while selecting its quadrant.
     } else if real.abs_cmp(imaginary) == Some(0) {
-        let magnitude =
-            sum(&product(real, real), &product(imaginary, imaginary)).sqrt(precision, ROUND);
+        let magnitude = sum(&product(real, real), &product(imaginary, imaginary)).sqrt(precision, ROUND);
 
         let numerator = BigFloat::from_u8(
-            if real.sign() == Some(Sign::Neg) { 3 } else { 1 },
+            if real.sign() == Some(Sign::Neg) {
+                3
+            } else {
+                1
+            },
             precision,
         );
 
-        let turns = exponent.mul(&numerator, precision, ROUND).div(
-            &BigFloat::from_u8(2, precision),
-            precision,
-            ROUND,
-        );
+        let turns = exponent
+            .mul(&numerator, precision, ROUND)
+            .div(&BigFloat::from_u8(2, precision), precision, ROUND);
 
         (magnitude, turns)
     } else {
@@ -292,10 +284,13 @@ fn axis_power(
     let scale = magnitude_power(&magnitude, exponent, precision, constants);
     let mut zero = BigFloat::from_u8(0, precision);
 
-    let negative_angle =
-        (imaginary.sign() == Some(Sign::Neg)) != (exponent.sign() == Some(Sign::Neg));
+    let negative_angle = (imaginary.sign() == Some(Sign::Neg)) != (exponent.sign() == Some(Sign::Neg));
 
-    zero.set_sign(if negative_angle { Sign::Neg } else { Sign::Pos });
+    zero.set_sign(if negative_angle {
+        Sign::Neg
+    } else {
+        Sign::Pos
+    });
 
     Some(match quadrant {
         0 => [scale, zero],
@@ -316,10 +311,9 @@ pub(crate) fn integer_modulo_four(value: &BigFloat) -> Option<u8> {
     let bit = |index: i64| {
         index >= 0
             && index < total
-            && (words[usize::try_from(index).expect("mantissa ordinal is nonnegative")
-                / astro_float_num::WORD_BIT_SIZE]
-                >> (usize::try_from(index).expect("mantissa ordinal is nonnegative")
-                    % astro_float_num::WORD_BIT_SIZE))
+            && (words
+                [usize::try_from(index).expect("mantissa ordinal is nonnegative") / astro_float_num::WORD_BIT_SIZE]
+                >> (usize::try_from(index).expect("mantissa ordinal is nonnegative") % astro_float_num::WORD_BIT_SIZE))
                 & 1
                 != 0
     };
@@ -337,12 +331,7 @@ pub(crate) fn integer_modulo_four(value: &BigFloat) -> Option<u8> {
     })
 }
 
-fn argument(
-    real: &BigFloat,
-    imaginary: &BigFloat,
-    precision: usize,
-    constants: &mut Consts,
-) -> BigFloat {
+fn argument(real: &BigFloat, imaginary: &BigFloat, precision: usize, constants: &mut Consts) -> BigFloat {
     let pi = constants.pi(precision, ROUND);
     let zero = BigFloat::from_u8(0, precision);
 
@@ -380,21 +369,12 @@ fn argument(
         }
     };
 
-    angle.set_sign(
-        imaginary
-            .sign()
-            .expect("non-NaN imaginary input has a sign"),
-    );
+    angle.set_sign(imaginary.sign().expect("non-NaN imaginary input has a sign"));
 
     angle
 }
 
-fn polar(
-    scale: &BigFloat,
-    angle: &BigFloat,
-    precision: usize,
-    constants: &mut Consts,
-) -> [BigFloat; 2] {
+fn polar(scale: &BigFloat, angle: &BigFloat, precision: usize, constants: &mut Consts) -> [BigFloat; 2] {
     let cosine = angle.cos(precision, ROUND, constants);
     let sine = angle.sin(precision, ROUND, constants);
 
@@ -423,10 +403,7 @@ fn multiply(left: &[BigFloat; 2], right: &[BigFloat; 2], precision: usize) -> [B
 }
 
 fn reciprocal(value: &[BigFloat; 2], precision: usize) -> [BigFloat; 2] {
-    let squared = sum(
-        &product(&value[0], &value[0]),
-        &product(&value[1], &value[1]),
-    );
+    let squared = sum(&product(&value[0], &value[0]), &product(&value[1], &value[1]));
 
     [
         value[0].div(&squared, precision, ROUND),
@@ -495,9 +472,7 @@ fn integer_exponent(value: &BigFloat, maximum_factor_exponent: u32) -> Option<(b
     let shift = bit_count - usize::try_from(exponent).ok()?;
 
     let bit = |index: usize| {
-        (words[index / astro_float_num::WORD_BIT_SIZE] >> (index % astro_float_num::WORD_BIT_SIZE))
-            & 1
-            != 0
+        (words[index / astro_float_num::WORD_BIT_SIZE] >> (index % astro_float_num::WORD_BIT_SIZE)) & 1 != 0
     };
 
     if (0..shift).any(bit) {
@@ -510,8 +485,8 @@ fn integer_exponent(value: &BigFloat, maximum_factor_exponent: u32) -> Option<(b
         integer = (integer << 1) | u64::from(bit(index));
     }
 
-    let limit = u64::try_from(i32::MAX / 4).expect("positive power limit fits u64")
-        / u64::from(maximum_factor_exponent.max(1));
+    let limit =
+        u64::try_from(i32::MAX / 4).expect("positive power limit fits u64") / u64::from(maximum_factor_exponent.max(1));
 
     (integer <= limit).then_some((sign == Sign::Neg, integer))
 }
@@ -554,36 +529,20 @@ mod tests {
             let three = bits(3);
             let four = bits(4);
 
-            let half = format.encode(&BigFloat::from_u8(1, 128).div(
-                &BigFloat::from_u8(2, 128),
-                128,
-                super::ROUND,
-            ));
+            let half = format.encode(&BigFloat::from_u8(1, 128).div(&BigFloat::from_u8(2, 128), 128, super::ROUND));
 
             let negative = format.sign_mask();
 
             assert_eq!(power(format, [one, one], [two, zero]), [zero, two]);
             assert_eq!(power(format, [three, four], [half, zero]), [two, one]);
 
-            assert_eq!(
-                power(format, [one | negative, zero], [half, zero]),
-                [zero, one]
-            );
+            assert_eq!(power(format, [one | negative, zero], [half, zero]), [zero, one]);
 
-            assert_eq!(
-                power(format, [one | negative, negative], [half, zero]),
-                [zero, one | negative]
-            );
+            assert_eq!(power(format, [one | negative, negative], [half, zero]), [zero, one | negative]);
 
-            assert_eq!(
-                power(format, [format.nan(), format.infinity()], [zero, negative]),
-                [one, zero]
-            );
+            assert_eq!(power(format, [format.nan(), format.infinity()], [zero, negative]), [one, zero]);
 
-            assert_eq!(
-                power(format, [one, zero], [format.nan(), format.infinity()]),
-                [one, zero]
-            );
+            assert_eq!(power(format, [one, zero], [format.nan(), format.infinity()]), [one, zero]);
         }
     }
 
@@ -592,11 +551,7 @@ mod tests {
         // Independent 100-decimal-digit oracle, rounded to each IEEE component format.
         for (format, one, expected) in [
             (BinaryFormat::Binary16, 0x3c00, [0x3462, 0x38ab]),
-            (
-                BinaryFormat::Binary32,
-                0x3f80_0000,
-                [0x3e8c_4420, 0x3f15_6d6a],
-            ),
+            (BinaryFormat::Binary32, 0x3f80_0000, [0x3e8c_4420, 0x3f15_6d6a]),
             (
                 BinaryFormat::Binary64,
                 0x3ff0_0000_0000_0000,
@@ -637,11 +592,7 @@ mod boundary_tests {
             let three = bits(3);
             let four = bits(4);
 
-            let half = format.encode(&BigFloat::from_u8(1, 128).div(
-                &BigFloat::from_u8(2, 128),
-                128,
-                super::ROUND,
-            ));
+            let half = format.encode(&BigFloat::from_u8(1, 128).div(&BigFloat::from_u8(2, 128), 128, super::ROUND));
 
             let negative = format.sign_mask();
             let infinity = format.infinity();
@@ -653,26 +604,16 @@ mod boundary_tests {
                     ([infinity | negative, sign], [0, infinity | sign]),
                     ([infinity | negative, one | sign], [0, infinity | sign]),
                     ([one, infinity | sign], [infinity, infinity | sign]),
-                    (
-                        [one | negative, infinity | sign],
-                        [infinity, infinity | sign],
-                    ),
+                    ([one | negative, infinity | sign], [infinity, infinity | sign]),
                     ([infinity, infinity | sign], [infinity, infinity | sign]),
-                    (
-                        [infinity | negative, infinity | sign],
-                        [infinity, infinity | sign],
-                    ),
+                    ([infinity | negative, infinity | sign], [infinity, infinity | sign]),
                     ([four, sign], [two, sign]),
                     ([four | negative, sign], [0, two | sign]),
                     ([0, sign], [0, sign]),
                     ([negative, sign], [0, sign]),
                     ([three, four | sign], [two, one | sign]),
                 ] {
-                    assert_eq!(
-                        power(format, base, [half, 0]),
-                        expected,
-                        "{format:?}: {base:x?}"
-                    );
+                    assert_eq!(power(format, base, [half, 0]), expected, "{format:?}: {base:x?}");
                 }
             }
         }
@@ -688,16 +629,8 @@ mod boundary_tests {
         for (base, exponent, expected) in [
             ([negative, 0], three_quarters, [negative, 0]),
             ([negative, negative], three_quarters, [negative, negative]),
-            (
-                [negative, 0],
-                three_quarters | negative,
-                [infinity | negative; 2],
-            ),
-            (
-                [negative, negative],
-                three_quarters | negative,
-                [infinity | negative, infinity],
-            ),
+            ([negative, 0], three_quarters | negative, [infinity | negative; 2]),
+            ([negative, negative], three_quarters | negative, [infinity | negative, infinity]),
         ] {
             assert_eq!(power(format, base, [exponent, 0]), expected);
         }
@@ -766,23 +699,14 @@ mod boundary_tests {
 
         assert_eq!(power(format, [0, negative], [two, 0]), [0, negative]);
 
-        assert_eq!(
-            power(format, [0, 0], [one | negative, 0]),
-            [infinity, negative]
-        );
+        assert_eq!(power(format, [0, 0], [one | negative, 0]), [infinity, negative]);
 
         assert_eq!(power(format, [0, 0], [one, one]), [nan, nan]);
         assert_eq!(power(format, [infinity, 0], [two, 0]), [infinity, 0]);
 
-        assert_eq!(
-            power(format, [infinity | negative, 0], [half, 0]),
-            [0, infinity]
-        );
+        assert_eq!(power(format, [infinity | negative, 0], [half, 0]), [0, infinity]);
 
-        assert_eq!(
-            power(format, [infinity, 0], [one | negative, 0]),
-            [0, negative]
-        );
+        assert_eq!(power(format, [infinity, 0], [one | negative, 0]), [0, negative]);
 
         assert_eq!(power(format, [nan, 0], [two, 0]), [nan, nan]);
     }

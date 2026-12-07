@@ -6,8 +6,9 @@ impl ExecutionCondition {
     /// An established tag can rule out a component without observing its payload.
     pub(crate) fn excludes_component(&self, projection: bray_bound_tree::StorageProjection) -> bool {
         match projection {
-            bray_bound_tree::StorageProjection::ActiveUnionPayloadField { variant, .. } =>
-                self.known_variant().is_some_and(|active| active != variant),
+            bray_bound_tree::StorageProjection::ActiveUnionPayloadField { variant, .. } => {
+                self.known_variant().is_some_and(|active| active != variant)
+            }
             bray_bound_tree::StorageProjection::NullableValue => self.known_presence() == Some(false),
             _ => false,
         }
@@ -63,14 +64,18 @@ impl ExecutionCondition {
     /// Select only the retained tag from the actual current snapshot.
     pub(crate) fn discriminant(&self) -> Self {
         match self.kind() {
-            K::CapturedValue { value: contents, .. } | K::DeferredValue { value: contents, .. } | K::Observation { contents, .. } | K::Borrowed(contents)
+            K::CapturedValue { value: contents, .. }
+            | K::DeferredValue { value: contents, .. }
+            | K::Observation { contents, .. }
+            | K::Borrowed(contents)
             | K::Constructed(contents, _) => contents.discriminant(),
             K::Present(_) => Self::new(K::Present(Arc::new(Self::unknown()))),
             K::Tagged(variant, _) => Self::new(K::Tagged(*variant, Arc::new(Self::unknown()))),
             K::Literal(value) => match value.kind() {
                 bray_symbols::ConstantValueKind::NullableAbsent => self.clone(),
-                bray_symbols::ConstantValueKind::Union { variant, .. } =>
-                    Self::new(K::Tagged(*variant, Arc::new(Self::unknown()))),
+                bray_symbols::ConstantValueKind::Union { variant, .. } => {
+                    Self::new(K::Tagged(*variant, Arc::new(Self::unknown())))
+                }
                 _ => panic!("discriminant requires a nullable or union value: {self:?}"),
             },
             K::Discriminant(_) | K::Unknown => self.clone(),
@@ -111,18 +116,27 @@ impl ExecutionCondition {
         loop {
             match value.kind() {
                 K::Constructed(base, fields) => {
-                    tagged_layout |= fields.iter().any(|(projection, _)| matches!(*projection,
-                        bray_bound_tree::StorageProjection::NullableValue
-                            | bray_bound_tree::StorageProjection::ActiveUnionPayloadField { .. }));
+                    tagged_layout |= fields.iter().any(|(projection, _)| {
+                        matches!(
+                            *projection,
+                            bray_bound_tree::StorageProjection::NullableValue
+                                | bray_bound_tree::StorageProjection::ActiveUnionPayloadField { .. }
+                        )
+                    });
 
                     value = base;
                 }
-                K::CapturedValue { value: base, .. } | K::DeferredValue { value: base, .. }
+                K::CapturedValue { value: base, .. }
+                | K::DeferredValue { value: base, .. }
                 | K::Observation { contents: base, .. }
                 | K::Borrowed(base) => value = base,
                 K::Discriminant(_) | K::Present(_) | K::Tagged(_, _) => return true,
-                K::Literal(literal) => return matches!(literal.kind(), bray_symbols::ConstantValueKind::NullableAbsent
-                    | bray_symbols::ConstantValueKind::Union { .. }),
+                K::Literal(literal) => {
+                    return matches!(
+                        literal.kind(),
+                        bray_symbols::ConstantValueKind::NullableAbsent | bray_symbols::ConstantValueKind::Union { .. }
+                    );
+                }
                 K::Unknown => return false,
                 _ => return tagged_layout,
             }
@@ -135,7 +149,10 @@ impl ExecutionCondition {
         loop {
             match value.kind() {
                 K::Constructed(base, _) | K::Discriminant(base) => value = base,
-                K::CapturedValue { value: contents, .. } | K::DeferredValue { value: contents, .. } | K::Observation { contents, .. } | K::Borrowed(contents) => value = contents,
+                K::CapturedValue { value: contents, .. }
+                | K::DeferredValue { value: contents, .. }
+                | K::Observation { contents, .. }
+                | K::Borrowed(contents) => value = contents,
                 _ => return value,
             }
         }
@@ -144,12 +161,11 @@ impl ExecutionCondition {
     pub(crate) fn matches_variant(self, variant: bray_symbols::UnionVariantSymbolId) -> Self {
         match self.kind() {
             K::Unknown => self,
-            K::CapturedValue { value, .. } | K::DeferredValue { value, .. } | K::Borrowed(value) | K::Observation { contents: value, .. } => value.as_ref().clone().matches_variant(variant),
-            K::Literal(value)
-                if let bray_symbols::ConstantValueKind::Union {
-                    variant: active, ..
-                } = value.kind() =>
-            {
+            K::CapturedValue { value, .. }
+            | K::DeferredValue { value, .. }
+            | K::Borrowed(value)
+            | K::Observation { contents: value, .. } => value.as_ref().clone().matches_variant(variant),
+            K::Literal(value) if let bray_symbols::ConstantValueKind::Union { variant: active, .. } = value.kind() => {
                 Self::boolean(*active == variant)
             }
             K::Tagged(active, _) => Self::boolean(*active == variant),
@@ -163,7 +179,6 @@ impl ExecutionCondition {
             }
         }
     }
-
 }
 
 #[cfg(test)]
@@ -177,18 +192,22 @@ mod tests {
 
     #[test]
     fn only_tagged_inline_values_supply_discriminants() {
-        let integer = crate::test_support::semantic_values().intern_type(TypeData::ExactInteger {
-            bits: std::num::NonZeroU16::new(32).expect("nonzero integer width"),
-            signed: false,
-        }).expect("integer test type");
+        let integer = crate::test_support::semantic_values()
+            .intern_type(TypeData::ExactInteger {
+                bits: std::num::NonZeroU16::new(32).expect("nonzero integer width"),
+                signed: false,
+            })
+            .expect("integer test type");
 
         let scalar = ExecutionCondition::new(K::Literal(Arc::new(ConstantValueData::new(
-            integer, ConstantValueKind::Integer(IntegerConstant::from_u64(0)),
+            integer,
+            ConstantValueKind::Integer(IntegerConstant::from_u64(0)),
         ))));
 
-        let nullable = ExecutionCondition::constructed(ExecutionCondition::new(K::Result), [
-            (StorageProjection::NullableValue, scalar.clone()),
-        ].into());
+        let nullable = ExecutionCondition::constructed(
+            ExecutionCondition::new(K::Result),
+            [(StorageProjection::NullableValue, scalar.clone())].into(),
+        );
 
         assert!(!scalar.has_discriminant());
         assert!(nullable.has_discriminant());
@@ -196,15 +215,13 @@ mod tests {
 
     #[test]
     fn a_payload_write_retains_its_original_discriminant_at_a_join() {
-        let input = |ordinal| ExecutionCondition::new(K::Input(crate::ValueName::argument(
-            bray_symbols::SymbolOrdinal::new(ordinal),
-        )));
+        let input = |ordinal| {
+            ExecutionCondition::new(K::Input(crate::ValueName::argument(bray_symbols::SymbolOrdinal::new(ordinal))))
+        };
 
         let original = input(0);
 
-        let updated = original.with_component(
-            &[StorageProjection::NullableValue], ExecutionCondition::boolean(true),
-        );
+        let updated = original.with_component(&[StorageProjection::NullableValue], ExecutionCondition::boolean(true));
 
         assert_eq!(updated.common_retained_discriminant(&original), Some(original.discriminant()));
         assert_eq!(updated.common_retained_discriminant(&input(1)), None);

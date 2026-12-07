@@ -1,7 +1,5 @@
 use crate::compilation::binder::CompilationBindingContext;
-use crate::compilation::product::realization::names::{
-    binary_symbol_name, generated_instance_symbol_name,
-};
+use crate::compilation::product::realization::names::{binary_symbol_name, generated_instance_symbol_name};
 use crate::compilation::product::realization::support::source_backed_symbol_key;
 use crate::compilation::product::specialization::ConcreteCodegenInstance;
 use crate::compilation::{CodegenPreparationError, Compilation};
@@ -26,11 +24,7 @@ impl Compilation {
         let symbol = match instance.template() {
             // Compatibility metadata owns package identity beyond the semantic-key borrow.
             MirUnitKey::Bound(key) => {
-                return Ok(key
-                    .declared_owner()
-                    .package_identity()
-                    .unwrap_or(product_package)
-                    .clone());
+                return Ok(key.declared_owner().package_identity().unwrap_or(product_package).clone());
             }
             // Compatibility metadata owns package identity beyond the product-key borrow.
             MirUnitKey::ExecutableHost(product) => return Ok(product.package().clone()),
@@ -38,8 +32,9 @@ impl Compilation {
             MirUnitKey::GeneratedLifecycle(_) | MirUnitKey::Predicate(_) => {
                 return Ok(product_package.clone());
             }
-            MirUnitKey::ExternalCallable(definition)
-            | MirUnitKey::CompilerProvidedCallable(definition) => definition.symbol(),
+            MirUnitKey::ExternalCallable(definition) | MirUnitKey::CompilerProvidedCallable(definition) => {
+                definition.symbol()
+            }
             MirUnitKey::ImportedExecutable(key) => key.owner(),
             MirUnitKey::ExternalRuntimeDefault(symbol) => *symbol,
         };
@@ -50,10 +45,7 @@ impl Compilation {
             .symbol_key(symbol)
             .map_err(crate::compilation::binder::binding_query_error)?
             .ok_or_else(|| {
-                ProductQueryFailure::missing(
-                    ProductQueryContext::Symbol(symbol),
-                    ProductDataKind::SymbolKey,
-                )
+                ProductQueryFailure::missing(ProductQueryContext::Symbol(symbol), ProductDataKind::SymbolKey)
             })?;
 
         // Compatibility metadata owns package identity beyond the binder-binding_context borrow.
@@ -68,9 +60,7 @@ impl Compilation {
         realization: &ConcreteCodegenInstance,
         cancellation: &CancellationToken,
     ) -> Result<BinarySymbolName, CodegenPreparationError> {
-        if let Some(provider) =
-            self.codegen_runtime_default_provider(realization.key(), cancellation)?
-        {
+        if let Some(provider) = self.codegen_runtime_default_provider(realization.key(), cancellation)? {
             let binding_context = self.binding_context(cancellation)?;
             let provider = self.portable_codegen_symbol_key(&binding_context, provider)?;
             let mut hasher = StableDigestHasher::new();
@@ -89,8 +79,7 @@ impl Compilation {
 
         let binding_context = self.binding_context(cancellation)?;
 
-        let definition =
-            self.portable_codegen_symbol_key(&binding_context, callable.definition().symbol())?;
+        let definition = self.portable_codegen_symbol_key(&binding_context, callable.definition().symbol())?;
 
         let mut hasher = StableDigestHasher::new();
 
@@ -113,9 +102,7 @@ impl Compilation {
     ) -> Result<[u8; 32], CodegenPreparationError> {
         let Some(callable) = realization.callable_instance() else {
             let MirUnitKey::GeneratedLifecycle(key) = realization.key().template() else {
-                panic!(
-                    "cleanup backing belongs to a selected callable or generated lifecycle frame"
-                );
+                panic!("cleanup backing belongs to a selected callable or generated lifecycle frame");
             };
 
             assert_eq!(
@@ -134,8 +121,7 @@ impl Compilation {
 
         let binding_context = self.binding_context(cancellation)?;
 
-        let definition =
-            self.portable_codegen_symbol_key(&binding_context, callable.definition().symbol())?;
+        let definition = self.portable_codegen_symbol_key(&binding_context, callable.definition().symbol())?;
 
         let mut hasher = StableDigestHasher::new();
 
@@ -153,20 +139,17 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<Option<AnySymbolId>, CodegenPreparationError> {
         match instance.template() {
-            MirUnitKey::Bound(key)
-                if key.kind() == bray_bound_tree::BoundUnitKind::RuntimeDefault =>
-            {
-                self.symbol_graph()?
-                    .symbol_for_key(key.declared_owner())
-                    .map(Some)
-                    .ok_or_else(|| {
-                        ProductQueryFailure::missing(
-                            ProductQueryContext::SymbolKey(key.declared_owner().clone()),
-                            ProductDataKind::Symbol,
-                        )
-                        .into()
-                    })
-            }
+            MirUnitKey::Bound(key) if key.kind() == bray_bound_tree::BoundUnitKind::RuntimeDefault => self
+                .symbol_graph()?
+                .symbol_for_key(key.declared_owner())
+                .map(Some)
+                .ok_or_else(|| {
+                    ProductQueryFailure::missing(
+                        ProductQueryContext::SymbolKey(key.declared_owner().clone()),
+                        ProductDataKind::Symbol,
+                    )
+                    .into()
+                }),
             MirUnitKey::ImportedExecutable(provider) => {
                 let binding_context = self.binding_context(cancellation)?;
                 let provider = provider.owner();
@@ -195,10 +178,7 @@ impl Compilation {
             .symbol_key(symbol)
             .map_err(crate::compilation::binder::binding_query_error)?
             .ok_or_else(|| {
-                ProductQueryFailure::missing(
-                    ProductQueryContext::Symbol(symbol),
-                    ProductDataKind::SymbolKey,
-                )
+                ProductQueryFailure::missing(ProductQueryContext::Symbol(symbol), ProductDataKind::SymbolKey)
             })?;
 
         if source_backed_symbol_key(definition) {
@@ -209,10 +189,7 @@ impl Compilation {
                     symbol,
                 )
                 .map_err(|cause| {
-                    FactQueryError::from(ProductQueryFailure::ExternalSymbolIdentity {
-                        symbol,
-                        cause: Box::new(cause),
-                    })
+                    FactQueryError::from(ProductQueryFailure::ExternalSymbolIdentity { symbol, cause: Box::new(cause) })
                 })?,
             ))
         } else {

@@ -6,8 +6,8 @@ use bray_binder::BinderDependency;
 use bray_bound_tree::BoundUnitKey;
 use bray_codegen::CodegenConfiguration;
 use bray_declarations::{
-    DeclarationChunkResult, DeclarationTable, DeclarationTableResult,
-    discover_source_unit_declarations, merge_declaration_chunks,
+    DeclarationChunkResult, DeclarationTable, DeclarationTableResult, discover_source_unit_declarations,
+    merge_declaration_chunks,
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_parser::{SourceUnitSyntaxResult, SyntaxTreeResult, parse_source_unit};
@@ -16,16 +16,15 @@ use bray_symbols::{PackageIdentity, SemanticValueStore, SymbolGraph};
 use bray_syntax::SyntaxTree;
 
 use crate::fact::{
-    BoundUnitIdentityMap, CancellationToken, CompilationFactKey, FactCell, FactCellMap,
-    FactQueryError, FactRuntime, PublishedUnitResult, UnitQueryCache,
+    BoundUnitIdentityMap, CancellationToken, CompilationFactKey, FactCell, FactCellMap, FactQueryError, FactRuntime,
+    PublishedUnitResult, UnitQueryCache,
 };
 use crate::request::{CompilationRequest, DependencyInterfaceInput};
 
 use crate::compilation::binder::CompilationSymbolSemantics;
 use crate::compilation::load::{
     CompilationLoadError, SourceInputDiagnosticContext, duplicate_source_input_diagnostic,
-    missing_source_input_diagnostic, next_diagnostic_id, package_source_authority_diagnostic,
-    source_load_diagnostic,
+    missing_source_input_diagnostic, next_diagnostic_id, package_source_authority_diagnostic, source_load_diagnostic,
 };
 
 use super::{Compilation, CompilationState};
@@ -98,14 +97,10 @@ impl Compilation {
             .as_deref()
             .map(|profile| profile.start(crate::profile::ProfileOperation::CompilationLoad, None));
 
-        let standard_library =
-            standard_library_root.map(bray_standard_library::StandardLibraryResolver::new);
+        let standard_library = standard_library_root.map(bray_standard_library::StandardLibraryResolver::new);
 
         let discovery_failure = if let Some(resolver) = standard_library.as_ref() {
-            match DependencyInterfaceInput::for_standard_library(
-                resolver.clone(),
-                options.selected_target().clone(),
-            ) {
+            match DependencyInterfaceInput::for_standard_library(resolver.clone(), options.selected_target().clone()) {
                 Ok((input, native_inputs)) => {
                     native_implementations.extend(native_inputs);
 
@@ -118,8 +113,7 @@ impl Compilation {
                                 .cloned(),
                         );
                     } else if !dependency_interfaces.iter().any(|dependency| {
-                        dependency.package() == input.package()
-                            && dependency.product() == input.product()
+                        dependency.package() == input.package() && dependency.product() == input.product()
                     }) {
                         dependency_interfaces.push(input);
                     }
@@ -138,17 +132,13 @@ impl Compilation {
             None
         };
 
-        dependency_interfaces.sort_by(|left, right| {
-            (left.package(), left.product()).cmp(&(right.package(), right.product()))
-        });
+        dependency_interfaces
+            .sort_by(|left, right| (left.package(), left.product()).cmp(&(right.package(), right.product())));
 
-        let (sources, diagnostics) =
-            load_source_inputs(&package_identity, package_source_authority, source_inputs)?;
+        let (sources, diagnostics) = load_source_inputs(&package_identity, package_source_authority, source_inputs)?;
 
         let diagnostics = match discovery_failure {
-            Some(discovery_diagnostics) => {
-                DiagnosticBag::merged_all([&diagnostics, &discovery_diagnostics])
-            }
+            Some(discovery_diagnostics) => DiagnosticBag::merged_all([&diagnostics, &discovery_diagnostics]),
             None => diagnostics,
         };
 
@@ -178,11 +168,10 @@ impl Compilation {
         let selected_target = options.selected_target().clone();
 
         // The filtered view and compilation state retain the shared generated catalog.
-        let available_compiler_known_symbols = Arc::clone(&compiler_known_symbols)
-            .available_symbols(|rule| selected_target.supports(rule));
+        let available_compiler_known_symbols =
+            Arc::clone(&compiler_known_symbols).available_symbols(|rule| selected_target.supports(rule));
 
-        let selected_target =
-            crate::SelectedTargetContext::new(selected_target, available_compiler_known_symbols);
+        let selected_target = crate::SelectedTargetContext::new(selected_target, available_compiler_known_symbols);
 
         if let Some(span) = load_span {
             span.finish(crate::CompilationProfileOutcome::Completed);
@@ -306,59 +295,47 @@ impl Compilation {
 
         let cache = self.state.source_unit_syntax.get(source_id.to_index()?)?;
 
-        Some(self.evaluate_query(
-            CompilationFactKey::SourceUnitSyntax(source_id),
-            cache,
-            || {
-                let snapshot = self
-                    .source(source_id)
-                    .unwrap_or_else(|| panic!("source query cache should match source store"));
+        Some(self.evaluate_query(CompilationFactKey::SourceUnitSyntax(source_id), cache, || {
+            let snapshot = self
+                .source(source_id)
+                .unwrap_or_else(|| panic!("source query cache should match source store"));
 
-                let result = parse_source_unit(snapshot);
+            let result = parse_source_unit(snapshot);
 
-                if let Some(profile) = self.state.fact_runtime.profile() {
-                    let mut tokens = 0_u64;
+            if let Some(profile) = self.state.fact_runtime.profile() {
+                let mut tokens = 0_u64;
 
-                    bray_syntax::walk_source_unit(result.source_unit(), |event| {
-                        if matches!(event, bray_syntax::SyntaxWalkEvent::Token(_)) {
-                            tokens = tokens.saturating_add(1);
-                        }
+                bray_syntax::walk_source_unit(result.source_unit(), |event| {
+                    if matches!(event, bray_syntax::SyntaxWalkEvent::Token(_)) {
+                        tokens = tokens.saturating_add(1);
+                    }
 
-                        bray_syntax::SyntaxWalkControl::Continue
-                    });
+                    bray_syntax::SyntaxWalkControl::Continue
+                });
 
-                    profile.record_metric(crate::profile::ProfileMetricKind::SyntaxTokens, tokens);
-                }
+                profile.record_metric(crate::profile::ProfileMetricKind::SyntaxTokens, tokens);
+            }
 
-                result
-            },
-        ))
+            result
+        }))
     }
 
     /// Returns the syntax tree result for all loaded source units.
     pub fn syntax_tree_result(&self) -> &SyntaxTreeResult {
-        self.evaluate_frozen_query(
-            CompilationFactKey::SyntaxTree,
-            &self.state.syntax_tree_result,
-            || {
-                let source_ids = self
-                    .sources()
-                    .iter()
-                    .map(SourceSnapshot::source_id)
-                    .collect::<Vec<_>>();
+        self.evaluate_frozen_query(CompilationFactKey::SyntaxTree, &self.state.syntax_tree_result, || {
+            let source_ids = self.sources().iter().map(SourceSnapshot::source_id).collect::<Vec<_>>();
 
-                let source_units = self.map_queries(source_ids.len(), |index| {
-                    // Source stores and query caches share the loaded source count.
-                    // The whole-source syntax result owns the composed source units.
-                    match self.source_unit_syntax(source_ids[index]) {
-                        Some(result) => result.clone(),
-                        None => panic!("source unit query cache should match source store"),
-                    }
-                });
+            let source_units = self.map_queries(source_ids.len(), |index| {
+                // Source stores and query caches share the loaded source count.
+                // The whole-source syntax result owns the composed source units.
+                match self.source_unit_syntax(source_ids[index]) {
+                    Some(result) => result.clone(),
+                    None => panic!("source unit query cache should match source store"),
+                }
+            });
 
-                SyntaxTreeResult::from_source_unit_results(source_units)
-            },
-        )
+            SyntaxTreeResult::from_source_unit_results(source_units)
+        })
     }
 
     /// Returns the syntax tree for all loaded source units.
@@ -370,17 +347,13 @@ impl Compilation {
     pub fn declaration_chunk(&self, source_id: SourceId) -> Option<&DeclarationChunkResult> {
         let cache = self.state.declaration_chunks.get(source_id.to_index()?)?;
 
-        Some(self.evaluate_query(
-            CompilationFactKey::DeclarationChunk(source_id),
-            cache,
-            || {
-                let Some(syntax) = self.source_unit_syntax(source_id) else {
-                    panic!("declaration chunk cache should match source syntax cache");
-                };
+        Some(self.evaluate_query(CompilationFactKey::DeclarationChunk(source_id), cache, || {
+            let Some(syntax) = self.source_unit_syntax(source_id) else {
+                panic!("declaration chunk cache should match source syntax cache");
+            };
 
-                discover_source_unit_declarations(syntax.source_unit())
-            },
-        ))
+            discover_source_unit_declarations(syntax.source_unit())
+        }))
     }
 
     /// Returns the merged declaration-discovery result for this compilation.
@@ -389,11 +362,7 @@ impl Compilation {
             CompilationFactKey::DeclarationTable,
             &self.state.declaration_table_result,
             || {
-                let source_ids = self
-                    .sources()
-                    .iter()
-                    .map(SourceSnapshot::source_id)
-                    .collect::<Vec<_>>();
+                let source_ids = self.sources().iter().map(SourceSnapshot::source_id).collect::<Vec<_>>();
 
                 let chunks = self.map_queries(source_ids.len(), |index| {
                     match self.declaration_chunk(source_ids[index]) {
@@ -443,29 +412,23 @@ impl Compilation {
 
     /// Returns the compilation-wide symbol graph.
     pub fn symbol_graph(&self) -> Result<&SymbolGraph, FactQueryError> {
-        self.evaluate_frozen_query(
-            CompilationFactKey::SymbolGraph,
-            &self.state.symbol_graph,
-            || {
-                let provider = Arc::clone(self.compiler_known_provider());
+        self.evaluate_frozen_query(CompilationFactKey::SymbolGraph, &self.state.symbol_graph, || {
+            let provider = Arc::clone(self.compiler_known_provider());
 
-                // The graph owns the Arc-backed package identity after compilation retains its input.
-                SymbolGraph::build_source_with_provider(
-                    self.package_identity().clone(),
-                    self.product_source_graph()?.declarations(),
-                    self.syntax_tree(),
-                    provider,
-                )
-                .map_err(FactQueryError::from)
-            },
-        )
+            // The graph owns the Arc-backed package identity after compilation retains its input.
+            SymbolGraph::build_source_with_provider(
+                self.package_identity().clone(),
+                self.product_source_graph()?.declarations(),
+                self.syntax_tree(),
+                provider,
+            )
+            .map_err(FactQueryError::from)
+        })
         .as_ref()
         .map_err(Clone::clone)
     }
 
-    pub(in crate::compilation) fn discovery_symbol_graph(
-        &self,
-    ) -> Result<&SymbolGraph, FactQueryError> {
+    pub(in crate::compilation) fn discovery_symbol_graph(&self) -> Result<&SymbolGraph, FactQueryError> {
         self.evaluate_frozen_query(
             CompilationFactKey::DiscoverySymbolGraph,
             &self.state.discovery_symbol_graph,
@@ -519,12 +482,7 @@ impl Compilation {
     {
         crate::compilation::boundary::expect_uncancelled_query(
             "evaluate_query",
-            cache.get_or_compute(
-                &self.state.fact_runtime,
-                key,
-                &self.state.cancellation,
-                || Ok(compute()),
-            ),
+            cache.get_or_compute(&self.state.fact_runtime, key, &self.state.cancellation, || Ok(compute())),
         )
     }
 
@@ -541,9 +499,7 @@ impl Compilation {
             self.state
                 .fact_runtime
                 .record_frozen_fact(&key)
-                .unwrap_or_else(|error| {
-                    panic!("frozen compilation dependency tracking must succeed: {error:?}")
-                });
+                .unwrap_or_else(|error| panic!("frozen compilation dependency tracking must succeed: {error:?}"));
 
             return value;
         }
@@ -570,10 +526,7 @@ impl Compilation {
         semantic_key: CompilationFactKey,
         key: BoundUnitKey,
         cancellation: &CancellationToken,
-        compute: impl FnOnce(
-            &CancellationToken,
-        )
-            -> Result<(DiagnosticResult<T>, Box<[BinderDependency]>), FactQueryError>
+        compute: impl FnOnce(&CancellationToken) -> Result<(DiagnosticResult<T>, Box<[BinderDependency]>), FactQueryError>
         + Send,
     ) -> Result<Arc<PublishedUnitResult<T>>, FactQueryError>
     where
@@ -595,23 +548,13 @@ impl Compilation {
         key: BoundUnitKey,
         cancellation: &CancellationToken,
         priority: crate::QueryPriority,
-        compute: impl FnOnce(
-            &CancellationToken,
-        )
-            -> Result<(DiagnosticResult<T>, Box<[BinderDependency]>), FactQueryError>
+        compute: impl FnOnce(&CancellationToken) -> Result<(DiagnosticResult<T>, Box<[BinderDependency]>), FactQueryError>
         + Send,
     ) -> Result<Arc<PublishedUnitResult<T>>, FactQueryError>
     where
         T: std::hash::Hash + Send + Sync + 'static,
     {
-        cache.get_or_compute_with_priority(
-            &self.state.fact_runtime,
-            cancellation,
-            priority,
-            semantic_key,
-            key,
-            compute,
-        )
+        cache.get_or_compute_with_priority(&self.state.fact_runtime, cancellation, priority, semantic_key, key, compute)
     }
 }
 
@@ -633,15 +576,12 @@ fn load_source_inputs(
     }
 
     if source_inputs.is_empty() {
-        diagnostics.add(missing_source_input_diagnostic(next_diagnostic_id(
-            &diagnostics,
-        )?));
+        diagnostics.add(missing_source_input_diagnostic(next_diagnostic_id(&diagnostics)?));
     }
 
     for (source_index, source_input) in (0_u64..).zip(source_inputs) {
         // Preserve request metadata so source-load diagnostics can identify the input.
-        let diagnostic_context =
-            SourceInputDiagnosticContext::from_input(source_index, &source_input);
+        let diagnostic_context = SourceInputDiagnosticContext::from_input(source_index, &source_input);
 
         if !source_identities.insert(source_input.identity()) {
             diagnostics.add(duplicate_source_input_diagnostic(
@@ -707,24 +647,20 @@ mod tests {
     use bray_compiler_known::CompilerKnownDeclarationKey;
     use bray_declarations::{DeclarationKind, ModulePath};
     use bray_diagnostics::{
-        DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticId, DiagnosticKind,
-        DiagnosticNote, DiagnosticNoteKind, DiagnosticSourceInput, DiagnosticSourceInputOrigin,
-        SeverityKind,
+        DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticId, DiagnosticKind, DiagnosticNote,
+        DiagnosticNoteKind, DiagnosticSourceInput, DiagnosticSourceInputOrigin, SeverityKind,
     };
     use bray_source::{
-        SourceId, SourceIdentity, SourceInput, SourceInputKind, SourceOriginKind, SourceVersion,
-        TextSize,
+        SourceId, SourceIdentity, SourceInput, SourceInputKind, SourceOriginKind, SourceVersion, TextSize,
     };
-    use bray_symbols::{
-        FunctionSymbolId, PackageIdentity, StructSymbolId, SymbolGraph, SymbolOrigin,
-    };
+    use bray_symbols::{FunctionSymbolId, PackageIdentity, StructSymbolId, SymbolGraph, SymbolOrigin};
     use bray_syntax::SourceSyntaxNode;
 
     use crate::fact::{CompilationFactKey, CompilationInputKey};
     use crate::request::{CompilationOptions, CompilationRequest};
     use crate::test_support::{
-        diagnostic_kinds, package_identity, source_callable_body_key,
-        source_callable_body_key_from_symbols, source_input,
+        diagnostic_kinds, package_identity, source_callable_body_key, source_callable_body_key_from_symbols,
+        source_input,
     };
     use crate::worker::WorkerBudget;
 
@@ -732,11 +668,10 @@ mod tests {
 
     #[test]
     fn empty_compilation_requests_produce_diagnostics() {
-        let compilation =
-            match Compilation::load(CompilationRequest::new(package_identity(), Vec::new())) {
-                Ok(compilation) => compilation,
-                Err(error) => panic!("empty requests should load with diagnostics: {error:?}"),
-            };
+        let compilation = match Compilation::load(CompilationRequest::new(package_identity(), Vec::new())) {
+            Ok(compilation) => compilation,
+            Err(error) => panic!("empty requests should load with diagnostics: {error:?}"),
+        };
 
         let diagnostic = bray_testing::single_diagnostic(compilation.source_diagnostics());
 
@@ -766,8 +701,7 @@ mod tests {
         let standard_library = PackageIdentity::try_new("std")
             .unwrap_or_else(|| panic!("standard library package identity must be valid"));
 
-        let ordinary_request =
-            CompilationRequest::new(standard_library, vec![source_input("module std;", 0)]);
+        let ordinary_request = CompilationRequest::new(standard_library, vec![source_input("module std;", 0)]);
 
         let ordinary = Compilation::load(ordinary_request)
             .unwrap_or_else(|error| panic!("ordinary request should load: {error:?}"));
@@ -780,20 +714,17 @@ mod tests {
         let standard_library = PackageIdentity::try_new("std")
             .unwrap_or_else(|| panic!("standard library package identity must be valid"));
 
-        let standard_library_request =
-            CompilationRequest::new(standard_library, vec![source_input("module std;", 0)])
-                .with_standard_library_source_authority();
+        let standard_library_request = CompilationRequest::new(standard_library, vec![source_input("module std;", 0)])
+            .with_standard_library_source_authority();
 
         let authorized = Compilation::load(standard_library_request)
             .unwrap_or_else(|error| panic!("authorized request should load: {error:?}"));
 
         assert!(authorized.source_diagnostics().is_empty());
 
-        let invalid_authority = CompilationRequest::new(
-            package_identity(),
-            vec![source_input("module application;", 0)],
-        )
-        .with_standard_library_source_authority();
+        let invalid_authority =
+            CompilationRequest::new(package_identity(), vec![source_input("module application;", 0)])
+                .with_standard_library_source_authority();
 
         let invalid = Compilation::load(invalid_authority)
             .unwrap_or_else(|error| panic!("invalid authority request should load: {error:?}"));
@@ -843,15 +774,9 @@ mod tests {
         assert!(compilation.source_diagnostics().is_empty());
         assert!(!compilation.is_empty());
 
-        assert_eq!(
-            compilation.source_text(SourceId::new(0)),
-            Some("module first\n")
-        );
+        assert_eq!(compilation.source_text(SourceId::new(0)), Some("module first\n"));
 
-        assert_eq!(
-            compilation.source_text(SourceId::new(1)),
-            Some("module second\n")
-        );
+        assert_eq!(compilation.source_text(SourceId::new(1)), Some("module second\n"));
 
         let first = match compilation.source(SourceId::new(0)) {
             Some(snapshot) => snapshot,
@@ -866,11 +791,10 @@ mod tests {
 
     #[test]
     fn load_diagnostics_do_not_include_syntax_diagnostics() {
-        let compilation =
-            match Compilation::load_sources(package_identity(), vec![source_input("$", 0)]) {
-                Ok(compilation) => compilation,
-                Err(error) => panic!("source-only compilation should load: {error:?}"),
-            };
+        let compilation = match Compilation::load_sources(package_identity(), vec![source_input("$", 0)]) {
+            Ok(compilation) => compilation,
+            Err(error) => panic!("source-only compilation should load: {error:?}"),
+        };
 
         assert!(compilation.source_diagnostics().is_empty());
 
@@ -912,20 +836,13 @@ mod tests {
             DiagnosticKind::SyntaxInvalidDirectiveTarget,
         );
 
-        bray_testing::assert_goal_state_diagnostic_kind(
-            &invalid_target,
-            DiagnosticKind::SyntaxInvalidDirectiveTarget,
-        );
+        bray_testing::assert_goal_state_diagnostic_kind(&invalid_target, DiagnosticKind::SyntaxInvalidDirectiveTarget);
     }
 
     #[test]
     fn check_diagnostics_request_syntax_and_declaration_semantics() {
-        let invalid_utf8 = SourceInput::file_bytes(
-            SourceIdentity::new(20),
-            "bad-utf8.bray",
-            SourceVersion::new(0),
-            vec![0xff],
-        );
+        let invalid_utf8 =
+            SourceInput::file_bytes(SourceIdentity::new(20), "bad-utf8.bray", SourceVersion::new(0), vec![0xff]);
 
         let compilation = match Compilation::load(CompilationRequest::new(
             package_identity(),
@@ -956,17 +873,9 @@ mod tests {
 
     #[test]
     fn compilations_store_utf8_source_load_diagnostics() {
-        let invalid = SourceInput::file_bytes(
-            SourceIdentity::new(10),
-            "bad.bray",
-            SourceVersion::new(0),
-            vec![0xff],
-        );
+        let invalid = SourceInput::file_bytes(SourceIdentity::new(10), "bad.bray", SourceVersion::new(0), vec![0xff]);
 
-        let compilation = match Compilation::load_sources(
-            package_identity(),
-            vec![source_input("valid", 0), invalid],
-        ) {
+        let compilation = match Compilation::load_sources(package_identity(), vec![source_input("valid", 0), invalid]) {
             Ok(compilation) => compilation,
             Err(error) => panic!("invalid UTF-8 should become a diagnostic: {error:?}"),
         };
@@ -987,14 +896,8 @@ mod tests {
         assert_eq!(
             diagnostic.args(),
             &[
-                DiagnosticArg::new(
-                    DiagnosticArgName::TextOffset,
-                    DiagnosticArgValue::TextOffset(TextSize::ZERO)
-                ),
-                DiagnosticArg::new(
-                    DiagnosticArgName::ByteCount,
-                    DiagnosticArgValue::ByteCount(1)
-                ),
+                DiagnosticArg::new(DiagnosticArgName::TextOffset, DiagnosticArgValue::TextOffset(TextSize::ZERO)),
+                DiagnosticArg::new(DiagnosticArgName::ByteCount, DiagnosticArgValue::ByteCount(1)),
                 DiagnosticArg::new(
                     DiagnosticArgName::SourceInput,
                     DiagnosticArgValue::SourceInput(DiagnosticSourceInput::new(
@@ -1008,20 +911,13 @@ mod tests {
 
         assert_eq!(diagnostic.notes().len(), 1);
 
-        bray_testing::assert_goal_state_diagnostic_kind(
-            diagnostics,
-            DiagnosticKind::SourceInvalidUtf8,
-        );
+        bray_testing::assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::SourceInvalidUtf8);
     }
 
     #[test]
     fn compilations_reject_duplicate_logical_source_inputs() {
-        let first = SourceInput::virtual_text(
-            SourceIdentity::new(10),
-            "first.bray",
-            SourceVersion::new(1),
-            "module first;",
-        );
+        let first =
+            SourceInput::virtual_text(SourceIdentity::new(10), "first.bray", SourceVersion::new(1), "module first;");
 
         let duplicate = SourceInput::virtual_text(
             SourceIdentity::new(10),
@@ -1031,18 +927,13 @@ mod tests {
         );
 
         let compilation = Compilation::load_sources(package_identity(), vec![first, duplicate])
-            .unwrap_or_else(|error| {
-                panic!("duplicate source input must become a diagnostic: {error:?}")
-            });
+            .unwrap_or_else(|error| panic!("duplicate source input must become a diagnostic: {error:?}"));
 
         assert_eq!(compilation.source_count(), 1);
 
         let diagnostic = bray_testing::single_diagnostic(compilation.source_diagnostics());
 
-        assert_eq!(
-            diagnostic.kind(),
-            DiagnosticKind::RequestDuplicateSourceInput
-        );
+        assert_eq!(diagnostic.kind(), DiagnosticKind::RequestDuplicateSourceInput);
 
         assert_eq!(
             diagnostic.args(),
@@ -1061,11 +952,10 @@ mod tests {
 
     #[test]
     fn check_diagnostics_are_cached() {
-        let compilation =
-            match Compilation::load_sources(package_identity(), vec![source_input("$", 0)]) {
-                Ok(compilation) => compilation,
-                Err(error) => panic!("test compilation should load: {error:?}"),
-            };
+        let compilation = match Compilation::load_sources(package_identity(), vec![source_input("$", 0)]) {
+            Ok(compilation) => compilation,
+            Err(error) => panic!("test compilation should load: {error:?}"),
+        };
 
         let first = compilation.check_diagnostics();
         let second = compilation.check_diagnostics();
@@ -1075,10 +965,7 @@ mod tests {
 
     #[test]
     fn selected_targets_are_snapshot_inputs_without_requesting_source_queries() {
-        let compilation = match Compilation::load_sources(
-            package_identity(),
-            vec![source_input("module app;", 0)],
-        ) {
+        let compilation = match Compilation::load_sources(package_identity(), vec![source_input("module app;", 0)]) {
             Ok(compilation) => compilation,
             Err(error) => panic!("test compilation should load: {error:?}"),
         };
@@ -1091,14 +978,7 @@ mod tests {
 
         assert!(std::ptr::eq(first, second));
 
-        assert_eq!(
-            compilation
-                .selected_target()
-                .target()
-                .integer_width_bits()
-                .get(),
-            64
-        );
+        assert_eq!(compilation.selected_target().target().integer_width_bits().get(), 64);
 
         assert!(compilation.state.syntax_tree_result.get().is_none());
         assert!(compilation.state.declaration_table_result.get().is_none());
@@ -1108,10 +988,7 @@ mod tests {
             Err(error) => panic!("test symbol graph must build: {error:?}"),
         };
 
-        assert!(std::ptr::eq(
-            first.provider(),
-            graph.compiler_known_provider()
-        ));
+        assert!(std::ptr::eq(first.provider(), graph.compiler_known_provider()));
 
         assert!(first.provider().declaration_symbols().len() > first.declarations().len());
 
@@ -1121,10 +998,7 @@ mod tests {
             "TargetComplex32",
             "TargetComplex256",
         ] {
-            assert_eq!(
-                first.declaration_symbol::<StructSymbolId>(&declaration_key(key)),
-                None
-            );
+            assert_eq!(first.declaration_symbol::<StructSymbolId>(&declaration_key(key)), None);
         }
 
         assert!(
@@ -1136,10 +1010,7 @@ mod tests {
 
     #[test]
     fn concurrent_selected_target_requests_share_one_immutable_context() {
-        let compilation = match Compilation::load_sources(
-            package_identity(),
-            vec![source_input("module app;", 0)],
-        ) {
+        let compilation = match Compilation::load_sources(package_identity(), vec![source_input("module app;", 0)]) {
             Ok(compilation) => compilation,
             Err(error) => panic!("test compilation should load: {error:?}"),
         };
@@ -1188,21 +1059,16 @@ mod tests {
                 .provider()
                 .declaration_symbols()
                 .len(),
-            real16
-                .available_compiler_known_symbols()
-                .provider()
-                .declaration_symbols()
-                .len()
+            real16.available_compiler_known_symbols().provider().declaration_symbols().len()
         );
     }
 
     #[test]
     fn source_unit_syntax_is_cached_by_source_id() {
-        let compilation =
-            match Compilation::load_sources(package_identity(), vec![source_input("$", 0)]) {
-                Ok(compilation) => compilation,
-                Err(error) => panic!("test compilation should load: {error:?}"),
-            };
+        let compilation = match Compilation::load_sources(package_identity(), vec![source_input("$", 0)]) {
+            Ok(compilation) => compilation,
+            Err(error) => panic!("test compilation should load: {error:?}"),
+        };
 
         let first_syntax = match compilation.source_unit_syntax(SourceId::new(0)) {
             Some(result) => result,
@@ -1221,33 +1087,18 @@ mod tests {
     fn declaration_chunks_are_lazy_and_cached_by_source_id() {
         let compilation = declaration_compilation();
 
-        let [first_syntax_cache, second_syntax_cache] =
-            compilation.state.source_unit_syntax.as_slice()
-        else {
+        let [first_syntax_cache, second_syntax_cache] = compilation.state.source_unit_syntax.as_slice() else {
             panic!("expected two source-unit syntax caches");
         };
 
-        let [first_declaration_cache, second_declaration_cache] =
-            compilation.state.declaration_chunks.as_slice()
+        let [first_declaration_cache, second_declaration_cache] = compilation.state.declaration_chunks.as_slice()
         else {
             panic!("expected two declaration chunk caches");
         };
 
-        assert!(
-            compilation
-                .state
-                .source_unit_syntax
-                .iter()
-                .all(|cache| cache.get().is_none())
-        );
+        assert!(compilation.state.source_unit_syntax.iter().all(|cache| cache.get().is_none()));
 
-        assert!(
-            compilation
-                .state
-                .declaration_chunks
-                .iter()
-                .all(|cache| cache.get().is_none())
-        );
+        assert!(compilation.state.declaration_chunks.iter().all(|cache| cache.get().is_none()));
 
         assert!(compilation.state.declaration_table_result.get().is_none());
 
@@ -1295,13 +1146,7 @@ mod tests {
         assert!(std::ptr::eq(first, second));
         assert!(first.diagnostics().is_empty());
 
-        assert!(
-            compilation
-                .state
-                .declaration_chunks
-                .iter()
-                .all(|cache| cache.get().is_some())
-        );
+        assert!(compilation.state.declaration_chunks.iter().all(|cache| cache.get().is_some()));
 
         assert!(compilation.state.check_diagnostics.get().is_none());
 
@@ -1321,10 +1166,7 @@ mod tests {
 
         assert!(std::ptr::eq(first.table(), compilation.declaration_table()));
 
-        assert!(std::ptr::eq(
-            first.diagnostics(),
-            compilation.declaration_diagnostics()
-        ));
+        assert!(std::ptr::eq(first.diagnostics(), compilation.declaration_diagnostics()));
 
         let module = match first.table().module_container(&ModulePath::new(["core"])) {
             Some(module) => module,
@@ -1467,23 +1309,16 @@ mod tests {
 
         let foreign_key = source_callable_body_key_from_symbols(&compilation, &foreign_symbols);
 
-        let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            compilation.control_flow(foreign_key.clone())
-        }))
-        .expect_err("compiler invariant must panic");
+        let panic =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| compilation.control_flow(foreign_key.clone())))
+                .expect_err("compiler invariant must panic");
 
         let message = bray_testing::panic_payload_text(panic.as_ref());
 
         assert!(message.contains("SymbolKey"));
         assert!(message.contains("foreign.package"));
 
-        assert_eq!(
-            compilation
-                .state
-                .checked_control_flow
-                .is_published(&foreign_key),
-            Ok(false)
-        );
+        assert_eq!(compilation.state.checked_control_flow.is_published(&foreign_key), Ok(false));
 
         let local_key = source_callable_body_key(&compilation);
         let local = compilation.control_flow(local_key);
@@ -1527,17 +1362,9 @@ mod tests {
 
     #[test]
     fn check_diagnostics_merge_available_phase_diagnostics() {
-        let invalid = SourceInput::file_bytes(
-            SourceIdentity::new(11),
-            "bad.bray",
-            SourceVersion::new(0),
-            vec![0xff],
-        );
+        let invalid = SourceInput::file_bytes(SourceIdentity::new(11), "bad.bray", SourceVersion::new(0), vec![0xff]);
 
-        let compilation = match Compilation::load_sources(
-            package_identity(),
-            vec![source_input("$", 0), invalid],
-        ) {
+        let compilation = match Compilation::load_sources(package_identity(), vec![source_input("$", 0), invalid]) {
             Ok(compilation) => compilation,
             Err(error) => panic!("invalid UTF-8 should become a diagnostic: {error:?}"),
         };
@@ -1596,13 +1423,7 @@ mod tests {
     }
 
     fn unit_identity_compilation() -> Compilation {
-        let source = concat!(
-            "module app;\n",
-            "const size: i32 = 1;\n",
-            "func main()\n",
-            "{\n",
-            "}\n",
-        );
+        let source = concat!("module app;\n", "const size: i32 = 1;\n", "func main()\n", "{\n", "}\n",);
 
         match Compilation::load_sources(package_identity(), vec![source_input(source, 0)]) {
             Ok(compilation) => compilation,
@@ -1690,17 +1511,10 @@ mod tests {
 
         let target = crate::SelectedTarget::new(profile, baseline.runtime_abi());
 
-        let options = CompilationOptions::new(
-            WorkerBudget::serial(),
-            bray_symbols::ProductKind::Library,
-            target,
-        );
+        let options = CompilationOptions::new(WorkerBudget::serial(), bray_symbols::ProductKind::Library, target);
 
-        let request = CompilationRequest::with_options(
-            package_identity(),
-            vec![source_input("module app;", 0)],
-            options,
-        );
+        let request =
+            CompilationRequest::with_options(package_identity(), vec![source_input("module app;", 0)], options);
 
         match Compilation::load(request) {
             Ok(compilation) => compilation,

@@ -16,7 +16,9 @@ pub(in crate::execution_guarantees) struct AssumedFacts {
 }
 
 impl AssumedFacts {
-    fn is_empty(&self) -> bool { self.premises.is_empty() && self.bounds.is_empty() }
+    fn is_empty(&self) -> bool {
+        self.premises.is_empty() && self.bounds.is_empty()
+    }
 }
 
 /// Shared evidence snapshots detach only when their established conditions change.
@@ -35,24 +37,39 @@ impl Default for ExecutionAssumptions {
 impl std::ops::Deref for ExecutionAssumptions {
     type Target = BTreeSet<Fact>;
 
-    fn deref(&self) -> &Self::Target { &self.0.premises }
+    fn deref(&self) -> &Self::Target {
+        &self.0.premises
+    }
 }
 
 impl ExecutionAssumptions {
-    pub(in crate::execution_guarantees) fn snapshot(&self) -> &Arc<AssumedFacts> { &self.0 }
+    pub(in crate::execution_guarantees) fn snapshot(&self) -> &Arc<AssumedFacts> {
+        &self.0
+    }
 
     /// What the size limit adds to trusted evidence.
-    pub(crate) fn bounds(&self) -> &BTreeSet<Fact> { &self.0.bounds }
+    pub(crate) fn bounds(&self) -> &BTreeSet<Fact> {
+        &self.0.bounds
+    }
 
     #[cfg(test)]
-    pub(crate) fn shares_storage(&self, other: &Self) -> bool { Arc::ptr_eq(&self.0, &other.0) }
+    pub(crate) fn shares_storage(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
 
     #[cfg(test)]
-    pub(crate) fn clear(&mut self) { *self = Self::default(); }
+    pub(crate) fn clear(&mut self) {
+        *self = Self::default();
+    }
 
     pub(crate) fn insert(&mut self, condition: Fact) -> bool {
-        if let Some(facts) = Arc::get_mut(&mut self.0) { return facts.premises.insert(condition); }
-        if self.0.premises.contains(&condition) { return false; }
+        if let Some(facts) = Arc::get_mut(&mut self.0) {
+            return facts.premises.insert(condition);
+        }
+
+        if self.0.premises.contains(&condition) {
+            return false;
+        }
 
         Arc::make_mut(&mut self.0).premises.insert(condition)
     }
@@ -61,7 +78,9 @@ impl ExecutionAssumptions {
     pub(crate) fn insert_bound(&mut self, bound: ExecutionCondition) {
         let bound = (bound, true);
 
-        if !self.0.bounds.contains(&bound) { Arc::make_mut(&mut self.0).bounds.insert(bound); }
+        if !self.0.bounds.contains(&bound) {
+            Arc::make_mut(&mut self.0).bounds.insert(bound);
+        }
     }
 
     /// Extends a proof context without copying an already sufficient snapshot.
@@ -97,16 +116,25 @@ impl ExecutionAssumptions {
         let removed = [&self.0.premises, &self.0.bounds]
             .map(|facts| facts.iter().filter(|fact| !keep(fact)).cloned().collect::<Vec<_>>());
 
-        if removed.iter().all(Vec::is_empty) { return; }
+        if removed.iter().all(Vec::is_empty) {
+            return;
+        }
 
         let facts = Arc::make_mut(&mut self.0);
 
         let [premises, bounds] = removed;
 
-        for fact in premises { facts.premises.remove(&fact); }
-        for fact in bounds { facts.bounds.remove(&fact); }
+        for fact in premises {
+            facts.premises.remove(&fact);
+        }
 
-        if facts.is_empty() { *self = Self::default(); }
+        for fact in bounds {
+            facts.bounds.remove(&fact);
+        }
+
+        if facts.is_empty() {
+            *self = Self::default();
+        }
     }
 }
 
@@ -115,24 +143,37 @@ impl ExecutionAssumptions {
     /// A fact whose condition keeps its name and establishes only itself stays,
     /// so a rename that changes no fact keeps the snapshot.
     pub(crate) fn rename(&mut self, rename: impl Fn(&ExecutionCondition) -> ExecutionCondition) {
-        let moved = [&self.0.premises, &self.0.bounds].map(|facts| facts.iter().filter_map(|(condition, holds)| {
-            let renamed = rename(condition);
+        let moved = [&self.0.premises, &self.0.bounds].map(|facts| {
+            facts
+                .iter()
+                .filter_map(|(condition, holds)| {
+                    let renamed = rename(condition);
 
-            (renamed != *condition || !condition.assumes_only_itself(*holds))
-                .then(|| ((condition.clone(), *holds), renamed))
-        }).collect::<Vec<_>>());
+                    (renamed != *condition || !condition.assumes_only_itself(*holds))
+                        .then(|| ((condition.clone(), *holds), renamed))
+                })
+                .collect::<Vec<_>>()
+        });
 
-        if moved.iter().all(Vec::is_empty) { return; }
+        if moved.iter().all(Vec::is_empty) {
+            return;
+        }
 
         let facts = Arc::make_mut(&mut self.0);
 
         for (moved, facts) in moved.into_iter().zip([&mut facts.premises, &mut facts.bounds]) {
-            for (fact, _) in &moved { facts.remove(fact); }
+            for (fact, _) in &moved {
+                facts.remove(fact);
+            }
 
-            for ((_, holds), renamed) in moved { renamed.assume(holds, facts); }
+            for ((_, holds), renamed) in moved {
+                renamed.assume(holds, facts);
+            }
         }
 
-        if facts.is_empty() { *self = Self::default(); }
+        if facts.is_empty() {
+            *self = Self::default();
+        }
     }
 
     /// Maps the condition of every fact. A bound stays a bound.
@@ -141,32 +182,56 @@ impl ExecutionAssumptions {
         map: &mut impl FnMut(&ExecutionCondition) -> Result<ExecutionCondition, E>,
     ) -> Result<Self, E> {
         let mut mapped = |facts: &BTreeSet<Fact>| {
-            facts.iter().map(|(condition, holds)| Ok((map(condition)?, *holds))).collect::<Result<BTreeSet<_>, E>>()
+            facts
+                .iter()
+                .map(|(condition, holds)| Ok((map(condition)?, *holds)))
+                .collect::<Result<BTreeSet<_>, E>>()
         };
 
-        let facts = AssumedFacts { premises: mapped(&self.0.premises)?, bounds: mapped(&self.0.bounds)? };
+        let facts = AssumedFacts {
+            premises: mapped(&self.0.premises)?,
+            bounds: mapped(&self.0.bounds)?,
+        };
 
-        Ok(if facts.is_empty() { Self::default() } else { Self(Arc::new(facts)) })
+        Ok(if facts.is_empty() {
+            Self::default()
+        } else {
+            Self(Arc::new(facts))
+        })
     }
 
     /// Keeps only facts that the other snapshot also holds and reports whether any changed. A fact stays a bound only
     /// where both snapshots have it as one. A premise on either side stays a premise, so its guard stays too.
     pub(crate) fn intersect_with(&mut self, other: &Self) -> bool {
-        if Arc::ptr_eq(&self.0, &other.0) { return false; }
+        if Arc::ptr_eq(&self.0, &other.0) {
+            return false;
+        }
 
         let holds = |facts: &AssumedFacts, fact: &Fact| facts.premises.contains(fact) || facts.bounds.contains(fact);
 
         let joined = AssumedFacts {
-            premises: self.0.premises.iter().chain(&self.0.bounds).chain(&other.0.premises)
+            premises: self
+                .0
+                .premises
+                .iter()
+                .chain(&self.0.bounds)
+                .chain(&other.0.premises)
                 .filter(|fact| holds(&self.0, fact) && holds(&other.0, fact))
                 .filter(|fact| self.0.premises.contains(*fact) || other.0.premises.contains(*fact))
-                .cloned().collect(),
+                .cloned()
+                .collect(),
             bounds: self.0.bounds.intersection(&other.0.bounds).cloned().collect(),
         };
 
-        if joined == *self.0 { return false; }
+        if joined == *self.0 {
+            return false;
+        }
 
-        *self = if joined.is_empty() { Self::default() } else { Self(Arc::new(joined)) };
+        *self = if joined.is_empty() {
+            Self::default()
+        } else {
+            Self(Arc::new(joined))
+        };
 
         true
     }
@@ -174,7 +239,9 @@ impl ExecutionAssumptions {
 
 impl Extend<(ExecutionCondition, bool)> for ExecutionAssumptions {
     fn extend<T: IntoIterator<Item = (ExecutionCondition, bool)>>(&mut self, conditions: T) {
-        for condition in conditions { self.insert(condition); }
+        for condition in conditions {
+            self.insert(condition);
+        }
     }
 }
 
@@ -189,7 +256,9 @@ impl From<BTreeSet<(ExecutionCondition, bool)>> for ExecutionAssumptions {
 }
 
 impl<const N: usize> From<[(ExecutionCondition, bool); N]> for ExecutionAssumptions {
-    fn from(conditions: [(ExecutionCondition, bool); N]) -> Self { BTreeSet::from(conditions).into() }
+    fn from(conditions: [(ExecutionCondition, bool); N]) -> Self {
+        BTreeSet::from(conditions).into()
+    }
 }
 
 impl FromIterator<(ExecutionCondition, bool)> for ExecutionAssumptions {
@@ -202,7 +271,9 @@ impl<'a> IntoIterator for &'a ExecutionAssumptions {
     type Item = &'a (ExecutionCondition, bool);
     type IntoIter = std::collections::btree_set::Iter<'a, (ExecutionCondition, bool)>;
 
-    fn into_iter(self) -> Self::IntoIter { self.0.premises.iter() }
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.premises.iter()
+    }
 }
 
 impl IntoIterator for ExecutionAssumptions {

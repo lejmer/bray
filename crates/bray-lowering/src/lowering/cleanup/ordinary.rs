@@ -1,8 +1,8 @@
 use bray_bound_tree::{AnyBoundNodeId, StorageExitDecision, StorageExitPoint};
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    MirBlockId, MirBlockKind, MirEdge, MirOperand,
-    MirOperationKind, MirPlace, MirSourceAnchor, MirStorageKind, MirStoreKind, MirTerminatorKind,
+    MirBlockId, MirBlockKind, MirEdge, MirOperand, MirOperationKind, MirPlace, MirSourceAnchor, MirStorageKind,
+    MirStoreKind, MirTerminatorKind,
 };
 use bray_symbols::{DependencyFailureKind, TypeId};
 
@@ -93,22 +93,14 @@ impl Lowerer<'_> {
 
         let broadcast = self.begin_cleanup_broadcast(current, source)?;
 
-        let lifecycle = self.resolve_cleanup(
-            broadcast,
-            source,
-            plans,
-            pending.as_ref(),
-            Some(&mut ordinary),
-            input_exit,
-        )?;
+        let lifecycle =
+            self.resolve_cleanup(broadcast, source, plans, pending.as_ref(), Some(&mut ordinary), input_exit)?;
 
         self.set_ordinary_destination(
             lifecycle,
             source,
             destination,
-            pending
-                .as_ref()
-                .map(|place| MirOperand::Move(Self::retained_place(place))),
+            pending.as_ref().map(|place| MirOperand::Move(Self::retained_place(place))),
             scope_depth,
             exit,
         )
@@ -126,14 +118,11 @@ impl Lowerer<'_> {
             return Ok(Self::retained_place(place));
         }
 
-        let storage = self
-            .builder
-            .push_storage(Self::retained_source(source), kind, ty)?;
+        let storage = self.builder.push_storage(Self::retained_source(source), kind, ty)?;
 
         let place = MirPlace::new(storage, [], ty);
 
-        self.cleanup_transfer_places
-            .insert(key, Self::retained_place(&place));
+        self.cleanup_transfer_places.insert(key, Self::retained_place(&place));
 
         Ok(place)
     }
@@ -144,7 +133,9 @@ impl Lowerer<'_> {
         ordinary: &mut OrdinaryCleanup<'_>,
         reached: &ScheduledCleanup<'_>,
     ) -> Result<Option<OrdinaryCleanupFailure>, LoweringError> {
-        let Some(scope) = reached.scope else { return Ok(None); };
+        let Some(scope) = reached.scope else {
+            return Ok(None);
+        };
 
         let point = StorageExitPoint::new(scope, ordinary.exit);
 
@@ -158,7 +149,11 @@ impl Lowerer<'_> {
             Some(report) => Self::retained_place(report),
             None => {
                 let ty = self.representation_type(RepresentationRole::PanicReport)?;
-                let storage = self.builder.push_storage(Self::retained_source(source), MirStorageKind::Temporary, ty)?;
+
+                let storage =
+                    self.builder
+                        .push_storage(Self::retained_source(source), MirStorageKind::Temporary, ty)?;
+
                 let report = MirPlace::new(storage, [], ty);
 
                 ordinary.report = Some(Self::retained_place(&report));
@@ -167,7 +162,10 @@ impl Lowerer<'_> {
             }
         };
 
-        Ok(Some(OrdinaryCleanupFailure { report, remaining: reached.after_fault().into_iter().collect() }))
+        Ok(Some(OrdinaryCleanupFailure {
+            report,
+            remaining: reached.after_fault().into_iter().collect(),
+        }))
     }
 
     pub(in crate::lowering) fn with_cleanup_remainder<R>(
@@ -176,7 +174,9 @@ impl Lowerer<'_> {
         body: impl FnOnce(&mut Self) -> R,
     ) -> R {
         let retained = self.ordinary_cleanup_failure.as_mut().is_some_and(|failure| {
-            let Some(remaining) = remaining() else { return false; };
+            let Some(remaining) = remaining() else {
+                return false;
+            };
 
             failure.remaining.push(remaining);
 
@@ -186,7 +186,11 @@ impl Lowerer<'_> {
         let result = body(self);
 
         if retained {
-            self.ordinary_cleanup_failure.as_mut().expect("nested cleanup restores the enclosing failure context").remaining.pop();
+            self.ordinary_cleanup_failure
+                .as_mut()
+                .expect("nested cleanup restores the enclosing failure context")
+                .remaining
+                .pop();
         }
 
         result
@@ -201,13 +205,21 @@ impl Lowerer<'_> {
             return Ok(None);
         };
 
-        let continuations = self.cleanup_continuations.as_mut()
+        let continuations = self
+            .cleanup_continuations
+            .as_mut()
             .expect("ordinary cleanup retains its continuations");
 
-        let destroy = failed_finalizer.map(|place| CleanupStep::destroy_after_finalizer(place, self.cleanup_occurrence, source));
+        let destroy =
+            failed_finalizer.map(|place| CleanupStep::destroy_after_finalizer(place, self.cleanup_occurrence, source));
 
-        let panicked = self.builder.push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
-        let cancelled = self.builder.push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
+        let panicked = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
+
+        let cancelled = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
 
         continuations.push(CleanupContinuation {
             failures: [panicked, cancelled],
@@ -215,7 +227,9 @@ impl Lowerer<'_> {
         });
 
         Ok(Some(CleanupFailureTargets {
-            panicked, cancelled, report: Self::retained_place(&failure.report),
+            panicked,
+            cancelled,
+            report: Self::retained_place(&failure.report),
         }))
     }
 
@@ -227,10 +241,19 @@ impl Lowerer<'_> {
         following: &[ScheduledCleanup<'_>],
         continuation: CleanupContinuation,
     ) -> Result<(), LoweringError> {
-        let report = ordinary.report.as_ref().expect("finalizer continuation retains the failed scope's report");
+        let report = ordinary
+            .report
+            .as_ref()
+            .expect("finalizer continuation retains the failed scope's report");
 
         self.connect_cleanup_failure(
-            source, ordinary, reached, following, continuation.failures, report, &continuation.prefix,
+            source,
+            ordinary,
+            reached,
+            following,
+            continuation.failures,
+            report,
+            &continuation.prefix,
         )
     }
 
@@ -250,7 +273,11 @@ impl Lowerer<'_> {
 
         let [can_panic, can_cancel] = DependencyFailureKind::ALL.map(|kind| reached.can_fail(self, point, kind));
 
-        let catch = self.catch_targets.iter().rev().find(|target| target.scope_depth < reached.depth)
+        let catch = self
+            .catch_targets
+            .iter()
+            .rev()
+            .find(|target| target.scope_depth < reached.depth)
             .map(|target| (target.block, target.scope_depth));
 
         let (panic, panic_depth) = match catch {
@@ -272,7 +299,13 @@ impl Lowerer<'_> {
 
         for (possible, block, failure, destination, depth) in [
             (can_panic, panicked, CleanupFailure::Panic(move_report()), panic, panic_depth),
-            (can_cancel, cancelled, CleanupFailure::Cancellation(Some(move_report())), cancellation, 0),
+            (
+                can_cancel,
+                cancelled,
+                CleanupFailure::Cancellation(Some(move_report())),
+                cancellation,
+                0,
+            ),
         ] {
             if !possible {
                 self.set_terminator(block, Self::retained_source(source), MirTerminatorKind::Unreachable)?;
@@ -285,7 +318,9 @@ impl Lowerer<'_> {
                 InputExit::All
             };
 
-            let remaining = following.iter().filter(|step| step.crosses(depth, crossing))
+            let remaining = following
+                .iter()
+                .filter(|step| step.crosses(depth, crossing))
                 .map(|step| step.step.clone().into_owned())
                 .collect();
 
@@ -294,27 +329,30 @@ impl Lowerer<'_> {
             let parameters = depth == 0 && ordinary.coverage == ParameterScopeCleanup::Locals;
 
             let newly_exited = if depth < ordinary.broadcast_depth {
-                self.input.cleanup_plans(&self.active_scopes[..ordinary.broadcast_depth], depth, ordinary.exit)
+                self.input
+                    .cleanup_plans(&self.active_scopes[..ordinary.broadcast_depth], depth, ordinary.exit)
             } else if parameters {
                 self.input.cleanup_plans(&self.active_scopes[..1], 0, ordinary.exit)
             } else {
                 Vec::new()
             };
 
-            let finish = |lowerer: &mut Self| lowerer.finish_abnormal_cleanup(
-                super::CleanupStart::Resume {
-                    broadcast_depth: ordinary.broadcast_depth,
-                    occurrence: reached.occurrence(),
-                    completing: prefix.to_vec(),
-                    remaining,
-                },
-                block,
-                source,
-                failure,
-                destination,
-                &newly_exited,
-                ordinary.pending,
-            );
+            let finish = |lowerer: &mut Self| {
+                lowerer.finish_abnormal_cleanup(
+                    super::CleanupStart::Resume {
+                        broadcast_depth: ordinary.broadcast_depth,
+                        occurrence: reached.occurrence(),
+                        completing: prefix.to_vec(),
+                        remaining,
+                    },
+                    block,
+                    source,
+                    failure,
+                    destination,
+                    &newly_exited,
+                    ordinary.pending,
+                )
+            };
 
             if parameters {
                 self.after_body_locals(finish)?;
@@ -336,16 +374,13 @@ impl Lowerer<'_> {
         occurrence: Option<bray_bound_tree::BoundExecutionSite>,
     ) -> Result<(MirBlockId, Option<MirOperand>), LoweringError> {
         // The receiver shares immutable collection paths with the surrounding source boundary.
-        let outcome = occurrence
-            .and_then(|site| self.completion_report_outcome(site))
-            .cloned();
+        let outcome = occurrence.and_then(|site| self.completion_report_outcome(site)).cloned();
 
-        let Some(CleanupFailureTargets { mut panicked, mut cancelled, report }) = self.register_cleanup_continuation(source, None)?
+        let Some(CleanupFailureTargets { mut panicked, mut cancelled, report }) =
+            self.register_cleanup_continuation(source, None)?
         else {
             let completed = match outcome {
-                Some(outcome) => {
-                    outcome.take_completed_report(&mut self.builder, block, source, &mut value)?
-                }
+                Some(outcome) => outcome.take_completed_report(&mut self.builder, block, source, &mut value)?,
                 None => block,
             };
 
@@ -356,20 +391,14 @@ impl Lowerer<'_> {
             let kind = self.builder.block_kind(block);
 
             for target in [&mut panicked, &mut cancelled] {
-                let edge = self
-                    .builder
-                    .push_block(Self::retained_source(source), kind)?;
+                let edge = self.builder.push_block(Self::retained_source(source), kind)?;
 
                 if let Some(owner) = released_owner {
                     self.discharge_outgoing_owner(edge, source, owner)?;
                 }
 
                 if shielded {
-                    self.cleanup_shield(
-                        edge,
-                        source,
-                        bray_runtime_interface::RuntimeAbiRole::CleanupShieldLeave,
-                    )?;
+                    self.cleanup_shield(edge, source, bray_runtime_interface::RuntimeAbiRole::CleanupShieldLeave)?;
                 }
 
                 self.set_terminator(
@@ -399,9 +428,7 @@ impl Lowerer<'_> {
         )?;
 
         let completed = match outcome {
-            Some(outcome) => {
-                outcome.retain_completed_report(&mut self.builder, completed, source, &mut value)?
-            }
+            Some(outcome) => outcome.retain_completed_report(&mut self.builder, completed, source, &mut value)?,
             None => completed,
         };
 

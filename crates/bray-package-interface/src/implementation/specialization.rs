@@ -8,8 +8,7 @@ use crate::{ExecutableTemplateDecodeError, InterfaceDependency, InterfaceValidat
 use super::{ImplementationTemplateSchemaRevision, PackageImplementationConfiguration};
 
 /// Exact MIR schema revision supported by optional pre-specialized payloads.
-pub const CURRENT_MIR_SCHEMA_REVISION: ImplementationMirSchemaRevision =
-    ImplementationMirSchemaRevision::new(1);
+pub const CURRENT_MIR_SCHEMA_REVISION: ImplementationMirSchemaRevision = ImplementationMirSchemaRevision::new(1);
 
 /// Exact schema used to interpret a pre-specialized MIR payload.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -190,11 +189,7 @@ impl InterfacePreSpecializedMir {
     ) -> Option<Self> {
         let payload = payload.into();
 
-        (!payload.is_empty()).then_some(Self {
-            key,
-            mir_schema_revision,
-            payload,
-        })
+        (!payload.is_empty()).then_some(Self { key, mir_schema_revision, payload })
     }
 
     /// Returns the complete specialization and cache identity.

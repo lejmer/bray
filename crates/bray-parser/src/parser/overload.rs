@@ -1,7 +1,7 @@
 use bray_syntax::{
-    CallableOverloadDeclarationSyntax, ImplementationOverloadDeclarationSyntax,
-    ImplementationOverloadSubjectSyntax, OverloadArmListSyntax, OverloadArmListSyntaxBuilder,
-    OverloadArmSyntax, OverloadModifiersSyntax, SyntaxKind, SyntaxToken,
+    CallableOverloadDeclarationSyntax, ImplementationOverloadDeclarationSyntax, ImplementationOverloadSubjectSyntax,
+    OverloadArmListSyntax, OverloadArmListSyntaxBuilder, OverloadArmSyntax, OverloadModifiersSyntax, SyntaxKind,
+    SyntaxToken,
 };
 
 use super::member::MEMBER_KEYWORD_RECOVERY_KINDS;
@@ -12,9 +12,7 @@ use super::state::Parser;
 const OVERLOAD_ARM_START_KINDS: [SyntaxKind; 1] = [SyntaxKind::IdentifierToken];
 
 impl Parser {
-    pub(super) fn parse_callable_overload_declaration(
-        &mut self,
-    ) -> CallableOverloadDeclarationSyntax {
+    pub(super) fn parse_callable_overload_declaration(&mut self) -> CallableOverloadDeclarationSyntax {
         let start = self.peek().full_range().start();
         let mut builder = CallableOverloadDeclarationSyntax::builder(self.syntax_source(), start);
 
@@ -27,13 +25,10 @@ impl Parser {
         builder.build()
     }
 
-    pub(super) fn parse_implementation_overload_declaration(
-        &mut self,
-    ) -> ImplementationOverloadDeclarationSyntax {
+    pub(super) fn parse_implementation_overload_declaration(&mut self) -> ImplementationOverloadDeclarationSyntax {
         let start = self.peek().full_range().start();
 
-        let mut builder =
-            ImplementationOverloadDeclarationSyntax::builder(self.syntax_source(), start);
+        let mut builder = ImplementationOverloadDeclarationSyntax::builder(self.syntax_source(), start);
 
         builder.push_overload_modifiers(self.parse_overload_modifiers());
         builder.push_overload_keyword(self.expect(SyntaxKind::OverloadKeyword));
@@ -83,11 +78,8 @@ impl Parser {
         let start = self.peek().full_range().start();
         let terminators = overload_arm_list_terminators();
 
-        let recovery_kinds = separated_list_recovery_kinds(
-            &OVERLOAD_ARM_START_KINDS,
-            SyntaxKind::CommaToken,
-            &terminators,
-        );
+        let recovery_kinds =
+            separated_list_recovery_kinds(&OVERLOAD_ARM_START_KINDS, SyntaxKind::CommaToken, &terminators);
 
         let spec = SeparatedListSpec {
             separator_kind: SyntaxKind::CommaToken,
@@ -130,8 +122,7 @@ impl Parser {
                 return false;
             }
 
-            scan.at(SyntaxKind::IdentifierToken)
-                && scan.lookahead(1).kind() == SyntaxKind::EqualsToken
+            scan.at(SyntaxKind::IdentifierToken) && scan.lookahead(1).kind() == SyntaxKind::EqualsToken
         })
     }
 
@@ -213,8 +204,7 @@ impl SeparatedListSyntaxSink<OverloadArmSyntax> for OverloadArmListSyntaxBuilder
 }
 
 fn overload_arm_list_terminators() -> Vec<SyntaxKind> {
-    let mut terminators =
-        Vec::with_capacity(2 + MODULE_ITEM_START_KINDS.len() + MEMBER_KEYWORD_RECOVERY_KINDS.len());
+    let mut terminators = Vec::with_capacity(2 + MODULE_ITEM_START_KINDS.len() + MEMBER_KEYWORD_RECOVERY_KINDS.len());
 
     terminators.push(SyntaxKind::CloseBraceToken);
     terminators.push(SyntaxKind::EndOfFileToken);
@@ -243,9 +233,7 @@ mod tests {
 
         let source_unit = &result.syntax_tree().root().source_units()[0];
 
-        let declarations = source_unit
-            .callable_overload_declarations()
-            .collect::<Vec<_>>();
+        let declarations = source_unit.callable_overload_declarations().collect::<Vec<_>>();
 
         let [declaration] = declarations.as_slice() else {
             panic!("expected one callable overload declaration: {declarations:?}");
@@ -253,25 +241,16 @@ mod tests {
 
         assert_eq!(source_unit.full_text(), source);
 
-        assert_eq!(
-            declaration.full_text(),
-            "public overload draw = {fast,slow,}"
-        );
+        assert_eq!(declaration.full_text(), "public overload draw = {fast,slow,}");
 
         assert_eq!(
-            declaration
-                .overload_modifiers()
-                .visibility_token()
-                .map(|token| token.kind()),
+            declaration.overload_modifiers().visibility_token().map(|token| token.kind()),
             Some(SyntaxKind::PublicKeyword)
         );
 
         assert_eq!(declaration.overload_arm_list().overload_arms().count(), 2);
 
-        assert_eq!(
-            declaration.overload_arm_list().separator_tokens().count(),
-            2
-        );
+        assert_eq!(declaration.overload_arm_list().separator_tokens().count(), 2);
 
         assert!(result.diagnostics().is_empty());
     }
@@ -284,9 +263,7 @@ mod tests {
 
         let source_unit = &result.syntax_tree().root().source_units()[0];
 
-        let declarations = source_unit
-            .implementation_overload_declarations()
-            .collect::<Vec<_>>();
+        let declarations = source_unit.implementation_overload_declarations().collect::<Vec<_>>();
 
         let [declaration] = declarations.as_slice() else {
             panic!("expected one implementation overload declaration: {declarations:?}");
@@ -296,10 +273,7 @@ mod tests {
 
         assert_eq!(source_unit.full_text(), source);
 
-        assert_eq!(
-            declaration.full_text(),
-            "overload (&mut Point)(Shape) = {point_shape}"
-        );
+        assert_eq!(declaration.full_text(), "overload (&mut Point)(Shape) = {point_shape}");
 
         assert!(subject.open_paren_token().is_some());
         assert!(subject.ampersand_token().is_some());
@@ -352,9 +326,7 @@ mod tests {
         let struct_declarations = source_unit.struct_declarations().collect::<Vec<_>>();
         let union_declarations = source_unit.union_declarations().collect::<Vec<_>>();
 
-        let implementation_declarations = source_unit
-            .inherent_implementation_declarations()
-            .collect::<Vec<_>>();
+        let implementation_declarations = source_unit.inherent_implementation_declarations().collect::<Vec<_>>();
 
         let [struct_declaration] = struct_declarations.as_slice() else {
             panic!("expected one struct declaration: {struct_declarations:?}");
@@ -365,9 +337,7 @@ mod tests {
         };
 
         let [implementation_declaration] = implementation_declarations.as_slice() else {
-            panic!(
-                "expected one inherent implementation declaration: {implementation_declarations:?}"
-            );
+            panic!("expected one inherent implementation declaration: {implementation_declarations:?}");
         };
 
         assert_eq!(source_unit.full_text(), source);
@@ -381,13 +351,7 @@ mod tests {
             1
         );
 
-        assert_eq!(
-            union_declaration
-                .union_body()
-                .callable_overload_declarations()
-                .count(),
-            1
-        );
+        assert_eq!(union_declaration.union_body().callable_overload_declarations().count(), 1);
 
         assert_eq!(
             implementation_declaration
@@ -409,18 +373,13 @@ mod tests {
         let source_unit = &result.syntax_tree().root().source_units()[0];
         let insertion = marker_offset(source, "slow");
 
-        let declarations = source_unit
-            .callable_overload_declarations()
-            .collect::<Vec<_>>();
+        let declarations = source_unit.callable_overload_declarations().collect::<Vec<_>>();
 
         let [declaration] = declarations.as_slice() else {
             panic!("expected one callable overload declaration: {declarations:?}");
         };
 
-        let separators = declaration
-            .overload_arm_list()
-            .separator_tokens()
-            .collect::<Vec<_>>();
+        let separators = declaration.overload_arm_list().separator_tokens().collect::<Vec<_>>();
 
         let [separator] = separators.as_slice() else {
             panic!("expected one separator token: {separators:?}");
@@ -430,10 +389,7 @@ mod tests {
         assert!(separator.is_missing());
         assert_eq!(separator.range(), TextRange::empty(insertion));
 
-        assert_eq!(
-            parse_diagnostic_kinds(&result),
-            [DiagnosticKind::SyntaxExpectedToken]
-        );
+        assert_eq!(parse_diagnostic_kinds(&result), [DiagnosticKind::SyntaxExpectedToken]);
     }
 
     #[test]
@@ -444,9 +400,7 @@ mod tests {
 
         let source_unit = &result.syntax_tree().root().source_units()[0];
 
-        let declarations = source_unit
-            .callable_overload_declarations()
-            .collect::<Vec<_>>();
+        let declarations = source_unit.callable_overload_declarations().collect::<Vec<_>>();
 
         let [declaration] = declarations.as_slice() else {
             panic!("expected one callable overload declaration: {declarations:?}");

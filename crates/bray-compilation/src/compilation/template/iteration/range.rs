@@ -20,11 +20,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             .context
             .compilation()
             .available_compiler_known_symbols()
-            .unary_representation_argument(
-                values,
-                bray_compiler_known::RepresentationRole::Range,
-                cursor_type,
-            )
+            .unary_representation_argument(values, bray_compiler_known::RepresentationRole::Range, cursor_type)
             .expect("selected range step retains its integer element type");
 
         let boolean = self
@@ -33,18 +29,12 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             .target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
 
         let start = self.push_node(
-            CheckedTemplateOperation::TupleElement {
-                subject: cursor,
-                index: SymbolOrdinal::new(0),
-            },
+            CheckedTemplateOperation::TupleElement { subject: cursor, index: SymbolOrdinal::new(0) },
             element,
         );
 
         let end = self.push_node(
-            CheckedTemplateOperation::TupleElement {
-                subject: cursor,
-                index: SymbolOrdinal::new(1),
-            },
+            CheckedTemplateOperation::TupleElement { subject: cursor, index: SymbolOrdinal::new(1) },
             element,
         );
 
@@ -81,10 +71,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         );
 
         let present = self.push_node(
-            CheckedTemplateOperation::Convert {
-                value: start,
-                target: result_type,
-            },
+            CheckedTemplateOperation::Convert { value: start, target: result_type },
             result_type,
         );
 
@@ -101,10 +88,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         );
 
         let state = self.push_node(
-            CheckedTemplateOperation::StateAfter {
-                operation: result,
-                ordinal: 0,
-            },
+            CheckedTemplateOperation::StateAfter { operation: result, ordinal: 0 },
             cursor_type,
         );
 

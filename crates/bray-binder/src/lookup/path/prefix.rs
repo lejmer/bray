@@ -1,7 +1,7 @@
 use bray_source::SourceSnapshot;
 use bray_symbols::{
-    AnySymbolId, ImportedSymbolSkeleton, MemberLookupResult, ModuleOwnerId, ModulePathKey,
-    ModuleSymbol, ModuleSymbolId, SymbolGraph,
+    AnySymbolId, ImportedSymbolSkeleton, MemberLookupResult, ModuleOwnerId, ModulePathKey, ModuleSymbol,
+    ModuleSymbolId, SymbolGraph,
 };
 use bray_syntax::{PathSyntax, SourceSyntaxNode, SyntaxToken};
 
@@ -121,14 +121,8 @@ pub(super) fn source_module_prefix(
     reference: &NameReference,
     access: NameAccess,
 ) -> NameLookupResult<ResolvedName> {
-    next_module_prefix(
-        symbols,
-        owner,
-        parent,
-        std::slice::from_ref(reference),
-        access,
-    )
-    .map_or(MemberLookupResult::NotFound, |(_, _, lookup)| lookup)
+    next_module_prefix(symbols, owner, parent, std::slice::from_ref(reference), access)
+        .map_or(MemberLookupResult::NotFound, |(_, _, lookup)| lookup)
 }
 
 pub(super) fn next_imported_module_prefix(
@@ -148,18 +142,10 @@ pub(super) fn next_imported_module_prefix(
                 return None;
             }
 
-            let package = symbols
-                .package(package)
-                .expect("imported module prefix has a selected package");
+            let package = symbols.package(package).expect("imported module prefix has a selected package");
 
-            let qualified = ModulePathKey::try_new(
-                package
-                    .identity()
-                    .as_str()
-                    .split('.')
-                    .chain(path.segments()),
-            )
-            .expect("qualified imported module path is nonempty");
+            let qualified = ModulePathKey::try_new(package.identity().as_str().split('.').chain(path.segments()))
+                .expect("qualified imported module path is nonempty");
 
             symbols.module_by_path(package.id(), &qualified)
         });
@@ -205,10 +191,7 @@ pub(super) fn compiler_known_module_for_imported(
     };
 
     symbols
-        .module_by_path(
-            ModuleOwnerId::from(symbols.compiler_known_environment().id()),
-            &path,
-        )
+        .module_by_path(ModuleOwnerId::from(symbols.compiler_known_environment().id()), &path)
         .map(ModuleSymbol::id)
 }
 
@@ -225,22 +208,16 @@ pub(super) fn compiler_known_module_for_owner(
         .module(module)
         .filter(|module| !matches!(module.owner(), ModuleOwnerId::CompilerKnownEnvironment(_)))
         .and_then(|module| {
-            symbols.module_by_path(
-                ModuleOwnerId::from(symbols.compiler_known_environment().id()),
-                module.path(),
-            )
+            symbols.module_by_path(ModuleOwnerId::from(symbols.compiler_known_environment().id()), module.path())
         })
         .map(ModuleSymbol::id)
         .or_else(|| {
-            imported_symbols.and_then(|imported_symbols| {
-                compiler_known_module_for_imported(symbols, imported_symbols, module)
-            })
+            imported_symbols
+                .and_then(|imported_symbols| compiler_known_module_for_imported(symbols, imported_symbols, module))
         })
 }
 
-pub(super) fn module_prefix_as_path_prefix(
-    (_, length, lookup): ModulePrefixLookup,
-) -> PathPrefixLookup {
+pub(super) fn module_prefix_as_path_prefix((_, length, lookup): ModulePrefixLookup) -> PathPrefixLookup {
     (lookup, length)
 }
 
@@ -264,12 +241,8 @@ pub(super) fn combine_path_prefixes(
         result = combine_name_lookups(result, lookup);
 
         selected = match (&result, candidate) {
-            (MemberLookupResult::Found(found), Some(candidate)) if *found == candidate => {
-                Some((candidate, length))
-            }
-            (MemberLookupResult::Found(found), _) => {
-                selected.filter(|(selected, _)| selected == found)
-            }
+            (MemberLookupResult::Found(found), Some(candidate)) if *found == candidate => Some((candidate, length)),
+            (MemberLookupResult::Found(found), _) => selected.filter(|(selected, _)| selected == found),
             _ => None,
         };
     }
@@ -320,10 +293,7 @@ pub(super) fn path_references(path: &PathSyntax) -> Option<Vec<NameReference>> {
         .collect()
 }
 
-pub(crate) fn token_reference(
-    source: &SourceSnapshot,
-    token: SyntaxToken,
-) -> Option<NameReference> {
+pub(crate) fn token_reference(source: &SourceSnapshot, token: SyntaxToken) -> Option<NameReference> {
     if token.is_missing() {
         return None;
     }

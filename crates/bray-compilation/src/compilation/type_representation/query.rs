@@ -2,9 +2,8 @@ use std::sync::Arc;
 
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_checker::{
-    CheckerOutcome, CheckerSource, DeclaredStorageMember, DeclaredTypeDefinition,
-    DeclaredUnionVariant, RepresentationIntegerType, TypeRepresentationContext,
-    check_declared_type_representation,
+    CheckerOutcome, CheckerSource, DeclaredStorageMember, DeclaredTypeDefinition, DeclaredUnionVariant,
+    RepresentationIntegerType, TypeRepresentationContext, check_declared_type_representation,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_declarations::SyntaxAnchor;
@@ -13,8 +12,7 @@ use bray_package_interface::{ImportedSemanticRecord, InterfaceSemanticRecordKind
 use bray_symbols::{
     ConstantExpressionExpectedType, ConstantExpressionOccurrence, ConstantExpressionOccurrenceKey,
     DeclarationExpressionTemplate, DeclaredTypeRepresentation, IntegerConstant, NamedTypeSymbolId,
-    StructFieldTypeQuery, StructSymbolId, SymbolProvider, SymbolQueryRequest, TypeId,
-    UnionPayloadFieldTypeQuery,
+    StructFieldTypeQuery, StructSymbolId, SymbolProvider, SymbolQueryRequest, TypeId, UnionPayloadFieldTypeQuery,
 };
 use bray_syntax::StructDeclarationSyntax;
 
@@ -23,12 +21,8 @@ use super::super::binder::{self, CompilationBindingContext};
 use super::super::checker::checker_query_error;
 use super::super::substitution::named_type;
 use super::support::{integer_role, symbol_span};
-use crate::compilation::{
-    SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation,
-};
-use crate::fact::{
-    CancellationToken, CompilationFactKey, FactQueryError, ImportedSemanticRecordKey,
-};
+use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
+use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, ImportedSemanticRecordKey};
 
 type CheckerQueryResult<T> = bray_checker::CheckerQueryResult<T, FactQueryError>;
 
@@ -55,8 +49,7 @@ impl Compilation {
             || {
                 let semantic_values = self.semantic_value_store()?;
 
-                let available_compiler_known_symbols =
-                    self.selected_target().available_compiler_known_symbols();
+                let available_compiler_known_symbols = self.selected_target().available_compiler_known_symbols();
 
                 let context = CompilationTypeRepresentationContext {
                     compilation: self,
@@ -83,8 +76,7 @@ impl Compilation {
     ) -> Result<DiagnosticResult<DeclaredTypeDefinition>, FactQueryError> {
         let binding_context = self.binding_context(cancellation)?;
 
-        let surface =
-            self.type_associated_surface_result_with_cancellation(subject, cancellation)?;
+        let surface = self.type_associated_surface_result_with_cancellation(subject, cancellation)?;
 
         let directives = self.declaration_directives(subject.into_any())?;
         let mut diagnostics = DiagnosticBag::new();
@@ -95,20 +87,14 @@ impl Compilation {
         let definition = match subject {
             NamedTypeSymbolId::Struct(id) => {
                 let record =
-                    SymbolProvider::<StructSymbolId>::symbol(binding_context.symbols(), id)
-                        .ok_or_else(|| {
-                            symbol_contract_failure(
-                                id.into(),
-                                SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
-                            )
-                        })?;
+                    SymbolProvider::<StructSymbolId>::symbol(binding_context.symbols(), id).ok_or_else(|| {
+                        symbol_contract_failure(id.into(), SemanticQueryViolation::Missing(SemanticDataKind::Symbol))
+                    })?;
 
                 let fields = record
                     .fields()
                     .iter()
-                    .map(|field| {
-                        self.struct_field_definition(&binding_context, *field, &mut diagnostics)
-                    })
+                    .map(|field| self.struct_field_definition(&binding_context, *field, &mut diagnostics))
                     .collect::<Result<Vec<_>, _>>()?;
 
                 let has_body = binder::with_declaration_root(&binding_context, id.into(), |root| {
@@ -122,11 +108,7 @@ impl Compilation {
 
                 DeclaredTypeDefinition::structure(
                     subject,
-                    symbol_span(
-                        binding_context.symbols(),
-                        subject.into_any(),
-                        record.syntax_anchor(),
-                    )?,
+                    symbol_span(binding_context.symbols(), subject.into_any(), record.syntax_anchor())?,
                     fields,
                     directives.value().clone(),
                     has_body,
@@ -137,24 +119,15 @@ impl Compilation {
             }
             NamedTypeSymbolId::Union(id) => {
                 let record = binding_context.symbols().union(id).ok_or_else(|| {
-                    symbol_contract_failure(
-                        id.into(),
-                        SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
-                    )
+                    symbol_contract_failure(id.into(), SemanticQueryViolation::Missing(SemanticDataKind::Symbol))
                 })?;
 
-                let span = symbol_span(
-                    binding_context.symbols(),
-                    subject.into_any(),
-                    record.syntax_anchor(),
-                )?;
+                let span = symbol_span(binding_context.symbols(), subject.into_any(), record.syntax_anchor())?;
 
                 let variants = record
                     .variants()
                     .iter()
-                    .map(|variant| {
-                        self.union_variant_definition(&binding_context, *variant, &mut diagnostics)
-                    })
+                    .map(|variant| self.union_variant_definition(&binding_context, *variant, &mut diagnostics))
                     .collect::<Result<Vec<_>, _>>()?;
 
                 DeclaredTypeDefinition::union(
@@ -178,15 +151,9 @@ impl Compilation {
         field: bray_symbols::StructFieldSymbolId,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<DeclaredStorageMember, FactQueryError> {
-        let record = binding_context
-            .symbols()
-            .struct_field(field)
-            .ok_or_else(|| {
-                symbol_contract_failure(
-                    field.into(),
-                    SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
-                )
-            })?;
+        let record = binding_context.symbols().struct_field(field).ok_or_else(|| {
+            symbol_contract_failure(field.into(), SemanticQueryViolation::Missing(SemanticDataKind::Symbol))
+        })?;
 
         let ty = binding_context
             .resolve_symbol_query(SymbolQueryRequest::<StructFieldTypeQuery>::new(field))
@@ -197,11 +164,7 @@ impl Compilation {
         Ok(DeclaredStorageMember::struct_field(
             field,
             ty.value().clone(),
-            symbol_span(
-                binding_context.symbols(),
-                field.into(),
-                record.syntax_anchor(),
-            )?,
+            symbol_span(binding_context.symbols(), field.into(), record.syntax_anchor())?,
             record.is_recovered(),
         ))
     }
@@ -212,21 +175,11 @@ impl Compilation {
         variant: bray_symbols::UnionVariantSymbolId,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<DeclaredUnionVariant, FactQueryError> {
-        let record = binding_context
-            .symbols()
-            .union_variant(variant)
-            .ok_or_else(|| {
-                symbol_contract_failure(
-                    variant.into(),
-                    SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
-                )
-            })?;
+        let record = binding_context.symbols().union_variant(variant).ok_or_else(|| {
+            symbol_contract_failure(variant.into(), SemanticQueryViolation::Missing(SemanticDataKind::Symbol))
+        })?;
 
-        let span = symbol_span(
-            binding_context.symbols(),
-            variant.into(),
-            record.syntax_anchor(),
-        )?;
+        let span = symbol_span(binding_context.symbols(), variant.into(), record.syntax_anchor())?;
 
         let directives = self.declaration_directives(variant.into())?;
 
@@ -253,15 +206,9 @@ impl Compilation {
         field: bray_symbols::UnionPayloadFieldSymbolId,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<DeclaredStorageMember, FactQueryError> {
-        let record = binding_context
-            .symbols()
-            .union_payload_field(field)
-            .ok_or_else(|| {
-                symbol_contract_failure(
-                    field.into(),
-                    SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
-                )
-            })?;
+        let record = binding_context.symbols().union_payload_field(field).ok_or_else(|| {
+            symbol_contract_failure(field.into(), SemanticQueryViolation::Missing(SemanticDataKind::Symbol))
+        })?;
 
         let ty = binding_context
             .resolve_symbol_query(SymbolQueryRequest::<UnionPayloadFieldTypeQuery>::new(field))
@@ -272,20 +219,13 @@ impl Compilation {
         Ok(DeclaredStorageMember::union_payload_field(
             field,
             ty.value().clone(),
-            symbol_span(
-                binding_context.symbols(),
-                field.into(),
-                record.syntax_anchor(),
-            )?,
+            symbol_span(binding_context.symbols(), field.into(), record.syntax_anchor())?,
             record.is_recovered(),
         ))
     }
 }
 
-fn symbol_contract_failure(
-    symbol: bray_symbols::AnySymbolId,
-    violation: SemanticQueryViolation,
-) -> FactQueryError {
+fn symbol_contract_failure(symbol: bray_symbols::AnySymbolId, violation: SemanticQueryViolation) -> FactQueryError {
     SemanticQueryFailure::contract(SemanticQueryContext::Symbol(symbol), violation).into()
 }
 
@@ -324,10 +264,7 @@ impl TypeRepresentationContext for CompilationTypeRepresentationContext<'_> {
         &self,
         subject: NamedTypeSymbolId,
     ) -> CheckerQueryResult<DiagnosticResult<Option<DeclaredTypeRepresentation>>> {
-        let symbols = self
-            .compilation
-            .symbol_graph()
-            .map_err(checker_query_error)?;
+        let symbols = self.compilation.symbol_graph().map_err(checker_query_error)?;
 
         if symbols.symbol_key(subject.into_any()).is_some() {
             return Ok(DiagnosticResult::without_diagnostics(None));
@@ -359,9 +296,7 @@ impl TypeRepresentationContext for CompilationTypeRepresentationContext<'_> {
             .map_err(checker_query_error)?;
 
         let representation = match result.value().as_ref() {
-            [ImportedSemanticRecord::TypeRepresentation(representation)] => {
-                Some(representation.clone())
-            }
+            [ImportedSemanticRecord::TypeRepresentation(representation)] => Some(representation.clone()),
             [] => None,
             _ => {
                 panic!(
@@ -370,10 +305,7 @@ impl TypeRepresentationContext for CompilationTypeRepresentationContext<'_> {
             }
         };
 
-        Ok(DiagnosticResult::new(
-            representation,
-            result.diagnostics().clone(),
-        ))
+        Ok(DiagnosticResult::new(representation, result.diagnostics().clone()))
     }
 
     fn source(&self, syntax: SyntaxAnchor) -> CheckerSource<'_> {
@@ -456,16 +388,12 @@ impl TypeRepresentationContext for CompilationTypeRepresentationContext<'_> {
         self.integer_type_for_role(role).map(Some)
     }
 
-    fn integer_type_for_role(
-        &self,
-        role: RepresentationRole,
-    ) -> CheckerQueryResult<RepresentationIntegerType> {
-        let ty = self
-            .representation_type(role)
-            .map_err(checker_query_error)?;
+    fn integer_type_for_role(&self, role: RepresentationRole) -> CheckerQueryResult<RepresentationIntegerType> {
+        let ty = self.representation_type(role).map_err(checker_query_error)?;
 
-        let representation =
-            role.integer_representation().unwrap_or_else(|| panic!("integer_type_for_role requires retained checked input: role.integer_representation()"));
+        let representation = role.integer_representation().unwrap_or_else(|| {
+            panic!("integer_type_for_role requires retained checked input: role.integer_representation()")
+        });
 
         let target_width = self
             .compilation
@@ -475,11 +403,7 @@ impl TypeRepresentationContext for CompilationTypeRepresentationContext<'_> {
             .machine()
             .pointer_width_bits();
 
-        Ok(RepresentationIntegerType::new(
-            ty,
-            representation,
-            target_width,
-        ))
+        Ok(RepresentationIntegerType::new(ty, representation, target_width))
     }
 
     fn cancellation(&self) -> &dyn bray_base::Cancellation {
@@ -512,12 +436,10 @@ mod tests {
     use bray_testing::assert_goal_state_diagnostic_kind;
 
     use crate::test_support::{
-        compilation, compilation_with_options, diagnostic_kinds, encoded_semantic_dependency,
-        package_identity, source_input,
+        compilation, compilation_with_options, diagnostic_kinds, encoded_semantic_dependency, package_identity,
+        source_input,
     };
-    use crate::{
-        Compilation, CompilationOptions, CompilationRequest, SemanticAnalysisLimits, WorkerBudget,
-    };
+    use crate::{Compilation, CompilationOptions, CompilationRequest, SemanticAnalysisLimits, WorkerBudget};
 
     #[test]
     fn valid_product_contracts_publish_source_level_representation_contracts() {
@@ -548,9 +470,7 @@ mod tests {
 
         let repeated = compilation
             .declared_type_representation(NamedTypeSymbolId::from(structure.id()))
-            .unwrap_or_else(|error| {
-                panic!("representation contract must remain cached: {error:?}")
-            });
+            .unwrap_or_else(|error| panic!("representation contract must remain cached: {error:?}"));
 
         assert!(Arc::ptr_eq(&result, &repeated));
         assert!(result.diagnostics().is_empty());
@@ -558,10 +478,7 @@ mod tests {
         assert_eq!(result.value().alignment(), Some(16));
         assert_eq!(result.value().union_tag_type(), None);
 
-        assert_eq!(
-            result.value().copy_contract(),
-            DeclaredCopyContract::Unconditional
-        );
+        assert_eq!(result.value().copy_contract(), DeclaredCopyContract::Unconditional);
 
         assert!(result.value().is_plain_storage());
         assert!(result.value().has_finite_size());
@@ -598,8 +515,8 @@ struct Buffer
             ],
         );
 
-        let compilation = Compilation::load(request)
-            .unwrap_or_else(|error| panic!("test compilation must load: {error:?}"));
+        let compilation =
+            Compilation::load(request).unwrap_or_else(|error| panic!("test compilation must load: {error:?}"));
 
         let symbols = crate::test_support::symbol_graph(&compilation);
 
@@ -611,11 +528,7 @@ struct Buffer
             .declared_type_representation(NamedTypeSymbolId::from(buffer.id()))
             .unwrap_or_else(|error| panic!("representation contract must check: {error:?}"));
 
-        assert!(
-            result.diagnostics().is_empty(),
-            "{:?}",
-            result.diagnostics()
-        );
+        assert!(result.diagnostics().is_empty(), "{:?}", result.diagnostics());
 
         assert!(result.value().has_finite_size());
         assert!(!result.value().is_recovered());
@@ -657,9 +570,7 @@ struct Buffer
         let diagnostic = result
             .diagnostics()
             .iter()
-            .find(|diagnostic| {
-                diagnostic.kind() == DiagnosticKind::CheckingRecursiveTypeRepresentation
-            })
+            .find(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingRecursiveTypeRepresentation)
             .unwrap_or_else(|| panic!("recursive representation diagnostic must be present"));
 
         assert_eq!(diagnostic.args(), &[DiagnosticArg::actual_count(2)]);
@@ -670,10 +581,7 @@ struct Buffer
             DiagnosticRelatedLocationKind::RepresentationCycleLocation
         );
 
-        assert_goal_state_diagnostic_kind(
-            result.diagnostics(),
-            DiagnosticKind::CheckingRecursiveTypeRepresentation,
-        );
+        assert_goal_state_diagnostic_kind(result.diagnostics(), DiagnosticKind::CheckingRecursiveTypeRepresentation);
     }
 
     #[test]
@@ -703,14 +611,14 @@ struct Buffer
         assert_eq!(cycle.args(), &[DiagnosticArg::actual_count(4)]);
         assert_eq!(cycle.related_locations().len(), 3);
 
-        assert!(cycle.related_locations().iter().all(|location| {
-            location.kind() == DiagnosticRelatedLocationKind::RepresentationCycleLocation
-        }));
-
-        assert_goal_state_diagnostic_kind(
-            diagnostics,
-            DiagnosticKind::CheckingRecursiveTypeRepresentation,
+        assert!(
+            cycle
+                .related_locations()
+                .iter()
+                .all(|location| { location.kind() == DiagnosticRelatedLocationKind::RepresentationCycleLocation })
         );
+
+        assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingRecursiveTypeRepresentation);
     }
 
     #[test]
@@ -763,10 +671,7 @@ struct Buffer
         let diagnostic = result
             .diagnostics()
             .iter()
-            .find(|diagnostic| {
-                diagnostic.kind()
-                    == DiagnosticKind::CheckingTypeRepresentationRecursionLimitExceeded
-            })
+            .find(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingTypeRepresentationRecursionLimitExceeded)
             .unwrap_or_else(|| panic!("recursion limit diagnostic must be present"));
 
         assert_eq!(
@@ -801,11 +706,7 @@ struct Buffer
 
         let symbols = crate::test_support::symbol_graph(&compilation);
 
-        let Some(union) = symbols
-            .unions()
-            .iter()
-            .find(|symbol| symbol.origin() == SymbolOrigin::Source)
-        else {
+        let Some(union) = symbols.unions().iter().find(|symbol| symbol.origin() == SymbolOrigin::Source) else {
             panic!("test source must declare one union");
         };
 
@@ -843,11 +744,7 @@ struct Buffer
 
         let symbols = crate::test_support::symbol_graph(&compilation);
 
-        let Some(union) = symbols
-            .unions()
-            .iter()
-            .find(|symbol| symbol.origin() == SymbolOrigin::Source)
-        else {
+        let Some(union) = symbols.unions().iter().find(|symbol| symbol.origin() == SymbolOrigin::Source) else {
             panic!("test source must declare one union");
         };
 
@@ -949,10 +846,7 @@ struct Buffer
             "}\n",
         ));
 
-        assert_goal_state_diagnostic_kind(
-            compilation.check_diagnostics(),
-            DiagnosticKind::CheckingInvalidCopyContract,
-        );
+        assert_goal_state_diagnostic_kind(compilation.check_diagnostics(), DiagnosticKind::CheckingInvalidCopyContract);
     }
 
     #[test]
@@ -967,10 +861,7 @@ struct Buffer
             "}\n",
         ));
 
-        assert!(
-            diagnostic_kinds(compilation.check_diagnostics())
-                .contains(&DiagnosticKind::CheckingInvalidUnionTag)
-        );
+        assert!(diagnostic_kinds(compilation.check_diagnostics()).contains(&DiagnosticKind::CheckingInvalidUnionTag));
     }
 
     #[test]
@@ -1004,25 +895,26 @@ struct Buffer
             compilation
                 .check_diagnostics()
                 .by_kind(DiagnosticKind::CheckingInvalidLayoutDirective)
-                .any(
-                    |diagnostic| diagnostic.related_locations().iter().any(|location| {
-                        location.kind() == DiagnosticRelatedLocationKind::FirstDirective
-                    })
-                )
+                .any(|diagnostic| {
+                    diagnostic
+                        .related_locations()
+                        .iter()
+                        .any(|location| location.kind() == DiagnosticRelatedLocationKind::FirstDirective)
+                })
         );
 
         assert!(
             compilation
                 .check_diagnostics()
                 .by_kind(DiagnosticKind::CheckingInvalidLayoutDirective)
-                .any(|diagnostic| diagnostic
-                    .related_locations()
-                    .iter()
-                    .filter(|location| {
-                        location.kind() == DiagnosticRelatedLocationKind::FirstDirective
-                    })
-                    .count()
-                    == 2)
+                .any(|diagnostic| {
+                    diagnostic
+                        .related_locations()
+                        .iter()
+                        .filter(|location| location.kind() == DiagnosticRelatedLocationKind::FirstDirective)
+                        .count()
+                        == 2
+                })
         );
     }
 
@@ -1036,10 +928,7 @@ struct Buffer
             "}\n",
         ));
 
-        assert_goal_state_diagnostic_kind(
-            compilation.check_diagnostics(),
-            DiagnosticKind::CheckingInvalidStoredType,
-        );
+        assert_goal_state_diagnostic_kind(compilation.check_diagnostics(), DiagnosticKind::CheckingInvalidStoredType);
     }
 
     #[test]
@@ -1061,9 +950,7 @@ struct Buffer
                 diagnostic
                     .related_locations()
                     .iter()
-                    .filter(|location| {
-                        location.kind() == DiagnosticRelatedLocationKind::RepresentationMember
-                    })
+                    .filter(|location| location.kind() == DiagnosticRelatedLocationKind::RepresentationMember)
                     .count()
                     == 2
             })
@@ -1088,9 +975,7 @@ struct Buffer
                 diagnostic
                     .related_locations()
                     .iter()
-                    .filter(|location| {
-                        location.kind() == DiagnosticRelatedLocationKind::NonCopyableMember
-                    })
+                    .filter(|location| location.kind() == DiagnosticRelatedLocationKind::NonCopyableMember)
                     .count()
                     == 2
             })
@@ -1116,9 +1001,7 @@ struct Buffer
                 diagnostic
                     .related_locations()
                     .iter()
-                    .filter(|location| {
-                        location.kind() == DiagnosticRelatedLocationKind::FirstDirective
-                    })
+                    .filter(|location| location.kind() == DiagnosticRelatedLocationKind::FirstDirective)
                     .count()
                     == 2
             })
@@ -1155,10 +1038,7 @@ struct Buffer
 
         assert!(result.diagnostics().is_empty());
 
-        assert_eq!(
-            result.value().copy_contract(),
-            DeclaredCopyContract::Conditional
-        );
+        assert_eq!(result.value().copy_contract(), DeclaredCopyContract::Conditional);
 
         assert_eq!(result.value().copy_dependencies().len(), 1);
     }
@@ -1189,10 +1069,7 @@ struct Buffer
 
         assert!(result.diagnostics().is_empty());
 
-        assert_eq!(
-            result.value().copy_contract(),
-            DeclaredCopyContract::Unconditional
-        );
+        assert_eq!(result.value().copy_contract(), DeclaredCopyContract::Unconditional);
 
         assert!(result.value().copy_dependencies().is_empty());
     }
@@ -1233,12 +1110,11 @@ struct Buffer
     fn imported_types_use_package_interface_representation_contracts() {
         let interface = bray_package_interface::test_support::encoded_semantic_test_interface();
 
-        let request =
-            CompilationRequest::new(package_identity(), vec![source_input("module app;", 0)])
-                .with_dependency_interfaces([encoded_semantic_dependency(&interface)]);
+        let request = CompilationRequest::new(package_identity(), vec![source_input("module app;", 0)])
+            .with_dependency_interfaces([encoded_semantic_dependency(&interface)]);
 
-        let compilation = Compilation::load(request)
-            .unwrap_or_else(|error| panic!("test compilation must load: {error:?}"));
+        let compilation =
+            Compilation::load(request).unwrap_or_else(|error| panic!("test compilation must load: {error:?}"));
 
         let skeleton = compilation
             .imported_symbol_skeleton_result()

@@ -19,38 +19,22 @@ impl<'profile> TargetPropertyValue<'profile> {
         let scalar = |kind| Self::Boolean(properties.scalars().supports(kind));
         let atomic = |representation| properties.atomics().representation(representation);
 
-        let c_scalar = |kind| {
-            Self::String(
-                properties
-                    .c_abi()
-                    .mapping(kind)
-                    .map_or("unavailable", TargetScalarKind::as_str),
-            )
-        };
+        let c_scalar =
+            |kind| Self::String(properties.c_abi().mapping(kind).map_or("unavailable", TargetScalarKind::as_str));
 
         match kind {
             TargetPropertyKind::IdentityName => Self::String(profile.identity().as_str()),
-            TargetPropertyKind::IdentityArchitecture => {
-                Self::String(profile.machine().architecture().as_str())
-            }
+            TargetPropertyKind::IdentityArchitecture => Self::String(profile.machine().architecture().as_str()),
             TargetPropertyKind::IdentityVendor => Self::String(properties.identity().vendor()),
             TargetPropertyKind::IdentitySystem => Self::String(properties.identity().system()),
-            TargetPropertyKind::IdentityEnvironment => {
-                Self::String(properties.identity().environment())
-            }
+            TargetPropertyKind::IdentityEnvironment => Self::String(properties.identity().environment()),
             TargetPropertyKind::IdentityAbi => Self::String(properties.identity().abi()),
-            TargetPropertyKind::PointerBits => {
-                Self::Usize(u64::from(profile.machine().pointer_width_bits().get()))
-            }
+            TargetPropertyKind::PointerBits => Self::Usize(u64::from(profile.machine().pointer_width_bits().get())),
             TargetPropertyKind::PointerBytes => {
                 Self::Usize(u64::from(profile.machine().pointer_width_bits().get() / 8))
             }
-            TargetPropertyKind::EndianLittle => {
-                Self::Boolean(profile.machine().endianness() == Endianness::Little)
-            }
-            TargetPropertyKind::EndianBig => {
-                Self::Boolean(profile.machine().endianness() == Endianness::Big)
-            }
+            TargetPropertyKind::EndianLittle => Self::Boolean(profile.machine().endianness() == Endianness::Little),
+            TargetPropertyKind::EndianBig => Self::Boolean(profile.machine().endianness() == Endianness::Big),
             TargetPropertyKind::ScalarBool => scalar(TargetScalarKind::Bool),
             TargetPropertyKind::ScalarChar => scalar(TargetScalarKind::Char),
             TargetPropertyKind::ScalarI8 => scalar(TargetScalarKind::I8),
@@ -79,11 +63,9 @@ impl<'profile> TargetPropertyValue<'profile> {
             TargetPropertyKind::AtomicU64 => Self::Boolean(properties.atomics().u64()),
             TargetPropertyKind::AtomicU128 => Self::Boolean(properties.atomics().u128()),
             TargetPropertyKind::AtomicPointer => Self::Boolean(properties.atomics().pointer()),
-            TargetPropertyKind::AtomicU8Alignment => Self::Usize(
-                atomic(TargetAtomicRepresentation::U8)
-                    .required_alignment()
-                    .get(),
-            ),
+            TargetPropertyKind::AtomicU8Alignment => {
+                Self::Usize(atomic(TargetAtomicRepresentation::U8).required_alignment().get())
+            }
             TargetPropertyKind::AtomicU8AlwaysLockFree => {
                 Self::Boolean(atomic(TargetAtomicRepresentation::U8).always_lock_free())
             }
@@ -93,11 +75,9 @@ impl<'profile> TargetPropertyValue<'profile> {
             TargetPropertyKind::AtomicU8CrossProcess => {
                 Self::Boolean(atomic(TargetAtomicRepresentation::U8).cross_process())
             }
-            TargetPropertyKind::AtomicU16Alignment => Self::Usize(
-                atomic(TargetAtomicRepresentation::U16)
-                    .required_alignment()
-                    .get(),
-            ),
+            TargetPropertyKind::AtomicU16Alignment => {
+                Self::Usize(atomic(TargetAtomicRepresentation::U16).required_alignment().get())
+            }
             TargetPropertyKind::AtomicU16AlwaysLockFree => {
                 Self::Boolean(atomic(TargetAtomicRepresentation::U16).always_lock_free())
             }
@@ -107,11 +87,9 @@ impl<'profile> TargetPropertyValue<'profile> {
             TargetPropertyKind::AtomicU16CrossProcess => {
                 Self::Boolean(atomic(TargetAtomicRepresentation::U16).cross_process())
             }
-            TargetPropertyKind::AtomicU32Alignment => Self::Usize(
-                atomic(TargetAtomicRepresentation::U32)
-                    .required_alignment()
-                    .get(),
-            ),
+            TargetPropertyKind::AtomicU32Alignment => {
+                Self::Usize(atomic(TargetAtomicRepresentation::U32).required_alignment().get())
+            }
             TargetPropertyKind::AtomicU32AlwaysLockFree => {
                 Self::Boolean(atomic(TargetAtomicRepresentation::U32).always_lock_free())
             }
@@ -121,11 +99,9 @@ impl<'profile> TargetPropertyValue<'profile> {
             TargetPropertyKind::AtomicU32CrossProcess => {
                 Self::Boolean(atomic(TargetAtomicRepresentation::U32).cross_process())
             }
-            TargetPropertyKind::AtomicU64Alignment => Self::Usize(
-                atomic(TargetAtomicRepresentation::U64)
-                    .required_alignment()
-                    .get(),
-            ),
+            TargetPropertyKind::AtomicU64Alignment => {
+                Self::Usize(atomic(TargetAtomicRepresentation::U64).required_alignment().get())
+            }
             TargetPropertyKind::AtomicU64AlwaysLockFree => {
                 Self::Boolean(atomic(TargetAtomicRepresentation::U64).always_lock_free())
             }
@@ -135,11 +111,9 @@ impl<'profile> TargetPropertyValue<'profile> {
             TargetPropertyKind::AtomicU64CrossProcess => {
                 Self::Boolean(atomic(TargetAtomicRepresentation::U64).cross_process())
             }
-            TargetPropertyKind::AtomicU128Alignment => Self::Usize(
-                atomic(TargetAtomicRepresentation::U128)
-                    .required_alignment()
-                    .get(),
-            ),
+            TargetPropertyKind::AtomicU128Alignment => {
+                Self::Usize(atomic(TargetAtomicRepresentation::U128).required_alignment().get())
+            }
             TargetPropertyKind::AtomicU128AlwaysLockFree => {
                 Self::Boolean(atomic(TargetAtomicRepresentation::U128).always_lock_free())
             }
@@ -149,11 +123,9 @@ impl<'profile> TargetPropertyValue<'profile> {
             TargetPropertyKind::AtomicU128CrossProcess => {
                 Self::Boolean(atomic(TargetAtomicRepresentation::U128).cross_process())
             }
-            TargetPropertyKind::AtomicPointerAlignment => Self::Usize(
-                atomic(TargetAtomicRepresentation::Pointer)
-                    .required_alignment()
-                    .get(),
-            ),
+            TargetPropertyKind::AtomicPointerAlignment => {
+                Self::Usize(atomic(TargetAtomicRepresentation::Pointer).required_alignment().get())
+            }
             TargetPropertyKind::AtomicPointerAlwaysLockFree => {
                 Self::Boolean(atomic(TargetAtomicRepresentation::Pointer).always_lock_free())
             }
@@ -177,29 +149,17 @@ impl<'profile> TargetPropertyValue<'profile> {
             TargetPropertyKind::CLongLong => c_scalar(TargetCScalarKind::LongLong),
             TargetPropertyKind::CUnsignedLongLong => c_scalar(TargetCScalarKind::UnsignedLongLong),
             TargetPropertyKind::CSize => c_scalar(TargetCScalarKind::Size),
-            TargetPropertyKind::CPointerDifference => {
-                c_scalar(TargetCScalarKind::PointerDifference)
-            }
+            TargetPropertyKind::CPointerDifference => c_scalar(TargetCScalarKind::PointerDifference),
             TargetPropertyKind::CWideChar => c_scalar(TargetCScalarKind::WideChar),
             TargetPropertyKind::CBool => c_scalar(TargetCScalarKind::Bool),
             TargetPropertyKind::CFloat => c_scalar(TargetCScalarKind::Float),
             TargetPropertyKind::CDouble => c_scalar(TargetCScalarKind::Double),
             TargetPropertyKind::CLongDouble => c_scalar(TargetCScalarKind::LongDouble),
-            TargetPropertyKind::AddressSpaceHost => {
-                Self::Boolean(properties.address_spaces().host())
-            }
-            TargetPropertyKind::AddressSpaceDevice => {
-                Self::Boolean(properties.address_spaces().device())
-            }
-            TargetPropertyKind::AlignmentMaxStorage => {
-                Self::Usize(properties.alignments().max_storage().get())
-            }
-            TargetPropertyKind::AlignmentMaxAllocation => {
-                Self::Usize(properties.alignments().max_allocation().get())
-            }
-            TargetPropertyKind::PlatformDynamicLoading => {
-                Self::Boolean(properties.dynamic_loading())
-            }
+            TargetPropertyKind::AddressSpaceHost => Self::Boolean(properties.address_spaces().host()),
+            TargetPropertyKind::AddressSpaceDevice => Self::Boolean(properties.address_spaces().device()),
+            TargetPropertyKind::AlignmentMaxStorage => Self::Usize(properties.alignments().max_storage().get()),
+            TargetPropertyKind::AlignmentMaxAllocation => Self::Usize(properties.alignments().max_allocation().get()),
+            TargetPropertyKind::PlatformDynamicLoading => Self::Boolean(properties.dynamic_loading()),
             TargetPropertyKind::PlatformNativeThreads => Self::Boolean(properties.native_threads()),
         }
     }

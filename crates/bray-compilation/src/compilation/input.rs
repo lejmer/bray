@@ -39,13 +39,7 @@ pub(super) fn compilation_inputs(
     insert_option_inputs(&mut inputs, options);
     insert_dependency_inputs(&mut inputs, dependency_interfaces);
 
-    insert_product_inputs(
-        &mut inputs,
-        platform_services,
-        runtime_roles,
-        package_interface_export,
-        codegen,
-    );
+    insert_product_inputs(&mut inputs, platform_services, runtime_roles, package_interface_export, codegen);
 
     inputs
 }
@@ -59,27 +53,17 @@ fn insert_package_inputs(
 ) {
     inputs.insert(CompilationInputKey::PackageIdentity, package_identity);
 
-    inputs.insert(
-        CompilationInputKey::PackageSourceAuthority,
-        &package_source_authority,
-    );
+    inputs.insert(CompilationInputKey::PackageSourceAuthority, &package_source_authority);
 
     inputs.insert(
         CompilationInputKey::StandardLibrary,
         &standard_library.map(|resolver| resolver.root().path()),
     );
 
-    inputs.insert(
-        CompilationInputKey::NativeImplementations,
-        &native_implementations,
-    );
+    inputs.insert(CompilationInputKey::NativeImplementations, &native_implementations);
 }
 
-fn insert_source_inputs(
-    inputs: &mut CompilationInputs,
-    sources: &SourceStore,
-    source_diagnostics: &DiagnosticBag,
-) {
+fn insert_source_inputs(inputs: &mut CompilationInputs, sources: &SourceStore, source_diagnostics: &DiagnosticBag) {
     let source_set = sources
         .iter()
         .map(|source| (source.source_id(), source.identity()))
@@ -99,31 +83,16 @@ fn insert_option_inputs(inputs: &mut CompilationInputs, options: &CompilationOpt
 
     inputs.insert(CompilationInputKey::ProductKind, &options.product_kind());
 
-    inputs.insert(
-        CompilationInputKey::SelectedTarget,
-        options.selected_target(),
-    );
+    inputs.insert(CompilationInputKey::SelectedTarget, options.selected_target());
 
-    inputs.insert(
-        CompilationInputKey::NativeLinkInputs,
-        options.native_link_inputs(),
-    );
+    inputs.insert(CompilationInputKey::NativeLinkInputs, options.native_link_inputs());
 
-    inputs.insert(
-        CompilationInputKey::SemanticRecursionLimit,
-        &limits.recursion_depth(),
-    );
+    inputs.insert(CompilationInputKey::SemanticRecursionLimit, &limits.recursion_depth());
 
-    inputs.insert(
-        CompilationInputKey::SemanticPairwiseLimit,
-        &limits.pairwise_comparisons(),
-    );
+    inputs.insert(CompilationInputKey::SemanticPairwiseLimit, &limits.pairwise_comparisons());
 }
 
-fn insert_dependency_inputs(
-    inputs: &mut CompilationInputs,
-    dependencies: &[DependencyInterfaceInput],
-) {
+fn insert_dependency_inputs(inputs: &mut CompilationInputs, dependencies: &[DependencyInterfaceInput]) {
     let dependency_set = dependencies
         .iter()
         .map(|input| (input.package(), input.product()))
@@ -154,17 +123,11 @@ fn insert_dependency_input(
         input.interface_input(),
     );
 
-    inputs.insert(
-        CompilationInputKey::DependencyInterface(interface),
-        &interface_value,
-    );
+    inputs.insert(CompilationInputKey::DependencyInterface(interface), &interface_value);
 
     let implementation_value = (input.implementation_input(), input.native_implementations());
 
-    inputs.insert(
-        CompilationInputKey::DependencyImplementation(interface),
-        &implementation_value,
-    );
+    inputs.insert(CompilationInputKey::DependencyImplementation(interface), &implementation_value);
 }
 
 fn insert_product_inputs(
@@ -177,10 +140,7 @@ fn insert_product_inputs(
     inputs.insert(CompilationInputKey::PlatformServices, platform_services);
     inputs.insert(CompilationInputKey::RuntimeRoles, runtime_roles);
 
-    inputs.insert(
-        CompilationInputKey::PackageInterfaceExport,
-        &package_interface_export,
-    );
+    inputs.insert(CompilationInputKey::PackageInterfaceExport, &package_interface_export);
 
     inputs.insert(
         CompilationInputKey::CodegenConfiguration,
@@ -210,19 +170,13 @@ impl Compilation {
     pub(super) fn semantic_recursion_limit(&self) -> usize {
         self.record_input(CompilationInputKey::SemanticRecursionLimit);
 
-        self.state
-            .options
-            .semantic_analysis_limits()
-            .recursion_depth()
+        self.state.options.semantic_analysis_limits().recursion_depth()
     }
 
     pub(super) fn semantic_pairwise_limit(&self) -> u64 {
         self.record_input(CompilationInputKey::SemanticPairwiseLimit);
 
-        self.state
-            .options
-            .semantic_analysis_limits()
-            .pairwise_comparisons()
+        self.state.options.semantic_analysis_limits().pairwise_comparisons()
     }
 
     pub(super) fn dependency_interface_count(&self) -> usize {
@@ -237,10 +191,7 @@ impl Compilation {
         &self.state.dependency_interfaces
     }
 
-    pub(super) fn dependency_interface(
-        &self,
-        interface: ImportedInterfaceId,
-    ) -> Option<&DependencyInterfaceInput> {
+    pub(super) fn dependency_interface(&self, interface: ImportedInterfaceId) -> Option<&DependencyInterfaceInput> {
         self.record_input(CompilationInputKey::DependencyInterface(interface));
 
         self.state.dependency_interfaces.get(interface.to_index()?)
@@ -262,17 +213,13 @@ impl Compilation {
         &self.state.runtime_roles
     }
 
-    pub(super) fn package_interface_export_request(
-        &self,
-    ) -> Option<&PackageInterfaceExportRequest> {
+    pub(super) fn package_interface_export_request(&self) -> Option<&PackageInterfaceExportRequest> {
         self.record_input(CompilationInputKey::PackageInterfaceExport);
 
         self.state.package_interface_export.as_ref()
     }
 
-    pub(super) fn native_implementation_inputs(
-        &self,
-    ) -> &[bray_package_interface::PackageArtifactInput] {
+    pub(super) fn native_implementation_inputs(&self) -> &[bray_package_interface::PackageArtifactInput] {
         self.record_input(CompilationInputKey::NativeImplementations);
 
         &self.state.native_implementations

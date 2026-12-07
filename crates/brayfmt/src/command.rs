@@ -7,16 +7,13 @@ use std::process::ExitCode;
 use bray_diagnostics::DiagnosticBag;
 use bray_formatter::{FormatMode, FormatterConfiguration};
 use bray_tooling::{
-    OutputFormat, clap_styles, exit_code_from_diagnostics, render_styled_text,
-    write_diagnostic_groups,
+    OutputFormat, clap_styles, exit_code_from_diagnostics, render_styled_text, write_diagnostic_groups,
 };
 use clap::Parser;
 use clap::error::ErrorKind;
 
 use crate::configuration::load_configuration;
-use crate::diagnostic::{
-    DiagnosticGroup, configuration_error_diagnostic, format_files, format_standard_input,
-};
+use crate::diagnostic::{DiagnosticGroup, configuration_error_diagnostic, format_files, format_standard_input};
 
 pub(crate) fn run(arguments: impl IntoIterator<Item = OsString>) -> ExitCode {
     let mut stdout = io::stdout().lock();
@@ -72,10 +69,7 @@ fn run_with_io(
             Err(group) => (vec![group], String::new()),
         }
     } else {
-        (
-            format_files(&cli.files, mode, &configuration, worker_count),
-            String::new(),
-        )
+        (format_files(&cli.files, mode, &configuration, worker_count), String::new())
     };
 
     write_result(&diagnostics, &formatted, output_format, stdout, stderr)
@@ -88,9 +82,7 @@ fn write_result(
     stdout: &mut impl Write,
     stderr: &mut impl Write,
 ) -> ExitCode {
-    let groups = diagnostics
-        .iter()
-        .map(|(diagnostics, sources)| (diagnostics, sources.as_ref()));
+    let groups = diagnostics.iter().map(|(diagnostics, sources)| (diagnostics, sources.as_ref()));
 
     if stdout.write_all(formatted.as_bytes()).is_err()
         || write_diagnostic_groups(groups, output_format, stdout, stderr).is_err()
@@ -103,15 +95,8 @@ fn write_result(
     ))
 }
 
-fn write_clap_error(
-    error: clap::Error,
-    stdout: &mut impl Write,
-    stderr: &mut impl Write,
-) -> ExitCode {
-    let exit_code = if matches!(
-        error.kind(),
-        ErrorKind::DisplayHelp | ErrorKind::DisplayVersion
-    ) {
+fn write_clap_error(error: clap::Error, stdout: &mut impl Write, stderr: &mut impl Write) -> ExitCode {
+    let exit_code = if matches!(error.kind(), ErrorKind::DisplayHelp | ErrorKind::DisplayVersion) {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
@@ -203,12 +188,7 @@ mod tests {
         let mut stdout = Vec::new();
         let mut stderr = Vec::new();
 
-        let exit_code = run_with_io(
-            ["brayfmt".into(), "-".into()],
-            &mut input,
-            &mut stdout,
-            &mut stderr,
-        );
+        let exit_code = run_with_io(["brayfmt".into(), "-".into()], &mut input, &mut stdout, &mut stderr);
 
         assert_eq!(exit_code, ExitCode::SUCCESS);
         assert_eq!(stdout, b"module example;\n");
@@ -253,19 +233,13 @@ func main()
         let broken = TemporaryFile::write("broken.bray", SOURCE_WITH_SYNTAX_ERRORS);
         let unformatted = TemporaryFile::write("unformatted.bray", b"module unformatted;");
 
-        let (exit_code, _, stderr) = run(
-            &[Path::new("--check"), broken.path(), unformatted.path()],
-            b"",
-        );
+        let (exit_code, _, stderr) = run(&[Path::new("--check"), broken.path(), unformatted.path()], b"");
 
         assert_eq!(exit_code, ExitCode::FAILURE);
         assert_syntax_errors_reported(&stderr, broken.path());
 
         assert!(
-            stderr.contains(&format!(
-                "source needs formatting: {}",
-                unformatted.path().display()
-            )),
+            stderr.contains(&format!("source needs formatting: {}", unformatted.path().display())),
             "{stderr}"
         );
 
@@ -314,21 +288,14 @@ func main()
 
     fn assert_syntax_errors_reported(stderr: &str, path: &Path) {
         assert!(
-            stderr.contains(&format!(
-                "has syntax errors and was not formatted: {}",
-                path.display()
-            )),
+            stderr.contains(&format!("has syntax errors and was not formatted: {}", path.display())),
             "{stderr}"
         );
 
-        assert!(
-            stderr.contains(&format!("{}:1:38", path.display())),
-            "{stderr}"
-        );
+        assert!(stderr.contains(&format!("{}:1:38", path.display())), "{stderr}");
     }
 
     fn read(path: &Path) -> Vec<u8> {
-        std::fs::read(path)
-            .unwrap_or_else(|error| panic!("test source {} must be readable: {error}", path.display()))
+        std::fs::read(path).unwrap_or_else(|error| panic!("test source {} must be readable: {error}", path.display()))
     }
 }

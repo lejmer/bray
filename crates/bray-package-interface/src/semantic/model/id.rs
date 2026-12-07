@@ -63,7 +63,9 @@ impl bray_symbols::SemanticIds for InterfaceIds {
         Some(*ty)
     }
 
-    fn any_symbol<S: bray_symbols::SemanticSymbol>(id: &crate::InterfaceSymbolReference) -> crate::InterfaceSymbolReference {
+    fn any_symbol<S: bray_symbols::SemanticSymbol>(
+        id: &crate::InterfaceSymbolReference,
+    ) -> crate::InterfaceSymbolReference {
         id.clone()
     }
 }
@@ -76,10 +78,18 @@ pub(in crate::semantic) trait RenumberIds {
     fn type_id(&self, id: InterfaceTypeId) -> Result<InterfaceTypeId, Self::Error>;
     fn constant_value_id(&self, id: InterfaceConstantValueId) -> Result<InterfaceConstantValueId, Self::Error>;
     fn constant_term_id(&self, id: InterfaceConstantTermId) -> Result<InterfaceConstantTermId, Self::Error>;
-    fn substitution_id(&self, id: InterfaceGenericSubstitutionId) -> Result<InterfaceGenericSubstitutionId, Self::Error>;
-    fn trait_application_id(&self, id: InterfaceTraitApplicationId) -> Result<InterfaceTraitApplicationId, Self::Error>;
-    fn dependency_contract_id(&self, id: InterfaceDependencyContractId) -> Result<InterfaceDependencyContractId, Self::Error>;
-    fn callable_instance_id(&self, id: InterfaceCallableInstanceId) -> Result<InterfaceCallableInstanceId, Self::Error>;
+    fn substitution_id(
+        &self,
+        id: InterfaceGenericSubstitutionId,
+    ) -> Result<InterfaceGenericSubstitutionId, Self::Error>;
+    fn trait_application_id(&self, id: InterfaceTraitApplicationId)
+    -> Result<InterfaceTraitApplicationId, Self::Error>;
+    fn dependency_contract_id(
+        &self,
+        id: InterfaceDependencyContractId,
+    ) -> Result<InterfaceDependencyContractId, Self::Error>;
+    fn callable_instance_id(&self, id: InterfaceCallableInstanceId)
+    -> Result<InterfaceCallableInstanceId, Self::Error>;
     fn implementation_instance_id(
         &self,
         id: InterfaceImplementationInstanceId,
@@ -105,19 +115,31 @@ impl<T: RenumberIds> bray_symbols::IdMap<InterfaceIds, InterfaceIds> for Renumbe
         self.0.constant_term_id(*id)
     }
 
-    fn substitution(&mut self, id: &InterfaceGenericSubstitutionId) -> Result<InterfaceGenericSubstitutionId, Self::Error> {
+    fn substitution(
+        &mut self,
+        id: &InterfaceGenericSubstitutionId,
+    ) -> Result<InterfaceGenericSubstitutionId, Self::Error> {
         self.0.substitution_id(*id)
     }
 
-    fn trait_application(&mut self, id: &InterfaceTraitApplicationId) -> Result<InterfaceTraitApplicationId, Self::Error> {
+    fn trait_application(
+        &mut self,
+        id: &InterfaceTraitApplicationId,
+    ) -> Result<InterfaceTraitApplicationId, Self::Error> {
         self.0.trait_application_id(*id)
     }
 
-    fn dependency_contract(&mut self, id: &InterfaceDependencyContractId) -> Result<InterfaceDependencyContractId, Self::Error> {
+    fn dependency_contract(
+        &mut self,
+        id: &InterfaceDependencyContractId,
+    ) -> Result<InterfaceDependencyContractId, Self::Error> {
         self.0.dependency_contract_id(*id)
     }
 
-    fn callable_instance(&mut self, id: &InterfaceCallableInstanceId) -> Result<InterfaceCallableInstanceId, Self::Error> {
+    fn callable_instance(
+        &mut self,
+        id: &InterfaceCallableInstanceId,
+    ) -> Result<InterfaceCallableInstanceId, Self::Error> {
         self.0.callable_instance_id(*id)
     }
 
@@ -135,12 +157,18 @@ impl<T: RenumberIds> bray_symbols::IdMap<InterfaceIds, InterfaceIds> for Renumbe
         Ok((self.0.type_id(*subject)?, self.0.trait_application_id(*application)?))
     }
 
-    fn symbol<S: bray_symbols::SemanticSymbol>(&mut self, id: &crate::InterfaceSymbolReference) -> Result<crate::InterfaceSymbolReference, Self::Error> {
+    fn symbol<S: bray_symbols::SemanticSymbol>(
+        &mut self,
+        id: &crate::InterfaceSymbolReference,
+    ) -> Result<crate::InterfaceSymbolReference, Self::Error> {
         // Interface references are Arc-backed.
         Ok(id.clone())
     }
 
-    fn static_reference(&mut self, id: &crate::InterfaceStaticReference) -> Result<crate::InterfaceStaticReference, Self::Error> {
+    fn static_reference(
+        &mut self,
+        id: &crate::InterfaceStaticReference,
+    ) -> Result<crate::InterfaceStaticReference, Self::Error> {
         bray_symbols::SemanticValue::map_ids(id, self)
     }
 }

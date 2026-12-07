@@ -51,8 +51,7 @@ fn trait_default_bodies_apply_associated_type_equalities_in_either_query_order()
                 compilation.syntax_tree_result().diagnostics()
             );
 
-            let key =
-                crate::test_support::source_trait_callable_member_body_key(&compilation, "first");
+            let key = crate::test_support::source_trait_callable_member_body_key(&compilation, "first");
 
             if header_first {
                 let symbols = compilation
@@ -74,7 +73,8 @@ fn trait_default_bodies_apply_associated_type_equalities_in_either_query_order()
                     bray_symbols::SymbolQueryRequest::<bray_symbols::GenericTypeConstraintsQuery>::new(
                         bray_symbols::GenericOwnerId::try_new(owner).expect("fixture generic owner id must be valid"),
                     ),
-                ).expect("fixture symbol query must resolve");
+                )
+                .expect("fixture symbol query must resolve");
 
                 assert!(constraints.diagnostics().is_empty());
             }
@@ -126,20 +126,14 @@ fn literal_values_are_adapted_once_to_final_types_and_selected_target() {
 
     let key = source_callable_body_key(&compilation);
 
-    assert_eq!(
-        compilation.state.expression_semantics.is_published(&key),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.expression_semantics.is_published(&key), Ok(false));
 
     let values = match compilation.literal_values(key.clone()) {
         Ok(values) => values,
         Err(error) => panic!("literal values must publish: {error:?}"),
     };
 
-    assert_eq!(
-        compilation.state.expression_semantics.is_published(&key),
-        Ok(true)
-    );
+    assert_eq!(compilation.state.expression_semantics.is_published(&key), Ok(true));
 
     assert_eq!(values.value().entries().len(), 2);
 
@@ -178,20 +172,11 @@ fn expression_typing_and_call_selection_converge_into_cached_results() {
 
     let key = source_callable_body_key(&compilation);
 
-    assert_eq!(
-        compilation.state.expression_semantics.is_published(&key),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.expression_semantics.is_published(&key), Ok(false));
 
-    assert_eq!(
-        compilation.state.expression_semantics.is_published(&key),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.expression_semantics.is_published(&key), Ok(false));
 
-    assert_eq!(
-        compilation.state.expression_semantics.is_published(&key),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.expression_semantics.is_published(&key), Ok(false));
 
     let types = match compilation.expression_types(key.clone()) {
         Ok(types) => types,
@@ -221,13 +206,7 @@ fn expression_typing_and_call_selection_converge_into_cached_results() {
         panic!("direct call must publish a callable selection");
     };
 
-    let [
-        SelectedArgument::Explicit {
-            expression: argument,
-            ..
-        },
-    ] = call.arguments()
-    else {
+    let [SelectedArgument::Explicit { expression: argument, .. }] = call.arguments() else {
         panic!("direct call must retain one explicit argument");
     };
 
@@ -249,10 +228,7 @@ fn expression_typing_and_call_selection_converge_into_cached_results() {
         RepresentationRole::ScalarI64,
     );
 
-    assert_eq!(
-        compilation.state.expression_semantics.is_published(&key),
-        Ok(true)
-    );
+    assert_eq!(compilation.state.expression_semantics.is_published(&key), Ok(true));
 
     let repeated_types = match compilation.expression_types(key.clone()) {
         Ok(types) => types,
@@ -270,10 +246,7 @@ fn expression_typing_and_call_selection_converge_into_cached_results() {
 
     assert_eq!(types.snapshot_address(), repeated_types.snapshot_address());
 
-    assert_eq!(
-        selections.snapshot_address(),
-        repeated_selections.snapshot_address()
-    );
+    assert_eq!(selections.snapshot_address(), repeated_selections.snapshot_address());
 
     assert_eq!(types.snapshot_address(), selections.snapshot_address());
     assert_eq!(types.snapshot_address(), literals.snapshot_address());

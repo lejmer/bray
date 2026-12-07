@@ -11,10 +11,7 @@ impl DiagnosticArg {
 
     /// Creates an exact completed external-tool failure result argument.
     pub const fn external_tool_exit(exit: crate::DiagnosticExternalToolExit) -> Self {
-        Self::new(
-            DiagnosticArgName::ExternalToolExit,
-            DiagnosticArgValue::ExternalToolExit(exit),
-        )
+        Self::new(DiagnosticArgName::ExternalToolExit, DiagnosticArgValue::ExternalToolExit(exit))
     }
 }
 

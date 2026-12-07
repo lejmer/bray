@@ -1,9 +1,9 @@
 use std::collections::BTreeSet;
 
 use bray_symbols::{
-    AnySymbolId, BorrowKind, CallableParameterMode, GenericArgument, GenericArgumentTemplate,
-    GenericSubstitutionData, SemanticValueStore, SymbolGraph, TraitApplicationId,
-    TraitApplicationTemplate, TypeData, TypeExpressionTemplate, TypeId,
+    AnySymbolId, BorrowKind, CallableParameterMode, GenericArgument, GenericArgumentTemplate, GenericSubstitutionData,
+    SemanticValueStore, SymbolGraph, TraitApplicationId, TraitApplicationTemplate, TypeData, TypeExpressionTemplate,
+    TypeId,
 };
 use serde::Serialize;
 
@@ -12,11 +12,7 @@ use crate::inspection::InspectionSymbolIdentity;
 pub(super) const MAXIMUM_TYPE_DEPTH: usize = 256;
 
 /// Formats one canonical semantic type as Bray source-like text.
-pub fn format_semantic_type(
-    semantic_values: &SemanticValueStore,
-    symbols: &SymbolGraph,
-    ty: TypeId,
-) -> Option<String> {
+pub fn format_semantic_type(semantic_values: &SemanticValueStore, symbols: &SymbolGraph, ty: TypeId) -> Option<String> {
     TypeFormatter::new(semantic_values, symbols).ty(ty, 0).ok()
 }
 
@@ -96,41 +92,25 @@ impl<'model> TypeFormatter<'model> {
             .collect()
     }
 
-    fn template(
-        &mut self,
-        template: &TypeExpressionTemplate,
-        depth: usize,
-    ) -> Result<String, TypeInspectionError> {
+    fn template(&mut self, template: &TypeExpressionTemplate, depth: usize) -> Result<String, TypeInspectionError> {
         check_depth(depth)?;
 
         match template {
             TypeExpressionTemplate::Resolved(ty) => self.ty(*ty, depth + 1),
-            TypeExpressionTemplate::Named {
-                definition,
-                arguments,
-                ..
-            } => {
+            TypeExpressionTemplate::Named { definition, arguments, .. } => {
                 let definition = definition.into_any();
                 let name = self.symbol(definition);
                 let arguments = self.template_arguments(arguments, depth + 1)?;
 
                 Ok(format_application(name, arguments))
             }
-            TypeExpressionTemplate::CallableContract {
-                definition,
-                arguments,
-                ..
-            } => {
+            TypeExpressionTemplate::CallableContract { definition, arguments, .. } => {
                 let name = self.symbol((*definition).into());
                 let arguments = self.template_arguments(arguments, depth + 1)?;
 
                 Ok(format_application(name, arguments))
             }
-            TypeExpressionTemplate::TypeValuedMemberProjection {
-                subject,
-                application,
-                member,
-            } => {
+            TypeExpressionTemplate::TypeValuedMemberProjection { subject, application, member } => {
                 let subject = self.template(subject, depth + 1)?;
                 let application = self.trait_template(application, depth + 1)?;
                 let member = self.symbol((*member).into());
@@ -211,18 +191,18 @@ impl<'model> TypeFormatter<'model> {
 
         match data {
             TypeData::Error => Ok(String::from("<error>")),
-            TypeData::ExactInteger { bits, signed } => {
-                Ok(format!("<exact {}{bits}>", if *signed { "i" } else { "u" }))
-            }
-            TypeData::Named {
-                definition,
-                substitution,
-            } => {
+            TypeData::ExactInteger { bits, signed } => Ok(format!(
+                "<exact {}{bits}>",
+                if *signed {
+                    "i"
+                } else {
+                    "u"
+                }
+            )),
+            TypeData::Named { definition, substitution } => {
                 let name = self.symbol(definition.into_any());
 
-                let substitution = self
-                    .semantic_values
-                    .generic_substitution_data(*substitution);
+                let substitution = self.semantic_values.generic_substitution_data(*substitution);
 
                 let arguments = self.substitution_arguments(&substitution, depth)?;
 
@@ -234,11 +214,7 @@ impl<'model> TypeFormatter<'model> {
 
                 Ok(String::from("Self"))
             }
-            TypeData::TypeValuedMemberProjection {
-                subject,
-                application,
-                member,
-            } => {
+            TypeData::TypeValuedMemberProjection { subject, application, member } => {
                 let subject = self.ty(*subject, depth + 1)?;
                 let application = self.trait_application(*application, depth + 1)?;
                 let member = self.symbol((*member).into());
@@ -332,11 +308,7 @@ impl<'model> TypeFormatter<'model> {
             .collect()
     }
 
-    fn argument(
-        &mut self,
-        argument: GenericArgument,
-        depth: usize,
-    ) -> Result<String, TypeInspectionError> {
+    fn argument(&mut self, argument: GenericArgument, depth: usize) -> Result<String, TypeInspectionError> {
         match argument {
             GenericArgument::Type(ty) => self.ty(ty, depth + 1),
             GenericArgument::Constant(_) => Ok(String::from("<const>")),
@@ -375,9 +347,7 @@ impl<'model> TypeFormatter<'model> {
 
         let name = self.symbol(application.definition().into());
 
-        let substitution = self
-            .semantic_values
-            .generic_substitution_data(application.substitution());
+        let substitution = self.semantic_values.generic_substitution_data(application.substitution());
 
         let arguments = self.substitution_arguments(&substitution, depth)?;
 

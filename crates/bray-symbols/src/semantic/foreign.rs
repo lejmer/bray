@@ -85,12 +85,7 @@ impl NativeSymbolContract {
         binding: NativeSymbolBinding,
         presence: NativeSymbolPresence,
     ) -> Self {
-        Self {
-            identity,
-            version,
-            binding,
-            presence,
-        }
+        Self { identity, version, binding, presence }
     }
 
     /// Creates the ordinary strong and required contract for one exact name.
@@ -303,9 +298,7 @@ impl ForeignStaticContract {
 mod tests {
     use bray_base::NonEmptySharedStr;
 
-    use super::{
-        ForeignCallableContract, ForeignCallableDirection, NativeLinkKind, NativeLinkRequirement,
-    };
+    use super::{ForeignCallableContract, ForeignCallableDirection, NativeLinkKind, NativeLinkRequirement};
     use crate::{CallableAbi, FunctionSymbolId, SymbolId};
 
     #[test]

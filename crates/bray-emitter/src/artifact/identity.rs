@@ -11,11 +11,7 @@ pub struct ArtifactId {
 impl ArtifactId {
     /// Creates an identity from its selected product, category, and deterministic ordinal.
     pub(crate) const fn new(product: ProductIdentity, kind: ArtifactKind, ordinal: u32) -> Self {
-        Self {
-            product,
-            kind,
-            ordinal,
-        }
+        Self { product, kind, ordinal }
     }
 
     /// Returns the product that owns the artifact.

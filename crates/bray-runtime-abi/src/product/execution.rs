@@ -27,8 +27,7 @@ pub struct NativeProductExecution {
     pub resource: usize,
     /// Enter a cleanup context and invoke the body once on successful entry.
     /// A nonzero final argument borrows the selected exact-thread cleanup epoch.
-    pub with_cleanup:
-        extern "C" fn(usize, usize, NativeProductCleanupBody, u64) -> NativeProductCleanupResult,
+    pub with_cleanup: extern "C" fn(usize, usize, NativeProductCleanupBody, u64) -> NativeProductCleanupResult,
     /// Admit one asynchronous frame before its static owner becomes live.
     pub admit: extern "C" fn(&NativeProductExecution, &mut usize) -> NativeRuntimeStatus,
     /// Release unused asynchronous frame admission after failed formation.

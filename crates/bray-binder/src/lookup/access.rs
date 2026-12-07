@@ -48,9 +48,8 @@ pub fn can_access_symbol(
                 .expect("module access references a module record");
 
             for length in 1..module.path().segments().len() {
-                let path =
-                    bray_symbols::ModulePathKey::try_new(module.path().segments().take(length))
-                        .expect("module prefix contains nonempty path segments");
+                let path = bray_symbols::ModulePathKey::try_new(module.path().segments().take(length))
+                    .expect("module prefix contains nonempty path segments");
 
                 let ancestor = source
                     .and_then(|source| source.module_by_path(module.owner(), &path))
@@ -62,9 +61,7 @@ pub fn can_access_symbol(
                         imported.and_then(|imported| imported.module_by_path(package, &path))
                     });
 
-                if ancestor.is_some_and(|ancestor| {
-                    !access.allows(ancestor.visibility(), ancestor.origin())
-                }) {
+                if ancestor.is_some_and(|ancestor| !access.allows(ancestor.visibility(), ancestor.origin())) {
                     return false;
                 }
             }
@@ -97,27 +94,22 @@ where
         AnyBoundNodeId::Expression(expression) => (
             unit.name_access(expression)
                 .expect("member reference belongs to its bound unit"),
-            unit.expression(expression)
-                .expect("member expression exists")
-                .origin(),
+            unit.expression(expression).expect("member expression exists").origin(),
         ),
         AnyBoundNodeId::Pattern(pattern) => (
             NameAccess::Local,
-            unit.pattern(pattern)
-                .expect("member pattern exists")
-                .origin(),
+            unit.pattern(pattern).expect("member pattern exists").origin(),
         ),
         _ => panic!("member access requires an expression or pattern reference: {reference:?}"),
     };
 
     let source = context.symbols();
 
-    let imported =
-        if source.symbol_origin(owner).is_some() && source.symbol_origin(member).is_some() {
-            None
-        } else {
-            context.imported_symbols()?
-        };
+    let imported = if source.symbol_origin(owner).is_some() && source.symbol_origin(member).is_some() {
+        None
+    } else {
+        context.imported_symbols()?
+    };
 
     if can_access_symbol(Some(source), imported, owner, access)
         && can_access_symbol(Some(source), imported, member, access)

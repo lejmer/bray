@@ -10,7 +10,6 @@ mod structure;
 
 pub use fragment::CatalogFragmentValidator;
 pub(super) use model::{
-    ValidatedCatalog, ValidatedDeclaration, ValidatedDeclarationOwner, ValidatedScope,
-    ValidatedValue,
+    ValidatedCatalog, ValidatedDeclaration, ValidatedDeclarationOwner, ValidatedScope, ValidatedValue,
 };
 pub(super) use structure::validate_catalog;

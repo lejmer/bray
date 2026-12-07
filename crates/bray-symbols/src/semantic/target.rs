@@ -43,12 +43,7 @@ pub struct TargetLayoutDependency<I: SemanticIds = SymbolIds> {
 
 impl<I: SemanticIds> TargetLayoutDependency<I> {
     /// Creates the layout of one type.
-    pub const fn new(
-        ty: I::Ty,
-        size: u64,
-        alignment: u64,
-        trailing: Option<TargetTrailingLayout>,
-    ) -> Self {
+    pub const fn new(ty: I::Ty, size: u64, alignment: u64, trailing: Option<TargetTrailingLayout>) -> Self {
         Self { ty, size, alignment, trailing }
     }
 
@@ -164,11 +159,19 @@ impl TargetInputs {
 
     /// Returns the inputs of both sets, sharing an operand that already holds them all.
     pub fn union(&self, other: &Self) -> Self {
-        if other.as_slice().iter().all(|input| self.as_slice().binary_search(input).is_ok()) {
+        if other
+            .as_slice()
+            .iter()
+            .all(|input| self.as_slice().binary_search(input).is_ok())
+        {
             return self.clone();
         }
 
-        if self.as_slice().iter().all(|input| other.as_slice().binary_search(input).is_ok()) {
+        if self
+            .as_slice()
+            .iter()
+            .all(|input| other.as_slice().binary_search(input).is_ok())
+        {
             return other.clone();
         }
 
@@ -185,10 +188,7 @@ pub struct ModuleContributionGate {
 
 impl ModuleContributionGate {
     /// Creates a contribution gate from its result and observed target properties.
-    pub fn new(
-        enabled: bool,
-        dependencies: impl IntoIterator<Item = TargetPropertyDependency>,
-    ) -> Self {
+    pub fn new(enabled: bool, dependencies: impl IntoIterator<Item = TargetPropertyDependency>) -> Self {
         Self {
             enabled,
             dependencies: sorted_unique_shared_slice(dependencies),

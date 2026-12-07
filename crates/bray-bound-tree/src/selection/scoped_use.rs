@@ -40,15 +40,9 @@ impl SelectedScopedUse {
             "scoped-use initializer belongs to its expression unit"
         );
 
-        assert!(
-            enter.1.receiver().is_some(),
-            "selected scope enter retains its receiver"
-        );
+        assert!(enter.1.receiver().is_some(), "selected scope enter retains its receiver");
 
-        assert!(
-            exit.1.receiver().is_none(),
-            "selected scope exit has no receiver"
-        );
+        assert!(exit.1.receiver().is_none(), "selected scope exit has no receiver");
 
         assert_eq!(
             exit.1.parameters().len(),
@@ -126,12 +120,8 @@ impl SelectedScopedUse {
         );
 
         match occurrence {
-            crate::BoundExecutionSite::ScopedEnter(_) => {
-                (self.enter.0, &self.enter.1, self.enter_result)
-            }
-            crate::BoundExecutionSite::ScopedExit(_) => {
-                (self.exit.0, &self.exit.1, self.exit_result)
-            }
+            crate::BoundExecutionSite::ScopedEnter(_) => (self.enter.0, &self.enter.1, self.enter_result),
+            crate::BoundExecutionSite::ScopedExit(_) => (self.exit.0, &self.exit.1, self.exit_result),
             crate::BoundExecutionSite::Iterate(_)
             | crate::BoundExecutionSite::Next(_)
             | crate::BoundExecutionSite::CallInput { .. }

@@ -4,9 +4,7 @@ use std::mem::ManuallyDrop;
 use bray_runtime_abi::NativeThreadCancellationCallback;
 
 #[cfg(feature = "test-output")]
-use bray_platform::{
-    RunOutputContext, current_run_output_context, with_optional_run_output_context,
-};
+use bray_platform::{RunOutputContext, current_run_output_context, with_optional_run_output_context};
 use bray_runtime_model::ProtectedFrameStateId;
 
 use crate::{CancellationContext, ExecutionLane, TaskId, TaskStartSite, TaskWakeHandle};
@@ -96,11 +94,7 @@ impl TaskExecutionContext {
         state: ProtectedFrameStateId,
         lane: ExecutionLane,
     ) -> Self {
-        Self {
-            owner: TaskOwner::Source(owner),
-            state,
-            lane,
-        }
+        Self { owner: TaskOwner::Source(owner), state, lane }
     }
 
     pub(crate) fn native_owner(&self) -> Option<&std::sync::Arc<crate::event::Resources>> {
@@ -196,9 +190,7 @@ pub fn current_run_cancellation_observable() -> bool {
     CURRENT_RUN_CANCELLATION.with(|cell| {
         let context = &*cell.borrow();
 
-        context
-            .as_ref()
-            .is_some_and(CancellationContext::is_requested)
+        context.as_ref().is_some_and(CancellationContext::is_requested)
     })
 }
 
@@ -227,9 +219,7 @@ pub fn current_run_cancellation_requested() -> bool {
     let requested = CURRENT_RUN_CANCELLATION.with(|cell| {
         let context = &*cell.borrow();
 
-        context
-            .as_ref()
-            .is_some_and(|context| context.observation().requested())
+        context.as_ref().is_some_and(|context| context.observation().requested())
     });
 
     requested || native_thread_cancellation_requested()
@@ -246,8 +236,7 @@ pub(crate) fn with_native_thread_cancellation<T>(
     context: usize,
     operation: impl FnOnce() -> T,
 ) -> T {
-    let previous =
-        NATIVE_THREAD_CANCELLATION.replace(Some(NativeThreadCancellation { callback, context }));
+    let previous = NATIVE_THREAD_CANCELLATION.replace(Some(NativeThreadCancellation { callback, context }));
 
     let _guard = NativeThreadCancellationGuard(previous);
 
@@ -255,10 +244,7 @@ pub(crate) fn with_native_thread_cancellation<T>(
 }
 
 /// Installs one task-local context for the duration of a resume operation.
-pub(crate) fn with_task_execution_context<T>(
-    context: TaskExecutionContext,
-    callback: impl FnOnce() -> T,
-) -> T {
+pub(crate) fn with_task_execution_context<T>(context: TaskExecutionContext, callback: impl FnOnce() -> T) -> T {
     let cancellation = context.cancellation().clone();
 
     #[cfg(feature = "test-output")]
@@ -269,8 +255,7 @@ pub(crate) fn with_task_execution_context<T>(
 
     let previous = CURRENT_CONTEXT.with(|cell| cell.replace(Some(context)));
 
-    let previous_cancellation =
-        CURRENT_RUN_CANCELLATION.with(|cell| cell.replace(Some(cancellation)));
+    let previous_cancellation = CURRENT_RUN_CANCELLATION.with(|cell| cell.replace(Some(cancellation)));
 
     let _guard = ContextGuard {
         task: previous,
@@ -306,10 +291,7 @@ pub(crate) fn with_task_output<T>(_output: TaskOutput, callback: impl FnOnce() -
     callback()
 }
 
-pub(crate) fn with_run_cancellation_context<T>(
-    cancellation: CancellationContext,
-    callback: impl FnOnce() -> T,
-) -> T {
+pub(crate) fn with_run_cancellation_context<T>(cancellation: CancellationContext, callback: impl FnOnce() -> T) -> T {
     let previous = CURRENT_RUN_CANCELLATION.with(|cell| cell.replace(Some(cancellation)));
 
     let _guard = RunCancellationGuard(previous);
@@ -322,11 +304,7 @@ pub(crate) fn with_independent_execution_context<T>(callback: impl FnOnce() -> T
     let cancellation = CURRENT_RUN_CANCELLATION.with(|cell| cell.replace(None));
     let native_cancellation = NATIVE_THREAD_CANCELLATION.replace(None);
 
-    let _guard = IndependentExecutionContextGuard {
-        task,
-        cancellation,
-        native_cancellation,
-    };
+    let _guard = IndependentExecutionContextGuard { task, cancellation, native_cancellation };
 
     with_cleared_run_output(callback)
 }
@@ -408,25 +386,23 @@ mod tests {
     use bray_runtime_model::{ProtectedFrameStateId, RuntimeCapability};
 
     use super::{
-        TaskExecutionContext, current_run_cancellation_observable,
-        current_run_cancellation_requested, current_task_execution_context,
-        with_task_execution_context,
+        TaskExecutionContext, current_run_cancellation_observable, current_run_cancellation_requested,
+        current_task_execution_context, with_task_execution_context,
     };
     use crate::test_support::TestFrame;
     use crate::{
-        CancellationContext, ExecutionLane, ExecutionLanePlacement, ExecutionWorkload, Scheduler,
-        SchedulerLimits, TaskControlBlock,
+        CancellationContext, ExecutionLane, ExecutionLanePlacement, ExecutionWorkload, Scheduler, SchedulerLimits,
+        TaskControlBlock,
     };
 
     #[test]
     fn task_contexts_are_scoped_and_restore_the_previous_context() {
         let _isolation = crate::native::test_runtime_isolation();
 
-        let runtime = RuntimeThreadScope::enter()
-            .unwrap_or_else(|error| panic!("runtime thread must initialize: {error:?}"));
+        let runtime =
+            RuntimeThreadScope::enter().unwrap_or_else(|error| panic!("runtime thread must initialize: {error:?}"));
 
-        let task =
-            TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::completing(1));
+        let task = TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::completing(1));
 
         let lane = ExecutionLane::new(
             ExecutionLanePlacement::PinnedWorker(runtime.runtime().id()),
@@ -446,12 +422,7 @@ mod tests {
         let cancellation = CancellationContext::root();
 
         let registration = scheduler
-            .register_task(
-                task.id(),
-                task.execution_state(),
-                runtime.runtime().id(),
-                &cancellation,
-            )
+            .register_task(task.id(), task.execution_state(), runtime.runtime().id(), &cancellation)
             .unwrap_or_else(|error| panic!("task must register: {error:?}"));
 
         let context = TaskExecutionContext::new(
@@ -470,16 +441,12 @@ mod tests {
             assert!(!current_run_cancellation_requested());
 
             assert_eq!(
-                current_task_execution_context()
-                    .as_ref()
-                    .map(TaskExecutionContext::task),
+                current_task_execution_context().as_ref().map(TaskExecutionContext::task),
                 Some(task.id())
             );
 
             assert_eq!(
-                current_task_execution_context()
-                    .as_ref()
-                    .map(TaskExecutionContext::state),
+                current_task_execution_context().as_ref().map(TaskExecutionContext::state),
                 Some(ProtectedFrameStateId::new(0))
             );
         });
@@ -492,8 +459,8 @@ mod tests {
     fn task_contexts_inherit_their_root_output_sinks() {
         let _isolation = crate::native::test_runtime_isolation();
 
-        let runtime = RuntimeThreadScope::enter()
-            .unwrap_or_else(|error| panic!("runtime thread must initialize: {error:?}"));
+        let runtime =
+            RuntimeThreadScope::enter().unwrap_or_else(|error| panic!("runtime thread must initialize: {error:?}"));
 
         let output = RunOutputContext::captured(32, 64);
 
@@ -511,12 +478,7 @@ mod tests {
         let cancellation = CancellationContext::root();
 
         let registration = scheduler
-            .register_task(
-                task.id(),
-                task.execution_state(),
-                runtime.runtime().id(),
-                &cancellation,
-            )
+            .register_task(task.id(), task.execution_state(), runtime.runtime().id(), &cancellation)
             .unwrap_or_else(|error| panic!("task must register: {error:?}"));
 
         let context = TaskExecutionContext::new(
@@ -578,7 +540,12 @@ mod tests {
             super::CURRENT_RUN_CANCELLATION.with(|cell| {
                 let context = &*cell.borrow();
 
-                assert!(context.as_ref().expect("task cancellation context must remain installed while cleanup is shielded").request());
+                assert!(
+                    context
+                        .as_ref()
+                        .expect("task cancellation context must remain installed while cleanup is shielded")
+                        .request()
+                );
             });
 
             assert!(current_run_cancellation_requested());
@@ -591,7 +558,6 @@ mod tests {
     }
 
     fn nonzero(value: usize) -> NonZeroUsize {
-        NonZeroUsize::new(value)
-            .unwrap_or_else(|| panic!("test scheduler capacity must be nonzero"))
+        NonZeroUsize::new(value).unwrap_or_else(|| panic!("test scheduler capacity must be nonzero"))
     }
 }

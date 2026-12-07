@@ -15,9 +15,7 @@ pub enum ImportedQueryFailure {
 
 impl FactCycle {
     pub(crate) fn new(facts: impl Into<Box<[CompilationFactKey]>>) -> Self {
-        Self {
-            facts: canonical_cycle(facts.into()),
-        }
+        Self { facts: canonical_cycle(facts.into()) }
     }
 
     pub(crate) fn facts(&self) -> &[CompilationFactKey] {
@@ -32,10 +30,7 @@ fn canonical_cycle(facts: Box<[CompilationFactKey]>) -> Box<[CompilationFactKey]
         return facts.into_boxed_slice();
     };
 
-    let Some(start) = facts[..facts.len().saturating_sub(1)]
-        .iter()
-        .position(|fact| fact == &closing)
-    else {
+    let Some(start) = facts[..facts.len().saturating_sub(1)].iter().position(|fact| fact == &closing) else {
         return facts.into_boxed_slice();
     };
 
@@ -71,14 +66,11 @@ mod tests {
     use bray_diagnostics::{DiagnosticFailureValue, DiagnosticSemanticValueFailure};
     use bray_source::SourceId;
     use bray_symbols::{
-        GenericSubstitutionShapeError, SemanticValueKind, SemanticValueStoreCreateError,
-        SemanticValueStoreError,
+        GenericSubstitutionShapeError, SemanticValueKind, SemanticValueStoreCreateError, SemanticValueStoreError,
     };
 
     use super::{CompilationFactKey, FactCycle, FactQueryError, ImportedQueryFailure};
-    use crate::compilation::{
-        ProductDataKind, ProductQueryContext, ProductQueryError, ProductQueryFailure,
-    };
+    use crate::compilation::{ProductDataKind, ProductQueryContext, ProductQueryError, ProductQueryFailure};
     use crate::fact::diagnostic_semantic_value_failure;
 
     #[test]
@@ -97,9 +89,7 @@ mod tests {
 
         assert_eq!(
             diagnostic.context()[0].value(),
-            &DiagnosticFailureValue::KeyList(
-                ["declaration_table", "syntax_tree", "declaration_table"].into(),
-            )
+            &DiagnosticFailureValue::KeyList(["declaration_table", "syntax_tree", "declaration_table"].into(),)
         );
 
         assert!(matches!(
@@ -113,9 +103,7 @@ mod tests {
         let codegen = FactQueryError::UnsupportedCodegenProfile.to_string();
 
         let interface = FactQueryError::PackageInterface(Box::new(
-            bray_package_interface::InterfaceValidationError::InvalidMagic {
-                actual: *b"not-bray",
-            },
+            bray_package_interface::InterfaceValidationError::InvalidMagic { actual: *b"not-bray" },
         ))
         .to_string();
 
@@ -136,22 +124,16 @@ mod tests {
 
     #[test]
     fn semantic_value_failures_retain_every_leaf_payload() {
-        let capacity = SemanticValueStoreError::CapacityExhausted {
-            kind: SemanticValueKind::ConstantTerm,
-        };
+        let capacity = SemanticValueStoreError::CapacityExhausted { kind: SemanticValueKind::ConstantTerm };
 
         assert_eq!(
             diagnostic_semantic_value_failure(capacity),
-            DiagnosticSemanticValueFailure::CapacityExhausted {
-                kind: "constant_term",
-            }
+            DiagnosticSemanticValueFailure::CapacityExhausted { kind: "constant_term" }
         );
 
         assert_eq!(
             FactQueryError::from(SemanticValueStoreCreateError::IdentitySpaceExhausted),
-            FactQueryError::SemanticValueStoreCreate(
-                SemanticValueStoreCreateError::IdentitySpaceExhausted,
-            )
+            FactQueryError::SemanticValueStoreCreate(SemanticValueStoreCreateError::IdentitySpaceExhausted,)
         );
     }
 
@@ -164,10 +146,7 @@ mod tests {
 
         let error = ProductQueryError::from(cause.clone());
 
-        assert_eq!(
-            std::mem::size_of::<ProductQueryError>(),
-            std::mem::size_of::<usize>()
-        );
+        assert_eq!(std::mem::size_of::<ProductQueryError>(), std::mem::size_of::<usize>());
 
         assert_eq!(error.cause(), &cause);
 
@@ -214,18 +193,12 @@ mod tests {
         let invalid_substitution = std::panic::catch_unwind(|| {
             ProductQueryError::from(ProductQueryFailure::GenericSubstitution {
                 substitution: None,
-                cause: GenericSubstitutionShapeError::ArgumentCountMismatch {
-                    parameter_count: 1,
-                    argument_count: 2,
-                },
+                cause: GenericSubstitutionShapeError::ArgumentCountMismatch { parameter_count: 1, argument_count: 2 },
             })
         })
         .expect_err("compiler invariant must panic");
 
-        assert!(
-            bray_testing::panic_payload_text(invalid_substitution.as_ref())
-                .contains("ArgumentCountMismatch")
-        );
+        assert!(bray_testing::panic_payload_text(invalid_substitution.as_ref()).contains("ArgumentCountMismatch"));
     }
 }
 
@@ -237,7 +210,9 @@ pub enum FactQueryError {
     /// Evaluation encountered a same-worker or cross-worker dependency cycle.
     Cycle(FactCycle),
     /// Immutable symbol-graph construction violated an exact structural contract.
-    SymbolCapacity { index: usize },
+    SymbolCapacity {
+        index: usize,
+    },
     /// Selected native target construction violated an exact target contract.
     UnsupportedCodegenProfile,
     /// Imported package implementation access violated its encoded interface contract.
@@ -265,9 +240,7 @@ pub enum FactQueryError {
 impl FactQueryError {
     /// Converts this query failure into its exact locale-neutral diagnostic payload.
     ///
-    pub fn diagnostic_evaluation_failure(
-        &self,
-    ) -> bray_diagnostics::DiagnosticEmissionEvaluationFailure {
+    pub fn diagnostic_evaluation_failure(&self) -> bray_diagnostics::DiagnosticEmissionEvaluationFailure {
         crate::compilation::diagnostic_evaluation_failure(self)
     }
 }
@@ -348,15 +321,12 @@ impl std::fmt::Display for FactQueryError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Cancelled => formatter.write_str("fact evaluation was cancelled"),
-            Self::Cycle(cycle) => write!(
-                formatter,
-                "fact evaluation encountered a dependency cycle: {:?}",
-                cycle.facts()
-            ),
-            Self::SymbolCapacity { index } => write!(
-                formatter,
-                "compilation symbol capacity exceeded at index {index}"
-            ),
+            Self::Cycle(cycle) => {
+                write!(formatter, "fact evaluation encountered a dependency cycle: {:?}", cycle.facts())
+            }
+            Self::SymbolCapacity { index } => {
+                write!(formatter, "compilation symbol capacity exceeded at index {index}")
+            }
             Self::UnsupportedCodegenProfile => {
                 formatter.write_str("the selected target profile has no native code generator")
             }
@@ -371,15 +341,9 @@ impl std::fmt::Display for FactQueryError {
                 write!(formatter, "semantic value store creation failed: {error:?}")
             }
             Self::SemanticValueStore(error) => {
-                write!(
-                    formatter,
-                    "semantic value store operation failed: {error:?}"
-                )
+                write!(formatter, "semantic value store operation failed: {error:?}")
             }
-            Self::BindingCapacity(error) => write!(
-                formatter,
-                "semantic unit binding capacity exceeded: {error:?}"
-            ),
+            Self::BindingCapacity(error) => write!(formatter, "semantic unit binding capacity exceeded: {error:?}"),
             Self::SemanticQuery(error) => write!(formatter, "{error}"),
             Self::Product(error) => write!(formatter, "product query failed: {error:?}"),
             Self::Foreign(error) => write!(formatter, "foreign query failed: {error:?}"),
@@ -407,9 +371,7 @@ impl From<bray_codegen::CodegenTargetBuildError> for FactQueryError {
     #[track_caller]
     fn from(cause: bray_codegen::CodegenTargetBuildError) -> Self {
         match cause {
-            bray_codegen::CodegenTargetBuildError::UnsupportedProfile => {
-                Self::UnsupportedCodegenProfile
-            }
+            bray_codegen::CodegenTargetBuildError::UnsupportedProfile => Self::UnsupportedCodegenProfile,
             _ => panic!("selected target construction violated its native contract: {cause:?}"),
         }
     }

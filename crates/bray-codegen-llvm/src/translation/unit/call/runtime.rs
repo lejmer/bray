@@ -25,28 +25,18 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             return if matches!(symbol.signature().result(), CodegenResultMapping::Void) {
                 Ok(None)
             } else {
-                Ok(result
-                    .map(Some)
-                    .expect("non-void runtime calls must return a value"))
+                Ok(result.map(Some).expect("non-void runtime calls must return a value"))
             };
         }
 
-        let function = self
-            .module
-            .get_function(symbol.name().as_str())
-            .unwrap_or_else(|| {
-                panic!(
-                    "runtime call {runtime:?} lacks its established symbol or declaration in {:?}",
-                    self.unit.key()
-                )
-            });
+        let function = self.module.get_function(symbol.name().as_str()).unwrap_or_else(|| {
+            panic!(
+                "runtime call {runtime:?} lacks its established symbol or declaration in {:?}",
+                self.unit.key()
+            )
+        });
 
-        self.invoke_function(
-            function,
-            symbol.signature(),
-            arguments,
-            runtime.role().as_str(),
-        )
+        self.invoke_function(function, symbol.signature(), arguments, runtime.role().as_str())
     }
 
     pub(in crate::translation::unit) fn invoke_native_runtime(
@@ -67,7 +57,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let key = bray_codegen::CodegenSymbolKey::Runtime(runtime);
 
         let symbol = self.request.mappings().symbol(&key).unwrap_or_else(|| {
-            panic!("native runtime call {runtime:?} lacks its established mapping in {:?}", self.unit.key())
+            panic!(
+                "native runtime call {runtime:?} lacks its established mapping in {:?}",
+                self.unit.key()
+            )
         });
 
         let function = self.module.get_function(symbol.name().as_str()).unwrap_or_else(|| {
@@ -78,11 +71,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             )
         });
 
-        let native_arguments = arguments
-            .iter()
-            .copied()
-            .map(Into::into)
-            .collect::<Vec<_>>();
+        let native_arguments = arguments.iter().copied().map(Into::into).collect::<Vec<_>>();
 
         crate::native::invoke_runtime_into(
             self.types.context(),
@@ -143,11 +132,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         Ok(Some(function.as_global_value().as_pointer_value().into()))
     }
 
-    fn runtime_parameter_type(
-        &self,
-        runtime: bray_ir::MirRuntimeReference,
-        parameter: usize,
-    ) -> bray_symbols::TypeId {
+    fn runtime_parameter_type(&self, runtime: bray_ir::MirRuntimeReference, parameter: usize) -> bray_symbols::TypeId {
         let key = CodegenSymbolKey::Runtime(runtime);
 
         let symbol = self

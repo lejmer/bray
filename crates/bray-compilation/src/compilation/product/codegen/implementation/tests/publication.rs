@@ -1,8 +1,7 @@
 use super::support::artifacts::{generated_artifacts, generated_artifacts_of_kind};
 use super::support::mappings::assert_native_callback_entry;
 use super::support::runtime::{
-    runtime_native_plan_for_sources_target,
-    runtime_native_plan_for_sources_target_with_platform_services,
+    runtime_native_plan_for_sources_target, runtime_native_plan_for_sources_target_with_platform_services,
 };
 use crate::SelectedTarget;
 use bray_base::NonEmptySharedStr;
@@ -45,8 +44,7 @@ fn native_exports_and_opaque_storage_survive_reachability_and_codegen() {
     );
 
     let native_link = NativeLinkRequirement::new(
-        NonEmptySharedStr::try_new("native")
-            .unwrap_or_else(|| panic!("native link name must be valid")),
+        NonEmptySharedStr::try_new("native").unwrap_or_else(|| panic!("native link name must be valid")),
         NativeLinkKind::Dynamic,
     );
 
@@ -65,27 +63,19 @@ fn native_exports_and_opaque_storage_survive_reachability_and_codegen() {
 
     let callback_body = assert_native_callback_entry(&plan, "weak_export", CodegenLinkage::Weak);
 
-    let definitions =
-        crate::compilation::product::codegen::link::product_native_definitions(plan.mappings());
+    let definitions = crate::compilation::product::codegen::link::product_native_definitions(plan.mappings());
 
-    let exports =
-        crate::compilation::product::codegen::plan::product_native_exports(plan.mappings())
-            .map(|name| name.as_str())
-            .collect::<BTreeSet<_>>();
+    let exports = crate::compilation::product::codegen::plan::product_native_exports(plan.mappings())
+        .map(|name| name.as_str())
+        .collect::<BTreeSet<_>>();
 
     assert!(exports.contains("weak_export"));
     assert!(exports.contains("unused_export"));
     assert!(!exports.contains(callback_body.as_str()));
 
-    assert_eq!(
-        definitions.get("weak_export"),
-        Some(&NativeSymbolBinding::Weak)
-    );
+    assert_eq!(definitions.get("weak_export"), Some(&NativeSymbolBinding::Weak));
 
-    assert_eq!(
-        definitions.get(callback_body.as_str()),
-        Some(&NativeSymbolBinding::Strong)
-    );
+    assert_eq!(definitions.get(callback_body.as_str()), Some(&NativeSymbolBinding::Strong));
 
     assert!(plan.mappings().iter().any(|mappings| {
         mappings.static_storages().iter().any(|mapping| {
@@ -95,10 +85,7 @@ fn native_exports_and_opaque_storage_survive_reachability_and_codegen() {
         })
     }));
 
-    assert_eq!(
-        definitions.get("unused_export"),
-        Some(&NativeSymbolBinding::Strong)
-    );
+    assert_eq!(definitions.get("unused_export"), Some(&NativeSymbolBinding::Strong));
 
     assert_eq!(
         definitions.get("bray.static.host.unused_export"),
@@ -140,11 +127,7 @@ fn native_exports_and_opaque_storage_survive_reachability_and_codegen() {
             .any(|line| line.contains(" call ") && line.contains(&callback_body))
     }));
 
-    assert!(
-        generated_artifacts(&backend, &plan)
-            .iter()
-            .all(|artifact| !artifact.is_empty())
-    );
+    assert!(generated_artifacts(&backend, &plan).iter().all(|artifact| !artifact.is_empty()));
 }
 
 const FALLBACK_LIBRARY_SOURCE: &str = r#"
@@ -170,8 +153,8 @@ fn ordinary_library_fallback_publication_is_exact() {
 
     let role = PlatformServiceRole::StandardOutputFlush;
 
-    let binding = PlatformServiceBinding::try_new(role, "app.flush")
-        .expect("fixture platform service binding must be valid");
+    let binding =
+        PlatformServiceBinding::try_new(role, "app.flush").expect("fixture platform service binding must be valid");
 
     let (backend, plan) = runtime_native_plan_for_sources_target_with_platform_services(
         &[source],
@@ -194,10 +177,7 @@ fn ordinary_library_fallback_publication_is_exact() {
         let summary = bray_native_artifact::scan_object_unit_summary(&object)
             .expect("fixture object unit must have a native summary");
 
-        let bray_native_artifact::NativeUnitSummary::Exact {
-            definitions, roots, ..
-        } = summary
-        else {
+        let bray_native_artifact::NativeUnitSummary::Exact { definitions, roots, .. } = summary else {
             panic!("ordinary fallback object must publish exact selection");
         };
 
@@ -206,25 +186,19 @@ fn ordinary_library_fallback_publication_is_exact() {
         assert!(
             definitions
                 .iter()
-                .any(|definition| definition.symbol().identity().name()
-                    == Some(role.native_symbol())
-                    && definition.selection()
-                        == &bray_native_artifact::NativeDefinitionSelection::Fallback)
+                .any(|definition| definition.symbol().identity().name() == Some(role.native_symbol())
+                    && definition.selection() == &bray_native_artifact::NativeDefinitionSelection::Fallback)
         );
     }
 
-    assert!(
-        ir.iter()
-            .any(|ir| String::from_utf8_lossy(ir).contains("/alternatename:"))
-    );
+    assert!(ir.iter().any(|ir| String::from_utf8_lossy(ir).contains("/alternatename:")));
 
     let (backend, plan) = runtime_native_plan_for_sources_target_with_platform_services(
         &[source],
         ProductKind::Library,
         SelectedTarget::for_native(NativeTarget::X86_64LinuxGnu),
         &[],
-        [PlatformServiceBinding::try_new(role, "app.flush")
-            .expect("fixture platform service binding must be valid")],
+        [PlatformServiceBinding::try_new(role, "app.flush").expect("fixture platform service binding must be valid")],
     );
 
     let bitcode = generated_artifacts_of_kind(&backend, &plan, BackendArtifactKind::BackendBitcode);
@@ -232,9 +206,8 @@ fn ordinary_library_fallback_publication_is_exact() {
     let mut ordinary = false;
 
     for bytes in bitcode {
-        let summary =
-            bray_codegen_llvm::inspect_bitcode_unit_summary(&bytes, NativeTarget::X86_64LinuxGnu)
-                .expect("fixture bitcode unit must have a native summary");
+        let summary = bray_codegen_llvm::inspect_bitcode_unit_summary(&bytes, NativeTarget::X86_64LinuxGnu)
+            .expect("fixture bitcode unit must have a native summary");
 
         match summary {
             bray_native_artifact::NativeUnitSummary::Exact { definitions, .. } => {
@@ -252,10 +225,7 @@ fn ordinary_library_fallback_publication_is_exact() {
         }
     }
 
-    assert!(
-        ordinary,
-        "the ordinary export must remain independently exact"
-    );
+    assert!(ordinary, "the ordinary export must remain independently exact");
 }
 
 #[test]
@@ -321,9 +291,7 @@ fn macho_string_and_static_helpers_keep_unrelated_exports_exact() {
                     })
                     .expect("a generated export must have a symbol mapping");
 
-                let name = target
-                    .object_symbol_name(symbol.name().as_str())
-                    .into_owned();
+                let name = target.object_symbol_name(symbol.name().as_str()).into_owned();
 
                 if instance
                     .mir()
@@ -351,37 +319,33 @@ fn macho_string_and_static_helpers_keep_unrelated_exports_exact() {
         let mut exact = BTreeSet::new();
         let mut weak_helpers = false;
 
-        for bytes in
-            generated_artifacts_of_kind(&backend, &plan, BackendArtifactKind::BackendBitcode)
-        {
+        for bytes in generated_artifacts_of_kind(&backend, &plan, BackendArtifactKind::BackendBitcode) {
             match bray_codegen_llvm::inspect_bitcode_unit_summary(&bytes, target)
                 .expect("fixture bitcode unit must have a native summary")
             {
                 NativeUnitSummary::Exact { definitions, .. } => {
-                    weak_helpers |= definitions.iter().any(|definition| {
-                        definition.symbol().binding() == NativeSymbolBinding::Weak
-                    });
+                    weak_helpers |= definitions
+                        .iter()
+                        .any(|definition| definition.symbol().binding() == NativeSymbolBinding::Weak);
 
-                    exact.extend(definitions.iter().filter_map(|definition| {
-                        definition.symbol().identity().name().map(str::to_owned)
-                    }));
+                    exact.extend(
+                        definitions
+                            .iter()
+                            .filter_map(|definition| definition.symbol().identity().name().map(str::to_owned)),
+                    );
                 }
-                NativeUnitSummary::Opaque { provided, .. }
-                | NativeUnitSummary::LazyArchive { provided, .. } => {
+                NativeUnitSummary::Opaque { provided, .. } | NativeUnitSummary::LazyArchive { provided, .. } => {
                     assert!(
-                        provided.iter().all(|symbol| {
-                            symbol.name().is_none_or(|name| !ordinary.contains(name))
-                        }),
+                        provided
+                            .iter()
+                            .all(|symbol| { symbol.name().is_none_or(|name| !ordinary.contains(name)) }),
                         "MachO weak helpers must not hide unrelated strong exports"
                     );
                 }
             }
         }
 
-        assert!(
-            weak_helpers,
-            "MachO weak helpers must retain their precise weak definitions"
-        );
+        assert!(weak_helpers, "MachO weak helpers must retain their precise weak definitions");
 
         assert!(ordinary.is_subset(&exact));
     }
@@ -446,8 +410,7 @@ fn library_publication_preserves_named_native_dependencies() {
             ProductKind::Library,
             SelectedTarget::for_native(target),
             &[NativeLinkRequirement::new(
-                NonEmptySharedStr::try_new("native")
-                    .expect("fixture non empty shared str must be valid"),
+                NonEmptySharedStr::try_new("native").expect("fixture non empty shared str must be valid"),
                 NativeLinkKind::Dynamic,
             )],
         );
@@ -456,9 +419,7 @@ fn library_publication_preserves_named_native_dependencies() {
 
         let mut selected = BTreeSet::new();
 
-        for bytes in
-            generated_artifacts_of_kind(&backend, &plan, BackendArtifactKind::BackendBitcode)
-        {
+        for bytes in generated_artifacts_of_kind(&backend, &plan, BackendArtifactKind::BackendBitcode) {
             let summary = bray_codegen_llvm::inspect_bitcode_unit_summary(&bytes, target)
                 .expect("fixture bitcode unit must have a native summary");
 
@@ -477,10 +438,7 @@ fn library_publication_preserves_named_native_dependencies() {
             selected.extend(references.into_iter().map(str::to_owned));
         }
 
-        assert_eq!(
-            selected,
-            BTreeSet::from(["native_a".to_owned(), "native_b".to_owned()])
-        );
+        assert_eq!(selected, BTreeSet::from(["native_a".to_owned(), "native_b".to_owned()]));
     }
 }
 
@@ -507,8 +465,7 @@ fn optional_native_storage_keeps_unrelated_library_exports_exact() {
         ProductKind::Library,
         SelectedTarget::for_native(NativeTarget::X86_64LinuxGnu),
         &[NativeLinkRequirement::new(
-            NonEmptySharedStr::try_new("native")
-                .expect("fixture non empty shared str must be valid"),
+            NonEmptySharedStr::try_new("native").expect("fixture non empty shared str must be valid"),
             NativeLinkKind::Dynamic,
         )],
     );
@@ -523,9 +480,12 @@ fn optional_native_storage_keeps_unrelated_library_exports_exact() {
                         && unit
                             .compatibility(instance.key())
                             .is_some_and(|class| class.linkage() == CodegenLinkage::Export)
-                        && instance.mir().storages().iter().any(|storage| {
-                            matches!(storage.kind(), bray_ir::MirStorageKind::NativeStatic(_))
-                        }) == native_storage
+                        && instance
+                            .mir()
+                            .storages()
+                            .iter()
+                            .any(|storage| matches!(storage.kind(), bray_ir::MirStorageKind::NativeStatic(_)))
+                            == native_storage
                 })?;
 
                 mappings.symbols().iter().find_map(|symbol| {
@@ -546,26 +506,21 @@ fn optional_native_storage_keeps_unrelated_library_exports_exact() {
     let mut optional = false;
 
     for bytes in bitcode {
-        let summary =
-            bray_codegen_llvm::inspect_bitcode_unit_summary(&bytes, NativeTarget::X86_64LinuxGnu)
-                .expect("fixture bitcode unit must have a native summary");
+        let summary = bray_codegen_llvm::inspect_bitcode_unit_summary(&bytes, NativeTarget::X86_64LinuxGnu)
+            .expect("fixture bitcode unit must have a native summary");
 
         match summary {
             bray_native_artifact::NativeUnitSummary::Exact { definitions, .. } => {
-                ordinary |= definitions.iter().any(|definition| {
-                    definition.symbol().identity().name() == Some(ordinary_symbol.as_str())
-                });
+                ordinary |= definitions
+                    .iter()
+                    .any(|definition| definition.symbol().identity().name() == Some(ordinary_symbol.as_str()));
             }
             bray_native_artifact::NativeUnitSummary::Opaque { provided, .. }
             | bray_native_artifact::NativeUnitSummary::LazyArchive { provided, .. } => {
-                optional |= provided
-                    .iter()
-                    .any(|symbol| symbol.name() == Some(optional_symbol.as_str()));
+                optional |= provided.iter().any(|symbol| symbol.name() == Some(optional_symbol.as_str()));
 
                 assert!(
-                    !provided
-                        .iter()
-                        .any(|symbol| symbol.name() == Some(ordinary_symbol.as_str())),
+                    !provided.iter().any(|symbol| symbol.name() == Some(ordinary_symbol.as_str())),
                     "an optional native reference must not hide the ordinary export"
                 );
             }
@@ -590,32 +545,24 @@ fn mixed_ordinary_library_fallbacks_yield_to_strong_objects_and_lazy_archives() 
         ProductKind::Library,
         SelectedTarget::for_native(NativeTarget::X86_64WindowsMsvc),
         &[],
-        [PlatformServiceBinding::try_new(role, "app.flush")
-            .expect("fixture platform service binding must be valid")],
+        [PlatformServiceBinding::try_new(role, "app.flush").expect("fixture platform service binding must be valid")],
     );
 
     let directory = bray_testing::temporary_directory();
 
     let prefix = std::path::Path::new(
-        bray_codegen_llvm::COMPILED_LLVM_PREFIX
-            .expect("native fixture requires the configured LLVM toolchain prefix"),
+        bray_codegen_llvm::COMPILED_LLVM_PREFIX.expect("native fixture requires the configured LLVM toolchain prefix"),
     )
     .join("bin");
 
     let run = |tool: &str, arguments: Vec<std::ffi::OsString>| {
-        let output = std::process::Command::new(
-            prefix.join(format!("{tool}{}", std::env::consts::EXE_SUFFIX)),
-        )
-        .args(arguments)
-        .current_dir(directory.path())
-        .output()
-        .expect("fixture command must execute");
+        let output = std::process::Command::new(prefix.join(format!("{tool}{}", std::env::consts::EXE_SUFFIX)))
+            .args(arguments)
+            .current_dir(directory.path())
+            .output()
+            .expect("fixture command must execute");
 
-        assert!(
-            output.status.success(),
-            "{tool}: {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
+        assert!(output.status.success(), "{tool}: {}", String::from_utf8_lossy(&output.stderr));
 
         output
     };
@@ -629,8 +576,7 @@ fn mixed_ordinary_library_fallbacks_yield_to_strong_objects_and_lazy_archives() 
         if text.contains("/alternatename:") || text.contains("@live =") {
             let name = format!("source-{ordinal}.ll");
 
-            fs::write(directory.path().join(&name), bytes)
-                .expect("fixture contents must be written");
+            fs::write(directory.path().join(&name), bytes).expect("fixture contents must be written");
 
             sources.push(name.into());
         }
@@ -643,8 +589,7 @@ fn mixed_ordinary_library_fallbacks_yield_to_strong_objects_and_lazy_archives() 
     );
 
     assert!(
-        ir.iter()
-            .any(|bytes| String::from_utf8_lossy(bytes).contains("@live =")),
+        ir.iter().any(|bytes| String::from_utf8_lossy(bytes).contains("@live =")),
         "the ordinary storage definition must be emitted",
     );
 
@@ -709,8 +654,7 @@ define void @{symbol}(ptr %out) {{
 
     fs::write(directory.path().join("main.ll"), main).expect("fixture contents must be written");
 
-    fs::write(directory.path().join("strong.ll"), strong)
-        .expect("fixture contents must be written");
+    fs::write(directory.path().join("strong.ll"), strong).expect("fixture contents must be written");
 
     fs::write(
         directory.path().join("unused.ll"),
@@ -742,13 +686,9 @@ define void @{symbol}(ptr %out) {{
 
     for (kind, payload) in [
         (bray_native_artifact::NativeUnitKind::Object, "mixed.obj"),
-        (
-            bray_native_artifact::NativeUnitKind::Bitcode,
-            "optimized.bc",
-        ),
+        (bray_native_artifact::NativeUnitKind::Bitcode, "optimized.bc"),
     ] {
-        let bytes =
-            fs::read(directory.path().join(payload)).expect("fixture contents must be readable");
+        let bytes = fs::read(directory.path().join(payload)).expect("fixture contents must be readable");
 
         let summary = if kind == bray_native_artifact::NativeUnitKind::Object {
             bray_native_artifact::scan_object_unit_summary(&bytes)
@@ -758,10 +698,7 @@ define void @{symbol}(ptr %out) {{
                 .expect("fixture bitcode unit must have a native summary")
         };
 
-        let bray_native_artifact::NativeUnitSummary::Exact {
-            definitions, roots, ..
-        } = &summary
-        else {
+        let bray_native_artifact::NativeUnitSummary::Exact { definitions, roots, .. } = &summary else {
             panic!("mixed {kind:?} must retain exact provider selection: {summary:?}");
         };
 
@@ -770,20 +707,15 @@ define void @{symbol}(ptr %out) {{
         assert!(
             definitions
                 .iter()
-                .any(
-                    |definition| definition.symbol().identity().name() == Some("live")
-                        && definition.selection()
-                            == &bray_native_artifact::NativeDefinitionSelection::Ordinary
-                )
+                .any(|definition| definition.symbol().identity().name() == Some("live")
+                    && definition.selection() == &bray_native_artifact::NativeDefinitionSelection::Ordinary)
         );
 
         assert!(
             definitions
                 .iter()
-                .any(|definition| definition.symbol().identity().name()
-                    == Some(role.native_symbol())
-                    && definition.selection()
-                        == &bray_native_artifact::NativeDefinitionSelection::Fallback)
+                .any(|definition| definition.symbol().identity().name() == Some(role.native_symbol())
+                    && definition.selection() == &bray_native_artifact::NativeDefinitionSelection::Fallback)
         );
 
         for provider in [None, Some("strong.obj"), Some("strong.lib")] {
@@ -816,11 +748,18 @@ define void @{symbol}(ptr %out) {{
                         .status()
                         .expect("fixture command must execute");
 
-                    assert_eq!(result.code(), Some(if provider.is_some() { 5 } else { 4 }));
+                    assert_eq!(
+                        result.code(),
+                        Some(if provider.is_some() {
+                            5
+                        } else {
+                            4
+                        })
+                    );
                 }
 
-                let map = fs::read_to_string(directory.path().join("result.map"))
-                    .expect("fixture text must be readable");
+                let map =
+                    fs::read_to_string(directory.path().join("result.map")).expect("fixture text must be readable");
 
                 if provider.is_some() {
                     assert!(
@@ -836,10 +775,7 @@ define void @{symbol}(ptr %out) {{
                     );
                 }
 
-                assert!(
-                    !map.contains("unused"),
-                    "unreferenced foreign members must remain lazy"
-                );
+                assert!(!map.contains("unused"), "unreferenced foreign members must remain lazy");
 
                 eprintln!(
                     "{kind:?} provider={provider:?} reverse={reverse} payload={} linked={} bytes",

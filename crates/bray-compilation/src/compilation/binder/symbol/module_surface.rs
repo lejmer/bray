@@ -2,28 +2,24 @@ use crate::compilation::binder::BindingQueryResult;
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_binder::{
-    BindingError, BindingQueryContext, BindingQueryError, NameAccess,
-    bind_surface_path_with_member_lookup,
+    BindingError, BindingQueryContext, BindingQueryError, NameAccess, bind_surface_path_with_member_lookup,
 };
 use bray_declarations::{DeclarationKind, DeclarationRecord};
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel,
-    DiagnosticLabelKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind,
-    DiagnosticResult, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
+    DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticResult, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AnySymbolId, MemberLookupResult, MemberVisibility, ModulePathKey, ModuleReExport,
-    ModuleSurface, ModuleSurfaceQuery, ModuleSymbolId, ModuleUsing, SymbolKey, SymbolKeyData,
-    SymbolKind, SymbolName, SymbolQueryContract, SymbolQueryRequest, SymbolRootKey,
+    AnySymbolId, MemberLookupResult, MemberVisibility, ModulePathKey, ModuleReExport, ModuleSurface,
+    ModuleSurfaceQuery, ModuleSymbolId, ModuleUsing, SymbolKey, SymbolKeyData, SymbolKind, SymbolName,
+    SymbolQueryContract, SymbolQueryRequest, SymbolRootKey,
 };
 use bray_syntax::{ExportDeclarationSyntax, PathSyntax, SourceSyntaxNode, UsingDeclarationSyntax};
 
 use super::binding::CompilationSymbolQueryEvaluator;
 use super::cache::CompilationSymbolSemantics;
-use crate::compilation::binder::{
-    CompilationBindingContext, symbol_query_contract_binding_error as query_contract,
-};
+use crate::compilation::binder::{CompilationBindingContext, symbol_query_contract_binding_error as query_contract};
 use crate::compilation::{SemanticDataKind, SemanticQueryViolation};
 use crate::fact::SymbolQueryCache;
 
@@ -37,9 +33,7 @@ impl CompilationSymbolQueryEvaluator<ModuleSurfaceQuery> for CompilationSymbolSe
         context: &CompilationBindingContext<'_>,
         request: SymbolQueryRequest<ModuleSurfaceQuery>,
     ) -> BindingQueryResult<
-        bray_diagnostics::DiagnosticResult<
-            <ModuleSurfaceQuery as bray_symbols::SymbolQueryContract>::Value,
-        >,
+        bray_diagnostics::DiagnosticResult<<ModuleSurfaceQuery as bray_symbols::SymbolQueryContract>::Value>,
     > {
         ModuleSurfaceResolver::new(context).bind(request.owner())
     }
@@ -64,10 +58,7 @@ impl<'binding_context, 'compilation> ModuleSurfaceResolver<'binding_context, 'co
         }
     }
 
-    fn bind(
-        &mut self,
-        module: ModuleSymbolId,
-    ) -> BindingQueryResult<DiagnosticResult<ModuleSurface>> {
+    fn bind(&mut self, module: ModuleSymbolId) -> BindingQueryResult<DiagnosticResult<ModuleSurface>> {
         if let Some(surface) = self.completed.get(&module) {
             // Request-local memoization avoids rebinding reachable module headers.
             return Ok(surface.clone());
@@ -103,20 +94,15 @@ impl<'binding_context, 'compilation> ModuleSurfaceResolver<'binding_context, 'co
         Ok(result)
     }
 
-    fn bind_active_module(
-        &mut self,
-        module: ModuleSymbolId,
-    ) -> BindingQueryResult<DiagnosticResult<ModuleSurface>> {
+    fn bind_active_module(&mut self, module: ModuleSymbolId) -> BindingQueryResult<DiagnosticResult<ModuleSurface>> {
         let declarations = self.module_member_declaration_ids(module)?;
         let mut diagnostics = DiagnosticBag::new();
 
         let (usings, internal_paths) = self.bind_usings(module, &declarations, &mut diagnostics)?;
 
-        let re_exports =
-            self.bind_re_exports(module, &declarations, &internal_paths, &mut diagnostics)?;
+        let re_exports = self.bind_re_exports(module, &declarations, &internal_paths, &mut diagnostics)?;
 
-        let surface = ModuleSurface::new(usings, re_exports)
-            .map_err(|cause| module_surface_error(module, cause))?;
+        let surface = ModuleSurface::new(usings, re_exports).map_err(|cause| module_surface_error(module, cause))?;
 
         Ok(DiagnosticResult::new(surface, diagnostics))
     }
@@ -208,9 +194,7 @@ impl<'binding_context, 'compilation> ModuleSurfaceResolver<'binding_context, 'co
                 continue;
             };
 
-            let member_lookup = context
-                .symbols()
-                .lookup_member(module.into(), name.as_str());
+            let member_lookup = context.symbols().lookup_member(module.into(), name.as_str());
 
             let mut prior_spans = member_lookup_spans(context.symbols(), &member_lookup);
 
@@ -234,17 +218,9 @@ impl<'binding_context, 'compilation> ModuleSurfaceResolver<'binding_context, 'co
                 continue;
             }
 
-            exported_names.insert(
-                name.clone(),
-                SourceSpan::new(declaration.source_id(), declaration.range()),
-            );
+            exported_names.insert(name.clone(), SourceSpan::new(declaration.source_id(), declaration.range()));
 
-            re_exports.push(ModuleReExport::new(
-                declaration.id(),
-                name,
-                target,
-                visibility,
-            ));
+            re_exports.push(ModuleReExport::new(declaration.id(), name, target, visibility));
         }
 
         Ok(re_exports)
@@ -264,10 +240,7 @@ impl<'binding_context, 'compilation> ModuleSurfaceResolver<'binding_context, 'co
         match public_result {
             MemberLookupResult::Found(target) => {
                 if !self.target_can_be_exported(target)? {
-                    diagnostics.add(path_diagnostic(
-                        path,
-                        DiagnosticKind::BindingInvalidModuleExportTarget,
-                    ));
+                    diagnostics.add(path_diagnostic(path, DiagnosticKind::BindingInvalidModuleExportTarget));
 
                     return Ok(None);
                 }
@@ -280,14 +253,10 @@ impl<'binding_context, 'compilation> ModuleSurfaceResolver<'binding_context, 'co
                 let (internal_result, internal_diagnostics) = internal_binding.into_parts();
 
                 if let MemberLookupResult::Found(target) = internal_result
-                    && path_components(path)
-                        .is_some_and(|path| path_has_acknowledged_prefix(&path, internal_paths))
+                    && path_components(path).is_some_and(|path| path_has_acknowledged_prefix(&path, internal_paths))
                 {
                     if !self.target_can_be_exported(target)? {
-                        diagnostics.add(path_diagnostic(
-                            path,
-                            DiagnosticKind::BindingInvalidModuleExportTarget,
-                        ));
+                        diagnostics.add(path_diagnostic(path, DiagnosticKind::BindingInvalidModuleExportTarget));
 
                         return Ok(None);
                     }
@@ -295,13 +264,11 @@ impl<'binding_context, 'compilation> ModuleSurfaceResolver<'binding_context, 'co
                     return Ok(Some((target, MemberVisibility::Internal)));
                 }
 
-                *diagnostics = diagnostics.merged(
-                    if matches!(internal_result, MemberLookupResult::Found(_)) {
-                        &public_diagnostics
-                    } else {
-                        &internal_diagnostics
-                    },
-                );
+                *diagnostics = diagnostics.merged(if matches!(internal_result, MemberLookupResult::Found(_)) {
+                    &public_diagnostics
+                } else {
+                    &internal_diagnostics
+                });
 
                 Ok(None)
             }
@@ -314,10 +281,7 @@ impl<'binding_context, 'compilation> ModuleSurfaceResolver<'binding_context, 'co
     }
 
     fn target_can_be_exported(&self, target: AnySymbolId) -> BindingQueryResult<bool> {
-        if matches!(
-            target.kind(),
-            SymbolKind::CompilerKnownEnvironment | SymbolKind::Package
-        ) {
+        if matches!(target.kind(), SymbolKind::CompilerKnownEnvironment | SymbolKind::Package) {
             return Ok(false);
         }
 
@@ -337,13 +301,10 @@ impl<'binding_context, 'compilation> ModuleSurfaceResolver<'binding_context, 'co
         let cycle_count = self.detected_cycles;
         let context = self.context;
 
-        let result = bind_surface_path_with_member_lookup(
-            context,
-            module,
-            path,
-            access,
-            &mut |owner, name, access| self.lookup(owner, name, access),
-        )?;
+        let result =
+            bind_surface_path_with_member_lookup(context, module, path, access, &mut |owner, name, access| {
+                self.lookup(owner, name, access)
+            })?;
 
         if self.detected_cycles == cycle_count {
             return Ok(result);
@@ -351,10 +312,7 @@ impl<'binding_context, 'compilation> ModuleSurfaceResolver<'binding_context, 'co
 
         Ok(DiagnosticResult::new(
             MemberLookupResult::NotFound,
-            DiagnosticBag::single(path_diagnostic(
-                path,
-                DiagnosticKind::BindingCyclicModuleExport,
-            )),
+            DiagnosticBag::single(path_diagnostic(path, DiagnosticKind::BindingCyclicModuleExport)),
         ))
     }
 
@@ -391,9 +349,11 @@ impl<'binding_context, 'compilation> ModuleSurfaceResolver<'binding_context, 'co
         let mut declarations = Vec::new();
 
         for part in module.module_parts() {
-            let part = self.context.declarations().module_part(*part).ok_or(
-                BindingQueryError::Binding(BindingError::ModulePartRecordUnavailable(*part)),
-            )?;
+            let part = self
+                .context
+                .declarations()
+                .module_part(*part)
+                .ok_or(BindingQueryError::Binding(BindingError::ModulePartRecordUnavailable(*part)))?;
 
             for declaration in part.declarations() {
                 declarations.push(*declaration);
@@ -405,8 +365,7 @@ impl<'binding_context, 'compilation> ModuleSurfaceResolver<'binding_context, 'co
 }
 
 fn empty_surface(module: ModuleSymbolId) -> BindingQueryResult<DiagnosticResult<ModuleSurface>> {
-    let surface =
-        ModuleSurface::new([], []).map_err(|cause| module_surface_error(module, cause))?;
+    let surface = ModuleSurface::new([], []).map_err(|cause| module_surface_error(module, cause))?;
 
     Ok(DiagnosticResult::without_diagnostics(surface))
 }
@@ -442,9 +401,7 @@ fn path_components(path: &PathSyntax) -> Option<Box<[String]>> {
 }
 
 fn path_has_acknowledged_prefix(path: &[String], acknowledged: &BTreeSet<Box<[String]>>) -> bool {
-    (1..=path.len())
-        .rev()
-        .any(|length| acknowledged.contains(&path[..length]))
+    (1..=path.len()).rev().any(|length| acknowledged.contains(&path[..length]))
 }
 
 fn module_declared_child_spans(
@@ -500,17 +457,11 @@ fn member_lookup_spans(
 fn key_is_compiler_known(key: &SymbolKey) -> bool {
     match key.data() {
         SymbolKeyData::Root(SymbolRootKey::CompilerKnownEnvironment)
-        | SymbolKeyData::Module {
-            owner: SymbolRootKey::CompilerKnownEnvironment,
-            ..
-        }
+        | SymbolKeyData::Module { owner: SymbolRootKey::CompilerKnownEnvironment, .. }
         | SymbolKeyData::CompilerKnownDeclaration { .. } => true,
         SymbolKeyData::Synthesized(key) => key_is_compiler_known(key.subject()),
         SymbolKeyData::Root(SymbolRootKey::Package(_))
-        | SymbolKeyData::Module {
-            owner: SymbolRootKey::Package(_),
-            ..
-        }
+        | SymbolKeyData::Module { owner: SymbolRootKey::Package(_), .. }
         | SymbolKeyData::SourceDeclaration { .. }
         | SymbolKeyData::External(_) => false,
     }
@@ -524,16 +475,12 @@ fn path_diagnostic(path: &PathSyntax, kind: DiagnosticKind) -> Diagnostic {
         .map(bray_syntax::SyntaxToken::range)
         .unwrap_or_else(|| path.range());
 
-    let mut diagnostic = Diagnostic::new(
-        DiagnosticId::new(range.start().bytes()),
-        kind,
-        SeverityKind::Error,
-    )
-    .with_primary_span(SourceSpan::new(path.source().source_id(), range))
-    .with_label(DiagnosticLabel::primary(
-        DiagnosticLabelKind::ModuleExport,
-        SourceSpan::new(path.source().source_id(), range),
-    ));
+    let mut diagnostic = Diagnostic::new(DiagnosticId::new(range.start().bytes()), kind, SeverityKind::Error)
+        .with_primary_span(SourceSpan::new(path.source().source_id(), range))
+        .with_label(DiagnosticLabel::primary(
+            DiagnosticLabelKind::ModuleExport,
+            SourceSpan::new(path.source().source_id(), range),
+        ));
 
     if let Some(token) = token {
         diagnostic = diagnostic.with_arg(DiagnosticArg::spelling(
@@ -558,10 +505,7 @@ fn export_conflict_diagnostic(
         SeverityKind::Error,
     )
     .with_primary_span(primary_span)
-    .with_label(DiagnosticLabel::primary(
-        DiagnosticLabelKind::ModuleExport,
-        primary_span,
-    ))
+    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ModuleExport, primary_span))
     .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(&name)));
 
     for prior in prior_spans.into_iter().filter(|span| *span != primary_span) {
@@ -578,14 +522,13 @@ fn export_conflict_diagnostic(
 mod tests {
     use bray_diagnostics::{DiagnosticBag, DiagnosticKind};
     use bray_symbols::{
-        AnySymbolId, MemberLookupResult, ModulePathKey, ModuleSurfaceQuery, PackageIdentity,
-        SymbolQueryRequest,
+        AnySymbolId, MemberLookupResult, ModulePathKey, ModuleSurfaceQuery, PackageIdentity, SymbolQueryRequest,
     };
     use bray_testing::test_source_inputs;
 
     use super::super::test_support::{binding_context, resolved_query};
-    use crate::test_support::symbol_graph;
     use crate::fact::CancellationToken;
+    use crate::test_support::symbol_graph;
     use crate::{Compilation, CompilationRequest};
 
     /// A module `a` that declares a public `run` function.
@@ -643,29 +586,17 @@ export b.run;
         let cancellation = CancellationToken::new();
         let binding_context = binding_context(&compilation, &cancellation);
 
-        let b_surface = resolved_query(
-            &binding_context,
-            SymbolQueryRequest::<ModuleSurfaceQuery>::new(b),
-        );
+        let b_surface = resolved_query(&binding_context, SymbolQueryRequest::<ModuleSurfaceQuery>::new(b));
 
         assert_eq!(b_surface.value().usings()[0].target(), run);
 
-        assert_eq!(
-            b_surface.value().lookup_public("run"),
-            MemberLookupResult::Found(run)
-        );
+        assert_eq!(b_surface.value().lookup_public("run"), MemberLookupResult::Found(run));
 
-        let c_surface = resolved_query(
-            &binding_context,
-            SymbolQueryRequest::<ModuleSurfaceQuery>::new(c),
-        );
+        let c_surface = resolved_query(&binding_context, SymbolQueryRequest::<ModuleSurfaceQuery>::new(c));
 
         assert_eq!(c_surface.value().re_exports()[0].target(), run);
 
-        assert_eq!(
-            c_surface.value().lookup_public("run"),
-            MemberLookupResult::Found(run)
-        );
+        assert_eq!(c_surface.value().lookup_public("run"), MemberLookupResult::Found(run));
 
         assert!(c_surface.diagnostics().is_empty());
     }
@@ -687,10 +618,7 @@ export b.run;
         let cancellation = CancellationToken::new();
         let acknowledged_binding_context = binding_context(&acknowledged, &cancellation);
 
-        let surface = resolved_query(
-            &acknowledged_binding_context,
-            SymbolQueryRequest::<ModuleSurfaceQuery>::new(b),
-        );
+        let surface = resolved_query(&acknowledged_binding_context, SymbolQueryRequest::<ModuleSurfaceQuery>::new(b));
 
         assert!(surface.diagnostics().is_empty());
 
@@ -699,10 +627,7 @@ export b.run;
             MemberLookupResult::Inaccessible(_)
         ));
 
-        let unacknowledged = compilation([
-            INTERNAL_RUN_MODULE,
-            USING_A_EXPORTING_RUN_MODULE,
-        ]);
+        let unacknowledged = compilation([INTERNAL_RUN_MODULE, USING_A_EXPORTING_RUN_MODULE]);
 
         let symbols = symbol_graph(&unacknowledged);
         let b = module(symbols, "b");
@@ -776,10 +701,7 @@ export b.run;
         let cancellation = CancellationToken::new();
         let descendant_binding_context = binding_context(&descendant, &cancellation);
 
-        let surface = resolved_query(
-            &descendant_binding_context,
-            SymbolQueryRequest::<ModuleSurfaceQuery>::new(api),
-        );
+        let surface = resolved_query(&descendant_binding_context, SymbolQueryRequest::<ModuleSurfaceQuery>::new(api));
 
         assert!(surface.diagnostics().is_empty());
 
@@ -805,11 +727,8 @@ export a.run;
 "#,
         ]);
 
-        let conflicting_diagnostics = assert_surface_diagnostic(
-            &conflicting,
-            "b",
-            DiagnosticKind::BindingConflictingModuleExport,
-        );
+        let conflicting_diagnostics =
+            assert_surface_diagnostic(&conflicting, "b", DiagnosticKind::BindingConflictingModuleExport);
 
         bray_testing::assert_goal_state_diagnostic_kind(
             &conflicting_diagnostics,
@@ -838,11 +757,8 @@ export source.child;
             "module source.child;\n",
         ]);
 
-        let child_conflict_diagnostics = assert_surface_diagnostic(
-            &child_module_conflict,
-            "root",
-            DiagnosticKind::BindingConflictingModuleExport,
-        );
+        let child_conflict_diagnostics =
+            assert_surface_diagnostic(&child_module_conflict, "root", DiagnosticKind::BindingConflictingModuleExport);
 
         let child_conflict = bray_testing::single_diagnostic(&child_conflict_diagnostics);
 
@@ -859,11 +775,8 @@ export a.run;
 "#,
         ]);
 
-        let duplicate_export_diagnostics = assert_surface_diagnostic(
-            &duplicate_export,
-            "b",
-            DiagnosticKind::BindingConflictingModuleExport,
-        );
+        let duplicate_export_diagnostics =
+            assert_surface_diagnostic(&duplicate_export, "b", DiagnosticKind::BindingConflictingModuleExport);
 
         let duplicate_export = bray_testing::single_diagnostic(&duplicate_export_diagnostics);
 
@@ -879,13 +792,9 @@ export b.run;
             USING_A_EXPORTING_RUN_MODULE,
         ]);
 
-        let cyclic_diagnostics =
-            assert_surface_diagnostic(&cyclic, "a", DiagnosticKind::BindingCyclicModuleExport);
+        let cyclic_diagnostics = assert_surface_diagnostic(&cyclic, "a", DiagnosticKind::BindingCyclicModuleExport);
 
-        bray_testing::assert_goal_state_diagnostic_kind(
-            &cyclic_diagnostics,
-            DiagnosticKind::BindingCyclicModuleExport,
-        );
+        bray_testing::assert_goal_state_diagnostic_kind(&cyclic_diagnostics, DiagnosticKind::BindingCyclicModuleExport);
 
         let compiler_known = compilation([r#"
             module app;
@@ -893,11 +802,8 @@ export b.run;
             export i32;
         "#]);
 
-        let invalid_target_diagnostics = assert_surface_diagnostic(
-            &compiler_known,
-            "app",
-            DiagnosticKind::BindingInvalidModuleExportTarget,
-        );
+        let invalid_target_diagnostics =
+            assert_surface_diagnostic(&compiler_known, "app", DiagnosticKind::BindingInvalidModuleExportTarget);
 
         bray_testing::assert_goal_state_diagnostic_kind(
             &invalid_target_diagnostics,
@@ -932,10 +838,7 @@ export b.run;
         let cancellation = CancellationToken::new();
         let binding_context = binding_context(compilation, &cancellation);
 
-        let surface = resolved_query(
-            &binding_context,
-            SymbolQueryRequest::<ModuleSurfaceQuery>::new(module),
-        );
+        let surface = resolved_query(&binding_context, SymbolQueryRequest::<ModuleSurfaceQuery>::new(module));
 
         assert!(surface.diagnostics().by_kind(expected).next().is_some());
 
@@ -950,8 +853,7 @@ export b.run;
             .copied()
             .unwrap_or_else(|| panic!("test compilation must have a package"));
 
-        let path = ModulePathKey::try_new([path])
-            .unwrap_or_else(|| panic!("test module path must be valid"));
+        let path = ModulePathKey::try_new([path]).unwrap_or_else(|| panic!("test module path must be valid"));
 
         symbols
             .module_by_path(package.into(), &path)

@@ -70,10 +70,7 @@ impl NativeMemoryRegion {
             .make_read_only()
             .map_err(|error| PlatformError::from_io(PlatformOperation::VirtualMemory, &error))?;
 
-        Ok(NativeReadOnlyMemory {
-            mapping,
-            kind: self.kind,
-        })
+        Ok(NativeReadOnlyMemory { mapping, kind: self.kind })
     }
 }
 

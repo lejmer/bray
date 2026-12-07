@@ -3,9 +3,8 @@ use std::sync::Arc;
 use bray_base::shared_slice;
 
 use crate::{
-    AnySymbolId, CallablePhaseBehaviors, GenericTypeParameterSymbolId, ImplementationSymbolId,
-    NamedTypeSymbolId, SemanticIds, SemanticValue, SymbolIds, SymbolKind, TraitSymbolId,
-    TraitTypeMemberSymbolId,
+    AnySymbolId, CallablePhaseBehaviors, GenericTypeParameterSymbolId, ImplementationSymbolId, NamedTypeSymbolId,
+    SemanticIds, SemanticValue, SymbolIds, SymbolKind, TraitSymbolId, TraitTypeMemberSymbolId,
 };
 
 /// The capability represented by one semantic borrow type layer.
@@ -98,20 +97,14 @@ pub struct CallableDependencyContracts<I: crate::SemanticIds = crate::SymbolIds>
 impl<I: crate::SemanticIds> CallableDependencyContracts<I> {
     /// Creates dependencies for an immediately executing callable.
     pub const fn synchronous(invocation: I::DependencyContract) -> Self {
-        Self {
-            invocation,
-            deferred_execution: None,
-        }
+        Self { invocation, deferred_execution: None }
     }
 
     /// Creates dependencies for lazy async invocation and deferred body execution.
     ///
     /// The deferred template is retained by `Future<T>` and transfers unchanged to `Task<T>`
     /// when the future is started.
-    pub const fn asynchronous(
-        invocation: I::DependencyContract,
-        deferred_execution: I::DependencyContract,
-    ) -> Self {
+    pub const fn asynchronous(invocation: I::DependencyContract, deferred_execution: I::DependencyContract) -> Self {
         Self {
             invocation,
             deferred_execution: Some(deferred_execution),
@@ -210,12 +203,10 @@ impl SelfTypeContext {
             AnySymbolId::Struct(id) => Some(Self::NamedType(NamedTypeSymbolId::Struct(id))),
             AnySymbolId::Union(id) => Some(Self::NamedType(NamedTypeSymbolId::Union(id))),
             AnySymbolId::Trait(id) => Some(Self::Trait(id)),
-            AnySymbolId::InherentImplementation(id) => {
-                Some(Self::Implementation(ImplementationSymbolId::Inherent(id)))
+            AnySymbolId::InherentImplementation(id) => Some(Self::Implementation(ImplementationSymbolId::Inherent(id))),
+            AnySymbolId::UnnamedTraitImplementation(id) => {
+                Some(Self::Implementation(ImplementationSymbolId::UnnamedTrait(id)))
             }
-            AnySymbolId::UnnamedTraitImplementation(id) => Some(Self::Implementation(
-                ImplementationSymbolId::UnnamedTrait(id),
-            )),
             AnySymbolId::NamedTraitImplementation(id) => {
                 Some(Self::Implementation(ImplementationSymbolId::NamedTrait(id)))
             }
@@ -275,12 +266,7 @@ impl<I: SemanticIds> CallableParameterData<I> {
         mode: CallableParameterMode,
         ty: I::Ty,
     ) -> Self {
-        Self {
-            name,
-            position,
-            mode,
-            ty,
-        }
+        Self { name, position, mode, ty }
     }
 
     /// Returns the parameter name.
@@ -500,12 +486,10 @@ impl<I: SemanticIds> TypeData<I> {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        CallableDependencyContracts, CallableExecution, CallableParameterName, SelfTypeContext,
-    };
+    use super::{CallableDependencyContracts, CallableExecution, CallableParameterName, SelfTypeContext};
     use crate::{
-        AnySymbolId, DependencyContractTemplateData, FunctionSymbolId, SemanticValueStore,
-        StructSymbolId, SymbolId, SymbolKind, TraitSymbolId,
+        AnySymbolId, DependencyContractTemplateData, FunctionSymbolId, SemanticValueStore, StructSymbolId, SymbolId,
+        SymbolKind, TraitSymbolId,
     };
 
     #[test]
@@ -525,8 +509,7 @@ mod tests {
             panic!("semantic value store must be available");
         };
 
-        let Ok(dependencies) =
-            store.intern_dependency_contract_template(DependencyContractTemplateData::new([]))
+        let Ok(dependencies) = store.intern_dependency_contract_template(DependencyContractTemplateData::new([]))
         else {
             panic!("empty dependency contract must be valid");
         };

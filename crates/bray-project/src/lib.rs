@@ -5,10 +5,9 @@
 mod contract;
 mod generator;
 pub use generator::{
-    GeneratedSource, GeneratorCache, GeneratorCacheKey, GeneratorCacheMode, GeneratorExecutable,
-    GeneratorHost, GeneratorIdentity, GeneratorInput, GeneratorInputIdentity, GeneratorOutput,
-    GeneratorPermissions, GeneratorRequest, GeneratorTool, ProjectBuildNode, ProjectGenerator,
-    SandboxedGeneratorExecutor,
+    GeneratedSource, GeneratorCache, GeneratorCacheKey, GeneratorCacheMode, GeneratorExecutable, GeneratorHost,
+    GeneratorIdentity, GeneratorInput, GeneratorInputIdentity, GeneratorOutput, GeneratorPermissions, GeneratorRequest,
+    GeneratorTool, ProjectBuildNode, ProjectGenerator, SandboxedGeneratorExecutor,
 };
 mod error;
 mod loader;
@@ -25,8 +24,8 @@ pub use loader::{
 };
 pub use manifest::{canonicalize_package_manifest, canonicalize_workspace_manifest};
 pub use model::{
-    FeatureName, PackageRole, ProjectDependency, ProjectGraph, ProjectPackage, ProjectProduct,
-    ProjectSourceRoot, ProjectTarget, ProjectTargetBuildPlan,
+    FeatureName, PackageRole, ProjectDependency, ProjectGraph, ProjectPackage, ProjectProduct, ProjectSourceRoot,
+    ProjectTarget, ProjectTargetBuildPlan,
 };
 pub use path::ProjectPath;
 pub use predicate::{TargetPredicate, TargetPredicateValue, TargetPredicateValueKind};

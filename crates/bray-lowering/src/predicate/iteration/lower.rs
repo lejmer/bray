@@ -1,8 +1,5 @@
 use bray_bound_tree::{CheckedTemplateLoopBody, CheckedTemplateNodeId, CheckedTemplateOperation};
-use bray_ir::{
-    MirBlockId, MirBlockKind, MirEdge, MirOperand, MirPatternPredicate, MirStoreKind,
-    MirTerminatorKind,
-};
+use bray_ir::{MirBlockId, MirBlockKind, MirEdge, MirOperand, MirPatternPredicate, MirStoreKind, MirTerminatorKind};
 use bray_symbols::TypeId;
 
 use super::super::core::{PredicateLowerer, PredicateLoweringContext, capacity};
@@ -31,8 +28,8 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         let mut homes = Vec::with_capacity(bindings.len());
 
         for (ordinal, binding) in bindings.iter().enumerate() {
-            let binding_data = &self.template.nodes()
-                [usize::try_from(binding.raw()).expect("checked binding fits host")];
+            let binding_data =
+                &self.template.nodes()[usize::try_from(binding.raw()).expect("checked binding fits host")];
 
             let CheckedTemplateOperation::LoopValue { initial } = binding_data.operation() else {
                 panic!("checked loop state retains its initial value");
@@ -97,8 +94,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
         let known = match &test {
             MirOperand::Immediate {
-                value: bray_ir::MirImmediateValue::Boolean(value),
-                ..
+                value: bray_ir::MirImmediateValue::Boolean(value), ..
             } => Some(*value),
             _ => None,
         };
@@ -106,7 +102,14 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         match known {
             Some(value) => self.terminate(
                 header_end,
-                MirTerminatorKind::Goto(MirEdge::new(if value { entered } else { exhausted }, [])),
+                MirTerminatorKind::Goto(MirEdge::new(
+                    if value {
+                        entered
+                    } else {
+                        exhausted
+                    },
+                    [],
+                )),
             )?,
             None => self.terminate(
                 header_end,
@@ -149,10 +152,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             let block = self.store_loop_state(block, &homes, outputs)?;
             let value = self.convert(block, value, ty)?;
 
-            self.terminate(
-                block,
-                MirTerminatorKind::Goto(MirEdge::new(finished, [value])),
-            )?;
+            self.terminate(block, MirTerminatorKind::Goto(MirEdge::new(finished, [value])))?;
         }
 
         self.rewind_values(retained);
@@ -161,8 +161,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             self.values.insert(*condition, value);
         }
 
-        self.outputs
-            .insert(owner, homes.into_iter().map(Some).collect());
+        self.outputs.insert(owner, homes.into_iter().map(Some).collect());
 
         Ok((finished, MirOperand::Value(result)))
     }
@@ -216,10 +215,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         let block = self.store_loop_state(block, homes, next)?;
 
         match present {
-            Some(true) => self.terminate(
-                block,
-                MirTerminatorKind::Goto(MirEdge::new(finished, [value])),
-            ),
+            Some(true) => self.terminate(block, MirTerminatorKind::Goto(MirEdge::new(finished, [value]))),
             Some(false) => self.terminate(block, MirTerminatorKind::Goto(MirEdge::new(header, []))),
             None => self.terminate(
                 block,

@@ -2,8 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bray_runtime_model::{
-    ProtectedAsyncFrameId, ProtectedFrameDependencyId, ProtectedFrameStateId,
-    ProtectedFrameStorageId,
+    ProtectedAsyncFrameId, ProtectedFrameDependencyId, ProtectedFrameStateId, ProtectedFrameStorageId,
 };
 
 use crate::{ExecutionLane, RunOutcomeKind, TaskId, TaskState};
@@ -17,10 +16,7 @@ pub struct CancellationObservation {
 
 impl CancellationObservation {
     pub(crate) const fn new(requested: bool, observable: bool) -> Self {
-        Self {
-            requested,
-            observable,
-        }
+        Self { requested, observable }
     }
 
     /// Returns whether cancellation has been requested.
@@ -71,10 +67,7 @@ pub struct TaskSnapshot {
 }
 
 impl TaskSnapshot {
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "the snapshot preserves the complete task observation contract"
-    )]
+    #[expect(clippy::too_many_arguments, reason = "the snapshot preserves the complete task observation contract")]
     pub(crate) const fn new(
         task: TaskId,
         start_site: Option<TaskStartSite>,
@@ -184,10 +177,7 @@ pub struct ScheduledTaskSnapshot {
 }
 
 impl ScheduledTaskSnapshot {
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "the snapshot preserves the complete scheduler observation contract"
-    )]
+    #[expect(clippy::too_many_arguments, reason = "the snapshot preserves the complete scheduler observation contract")]
     pub(crate) fn new(
         task: TaskId,
         execution: crate::FrameExecutionState,
@@ -274,14 +264,8 @@ pub struct SchedulerSnapshot {
 }
 
 impl SchedulerSnapshot {
-    pub(crate) fn new(
-        tasks: impl IntoIterator<Item = ScheduledTaskSnapshot>,
-        timer_count: usize,
-    ) -> Self {
-        Self {
-            tasks: tasks.into_iter().collect(),
-            timer_count,
-        }
+    pub(crate) fn new(tasks: impl IntoIterator<Item = ScheduledTaskSnapshot>, timer_count: usize) -> Self {
+        Self { tasks: tasks.into_iter().collect(), timer_count }
     }
 
     /// Returns tasks in deterministic process-local identity order.

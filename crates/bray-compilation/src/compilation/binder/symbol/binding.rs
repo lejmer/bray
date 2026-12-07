@@ -15,14 +15,10 @@ where
         &self,
         context: &CompilationBindingContext<'_>,
         request: SymbolQueryRequest<C>,
-    ) -> BindingQueryResult<
-        bray_diagnostics::DiagnosticResult<<C as bray_symbols::SymbolQueryContract>::Value>,
-    >;
+    ) -> BindingQueryResult<bray_diagnostics::DiagnosticResult<<C as bray_symbols::SymbolQueryContract>::Value>>;
 }
 
-pub(in crate::compilation) fn binder_error(
-    error: FactQueryError,
-) -> BindingQueryError<FactQueryError> {
+pub(in crate::compilation) fn binder_error(error: FactQueryError) -> BindingQueryError<FactQueryError> {
     match error {
         FactQueryError::Cancelled => BindingQueryError::Cancelled,
         FactQueryError::SemanticValueStore(error) => BindingQueryError::SemanticValue(error),

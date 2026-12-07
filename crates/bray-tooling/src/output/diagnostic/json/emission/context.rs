@@ -1,11 +1,10 @@
 use super::super::{
-    DiagnosticInterfaceSymbolIdentityJson, DiagnosticOutputSinkJson,
-    interface_symbol_graph_problem_json,
+    DiagnosticInterfaceSymbolIdentityJson, DiagnosticOutputSinkJson, interface_symbol_graph_problem_json,
 };
 
 use super::failure::{
-    DiagnosticEmissionFieldJson, DiagnosticEmissionFieldValueJson, artifact_field, count_field,
-    digest_field, field, text_field,
+    DiagnosticEmissionFieldJson, DiagnosticEmissionFieldValueJson, artifact_field, count_field, digest_field, field,
+    text_field,
 };
 use super::foreign_query::foreign_query_failure_context;
 use super::product_query::product_query_failure_context;
@@ -17,45 +16,49 @@ pub(super) fn planning_failure_context(
 
     match failure {
         Failure::ProductArtifactMismatch { product, artifact } => vec![
-            field(
-                "product_kind",
-                DiagnosticEmissionFieldValueJson::ProductKind(product.as_str()),
-            ),
+            field("product_kind", DiagnosticEmissionFieldValueJson::ProductKind(product.as_str())),
             field(
                 "artifact_kind",
                 DiagnosticEmissionFieldValueJson::ArtifactKind(artifact.as_str()),
             ),
         ],
-        Failure::PackageInterfaceProductMismatch { expected, actual } => vec![
-            text_field("expected_product", expected),
-            text_field("actual_product", actual),
-        ],
+        Failure::PackageInterfaceProductMismatch { expected, actual } => {
+            vec![
+                text_field("expected_product", expected),
+                text_field("actual_product", actual),
+            ]
+        }
         Failure::UnsupportedBackendTarget(target) => vec![text_field("target", target)],
         Failure::UnsupportedBackendArtifact(artifact)
         | Failure::MissingSerializationArtifact(artifact)
         | Failure::MissingOutputName(artifact)
         | Failure::InvalidGeneratedFileName(artifact)
         | Failure::ExplicitOutputSuffixMismatch(artifact)
-        | Failure::ArtifactOrdinalOverflow(artifact) => vec![field(
-            "artifact_kind",
-            DiagnosticEmissionFieldValueJson::ArtifactKind(artifact.as_str()),
-        )],
-        Failure::UnsupportedDebugInformation(mode) => vec![field(
-            "debug_information",
-            DiagnosticEmissionFieldValueJson::DebugInformationMode(mode.as_str()),
-        )],
-        Failure::UnsupportedDebugOutput(mode) => vec![field(
-            "debug_output",
-            DiagnosticEmissionFieldValueJson::DebugOutputMode(mode.as_str()),
-        )],
-        Failure::UnsupportedAssemblySyntax(syntax) => vec![field(
-            "assembly_syntax",
-            DiagnosticEmissionFieldValueJson::AssemblySyntax(syntax.as_str()),
-        )],
-        Failure::InvalidDebugOutput {
-            information,
-            output,
-        } => vec![
+        | Failure::ArtifactOrdinalOverflow(artifact) => {
+            vec![field(
+                "artifact_kind",
+                DiagnosticEmissionFieldValueJson::ArtifactKind(artifact.as_str()),
+            )]
+        }
+        Failure::UnsupportedDebugInformation(mode) => {
+            vec![field(
+                "debug_information",
+                DiagnosticEmissionFieldValueJson::DebugInformationMode(mode.as_str()),
+            )]
+        }
+        Failure::UnsupportedDebugOutput(mode) => {
+            vec![field(
+                "debug_output",
+                DiagnosticEmissionFieldValueJson::DebugOutputMode(mode.as_str()),
+            )]
+        }
+        Failure::UnsupportedAssemblySyntax(syntax) => {
+            vec![field(
+                "assembly_syntax",
+                DiagnosticEmissionFieldValueJson::AssemblySyntax(syntax.as_str()),
+            )]
+        }
+        Failure::InvalidDebugOutput { information, output } => vec![
             field(
                 "debug_information",
                 DiagnosticEmissionFieldValueJson::DebugInformationMode(information.as_str()),
@@ -113,17 +116,13 @@ pub(super) fn package_interface_failure_context(
             if !cycle.is_empty() {
                 context.push(field(
                     "query_cycle",
-                    DiagnosticEmissionFieldValueJson::TextList(
-                        cycle.iter().map(|step| (*step).to_owned()).collect(),
-                    ),
+                    DiagnosticEmissionFieldValueJson::TextList(cycle.iter().map(|step| (*step).to_owned()).collect()),
                 ));
             }
 
             context
         }
-        Failure::Unavailable
-        | Failure::InvalidCompilation
-        | Failure::ImplementationContentTooLarge => Vec::new(),
+        Failure::Unavailable | Failure::InvalidCompilation | Failure::ImplementationContentTooLarge => Vec::new(),
     }
 }
 
@@ -190,18 +189,13 @@ pub(in crate::output::diagnostic::json) fn diagnostic_failure_context(
                 }
                 bray_diagnostics::DiagnosticFailureValue::IdentityList(values) => {
                     DiagnosticEmissionFieldValueJson::IdentityList(
-                        values
-                            .iter()
-                            .map(|value| bray_base::lowercase_hex(value))
-                            .collect(),
+                        values.iter().map(|value| bray_base::lowercase_hex(value)).collect(),
                     )
                 }
                 bray_diagnostics::DiagnosticFailureValue::Evaluation(value) => {
                     DiagnosticEmissionFieldValueJson::Evaluation(Box::new(
                         super::failure::DiagnosticEmissionFailureJson::from_failure(
-                            &bray_diagnostics::DiagnosticEmissionFailure::Evaluation(
-                                (**value).clone(),
-                            ),
+                            &bray_diagnostics::DiagnosticEmissionFailure::Evaluation((**value).clone()),
                         ),
                     ))
                 }
@@ -216,9 +210,9 @@ pub(in crate::output::diagnostic::json) fn diagnostic_failure_context(
                     )
                 }
                 bray_diagnostics::DiagnosticFailureValue::InterfaceSymbolGraphProblem(value) => {
-                    DiagnosticEmissionFieldValueJson::InterfaceSymbolGraphProblem(
-                        interface_symbol_graph_problem_json(value),
-                    )
+                    DiagnosticEmissionFieldValueJson::InterfaceSymbolGraphProblem(interface_symbol_graph_problem_json(
+                        value,
+                    ))
                 }
                 bray_diagnostics::DiagnosticFailureValue::InterfaceValidationFailure(value) => {
                     DiagnosticEmissionFieldValueJson::InterfaceValidationFailure(
@@ -232,9 +226,7 @@ pub(in crate::output::diagnostic::json) fn diagnostic_failure_context(
                     DiagnosticEmissionFieldValueJson::Natural(value.to_string())
                 }
                 bray_diagnostics::DiagnosticFailureValue::Path(value) => {
-                    DiagnosticEmissionFieldValueJson::Path(
-                        super::super::DiagnosticPathJson::from_path(value),
-                    )
+                    DiagnosticEmissionFieldValueJson::Path(super::super::DiagnosticPathJson::from_path(value))
                 }
                 bray_diagnostics::DiagnosticFailureValue::Signed(value) => {
                     DiagnosticEmissionFieldValueJson::Signed(*value)
@@ -246,19 +238,13 @@ pub(in crate::output::diagnostic::json) fn diagnostic_failure_context(
                     DiagnosticEmissionFieldValueJson::Text(value.into())
                 }
                 bray_diagnostics::DiagnosticFailureValue::KeyList(values) => {
-                    DiagnosticEmissionFieldValueJson::TextList(
-                        values.iter().map(|value| (*value).to_owned()).collect(),
-                    )
+                    DiagnosticEmissionFieldValueJson::TextList(values.iter().map(|value| (*value).to_owned()).collect())
                 }
                 bray_diagnostics::DiagnosticFailureValue::NaturalList(values) => {
-                    DiagnosticEmissionFieldValueJson::NaturalList(
-                        values.iter().map(ToString::to_string).collect(),
-                    )
+                    DiagnosticEmissionFieldValueJson::NaturalList(values.iter().map(ToString::to_string).collect())
                 }
                 bray_diagnostics::DiagnosticFailureValue::NameList(values) => {
-                    DiagnosticEmissionFieldValueJson::TextList(
-                        values.iter().map(String::from).collect(),
-                    )
+                    DiagnosticEmissionFieldValueJson::TextList(values.iter().map(String::from).collect())
                 }
                 bray_diagnostics::DiagnosticFailureValue::Foreign(value) => {
                     DiagnosticEmissionFieldValueJson::Foreign(value.into())
@@ -310,31 +296,14 @@ pub(super) fn codegen_failure_context(
         Failure::MergeInvalidContent(artifact) => vec![artifact_field("artifact", *artifact)],
         Failure::MergeReadFailed { artifact, error } => vec![
             artifact_field("artifact", *artifact),
-            field(
-                "io_error",
-                DiagnosticEmissionFieldValueJson::IoErrorKind(error.as_str()),
-            ),
+            field("io_error", DiagnosticEmissionFieldValueJson::IoErrorKind(error.as_str())),
         ],
-        Failure::MergeLengthMismatch {
-            artifact,
-            expected,
-            actual,
-        } => vec![
+        Failure::MergeLengthMismatch { artifact, expected, actual } => vec![
             artifact_field("artifact", *artifact),
-            field(
-                "expected_bytes",
-                DiagnosticEmissionFieldValueJson::Count(*expected),
-            ),
-            field(
-                "actual_bytes",
-                DiagnosticEmissionFieldValueJson::Count(*actual),
-            ),
+            field("expected_bytes", DiagnosticEmissionFieldValueJson::Count(*expected)),
+            field("actual_bytes", DiagnosticEmissionFieldValueJson::Count(*actual)),
         ],
-        Failure::MergeDigestMismatch {
-            artifact,
-            expected,
-            actual,
-        } => vec![
+        Failure::MergeDigestMismatch { artifact, expected, actual } => vec![
             artifact_field("artifact", *artifact),
             digest_field("expected_digest", expected),
             digest_field("actual_digest", actual),
@@ -383,18 +352,22 @@ pub(super) fn link_plan_failure_context(
         ],
         Failure::InvalidStartupInputKind(kind)
         | Failure::InvalidNativeInputKind(kind)
-        | Failure::InvalidTerminationInputKind(kind) => vec![field(
-            "input_kind",
-            DiagnosticEmissionFieldValueJson::LinkInputKind(kind.as_str()),
-        )],
+        | Failure::InvalidTerminationInputKind(kind) => {
+            vec![field(
+                "input_kind",
+                DiagnosticEmissionFieldValueJson::LinkInputKind(kind.as_str()),
+            )]
+        }
         Failure::DuplicateInput(ordinal) | Failure::UnexpectedStartupInput(ordinal) => {
             vec![count_field("input_ordinal", *ordinal)]
         }
         Failure::DuplicateOutput(ordinal) => vec![count_field("output_ordinal", *ordinal)],
-        Failure::OutputPathCollision { first, second } => vec![
-            count_field("first_output", *first),
-            count_field("second_output", *second),
-        ],
+        Failure::OutputPathCollision { first, second } => {
+            vec![
+                count_field("first_output", *first),
+                count_field("second_output", *second),
+            ]
+        }
         Failure::IncompatibleOutputKind { product, artifact } => vec![
             field(
                 "product_kind",
@@ -407,9 +380,7 @@ pub(super) fn link_plan_failure_context(
         ],
         Failure::InvalidOutputPath(path) => vec![field(
             "path",
-            DiagnosticEmissionFieldValueJson::Path(super::super::DiagnosticPathJson::from_path(
-                path,
-            )),
+            DiagnosticEmissionFieldValueJson::Path(super::super::DiagnosticPathJson::from_path(path)),
         )],
         Failure::Incomplete
         | Failure::MissingLinkedProduct
@@ -440,15 +411,12 @@ pub(super) fn link_plan_failure_context(
 #[cfg(test)]
 mod tests {
     use bray_diagnostics::{
-        DiagnosticEmissionEvaluationFailure, DiagnosticEvaluationFailureDetail,
-        DiagnosticFailureField, DiagnosticFailureValue, DiagnosticInterfaceSymbolIdentity,
-        DiagnosticPackageInterfaceFailure, DiagnosticSemanticValueFailure,
+        DiagnosticEmissionEvaluationFailure, DiagnosticEvaluationFailureDetail, DiagnosticFailureField,
+        DiagnosticFailureValue, DiagnosticInterfaceSymbolIdentity, DiagnosticPackageInterfaceFailure,
+        DiagnosticSemanticValueFailure,
     };
 
-    use super::{
-        diagnostic_failure_context, package_interface_failure_context,
-        semantic_value_failure_context,
-    };
+    use super::{diagnostic_failure_context, package_interface_failure_context, semantic_value_failure_context};
 
     fn package(name: &str) -> DiagnosticInterfaceSymbolIdentity {
         DiagnosticInterfaceSymbolIdentity::Package(bray_testing::diagnostic_name(&name))
@@ -456,12 +424,11 @@ mod tests {
 
     #[test]
     fn evaluation_failure_preserves_its_declaration_and_cause() {
-        let context = package_interface_failure_context(
-            &DiagnosticPackageInterfaceFailure::ExecutableTemplateEvaluation {
+        let context =
+            package_interface_failure_context(&DiagnosticPackageInterfaceFailure::ExecutableTemplateEvaluation {
                 declaration: package("example.run"),
                 cause: DiagnosticEmissionEvaluationFailure::MirCapacity,
-            },
-        );
+            });
 
         let context = serde_json::to_value(context).expect("fixture JSON must serialize");
 
@@ -474,20 +441,19 @@ mod tests {
     fn nested_evaluation_failures_serialize_their_exact_context() {
         let context = diagnostic_failure_context(&[DiagnosticFailureField::new(
             "evaluation_cause",
-            DiagnosticFailureValue::Evaluation(Box::new(
-                DiagnosticEmissionEvaluationFailure::Cycle(DiagnosticEvaluationFailureDetail::new(
+            DiagnosticFailureValue::Evaluation(Box::new(DiagnosticEmissionEvaluationFailure::Cycle(
+                DiagnosticEvaluationFailureDetail::new(
                     "missing_owner",
                     [DiagnosticFailureField::new(
                         "owner",
                         DiagnosticFailureValue::Count(29),
                     )],
-                )),
-            )),
+                ),
+            ))),
         )]);
 
-        let context = serde_json::to_value(context).unwrap_or_else(|error| {
-            panic!("nested evaluation context should serialize: {error:?}")
-        });
+        let context = serde_json::to_value(context)
+            .unwrap_or_else(|error| panic!("nested evaluation context should serialize: {error:?}"));
 
         assert_eq!(context[0]["value"]["value"]["category"], "evaluation");
         assert_eq!(context[0]["value"]["value"]["reason"], "missing_owner");
@@ -496,10 +462,7 @@ mod tests {
 
         assert_eq!(context[0]["value"]["value"]["context"][1]["name"], "owner");
 
-        assert_eq!(
-            context[0]["value"]["value"]["context"][1]["value"]["value"],
-            29
-        );
+        assert_eq!(context[0]["value"]["value"]["context"][1]["value"]["value"], 29);
     }
 
     #[test]
@@ -517,33 +480,23 @@ mod tests {
             ),
         )]);
 
-        let context = serde_json::to_value(context).unwrap_or_else(|error| {
-            panic!("nested validation context should serialize: {error:?}")
-        });
+        let context = serde_json::to_value(context)
+            .unwrap_or_else(|error| panic!("nested validation context should serialize: {error:?}"));
 
         assert_eq!(context[0]["value"]["value"]["reason"], "truncated");
 
-        assert_eq!(
-            context[0]["value"]["value"]["context"][0]["value"]["value"],
-            "header"
-        );
+        assert_eq!(context[0]["value"]["value"]["context"][0]["value"]["value"], "header");
 
-        assert_eq!(
-            context[0]["value"]["value"]["context"][2]["value"]["value"],
-            13
-        );
+        assert_eq!(context[0]["value"]["value"]["context"][2]["value"]["value"], 13);
     }
 
     #[test]
     fn executable_template_failures_preserve_declaration_and_cause() {
-        let context = package_interface_failure_context(
-            &DiagnosticPackageInterfaceFailure::ExecutableTemplateEvaluation {
+        let context =
+            package_interface_failure_context(&DiagnosticPackageInterfaceFailure::ExecutableTemplateEvaluation {
                 declaration: package("example.template"),
-                cause: DiagnosticEmissionEvaluationFailure::Cycle(
-                    DiagnosticEvaluationFailureDetail::new("cycle", []),
-                ),
-            },
-        );
+                cause: DiagnosticEmissionEvaluationFailure::Cycle(DiagnosticEvaluationFailureDetail::new("cycle", [])),
+            });
 
         let context = serde_json::to_value(context)
             .unwrap_or_else(|error| panic!("diagnostic context should serialize: {error:?}"));
@@ -557,16 +510,11 @@ mod tests {
     #[test]
     fn semantic_value_failures_preserve_capacity_kind() {
         let context = serde_json::to_value(semantic_value_failure_context(
-            DiagnosticSemanticValueFailure::CapacityExhausted {
-                kind: "constant_term",
-            },
+            DiagnosticSemanticValueFailure::CapacityExhausted { kind: "constant_term" },
         ))
         .expect("fixture JSON must serialize");
 
-        assert_eq!(
-            context[0]["value"]["value"],
-            "binding_semantic_value_capacity_exhausted"
-        );
+        assert_eq!(context[0]["value"]["value"], "binding_semantic_value_capacity_exhausted");
 
         assert_eq!(context[1]["name"], "semantic_value_kind");
         assert_eq!(context[1]["value"]["value"], "constant_term");

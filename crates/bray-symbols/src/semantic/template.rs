@@ -10,6 +10,6 @@ pub use contract::{
 pub use expression::{DeclarationExpressionTemplate, UnevaluatedDefaultTemplate};
 pub use generic::{GenericConstraintTemplate, GenericDeclarationTemplate};
 pub use signature::{
-    ImplementationHeadTemplate, OverloadArmTemplate, OverloadSignatureTemplate,
-    PredicateParameterTemplate, PredicateSignatureTemplate,
+    ImplementationHeadTemplate, OverloadArmTemplate, OverloadSignatureTemplate, PredicateParameterTemplate,
+    PredicateSignatureTemplate,
 };

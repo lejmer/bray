@@ -31,8 +31,7 @@ pub(in crate::compilation::product) fn cancellation_free_lifecycles<'a>(
             .iter()
             .filter(|key| {
                 lifecycles[*key].dependencies().iter().any(|dependency| {
-                    lifecycles.contains_key(dependency.instance())
-                        && !free.contains(dependency.instance())
+                    lifecycles.contains_key(dependency.instance()) && !free.contains(dependency.instance())
                 })
             })
             .cloned()

@@ -1,7 +1,7 @@
 use super::super::core::{PredicateLowerer, PredicateLoweringContext, capacity};
 use bray_ir::{
-    MirBinaryOperator as Op, MirBlockId, MirBlockKind, MirEdge, MirOperand, MirOperationKind,
-    MirTerminatorKind, MirUnaryOperator,
+    MirBinaryOperator as Op, MirBlockId, MirBlockKind, MirEdge, MirOperand, MirOperationKind, MirTerminatorKind,
+    MirUnaryOperator,
 };
 use bray_symbols::{ConstantBinaryOperation, TypeId};
 
@@ -77,8 +77,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
                 unsigned,
             )?
         } else {
-            let (continued, quotient, remainder) =
-                self.long_division(block, dividend, divisor, unsigned, width)?;
+            let (continued, quotient, remainder) = self.long_division(block, dividend, divisor, unsigned, width)?;
 
             block = continued;
 
@@ -94,13 +93,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         }
 
         let sign = if operation == ConstantBinaryOperation::Divide {
-            self.machine(
-                block,
-                Op::BitwiseXor,
-                negative[0].clone(),
-                negative[1].clone(),
-                self.boolean,
-            )?
+            self.machine(block, Op::BitwiseXor, negative[0].clone(), negative[1].clone(), self.boolean)?
         } else {
             negative.remove(0)
         };
@@ -170,13 +163,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             )),
         )?;
 
-        let active = self.machine(
-            header,
-            Op::NotEqual,
-            count.clone(),
-            self.integer(counter, 0)?,
-            self.boolean,
-        )?;
+        let active = self.machine(header, Op::NotEqual, count.clone(), self.integer(counter, 0)?, self.boolean)?;
 
         self.terminate(
             header,
@@ -187,13 +174,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             },
         )?;
 
-        let count = self.machine(
-            body,
-            Op::Subtract,
-            count,
-            self.integer(counter, 1)?,
-            counter,
-        )?;
+        let count = self.machine(body, Op::Subtract, count, self.integer(counter, 1)?, counter)?;
 
         let shift = self.convert(body, count.clone(), ty)?;
         let digit = self.machine(body, Op::ShiftRight, dividend, shift.clone(), ty)?;
@@ -210,26 +191,14 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
         let remainder = self.machine(body, Op::BitwiseOr, remainder, digit, remainder_type)?;
 
-        let subtract = self.machine(
-            body,
-            Op::GreaterThanOrEqual,
-            remainder.clone(),
-            divisor.clone(),
-            self.boolean,
-        )?;
+        let subtract = self.machine(body, Op::GreaterThanOrEqual, remainder.clone(), divisor.clone(), self.boolean)?;
 
         let (continued, next_remainder) = self.branch_values(
             body,
             subtract.clone(),
             remainder_type,
             |lowerer, block| {
-                let result = lowerer.machine(
-                    block,
-                    Op::Subtract,
-                    remainder.clone(),
-                    divisor,
-                    remainder_type,
-                )?;
+                let result = lowerer.machine(block, Op::Subtract, remainder.clone(), divisor, remainder_type)?;
 
                 Ok((block, result))
             },
@@ -264,15 +233,11 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         left: MirOperand,
         right: MirOperand,
     ) -> Result<(MirBlockId, MirOperand), C::Error> {
-        let (bits, signed) = self
-            .integer_shape(&left)
-            .expect("checked right shift retains integer subject");
+        let (bits, signed) = self.integer_shape(&left).expect("checked right shift retains integer subject");
 
         let left_type = self.builder.operand_type(&left);
 
-        let count_shape = self
-            .integer_shape(&right)
-            .expect("checked right shift retains integer count");
+        let count_shape = self.integer_shape(&right).expect("checked right shift retains integer count");
 
         let compare_type = self.integer_type(u64::from(count_shape.0).max(17), count_shape.1)?;
         let count = self.convert(block, right, compare_type)?;
@@ -307,8 +272,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             |lowerer, block| {
                 let count = lowerer.convert(block, count, left_type)?;
 
-                let value =
-                    lowerer.machine(block, Op::ShiftRight, left.clone(), count, left_type)?;
+                let value = lowerer.machine(block, Op::ShiftRight, left.clone(), count, left_type)?;
 
                 Ok((block, value))
             },

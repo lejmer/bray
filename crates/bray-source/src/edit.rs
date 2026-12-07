@@ -16,10 +16,7 @@ pub struct SourceEdit {
 impl SourceEdit {
     /// Creates a source edit.
     pub fn new(range: TextRange, replacement: impl Into<String>) -> Self {
-        Self {
-            range,
-            replacement: replacement.into(),
-        }
+        Self { range, replacement: replacement.into() }
     }
 
     /// Returns the source range replaced by this edit.
@@ -42,7 +39,9 @@ pub enum SourceEditError {
         text_len: TextSize,
     },
     /// The edit range does not align with UTF-8 scalar boundaries.
-    InvalidUtf8Boundary { range: TextRange },
+    InvalidUtf8Boundary {
+        range: TextRange,
+    },
     /// The edited source text is too large for compact byte offsets.
     TextTooLarge(TextSizeOverflow),
 }
@@ -68,19 +67,13 @@ impl SourceSnapshot {
         let range = edit.range();
 
         if range.end() > self.text_len() {
-            return Err(SourceEditError::RangeOutOfBounds {
-                range,
-                text_len: self.text_len(),
-            });
+            return Err(SourceEditError::RangeOutOfBounds { range, text_len: self.text_len() });
         }
 
         let byte_range = match range.to_usize_range() {
             Some(range) => range,
             None => {
-                return Err(SourceEditError::RangeOutOfBounds {
-                    range,
-                    text_len: self.text_len(),
-                });
+                return Err(SourceEditError::RangeOutOfBounds { range, text_len: self.text_len() });
             }
         };
 
@@ -99,9 +92,7 @@ impl SourceSnapshot {
             .len()
             .checked_sub(byte_range.len())
             .and_then(|len| len.checked_add(edit.replacement().len()))
-            .ok_or(SourceEditError::TextTooLarge(TextSizeOverflow::new(
-                usize::MAX,
-            )))?;
+            .ok_or(SourceEditError::TextTooLarge(TextSizeOverflow::new(usize::MAX)))?;
 
         let mut text = String::with_capacity(edited_len);
 
@@ -111,23 +102,15 @@ impl SourceSnapshot {
 
         // Cloning the origin preserves immutable snapshot provenance while the
         // new revision receives its own SourceId and SourceVersion.
-        SourceSnapshot::new(
-            source_id,
-            self.identity(),
-            self.origin().clone(),
-            version,
-            text,
-        )
-        .map_err(SourceEditError::from)
+        SourceSnapshot::new(source_id, self.identity(), self.origin().clone(), version, text)
+            .map_err(SourceEditError::from)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{SourceEdit, SourceEditError};
-    use crate::{
-        SourceId, SourceIdentity, SourceOrigin, SourceSnapshot, SourceVersion, TextRange, TextSize,
-    };
+    use crate::{SourceId, SourceIdentity, SourceOrigin, SourceSnapshot, SourceVersion, TextRange, TextSize};
 
     #[test]
     fn source_edits_create_new_immutable_snapshot_revisions() {
@@ -157,10 +140,7 @@ mod tests {
 
         assert_eq!(
             snapshot.apply_edit(SourceId::new(1), SourceVersion::new(1), &edit),
-            Err(SourceEditError::RangeOutOfBounds {
-                range: edit.range(),
-                text_len: TextSize::new(3)
-            })
+            Err(SourceEditError::RangeOutOfBounds { range: edit.range(), text_len: TextSize::new(3) })
         );
     }
 
@@ -171,9 +151,7 @@ mod tests {
 
         assert_eq!(
             snapshot.apply_edit(SourceId::new(1), SourceVersion::new(1), &edit),
-            Err(SourceEditError::InvalidUtf8Boundary {
-                range: edit.range()
-            })
+            Err(SourceEditError::InvalidUtf8Boundary { range: edit.range() })
         );
     }
 

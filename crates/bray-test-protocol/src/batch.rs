@@ -13,10 +13,7 @@ const MAXIMUM_TEST_BATCH_TEXT_BYTES: usize = 64 * 1024;
 
 /// One ordered native test execution over a shared freshly built host.
 #[derive(Clone, Debug, Eq, PartialEq)]
-#[cfg_attr(
-    feature = "serialization",
-    derive(serde::Deserialize, serde::Serialize)
-)]
+#[cfg_attr(feature = "serialization", derive(serde::Deserialize, serde::Serialize))]
 #[cfg_attr(feature = "serialization", serde(deny_unknown_fields))]
 pub struct TestBatchPlan {
     identity: String,
@@ -133,10 +130,7 @@ pub enum TestBatchPlanError {
 
 /// Ordered execution plans sharing one freshly built set of test hosts.
 #[derive(Clone, Debug, Eq, PartialEq)]
-#[cfg_attr(
-    feature = "serialization",
-    derive(serde::Deserialize, serde::Serialize)
-)]
+#[cfg_attr(feature = "serialization", derive(serde::Deserialize, serde::Serialize))]
 #[cfg_attr(feature = "serialization", serde(deny_unknown_fields))]
 pub struct TestBatchRequest {
     plans: Vec<TestBatchPlan>,
@@ -144,9 +138,7 @@ pub struct TestBatchRequest {
 
 impl TestBatchRequest {
     /// Creates a finite nonempty batch with unique identities and bounded aggregate text.
-    pub fn try_new(
-        plans: impl IntoIterator<Item = TestBatchPlan>,
-    ) -> Result<Self, TestBatchRequestError> {
+    pub fn try_new(plans: impl IntoIterator<Item = TestBatchPlan>) -> Result<Self, TestBatchRequestError> {
         let mut bounded_plans = Vec::new();
 
         for plan in plans {
@@ -159,9 +151,7 @@ impl TestBatchRequest {
 
         validate_plans(&bounded_plans)?;
 
-        Ok(Self {
-            plans: bounded_plans,
-        })
+        Ok(Self { plans: bounded_plans })
     }
 
     /// Validates data decoded at an external serialization boundary.
@@ -223,9 +213,8 @@ pub enum TestBatchRequestError {
 #[cfg(test)]
 mod tests {
     use super::{
-        MAXIMUM_TEST_BATCH_FILTER_BYTES, MAXIMUM_TEST_BATCH_PLAN_FILTERS,
-        MAXIMUM_TEST_BATCH_PLAN_IDENTITY_BYTES, TestBatchPlan, TestBatchPlanError,
-        TestBatchRequest, TestBatchRequestError,
+        MAXIMUM_TEST_BATCH_FILTER_BYTES, MAXIMUM_TEST_BATCH_PLAN_FILTERS, MAXIMUM_TEST_BATCH_PLAN_IDENTITY_BYTES,
+        TestBatchPlan, TestBatchPlanError, TestBatchRequest, TestBatchRequestError,
     };
 
     #[test]
@@ -246,21 +235,13 @@ mod tests {
             Err(TestBatchRequestError::DuplicateIdentity)
         );
 
-        assert_eq!(
-            TestBatchRequest::try_new([]),
-            Err(TestBatchRequestError::PlanCount)
-        );
+        assert_eq!(TestBatchRequest::try_new([]), Err(TestBatchRequestError::PlanCount));
     }
 
     #[test]
     fn plan_construction_rejects_oversized_identity_filters_and_filter_text() {
         assert_eq!(
-            TestBatchPlan::try_new(
-                "a".repeat(MAXIMUM_TEST_BATCH_PLAN_IDENTITY_BYTES + 1),
-                [],
-                1,
-                None,
-            ),
+            TestBatchPlan::try_new("a".repeat(MAXIMUM_TEST_BATCH_PLAN_IDENTITY_BYTES + 1), [], 1, None,),
             Err(TestBatchPlanError::Identity)
         );
 
@@ -275,12 +256,7 @@ mod tests {
         );
 
         assert_eq!(
-            TestBatchPlan::try_new(
-                "filter-text",
-                ["x".repeat(MAXIMUM_TEST_BATCH_FILTER_BYTES + 1)],
-                1,
-                None,
-            ),
+            TestBatchPlan::try_new("filter-text", ["x".repeat(MAXIMUM_TEST_BATCH_FILTER_BYTES + 1)], 1, None,),
             Err(TestBatchPlanError::Filter)
         );
     }
@@ -290,17 +266,13 @@ mod tests {
         let plans = (0..64).map(|index| {
             TestBatchPlan::try_new(
                 format!("plan-{index}"),
-                (0..MAXIMUM_TEST_BATCH_PLAN_FILTERS)
-                    .map(|_| "x".repeat(MAXIMUM_TEST_BATCH_FILTER_BYTES)),
+                (0..MAXIMUM_TEST_BATCH_PLAN_FILTERS).map(|_| "x".repeat(MAXIMUM_TEST_BATCH_FILTER_BYTES)),
                 1,
                 None,
             )
             .unwrap_or_else(|error| panic!("individual plan must be bounded: {error:?}"))
         });
 
-        assert_eq!(
-            TestBatchRequest::try_new(plans),
-            Err(TestBatchRequestError::AggregateBytes)
-        );
+        assert_eq!(TestBatchRequest::try_new(plans), Err(TestBatchRequestError::AggregateBytes));
     }
 }

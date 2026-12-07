@@ -1,21 +1,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use bray_codegen::{
-    CodegenInstanceKey, CodegenStaticInstanceKey, CodegenTarget,
-    demanded_runtime_references_for_mir,
-};
-use bray_runtime_interface::{
-    BinarySymbolName, ExecutionLaneRequirement, RuntimeArtifact, RuntimeArtifactPlan,
-};
+use bray_codegen::{CodegenInstanceKey, CodegenStaticInstanceKey, CodegenTarget, demanded_runtime_references_for_mir};
+use bray_runtime_interface::{BinarySymbolName, ExecutionLaneRequirement, RuntimeArtifact, RuntimeArtifactPlan};
 use bray_symbols::{StaticReferenceSelection, TypeId};
 
 use super::super::super::{CodegenPreparationError, Compilation};
 use super::super::specialization::{ConcreteCodegenInstance, ConcreteCodegenReachability};
 use crate::fact::CancellationToken;
 
-pub(in crate::compilation::product) type NativeCallableEffects =
-    BTreeMap<CodegenInstanceKey, Arc<CallableEffects>>;
+pub(in crate::compilation::product) type NativeCallableEffects = BTreeMap<CodegenInstanceKey, Arc<CallableEffects>>;
 
 #[derive(Debug, Default, Hash)]
 pub(in crate::compilation::product) struct CallableEffects {
@@ -60,24 +54,18 @@ impl Compilation {
         owner: &ConcreteCodegenInstance,
         target: &CodegenTarget,
         cancellation: &CancellationToken,
-    ) -> Result<
-        Option<(BinarySymbolName, bray_symbols::NativeSymbolBinding)>,
-        CodegenPreparationError,
-    > {
+    ) -> Result<Option<(BinarySymbolName, bray_symbols::NativeSymbolBinding)>, CodegenPreparationError> {
         let Some(instance) = owner.static_instance() else {
             return Ok(None);
         };
 
         let reference = StaticReferenceSelection::closed(instance.clone());
 
-        let (_, symbol) =
-            self.codegen_static_identity(owner, &reference, instance, target, cancellation)?;
+        let (_, symbol) = self.codegen_static_identity(owner, &reference, instance, target, cancellation)?;
 
         let binding = self
             .optional_native_static_contract(&reference, cancellation)?
-            .map_or(bray_symbols::NativeSymbolBinding::Strong, |native| {
-                native.symbol.binding()
-            });
+            .map_or(bray_symbols::NativeSymbolBinding::Strong, |native| native.symbol.binding());
 
         Ok(Some((symbol, binding)))
     }
@@ -126,10 +114,8 @@ impl Compilation {
                     .expect("selected native callable must have a native target");
 
                 let symbol = bray_symbols::NativeSymbolContract::required_name(
-                    bray_base::NonEmptySharedStr::try_new(
-                        target.object_symbol_name(selected.symbol.as_str()).as_ref(),
-                    )
-                    .expect("selected native callable must have a nonempty symbol"),
+                    bray_base::NonEmptySharedStr::try_new(target.object_symbol_name(selected.symbol.as_str()).as_ref())
+                        .expect("selected native callable must have a nonempty symbol"),
                 );
 
                 let accesses = native
@@ -149,16 +135,13 @@ impl Compilation {
                         .expect("native runtime effects require a native target");
 
                     for reference in demanded_runtime_references_for_mir(instance.mir()) {
-                        let Some(binding) = runtime.contract().role_binding(reference.role())
-                        else {
+                        let Some(binding) = runtime.contract().role_binding(reference.role()) else {
                             continue;
                         };
 
                         let symbol = bray_symbols::NativeSymbolContract::required_name(
                             bray_base::NonEmptySharedStr::try_new(
-                                target
-                                    .object_symbol_name(binding.symbol_name().as_str())
-                                    .as_ref(),
+                                target.object_symbol_name(binding.symbol_name().as_str()).as_ref(),
                             )
                             .expect("validated runtime binding must have a nonempty symbol"),
                         );
@@ -172,16 +155,12 @@ impl Compilation {
                     }
                 }
 
-                for reference in
-                    self.codegen_static_references_for_mir(owner, instance.mir(), cancellation)
-                {
+                for reference in self.codegen_static_references_for_mir(owner, instance.mir(), cancellation) {
                     let reference = reference?;
 
-                    let (instance, _, _) =
-                        self.concrete_codegen_static_selection(owner, &reference, cancellation)?;
+                    let (instance, _, _) = self.concrete_codegen_static_selection(owner, &reference, cancellation)?;
 
-                    let template =
-                        self.static_instance_template(instance.template().declaration())?;
+                    let template = self.static_instance_template(instance.template().declaration())?;
 
                     effects.accesses.insert(CodegenStaticInstanceKey::new(
                         self.static_cleanup_order_key(&instance, cancellation)?,
@@ -207,9 +186,7 @@ impl Compilation {
             edges.push(dependencies);
         }
 
-        let components = bray_base::strongly_connected_components(0..keys.len(), |index| {
-            edges[index].iter().copied()
-        });
+        let components = bray_base::strongly_connected_components(0..keys.len(), |index| edges[index].iter().copied());
 
         let mut component_of = vec![0; keys.len()];
 
@@ -244,9 +221,11 @@ impl Compilation {
             }
 
             for dependency in dependencies {
-                effects.include(summaries.get(&dependency).expect(
-                    "callee component must precede its caller during reverse SCC traversal",
-                ));
+                effects.include(
+                    summaries
+                        .get(&dependency)
+                        .expect("callee component must precede its caller during reverse SCC traversal"),
+                );
             }
 
             let effects = Arc::new(effects);
@@ -285,17 +264,12 @@ impl Compilation {
                 .instance(instance.key())
                 .expect("reachable static consumer must have a concrete realization");
 
-            for reference in
-                self.codegen_static_references_for_mir(owner, instance.mir(), cancellation)
-            {
+            for reference in self.codegen_static_references_for_mir(owner, instance.mir(), cancellation) {
                 let reference = reference?;
 
-                let static_instance =
-                    self.concrete_codegen_static(owner, &reference, target, cancellation)?;
+                let static_instance = self.concrete_codegen_static(owner, &reference, target, cancellation)?;
 
-                realized
-                    .entry(static_instance.key.clone())
-                    .or_insert(static_instance);
+                realized.entry(static_instance.key.clone()).or_insert(static_instance);
             }
         }
 
@@ -317,37 +291,23 @@ impl Compilation {
                 let cleanup_lanes = cleanup.lanes;
                 let mut accesses = cleanup.accesses;
 
-                accesses.extend(
-                    callable_effects[consumer.initializer.key()]
-                        .accesses
-                        .iter()
-                        .cloned(),
-                );
+                accesses.extend(callable_effects[consumer.initializer.key()].accesses.iter().cloned());
 
                 let declarations = consumer
                     .lifecycle_dependencies
                     .iter()
-                    .map(|declaration| {
-                        self.static_declaration_order_prefix(*declaration, cancellation)
-                    })
+                    .map(|declaration| self.static_declaration_order_prefix(*declaration, cancellation))
                     .collect::<Result<Vec<_>, _>>()?;
 
                 // Runtime bindings close in the final product, whereas reusable static records
                 // retain their source-declared lifecycle dependencies.
                 let runtime_dependencies = accesses
                     .iter()
-                    .filter(|provider| {
-                        *provider != consumer_key
-                            && runtime_providers.contains(provider.order_key())
-                    })
+                    .filter(|provider| *provider != consumer_key && runtime_providers.contains(provider.order_key()))
                     .cloned()
                     .collect();
 
-                accesses.retain(|provider| {
-                    declarations
-                        .iter()
-                        .any(|prefix| provider.order_key().starts_with(prefix))
-                });
+                accesses.retain(|provider| declarations.iter().any(|prefix| provider.order_key().starts_with(prefix)));
 
                 Ok((
                     consumer_key.clone(),
@@ -360,14 +320,12 @@ impl Compilation {
                         cleanup_execution: consumer.cleanup_execution(),
                         cleanup_lanes,
                         has_cleanup_storage: !consumer.outgoing_calls.is_empty(),
-                        has_cleanup_incident: consumer.finalization.as_ref().is_some_and(
-                            |finalization| {
-                                matches!(
-                                    finalization.result,
-                                    bray_runtime_interface::ExecutableEntryResult::Fallible { .. }
-                                )
-                            },
-                        ),
+                        has_cleanup_incident: consumer.finalization.as_ref().is_some_and(|finalization| {
+                            matches!(
+                                finalization.result,
+                                bray_runtime_interface::ExecutableEntryResult::Fallible { .. }
+                            )
+                        }),
                     },
                 ))
             })
@@ -376,9 +334,7 @@ impl Compilation {
         let retained = bray_base::transitive_dependencies(
             entries
                 .iter()
-                .filter(|(_, instance)| {
-                    product_kind == bray_symbols::ProductKind::Library || instance.requires_host()
-                })
+                .filter(|(_, instance)| product_kind == bray_symbols::ProductKind::Library || instance.requires_host())
                 .map(|(key, _)| key.clone()),
             |key| {
                 entries[key]
@@ -407,21 +363,14 @@ impl Compilation {
             })
             .collect();
 
-        let keys = entries
-            .keys()
-            .map(|key| (key.clone(), key.order_key()))
-            .collect();
+        let keys = entries.keys().map(|key| (key.clone(), key.order_key())).collect();
 
         let ordered = super::super::structural_order::dependency_order(&local_dependencies, &keys)
             .expect("semantically checked static lifecycle dependencies must be acyclic");
 
         let entries = ordered
             .into_iter()
-            .map(|key| {
-                entries
-                    .remove(&key)
-                    .expect("ordered source static must have its host entry")
-            })
+            .map(|key| entries.remove(&key).expect("ordered source static must have its host entry"))
             .collect();
 
         Ok(entries)
@@ -454,28 +403,21 @@ impl ProductStaticHostEntry {
         &self.dependencies
     }
 
-    pub(in crate::compilation::product) fn runtime_dependencies(
-        &self,
-    ) -> &[CodegenStaticInstanceKey] {
+    pub(in crate::compilation::product) fn runtime_dependencies(&self) -> &[CodegenStaticInstanceKey] {
         &self.runtime_dependencies
     }
 
     /// Exact-thread storage always needs the host's attachment identity, even without cleanup.
     pub(in crate::compilation::product) fn requires_host(&self) -> bool {
-        self.cleanup_execution.is_some()
-            || self.key.duration() == bray_symbols::StaticStorageDuration::ExactThread
+        self.cleanup_execution.is_some() || self.key.duration() == bray_symbols::StaticStorageDuration::ExactThread
     }
 
-    pub(in crate::compilation::product) const fn cleanup_execution(
-        &self,
-    ) -> Option<bray_symbols::CallableExecution> {
+    pub(in crate::compilation::product) const fn cleanup_execution(&self) -> Option<bray_symbols::CallableExecution> {
         self.cleanup_execution
     }
 
     /// Execution lanes that this static's cleanup closure can require.
-    pub(in crate::compilation::product) const fn cleanup_lanes(
-        &self,
-    ) -> &'static [ExecutionLaneRequirement] {
+    pub(in crate::compilation::product) const fn cleanup_lanes(&self) -> &'static [ExecutionLaneRequirement] {
         self.cleanup_lanes
     }
 
@@ -487,9 +429,7 @@ impl ProductStaticHostEntry {
         self.has_cleanup_incident
     }
 
-    pub(in crate::compilation::product) fn lowering_entry(
-        &self,
-    ) -> bray_lowering::ExecutableHostStatic {
+    pub(in crate::compilation::product) fn lowering_entry(&self) -> bray_lowering::ExecutableHostStatic {
         // Lowered host MIR owns the Arc-backed static reference after planning returns.
         bray_lowering::ExecutableHostStatic::new(self.reference.clone(), self.ty)
     }

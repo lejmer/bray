@@ -28,8 +28,7 @@ where
             return Ok(malformed_lookup());
         };
 
-        let result =
-            self.lookup_pattern_identifier(context, reference.text(), assignment, input_type)?;
+        let result = self.lookup_pattern_identifier(context, reference.text(), assignment, input_type)?;
 
         if assignment
             || matches!(
@@ -92,26 +91,14 @@ where
         input_type: TypeId,
         name: &str,
     ) -> NameLookupResult<BoundPatternTarget> {
-        let input = self
-            .binding_context()
-            .semantic_values()
-            .type_data(input_type);
+        let input = self.binding_context().semantic_values().type_data(input_type);
 
-        let TypeData::Named {
-            definition: NamedTypeSymbolId::Union(union),
-            ..
-        } = input
-        else {
+        let TypeData::Named { definition: NamedTypeSymbolId::Union(union), .. } = input else {
             return MemberLookupResult::NotFound;
         };
 
-        lookup_surface_name(
-            self.binding_context().symbols(),
-            (*union).into(),
-            name,
-            context.access(),
-        )
-        .classify(classify_pattern_target)
+        lookup_surface_name(self.binding_context().symbols(), (*union).into(), name, context.access())
+            .classify(classify_pattern_target)
     }
 }
 

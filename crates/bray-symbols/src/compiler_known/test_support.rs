@@ -24,10 +24,7 @@ pub(crate) fn scope_key(value: &str) -> CompilerKnownScopeKey {
     }
 }
 
-pub(crate) fn struct_id(
-    provider: &CompilerKnownSymbolProvider,
-    key: &CompilerKnownDeclarationKey,
-) -> StructSymbolId {
+pub(crate) fn struct_id(provider: &CompilerKnownSymbolProvider, key: &CompilerKnownDeclarationKey) -> StructSymbolId {
     let Some(id) = provider.declaration_symbol::<StructSymbolId>(key) else {
         panic!("test struct key must resolve");
     };

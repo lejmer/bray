@@ -22,27 +22,18 @@ impl Compilation {
 
         for (_, block) in unit.blocks_with_ids() {
             for operation_id in block.operations() {
-                let operation = unit
-                    .operation(*operation_id)
-                    .expect("checked operation exists");
+                let operation = unit.operation(*operation_id).expect("checked operation exists");
 
                 if !matches!(
                     operation.kind(),
-                    MirOperationKind::AdmitOutgoing { .. }
-                        | MirOperationKind::DischargeOutgoing { .. }
+                    MirOperationKind::AdmitOutgoing { .. } | MirOperationKind::DischargeOutgoing { .. }
                 ) {
                     continue;
                 }
 
                 // Erased factories supply their one required frame through their descriptor.
                 if self
-                    .operation_outgoing_requirements(
-                        owner,
-                        *operation_id,
-                        operation.kind(),
-                        target,
-                        cancellation,
-                    )?
+                    .operation_outgoing_requirements(owner, *operation_id, operation.kind(), target, cancellation)?
                     .is_some_and(|requirements| requirements.is_empty())
                 {
                     empty.insert(*operation_id);
@@ -62,20 +53,9 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<Option<Vec<CodegenCleanupRequirement>>, CodegenPreparationError> {
         match operation {
-            MirOperationKind::AdmitOutgoing {
-                owner: bray_ir::MirOutgoingOwner::Value(ty),
-                ..
-            }
-            | MirOperationKind::DischargeOutgoing {
-                owner: bray_ir::MirOutgoingOwner::Value(ty),
-                ..
-            } => {
-                let ty = self.concrete_codegen_type(
-                    *ty,
-                    owner.substitution(),
-                    Some(owner),
-                    cancellation,
-                )?;
+            MirOperationKind::AdmitOutgoing { owner: bray_ir::MirOutgoingOwner::Value(ty), .. }
+            | MirOperationKind::DischargeOutgoing { owner: bray_ir::MirOutgoingOwner::Value(ty), .. } => {
+                let ty = self.concrete_codegen_type(*ty, owner.substitution(), Some(owner), cancellation)?;
 
                 self.owner_outgoing_requirements(ty, cancellation).map(Some)
             }
@@ -87,14 +67,7 @@ impl Compilation {
                 owner: bray_ir::MirOutgoingOwner::Invocation { selection, result },
                 ..
             } => self
-                .invocation_outgoing_requirements(
-                    owner,
-                    operation_id,
-                    selection,
-                    *result,
-                    target,
-                    cancellation,
-                )
+                .invocation_outgoing_requirements(owner, operation_id, selection, *result, target, cancellation)
                 .map(Some),
             MirOperationKind::Async(bray_ir::MirAsyncOperation::TransferCleanupIncident {
                 producer,
@@ -163,17 +136,13 @@ impl Compilation {
         let execution = result.execution();
         let result = result.completion_type();
 
-        let result =
-            self.concrete_codegen_type(result, owner.substitution(), Some(owner), cancellation)?;
+        let result = self.concrete_codegen_type(result, owner.substitution(), Some(owner), cancellation)?;
 
         if !self.call_requires_outgoing(callable, execution, result, cancellation)? {
             return Ok(Vec::new());
         }
 
-        Ok(vec![self.outgoing_requirement(
-            (callee, result, execution),
-            cancellation,
-        )?])
+        Ok(vec![self.outgoing_requirement((callee, result, execution), cancellation)?])
     }
 
     pub(in crate::compilation) fn owner_outgoing_requirements(
@@ -191,8 +160,7 @@ impl Compilation {
         &self,
         ty: TypeId,
         cancellation: &CancellationToken,
-    ) -> Result<Vec<(ConcreteCodegenInstance, TypeId, CallableExecution)>, CodegenPreparationError>
-    {
+    ) -> Result<Vec<(ConcreteCodegenInstance, TypeId, CallableExecution)>, CodegenPreparationError> {
         let target = self
             .selected_target()
             .target()
@@ -204,10 +172,7 @@ impl Compilation {
         for helper in [
             MirHelperReference::StaticFinalize(ty),
             MirHelperReference::Destroy(ty, bray_ir::MirDestructionDisposition::Dynamic),
-            MirHelperReference::Cleanup {
-                phase: MirCleanupPhase::TaskCancellation,
-                ty,
-            },
+            MirHelperReference::Cleanup { phase: MirCleanupPhase::TaskCancellation, ty },
         ] {
             if self.codegen_lifecycle_is_trivial(&helper, cancellation)? {
                 continue;
@@ -228,23 +193,17 @@ impl Compilation {
                 for role in [
                     if matches!(
                         action,
-                        bray_bound_tree::LifecycleAction::RawBuffer(_)
-                            | bray_bound_tree::LifecycleAction::Generator(_)
+                        bray_bound_tree::LifecycleAction::RawBuffer(_) | bray_bound_tree::LifecycleAction::Generator(_)
                     ) {
                         bray_ir::MirGeneratedLifecycleRole::ReleaseBuffer
                     } else {
-                        bray_ir::MirGeneratedLifecycleRole::Destroy(
-                            bray_ir::MirDestructionDisposition::Dynamic,
-                        )
+                        bray_ir::MirGeneratedLifecycleRole::Destroy(bray_ir::MirDestructionDisposition::Dynamic)
                     },
                     bray_ir::MirGeneratedLifecycleRole::Quiesce,
                 ] {
                     if self.lifecycle_requires_frame(ty, role, cancellation)? {
                         requirements.push((
-                            self.concrete_codegen_lifecycle(
-                                MirHelperReference::LifecycleFrame { role, ty },
-                                &target,
-                            )?,
+                            self.concrete_codegen_lifecycle(MirHelperReference::LifecycleFrame { role, ty }, &target)?,
                             self.codegen_representation_type(RepresentationRole::Unit)?,
                             CallableExecution::Asynchronous,
                         ));
@@ -259,18 +218,10 @@ impl Compilation {
                     call.result.completion_type(),
                     cancellation,
                 )? {
-                    let callee = self.concrete_codegen_callable_data(
-                        &instance,
-                        &call.callable,
-                        &target,
-                        cancellation,
-                    )?;
+                    let callee =
+                        self.concrete_codegen_callable_data(&instance, &call.callable, &target, cancellation)?;
 
-                    requirements.push((
-                        callee,
-                        call.result.completion_type(),
-                        call.result.execution(),
-                    ));
+                    requirements.push((callee, call.result.completion_type(), call.result.execution()));
                 }
             }
         }
@@ -321,10 +272,8 @@ impl Compilation {
         ty: TypeId,
         cancellation: &CancellationToken,
     ) -> Result<u32, CodegenPreparationError> {
-        Ok(
-            u32::try_from(self.owner_outgoing_requirements(ty, cancellation)?.len())
-                .expect("local cleanup requirement count must fit its native descriptor"),
-        )
+        Ok(u32::try_from(self.owner_outgoing_requirements(ty, cancellation)?.len())
+            .expect("local cleanup requirement count must fit its native descriptor"))
     }
 }
 
@@ -372,9 +321,8 @@ async func abandon(pos owner: Owner) { panic("body"); }
             ("destruct() { while true {} }", 0),
             ("destruct() { panic(\"cleanup\"); }", 1),
         ] {
-            let source = format!(
-                "module app; struct Value {{ ready: bool; {destructor} }} func dispose(pos value: Value) {{}}"
-            );
+            let source =
+                format!("module app; struct Value {{ ready: bool; {destructor} }} func dispose(pos value: Value) {{}}");
 
             let compilation = crate::test_support::compilation(&source);
 
@@ -436,10 +384,7 @@ async func abandon(pos owner: Owner) { panic("body"); }
                 .expect("fixture callable must resolve its execution properties");
 
             assert_eq!(
-                certified
-                    .value()
-                    .properties
-                    .contains(&bray_checker::ExecutionProperty::Total),
+                certified.value().properties.contains(&bray_checker::ExecutionProperty::Total),
                 total,
                 "{source}: {certified:#?}"
             );
@@ -454,10 +399,7 @@ async func abandon(pos owner: Owner) { panic("body"); }
             );
 
             let forged = compilation
-                .lowered_unit(crate::test_support::source_function_body_key(
-                    &compilation,
-                    "forged",
-                ))
+                .lowered_unit(crate::test_support::source_function_body_key(&compilation, "forged"))
                 .expect("fixture callable must lower successfully");
 
             bray_testing::assert_goal_state_diagnostic_kind(
@@ -505,10 +447,7 @@ async func abandon(pos owner: Owner) { panic("body"); }
 
         for name in ["retain_existing_exit", "take_existing_exit"] {
             let lowered = compilation
-                .lowered_unit(crate::test_support::source_function_body_key(
-                    &compilation,
-                    name,
-                ))
+                .lowered_unit(crate::test_support::source_function_body_key(&compilation, name))
                 .expect("production exit transfer must lower");
 
             assert!(!lowered.diagnostics().has_errors(), "{name}: {lowered:#?}");
@@ -532,9 +471,7 @@ async func abandon(pos owner: Owner) { panic("body"); }
 
             for block in unit.blocks() {
                 for operation in block.operations() {
-                    let operation = unit
-                        .operation(*operation)
-                        .expect("fixture MIR operation must exist");
+                    let operation = unit.operation(*operation).expect("fixture MIR operation must exist");
 
                     if let bray_ir::MirOperationKind::AdmitOutgoing {
                         owner: bray_ir::MirOutgoingOwner::Value(ty),
@@ -554,10 +491,7 @@ async func abandon(pos owner: Owner) { panic("body"); }
         }
 
         let mutated = compilation
-            .lowered_unit(crate::test_support::source_function_body_key(
-                &compilation,
-                "mutate_then_take",
-            ))
+            .lowered_unit(crate::test_support::source_function_body_key(&compilation, "mutate_then_take"))
             .expect("fixture callable must lower successfully");
 
         bray_testing::assert_goal_state_diagnostic_kind(
@@ -571,8 +505,7 @@ async func abandon(pos owner: Owner) { panic("body"); }
     fn retained_exit_read_transfers_its_allowance() {
         let declarations = "trusted internal module bray.runtime.bootstrap.host;";
 
-        let compilation =
-            crate::compilation::trusted_contracts::production_host_compilation(declarations);
+        let compilation = crate::compilation::trusted_contracts::production_host_compilation(declarations);
 
         let lowered = compilation
             .lowered_unit(crate::test_support::source_function_body_key(
@@ -588,12 +521,8 @@ async func abandon(pos owner: Owner) { panic("body"); }
         for block in unit.blocks() {
             for operation in block.operations() {
                 if let bray_ir::MirOperationKind::AdmitOutgoing {
-                    owner: bray_ir::MirOutgoingOwner::Value(ty),
-                    ..
-                } = unit
-                    .operation(*operation)
-                    .expect("fixture MIR operation must exist")
-                    .kind()
+                    owner: bray_ir::MirOutgoingOwner::Value(ty), ..
+                } = unit.operation(*operation).expect("fixture MIR operation must exist").kind()
                 {
                     assert_eq!(
                         compilation
@@ -607,11 +536,10 @@ async func abandon(pos owner: Owner) { panic("body"); }
         }
 
         for target in bray_target::NativeTarget::ALL {
-            let compilation =
-                crate::compilation::trusted_contracts::production_host_compilation_for_target(
-                    declarations,
-                    crate::SelectedTarget::for_native(target),
-                );
+            let compilation = crate::compilation::trusted_contracts::production_host_compilation_for_target(
+                declarations,
+                crate::SelectedTarget::for_native(target),
+            );
 
             for name in [
                 "select_cleanup_slot",
@@ -624,16 +552,10 @@ async func abandon(pos owner: Owner) { panic("body"); }
                 "finish_attachment",
             ] {
                 let lowered = compilation
-                    .lowered_unit(crate::test_support::source_function_body_key(
-                        &compilation,
-                        name,
-                    ))
+                    .lowered_unit(crate::test_support::source_function_body_key(&compilation, name))
                     .expect("fixture callable must lower successfully");
 
-                assert!(
-                    !lowered.diagnostics().has_errors(),
-                    "{target:?}, {name}: {lowered:#?}"
-                );
+                assert!(!lowered.diagnostics().has_errors(), "{target:?}, {name}: {lowered:#?}");
 
                 if name != "prepare_attachment_cleanup" {
                     let unit = crate::test_support::lowered_mir(&lowered);
@@ -642,10 +564,7 @@ async func abandon(pos owner: Owner) { panic("body"); }
                         .blocks()
                         .iter()
                         .flat_map(|block| block.operations())
-                        .map(|operation| {
-                            unit.operation(*operation)
-                                .expect("fixture MIR operation must exist")
-                        })
+                        .map(|operation| unit.operation(*operation).expect("fixture MIR operation must exist"))
                     {
                         if let bray_ir::MirOperationKind::AdmitOutgoing {
                             owner: bray_ir::MirOutgoingOwner::Value(ty),
@@ -666,18 +585,12 @@ async func abandon(pos owner: Owner) { panic("body"); }
         }
 
         for (body, valid) in [
-            (
-                "let selected = trusted take_attachment_exit(lease, slot);",
-                true,
-            ),
+            ("let selected = trusted take_attachment_exit(lease, slot);", true),
             (
                 "let copied: AttachmentSlot = { value = slot.value, storage = slot.storage }; let selected = trusted take_attachment_exit(lease, &copied);",
                 false,
             ),
-            (
-                "let selected = trusted take_attachment_exit(other, slot);",
-                false,
-            ),
+            ("let selected = trusted take_attachment_exit(other, slot);", false),
         ] {
             let caller = format!(
                 r#"
@@ -696,22 +609,15 @@ async func abandon(pos owner: Owner) { panic("body"); }
             "#
             );
 
-            let compilation = crate::compilation::trusted_contracts::production_host_compilation(
-                &format!("{declarations}\n{caller}"),
-            );
+            let compilation = crate::compilation::trusted_contracts::production_host_compilation(&format!(
+                "{declarations}\n{caller}"
+            ));
 
             let lowered = compilation
-                .lowered_unit(crate::test_support::source_function_body_key(
-                    &compilation,
-                    "probe",
-                ))
+                .lowered_unit(crate::test_support::source_function_body_key(&compilation, "probe"))
                 .expect("fixture callable must lower successfully");
 
-            assert_eq!(
-                !lowered.diagnostics().has_errors(),
-                valid,
-                "{body}: {lowered:#?}"
-            );
+            assert_eq!(!lowered.diagnostics().has_errors(), valid, "{body}: {lowered:#?}");
 
             if !valid {
                 bray_testing::assert_goal_state_diagnostic_kind(
@@ -725,15 +631,11 @@ async func abandon(pos owner: Owner) { panic("body"); }
     #[test]
     #[ignore = "tier:proof"]
     fn host_formation_prepares_without_cleanup_admission() {
-        let compilation =
-            crate::compilation::trusted_contracts::production_host_compilation("module app;");
+        let compilation = crate::compilation::trusted_contracts::production_host_compilation("module app;");
 
         for name in ["initialize_host", "shutdown_host", "access_prepared_host"] {
             let lowered = compilation
-                .lowered_unit(crate::test_support::source_function_body_key(
-                    &compilation,
-                    name,
-                ))
+                .lowered_unit(crate::test_support::source_function_body_key(&compilation, name))
                 .expect("fixture callable must lower successfully");
 
             assert!(!lowered.diagnostics().has_errors(), "{name}: {lowered:#?}");
@@ -744,14 +646,10 @@ async func abandon(pos owner: Owner) { panic("body"); }
                 .blocks()
                 .iter()
                 .flat_map(|block| block.operations())
-                .map(|operation| {
-                    unit.operation(*operation)
-                        .expect("fixture MIR operation must exist")
-                })
+                .map(|operation| unit.operation(*operation).expect("fixture MIR operation must exist"))
             {
                 if let bray_ir::MirOperationKind::AdmitOutgoing {
-                    owner: bray_ir::MirOutgoingOwner::Value(ty),
-                    ..
+                    owner: bray_ir::MirOutgoingOwner::Value(ty), ..
                 } = operation.kind()
                 {
                     assert_eq!(

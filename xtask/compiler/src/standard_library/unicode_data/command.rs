@@ -16,9 +16,7 @@ const INPUT_ROOT: &str = "standard-library/targets/unicode/17.0.0";
 const TABLE_OUTPUT: &str = "standard-library/std/src/runtime/character/unicode_tables.bray";
 const METADATA_OUTPUT: &str = "standard-library/targets/unicode/metadata.json";
 
-pub(in crate::standard_library) fn run(
-    mut arguments: impl Iterator<Item = String>,
-) -> Result<(), String> {
+pub(in crate::standard_library) fn run(mut arguments: impl Iterator<Item = String>) -> Result<(), String> {
     if arguments.next().as_deref() != Some("generate") {
         return Err("expected `unicode generate [--check]`".to_owned());
     }
@@ -54,8 +52,7 @@ pub(in crate::standard_library) fn verify_source(source: &Path) -> Result<(), St
     let root = workspace::root()?;
     let expected_path = root.join(TABLE_OUTPUT);
 
-    let expected = std::fs::read(&expected_path)
-        .map_err(|error| workspace::io_error("read", &expected_path, error))?;
+    let expected = std::fs::read(&expected_path).map_err(|error| workspace::io_error("read", &expected_path, error))?;
 
     check_outputs(&[(path, expected)])
 }
@@ -134,17 +131,10 @@ fn load_input(root: &Path, name: &'static str, expected_digest: &str) -> Result<
         return Err(format!("pinned Unicode input digest mismatch: {name}"));
     }
 
-    Ok(Input {
-        name,
-        contents,
-        digest,
-    })
+    Ok(Input { name, contents, digest })
 }
 
-pub(super) fn property_ranges(
-    contents: &str,
-    properties: &[&str],
-) -> Result<Vec<(u32, u32)>, String> {
+pub(super) fn property_ranges(contents: &str, properties: &[&str]) -> Result<Vec<(u32, u32)>, String> {
     let mut ranges = Vec::new();
 
     for line in contents.lines() {
@@ -185,11 +175,10 @@ pub(super) fn property_ranges(
 fn parse_range(value: &str) -> Result<(u32, u32), String> {
     let (start, end) = value.split_once("..").unwrap_or((value, value));
 
-    let start = u32::from_str_radix(start, 16)
-        .map_err(|error| format!("invalid Unicode range start {start}: {error}"))?;
+    let start =
+        u32::from_str_radix(start, 16).map_err(|error| format!("invalid Unicode range start {start}: {error}"))?;
 
-    let end = u32::from_str_radix(end, 16)
-        .map_err(|error| format!("invalid Unicode range end {end}: {error}"))?;
+    let end = u32::from_str_radix(end, 16).map_err(|error| format!("invalid Unicode range end {end}: {error}"))?;
 
     if start > end || end > 0x10_ffff {
         return Err(format!("invalid Unicode range {value}"));
@@ -228,10 +217,7 @@ fn render_metadata(inputs: &[Input], tables: &Tables, source: &str) -> Result<Ve
             .collect(),
         inputs: inputs
             .iter()
-            .map(|input| MetadataInput {
-                name: input.name,
-                sha256: &input.digest,
-            })
+            .map(|input| MetadataInput { name: input.name, sha256: &input.digest })
             .collect(),
     };
 
@@ -246,9 +232,7 @@ fn check_outputs(outputs: &[(PathBuf, Vec<u8>)]) -> Result<(), String> {
     let stale = outputs
         .iter()
         .filter_map(|(path, expected)| match std::fs::read(path) {
-            Ok(actual) if normalize_line_endings(&actual) == normalize_line_endings(expected) => {
-                None
-            }
+            Ok(actual) if normalize_line_endings(&actual) == normalize_line_endings(expected) => None,
             _ => Some(path.display().to_string()),
         })
         .collect::<Vec<_>>();
@@ -256,25 +240,18 @@ fn check_outputs(outputs: &[(PathBuf, Vec<u8>)]) -> Result<(), String> {
     if stale.is_empty() {
         Ok(())
     } else {
-        Err(format!(
-            "generated Unicode output is stale: {}",
-            stale.join(", ")
-        ))
+        Err(format!("generated Unicode output is stale: {}", stale.join(", ")))
     }
 }
 
 fn synchronize_outputs(outputs: &[(PathBuf, Vec<u8>)]) -> Result<(), String> {
     for (path, contents) in outputs {
-        let parent = path
-            .parent()
-            .ok_or_else(|| format!("{} has no parent", path.display()))?;
+        let parent = path.parent().ok_or_else(|| format!("{} has no parent", path.display()))?;
 
-        std::fs::create_dir_all(parent)
-            .map_err(|error| workspace::io_error("create", parent, error))?;
+        std::fs::create_dir_all(parent).map_err(|error| workspace::io_error("create", parent, error))?;
 
         if std::fs::read(path).ok().as_deref() != Some(contents) {
-            std::fs::write(path, contents)
-                .map_err(|error| workspace::io_error("write", path, error))?;
+            std::fs::write(path, contents).map_err(|error| workspace::io_error("write", path, error))?;
         }
     }
 
@@ -296,18 +273,13 @@ fn generator_digest() -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        INPUT_ROOT, check_outputs, generate, load_input, parse_range, property_ranges,
-        verify_source,
-    };
+    use super::{INPUT_ROOT, check_outputs, generate, load_input, parse_range, property_ranges, verify_source};
 
     #[test]
     fn alternate_source_bundles_cannot_publish_modified_unicode_tables() {
         let directory = xtask::workspace::temporary_directory();
 
-        let path = directory
-            .path()
-            .join("std/src/runtime/character/unicode_tables.bray");
+        let path = directory.path().join("std/src/runtime/character/unicode_tables.bray");
 
         std::fs::create_dir_all(path.parent().expect("table has a parent"))
             .expect("scratch source root must be writable");
@@ -324,8 +296,7 @@ mod tests {
 
         std::fs::create_dir_all(&root).expect("scratch input root must be writable");
 
-        std::fs::write(root.join("PropList.txt"), "0020 ; White_Space\n")
-            .expect("scratch input must be writable");
+        std::fs::write(root.join("PropList.txt"), "0020 ; White_Space\n").expect("scratch input must be writable");
 
         assert!(
             load_input(
@@ -342,7 +313,8 @@ mod tests {
         let ranges = property_ranges(
             "0041..005A ; Alphabetic # letters\n005B ; Other\n0061..007A ; Alphabetic\n005F..0060 ; Alphabetic\n",
             &["Alphabetic"],
-        ).expect("properties must parse");
+        )
+        .expect("properties must parse");
 
         assert_eq!(ranges, [(0x41, 0x5a), (0x5f, 0x7a)]);
     }

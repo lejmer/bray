@@ -1,6 +1,5 @@
 use crate::{
-    InterfaceLimit, InterfaceSemantics, InterfaceValidationError, InterfaceValidationLimits,
-    PackageInterfaceSurface,
+    InterfaceLimit, InterfaceSemantics, InterfaceValidationError, InterfaceValidationLimits, PackageInterfaceSurface,
 };
 
 impl InterfaceSemantics {

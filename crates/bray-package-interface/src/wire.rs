@@ -87,19 +87,15 @@ impl<'bytes> WireReader<'bytes> {
         }
     }
 
-    pub(crate) fn read_array<const LENGTH: usize>(
-        &mut self,
-    ) -> Result<[u8; LENGTH], WireDecodeError> {
+    pub(crate) fn read_array<const LENGTH: usize>(&mut self) -> Result<[u8; LENGTH], WireDecodeError> {
         let offset = self.position;
         let bytes = self.read_bytes(LENGTH)?;
 
-        bytes
-            .try_into()
-            .map_err(|_: TryFromSliceError| WireDecodeError::Truncated {
-                offset,
-                expected_length: LENGTH,
-                actual_length: bytes.len(),
-            })
+        bytes.try_into().map_err(|_: TryFromSliceError| WireDecodeError::Truncated {
+            offset,
+            expected_length: LENGTH,
+            actual_length: bytes.len(),
+        })
     }
 }
 
@@ -129,8 +125,8 @@ impl WireEncoder {
     }
 
     pub(crate) fn write_count(&mut self, count: usize) {
-        let count = u32::try_from(count)
-            .unwrap_or_else(|_| unreachable!("validated artifact counts fit the wire format"));
+        let count =
+            u32::try_from(count).unwrap_or_else(|_| unreachable!("validated artifact counts fit the wire format"));
 
         self.write_u32(count);
     }
@@ -164,8 +160,7 @@ mod tests {
         assert_eq!(
             encoder.bytes(),
             &[
-                0x11, 0x33, 0x22, 0x66, 0x55, 0x44, 0x33, 0xee, 0xdd, 0xcc, 0xbb, 0xaa, 0x99, 0x88,
-                0x77,
+                0x11, 0x33, 0x22, 0x66, 0x55, 0x44, 0x33, 0xee, 0xdd, 0xcc, 0xbb, 0xaa, 0x99, 0x88, 0x77,
             ]
         );
 
@@ -199,13 +194,7 @@ mod tests {
 
         assert_eq!(reader.read_bytes(2), Ok(&[1, 2][..]));
 
-        assert_eq!(
-            reader.finish(),
-            Err(WireDecodeError::TrailingBytes {
-                offset: 2,
-                count: 1,
-            })
-        );
+        assert_eq!(reader.finish(), Err(WireDecodeError::TrailingBytes { offset: 2, count: 1 }));
 
         let mut reader = WireReader::new(&[1, 2, 3]);
 

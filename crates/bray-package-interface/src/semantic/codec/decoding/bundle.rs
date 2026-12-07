@@ -79,13 +79,7 @@ fn decode_semantic_graph(
     kind: crate::InterfaceSemanticRecordKind,
     limits: InterfaceValidationLimits,
 ) -> Result<InterfaceSemantics, InterfaceValidationError> {
-    let expected = decode_selected_semantic_graph(
-        sections,
-        surface,
-        owner,
-        kind,
-        SemanticDecodeContext::new(limits),
-    );
+    let expected = decode_selected_semantic_graph(sections, surface, owner, kind, SemanticDecodeContext::new(limits));
 
     let index = std::sync::Arc::new(crate::semantic::SemanticRecordIndex::default());
 
@@ -190,27 +184,17 @@ pub(crate) fn selected_semantic_sections(
 
     match kind {
         crate::InterfaceSemanticRecordKind::CallableSignature => Some(COMPLETE_SEMANTIC_SECTIONS),
-        crate::InterfaceSemanticRecordKind::GenericDeclaration => {
-            Some(GENERIC_DECLARATION_SECTIONS)
-        }
-        crate::InterfaceSemanticRecordKind::CallableParameterDefault => {
-            Some(CALLABLE_PARAMETER_DEFAULT_SECTIONS)
-        }
-        crate::InterfaceSemanticRecordKind::PredicateDefinition => {
-            Some(PREDICATE_DEFINITION_SECTIONS)
-        }
+        crate::InterfaceSemanticRecordKind::GenericDeclaration => Some(GENERIC_DECLARATION_SECTIONS),
+        crate::InterfaceSemanticRecordKind::CallableParameterDefault => Some(CALLABLE_PARAMETER_DEFAULT_SECTIONS),
+        crate::InterfaceSemanticRecordKind::PredicateDefinition => Some(PREDICATE_DEFINITION_SECTIONS),
         crate::InterfaceSemanticRecordKind::DeclaredType => Some(CALLABLE_SIGNATURE_SECTIONS),
-        crate::InterfaceSemanticRecordKind::TypeRepresentation => {
-            Some(CALLABLE_SIGNATURE_SECTIONS)
-        }
+        crate::InterfaceSemanticRecordKind::TypeRepresentation => Some(CALLABLE_SIGNATURE_SECTIONS),
         crate::InterfaceSemanticRecordKind::GenericConstraint => Some(GENERIC_CONSTRAINT_SECTIONS),
         crate::InterfaceSemanticRecordKind::CallableContracts => Some(COMPLETE_SEMANTIC_SECTIONS),
         crate::InterfaceSemanticRecordKind::Implementation => Some(IMPLEMENTATION_SECTIONS),
         crate::InterfaceSemanticRecordKind::TargetProperty => Some(TARGET_SEMANTIC_SECTIONS),
         crate::InterfaceSemanticRecordKind::Runtime => Some(TARGET_SEMANTIC_SECTIONS),
-        crate::InterfaceSemanticRecordKind::DeclarationTemplate => {
-            Some(COMPLETE_SEMANTIC_SECTIONS)
-        }
+        crate::InterfaceSemanticRecordKind::DeclarationTemplate => Some(COMPLETE_SEMANTIC_SECTIONS),
         crate::InterfaceSemanticRecordKind::Abi => None,
     }
 }
@@ -268,28 +252,24 @@ fn optional_section<'bytes>(
     sections: &'bytes [ValidatedInterfaceSection<'bytes>],
     tag: InterfaceSectionTag,
 ) -> Option<ValidatedInterfaceSection<'bytes>> {
-    sections
-        .iter()
-        .copied()
-        .find(|section| section.tag() == tag)
+    sections.iter().copied().find(|section| section.tag() == tag)
 }
 
 #[cfg(test)]
 mod tests {
+    use bray_bound_tree::CheckedTemplateKind;
+    use bray_runtime_interface::{
+        ExecutionLaneRequirement, PanicAbiIdentity, ProtectedAsyncFrameId, ProtectedFrameAbiVersions, RuntimeAbiRole,
+        RuntimeAbiVersion, RuntimeCapability, RuntimeIdentity, RuntimeRequirements,
+    };
+    use bray_symbols::{
+        CallableSignatureTemplate, DeclaredStorageShape, DeclaredStructStorageMember, InterfaceSymbolId,
+        PredicateDefinitionState, PredicateSignatureTemplate, SymbolKind, SymbolOrdinal,
+    };
+    use bray_symbols::{DependencyMutationKind, DependencyStorageEffect};
     use bray_symbols::{
         DependencyProjection, DependencyRequirement, DependencyRequirementKind, DependencySubject,
         DependencySubjectRoot,
-    };
-    use bray_symbols::{DependencyMutationKind, DependencyStorageEffect};
-    use bray_bound_tree::CheckedTemplateKind;
-    use bray_runtime_interface::{
-        ExecutionLaneRequirement, PanicAbiIdentity, ProtectedAsyncFrameId, ProtectedFrameAbiVersions,
-        RuntimeAbiRole, RuntimeAbiVersion, RuntimeCapability, RuntimeIdentity, RuntimeRequirements,
-    };
-    use bray_symbols::{
-        CallableSignatureTemplate, DeclaredStorageShape, DeclaredStructStorageMember,
-        InterfaceSymbolId, PredicateDefinitionState, PredicateSignatureTemplate, SymbolKind,
-        SymbolOrdinal,
     };
     use bray_target::TargetIdentity;
 
@@ -304,19 +284,17 @@ mod tests {
         InterfaceCallableParameterDefault, InterfaceCallableSignature, InterfaceDeclarationTemplate,
         InterfaceDeclaredType, InterfaceDependencyContract, InterfaceGenericDeclaration,
         InterfaceGenericSubstitutionId, InterfaceMalformedCause, InterfacePredicateDefinition,
-        InterfaceRuntimeRequirement, InterfaceSectionTag, InterfaceSemanticRecordKind,
-        InterfaceSemantics, InterfaceSymbolReference, InterfaceType, InterfaceTypeId,
-        InterfaceTypeRepresentation, InterfaceValidationContext, InterfaceValidationError,
-        InterfaceValidationField, InterfaceValidationLimits, PackageInterfaceSurface,
+        InterfaceRuntimeRequirement, InterfaceSectionTag, InterfaceSemanticRecordKind, InterfaceSemantics,
+        InterfaceSymbolReference, InterfaceType, InterfaceTypeId, InterfaceTypeRepresentation,
+        InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField, InterfaceValidationLimits,
+        PackageInterfaceSurface,
     };
 
     #[test]
     fn implementation_record_decoding_ignores_unrelated_template_bytes() {
         let (surface, owner, mut sections) = implementation_fixture();
 
-        section_mut(&mut sections, InterfaceSectionTag::DeclarationTemplates)
-            .2
-            .clear();
+        section_mut(&mut sections, InterfaceSectionTag::DeclarationTemplates).2.clear();
 
         let decoded = decode_semantic_graph(
             &owned_section_views(&sections),
@@ -377,12 +355,8 @@ mod tests {
             assert_eq!(decoded.coherence().len(), 1);
 
             assert!(
-                decode_semantics(
-                    &owned_section_views(&sections),
-                    &surface,
-                    InterfaceValidationLimits::default(),
-                )
-                .is_err()
+                decode_semantics(&owned_section_views(&sections), &surface, InterfaceValidationLimits::default(),)
+                    .is_err()
             );
         }
     }
@@ -392,8 +366,7 @@ mod tests {
         let bundle = package_interface_export_bundle();
         let surface = bundle.surface().clone();
 
-        let InterfaceSymbolReference::Local(owner) =
-            local_by_kind(&surface, SymbolKind::NamedTraitImplementation)
+        let InterfaceSymbolReference::Local(owner) = local_by_kind(&surface, SymbolKind::NamedTraitImplementation)
         else {
             panic!("test implementation must be local");
         };
@@ -423,13 +396,8 @@ mod tests {
         let sections = owned_section_views(&sections);
         let limits = InterfaceValidationLimits::default();
 
-        let forward_implementation = decode_semantic_graph(
-            &sections,
-            &surface,
-            owner,
-            InterfaceSemanticRecordKind::Implementation,
-            limits,
-        );
+        let forward_implementation =
+            decode_semantic_graph(&sections, &surface, owner, InterfaceSemanticRecordKind::Implementation, limits);
 
         let forward_constraint = decode_semantic_graph(
             &sections,
@@ -447,13 +415,8 @@ mod tests {
             limits,
         );
 
-        let reverse_implementation = decode_semantic_graph(
-            &sections,
-            &surface,
-            owner,
-            InterfaceSemanticRecordKind::Implementation,
-            limits,
-        );
+        let reverse_implementation =
+            decode_semantic_graph(&sections, &surface, owner, InterfaceSemanticRecordKind::Implementation, limits);
 
         assert_eq!(forward_implementation, reverse_implementation);
         assert_eq!(forward_constraint, reverse_constraint);
@@ -474,10 +437,7 @@ mod tests {
         let views = owned_section_views(&sections);
         let limits = InterfaceValidationLimits::default();
 
-        assert_eq!(
-            decode_semantics(&views, &surface, limits),
-            Ok(semantics.clone())
-        );
+        assert_eq!(decode_semantics(&views, &surface, limits), Ok(semantics.clone()));
 
         let InterfaceSymbolReference::Local(owner_id) = owner else {
             panic!("test runtime requirement owner must be local");
@@ -501,10 +461,7 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("runtime requirement must decode: {error:?}"));
 
-        assert_eq!(
-            decoded.runtime_requirements(),
-            semantics.runtime_requirements()
-        );
+        assert_eq!(decoded.runtime_requirements(), semantics.runtime_requirements());
 
         assert!(decoded.types().is_empty());
         assert!(decoded.callable_contracts().is_empty());
@@ -524,25 +481,22 @@ mod tests {
             runtime_requirements(
                 Some(runtime),
                 [],
-                Some(ProtectedFrameAbiVersions::uniform(RuntimeAbiVersion::new(
-                    1, 0,
-                ))),
+                Some(ProtectedFrameAbiVersions::uniform(RuntimeAbiVersion::new(1, 0))),
             ),
             runtime_requirements(
                 None,
                 [RuntimeAbiRole::TaskStart],
-                Some(ProtectedFrameAbiVersions::uniform(RuntimeAbiVersion::new(
-                    1, 0,
-                ))),
+                Some(ProtectedFrameAbiVersions::uniform(RuntimeAbiVersion::new(1, 0))),
             ),
         ] {
-            let semantics = bundle.semantics().clone().with_runtime_requirements([
-                InterfaceRuntimeRequirement::new(
+            let semantics = bundle
+                .semantics()
+                .clone()
+                .with_runtime_requirements([InterfaceRuntimeRequirement::new(
                     owner.clone(),
                     [ProtectedAsyncFrameId::new([31; 32])],
                     requirements,
-                ),
-            ]);
+                )]);
 
             assert_eq!(
                 encode_semantics(&semantics, surface, InterfaceValidationLimits::default()),
@@ -575,10 +529,7 @@ mod tests {
         ];
 
         for requirement in cases {
-            let semantics = bundle
-                .semantics()
-                .clone()
-                .with_runtime_requirements([requirement]);
+            let semantics = bundle.semantics().clone().with_runtime_requirements([requirement]);
 
             assert_eq!(
                 encode_semantics(&semantics, surface, InterfaceValidationLimits::default()),
@@ -613,17 +564,11 @@ mod tests {
             (invalid_type, crate::InterfaceValidationField::Discriminant),
             (invalid_kind, crate::InterfaceValidationField::Reference),
         ] {
-            let semantics = bundle
-                .semantics()
-                .clone()
-                .with_type_representations([representation]);
+            let semantics = bundle.semantics().clone().with_type_representations([representation]);
 
             assert_eq!(
                 encode_semantics(&semantics, surface, InterfaceValidationLimits::default()),
-                Err(semantic_invalid_value(
-                    InterfaceSemanticRecordKind::TypeRepresentation,
-                    field,
-                ))
+                Err(semantic_invalid_value(InterfaceSemanticRecordKind::TypeRepresentation, field,))
             );
         }
     }
@@ -633,15 +578,11 @@ mod tests {
         let bundle = package_interface_export_bundle();
         let surface = bundle.surface().clone();
 
-        let InterfaceSymbolReference::Local(callable) =
-            local_by_kind(&surface, SymbolKind::Function)
-        else {
+        let InterfaceSymbolReference::Local(callable) = local_by_kind(&surface, SymbolKind::Function) else {
             panic!("test callable must be local");
         };
 
-        let InterfaceSymbolReference::Local(parameter) =
-            local_by_kind(&surface, SymbolKind::CallableParameter)
-        else {
+        let InterfaceSymbolReference::Local(parameter) = local_by_kind(&surface, SymbolKind::CallableParameter) else {
             panic!("test callable parameter must be local");
         };
 
@@ -758,9 +699,7 @@ mod tests {
                         kind: InterfaceSemanticRecordKind::PredicateDefinition,
                         index: invalid_index as u64,
                     },
-                    cause: InterfaceMalformedCause::InvalidValue {
-                        field: InterfaceValidationField::Declaration,
-                    },
+                    cause: InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::Declaration },
                 })
             );
         }
@@ -771,19 +710,14 @@ mod tests {
         let bundle = package_interface_export_bundle();
         let surface = bundle.surface().clone();
 
-        let InterfaceSymbolReference::Local(owner) = local_by_kind(&surface, SymbolKind::Struct)
-        else {
+        let InterfaceSymbolReference::Local(owner) = local_by_kind(&surface, SymbolKind::Struct) else {
             panic!("test structure must be local");
         };
 
-        let semantics =
-            bundle
-                .semantics()
-                .clone()
-                .with_declared_types([InterfaceDeclaredType::new(
-                    InterfaceSymbolReference::Local(owner),
-                    InterfaceTypeId::new(1),
-                )]);
+        let semantics = bundle.semantics().clone().with_declared_types([InterfaceDeclaredType::new(
+            InterfaceSymbolReference::Local(owner),
+            InterfaceTypeId::new(1),
+        )]);
 
         let sections = semantic_sections(&semantics, &surface);
         let sections = owned_section_views(&sections);
@@ -815,8 +749,7 @@ mod tests {
         let bundle = package_interface_export_bundle();
         let surface = bundle.surface().clone();
 
-        let InterfaceSymbolReference::Local(owner) = local_by_kind(&surface, SymbolKind::Struct)
-        else {
+        let InterfaceSymbolReference::Local(owner) = local_by_kind(&surface, SymbolKind::Struct) else {
             panic!("test structure must be local");
         };
 
@@ -855,11 +788,8 @@ mod tests {
             .find(|template| template.kind() == CheckedTemplateKind::PredicateDefinition)
             .unwrap_or_else(|| panic!("test predicate definition template must be present"));
 
-        *definition = InterfaceDeclarationTemplate::new(
-            opaque_owner,
-            definition.ordinal(),
-            definition.template().clone(),
-        );
+        *definition =
+            InterfaceDeclarationTemplate::new(opaque_owner, definition.ordinal(), definition.template().clone());
 
         declarations.sort();
 
@@ -888,7 +818,6 @@ mod tests {
 
     #[test]
     fn selective_decoding_retains_and_remaps_mutation_types() {
-
         let bundle = package_interface_export_bundle();
         let surface = bundle.surface();
         let base = bundle.semantics();
@@ -897,90 +826,86 @@ mod tests {
         types.push(InterfaceType::Tuple([].into()));
 
         let replacement = InterfaceTypeId::new(
-            u32::try_from(types.len())
-                .expect("fixture value must fit the requested representation"),
+            u32::try_from(types.len()).expect("fixture value must fit the requested representation"),
         );
 
-        types.push(InterfaceType::Tuple(
-            [InterfaceTypeId::new(0), InterfaceTypeId::new(0)].into(),
-        ));
+        types.push(InterfaceType::Tuple([InterfaceTypeId::new(0), InterfaceTypeId::new(0)].into()));
 
         let access = InterfaceTypeId::new(u32::try_from(types.len()).expect("fixture type count fits u32"));
 
         types.push(InterfaceType::Tuple([InterfaceTypeId::new(0); 3].into()));
 
-        let subject = DependencySubject::new(
-            DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)),
-            [],
-        );
+        let subject = DependencySubject::new(DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)), []);
 
         let mut terms = base.constant_terms().to_vec();
 
         terms.push(crate::InterfaceConstantTerm::CallableArgument(SymbolOrdinal::new(142)));
 
-        let selected_term = crate::InterfaceConstantTermId::new(u32::try_from(terms.len()).expect("fixture term count fits"));
+        let selected_term =
+            crate::InterfaceConstantTermId::new(u32::try_from(terms.len()).expect("fixture term count fits"));
 
         terms.push(crate::InterfaceConstantTerm::CallableArgument(SymbolOrdinal::new(143)));
 
-        let result_element = DependencySubject::new(
-            DependencySubjectRoot::Result,
-            [DependencyProjection::Element(selected_term)],
-        );
+        let result_element =
+            DependencySubject::new(DependencySubjectRoot::Result, [DependencyProjection::Element(selected_term)]);
 
-        let source = |ordinal| DependencySubject::new(
-            DependencySubjectRoot::Parameter(SymbolOrdinal::new(ordinal)), [],
-        );
+        let source =
+            |ordinal| DependencySubject::new(DependencySubjectRoot::Parameter(SymbolOrdinal::new(ordinal)), []);
 
         let empty = DependencySubject::new(DependencySubjectRoot::Receiver, []);
 
-        let incomplete = DependencySubject::new(
-            DependencySubjectRoot::Parameter(SymbolOrdinal::new(2)), [],
-        );
+        let incomplete = DependencySubject::new(DependencySubjectRoot::Parameter(SymbolOrdinal::new(2)), []);
 
         let path = bray_symbols::DependencyStoredValuePath::new;
 
         let stored = [
             bray_symbols::DependencyStoredValue::new(path(result_element.clone(), 1), [path(source(0), 1)], true),
-            bray_symbols::DependencyStoredValue::new(path(result_element, 1), [path(source(0), 0), path(source(0), 1)], true),
+            bray_symbols::DependencyStoredValue::new(
+                path(result_element, 1),
+                [path(source(0), 0), path(source(0), 1)],
+                true,
+            ),
             bray_symbols::DependencyStoredValue::new(path(empty.clone(), 0), [], true),
             bray_symbols::DependencyStoredValue::new(path(incomplete.clone(), 0), [path(source(0), 0)], true),
             bray_symbols::DependencyStoredValue::new(path(incomplete.clone(), 0), [], false),
         ];
 
-        let contract = InterfaceDependencyContract::new([]).with_possible_effects([
-            DependencyStorageEffect::UnboundedMutation {
-                kind: DependencyMutationKind::Consume,
-                access_type: Some(access),
-                ambient: true,
-            },
-            DependencyStorageEffect::Direct { addressed: true,
-                subject: subject.clone(),
-                kind: DependencyMutationKind::Replace(replacement),
-                access_type: Some(access),
-            },
-            DependencyStorageEffect::Indirect { addressed: true, reads: [].into(),
-                reference: subject,
-                projections: [].into(),
-                kind: DependencyMutationKind::Replace(replacement),
-                access_type: Some(access),
-            },
-        ]).with_captured_values([crate::InterfaceNormalOutcome::new(None, []).with_storage([], stored)]);
+        let contract = InterfaceDependencyContract::new([])
+            .with_possible_effects([
+                DependencyStorageEffect::UnboundedMutation {
+                    kind: DependencyMutationKind::Consume,
+                    access_type: Some(access),
+                    ambient: true,
+                },
+                DependencyStorageEffect::Direct {
+                    addressed: true,
+                    subject: subject.clone(),
+                    kind: DependencyMutationKind::Replace(replacement),
+                    access_type: Some(access),
+                },
+                DependencyStorageEffect::Indirect {
+                    addressed: true,
+                    reads: [].into(),
+                    reference: subject,
+                    projections: [].into(),
+                    kind: DependencyMutationKind::Replace(replacement),
+                    access_type: Some(access),
+                },
+            ])
+            .with_captured_values([crate::InterfaceNormalOutcome::new(None, []).with_storage([], stored)]);
 
-        let semantics = base.clone().with_values(
-            [contract],
-            types,
-            base.constant_values().iter().cloned(),
-            terms,
-        );
+        let semantics = base
+            .clone()
+            .with_values([contract], types, base.constant_values().iter().cloned(), terms);
 
         let sections = semantic_sections(&semantics, surface);
 
-        assert_eq!(decode_semantics(&owned_section_views(&sections), surface, InterfaceValidationLimits::default()),
-            Ok(semantics.clone()));
+        assert_eq!(
+            decode_semantics(&owned_section_views(&sections), surface, InterfaceValidationLimits::default()),
+            Ok(semantics.clone())
+        );
 
-        let InterfaceSymbolReference::Local(callable) =
-            local_by_kind(surface, SymbolKind::Function)
-        else {
+        let InterfaceSymbolReference::Local(callable) = local_by_kind(surface, SymbolKind::Function) else {
             panic!("test callable must be local");
         };
 
@@ -996,10 +921,19 @@ mod tests {
         let stored = &decoded.dependency_contracts[0].captured_values()[0].stored_values;
 
         assert_eq!(stored.len(), 3);
-        assert!(stored.iter().any(|value| value.destination() == &path(empty.clone(), 0) && value.is_complete() && value.sources().is_empty()));
-        assert!(stored.iter().any(|value| value.destination() == &path(incomplete.clone(), 0) && !value.is_complete() && value.sources() == [path(source(0), 0)]));
 
-        let value = stored.iter().find(|value| value.sources().len() == 2).expect("two possible sources survive selection");
+        assert!(stored.iter().any(|value| value.destination() == &path(empty.clone(), 0)
+            && value.is_complete()
+            && value.sources().is_empty()));
+
+        assert!(stored.iter().any(|value| value.destination() == &path(incomplete.clone(), 0)
+            && !value.is_complete()
+            && value.sources() == [path(source(0), 0)]));
+
+        let value = stored
+            .iter()
+            .find(|value| value.sources().len() == 2)
+            .expect("two possible sources survive selection");
 
         assert!(value.is_complete());
         assert_eq!(value.sources(), &[path(source(0), 0), path(source(0), 1)]);
@@ -1010,25 +944,43 @@ mod tests {
         };
 
         assert_ne!(*remapped, selected_term, "unused preceding term must not survive selection");
-        assert_eq!(decoded.constant_terms()[remapped.raw() as usize], crate::InterfaceConstantTerm::CallableArgument(SymbolOrdinal::new(143)));
+
+        assert_eq!(
+            decoded.constant_terms()[remapped.raw() as usize],
+            crate::InterfaceConstantTerm::CallableArgument(SymbolOrdinal::new(143))
+        );
 
         for effect in decoded.dependency_contracts[0].effects() {
             let (ty, original) = match effect {
-                DependencyStorageEffect::Direct { kind: DependencyMutationKind::Replace(ty), access_type: Some(original), .. }
-                | DependencyStorageEffect::Indirect { kind: DependencyMutationKind::Replace(ty), access_type: Some(original), .. } => (Some(ty), original),
-                DependencyStorageEffect::UnboundedMutation { kind: DependencyMutationKind::Consume, access_type: Some(original), ambient: true } => (None, original),
+                DependencyStorageEffect::Direct {
+                    kind: DependencyMutationKind::Replace(ty),
+                    access_type: Some(original),
+                    ..
+                }
+                | DependencyStorageEffect::Indirect {
+                    kind: DependencyMutationKind::Replace(ty),
+                    access_type: Some(original),
+                    ..
+                } => (Some(ty), original),
+                DependencyStorageEffect::UnboundedMutation {
+                    kind: DependencyMutationKind::Consume,
+                    access_type: Some(original),
+                    ambient: true,
+                } => (None, original),
                 _ => panic!("test contract must retain each known mutation"),
             };
 
             assert_ne!(*original, access, "unselected intervening type must be removed");
-            assert!(matches!(&decoded.types()[original.raw() as usize], InterfaceType::Tuple(elements) if elements.len() == 3));
 
-            let Some(ty) = ty else { continue; };
-
-            assert_ne!(
-                *ty, replacement,
-                "unselected intervening type must be removed"
+            assert!(
+                matches!(&decoded.types()[original.raw() as usize], InterfaceType::Tuple(elements) if elements.len() == 3)
             );
+
+            let Some(ty) = ty else {
+                continue;
+            };
+
+            assert_ne!(*ty, replacement, "unselected intervening type must be removed");
 
             assert!(
                 matches!(&decoded.types()[ty.raw() as usize], InterfaceType::Tuple(elements) if elements.len() == 2)
@@ -1042,14 +994,10 @@ mod tests {
         let surface = bundle.surface().clone();
         let base = bundle.semantics();
 
-        let dependency_contract =
-            InterfaceDependencyContract::new([DependencyRequirement::direct(
-                DependencySubject::new(
-                    DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)),
-                    [],
-                ),
-                DependencyRequirementKind::StorageInitialized,
-            )]);
+        let dependency_contract = InterfaceDependencyContract::new([DependencyRequirement::direct(
+            DependencySubject::new(DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)), []),
+            DependencyRequirementKind::StorageInitialized,
+        )]);
 
         let semantics = base.clone().with_values(
             [dependency_contract.clone()],
@@ -1060,9 +1008,7 @@ mod tests {
 
         let mut sections = semantic_sections(&semantics, &surface);
 
-        let InterfaceSymbolReference::Local(callable) =
-            local_by_kind(&surface, SymbolKind::Function)
-        else {
+        let InterfaceSymbolReference::Local(callable) = local_by_kind(&surface, SymbolKind::Function) else {
             panic!("test callable must be local");
         };
 
@@ -1083,18 +1029,10 @@ mod tests {
 
         assert_eq!(signature.callable_signatures().len(), 1);
 
-        assert_eq!(
-            signature.dependency_contracts.as_ref(),
-            &[dependency_contract]
-        );
+        assert_eq!(signature.dependency_contracts.as_ref(), &[dependency_contract]);
 
         assert!(
-            decode_semantics(
-                &owned_section_views(&sections),
-                &surface,
-                InterfaceValidationLimits::default(),
-            )
-            .is_err()
+            decode_semantics(&owned_section_views(&sections), &surface, InterfaceValidationLimits::default(),).is_err()
         );
     }
 
@@ -1114,21 +1052,13 @@ mod tests {
             section.2[..4].copy_from_slice(&u32::MAX.to_le_bytes());
 
             let field = match tag {
-                InterfaceSectionTag::DeclarationSemantics => {
-                    InterfaceValidationField::Declaration
-                }
-                InterfaceSectionTag::DeclarationTemplates => {
-                    InterfaceValidationField::Template
-                }
+                InterfaceSectionTag::DeclarationSemantics => InterfaceValidationField::Declaration,
+                InterfaceSectionTag::DeclarationTemplates => InterfaceValidationField::Template,
                 _ => unreachable!(),
             };
 
             assert_eq!(
-                decode_semantics(
-                    &owned_section_views(&sections),
-                    &surface,
-                    InterfaceValidationLimits::default(),
-                ),
+                decode_semantics(&owned_section_views(&sections), &surface, InterfaceValidationLimits::default(),),
                 Err(crate::semantic::codec::invalid_value(field)),
                 "{tag:?}"
             );
@@ -1162,11 +1092,7 @@ mod tests {
         );
 
         assert_eq!(
-            encode_semantics(
-                &invalid_signature_semantics,
-                surface,
-                InterfaceValidationLimits::default(),
-            ),
+            encode_semantics(&invalid_signature_semantics, surface, InterfaceValidationLimits::default(),),
             Err(semantic_invalid_value(
                 InterfaceSemanticRecordKind::CallableSignature,
                 InterfaceValidationField::Reference,
@@ -1175,10 +1101,8 @@ mod tests {
 
         let generic = &base.generic_declarations()[0];
 
-        let reversed_generic = InterfaceGenericDeclaration::new(
-            generic.owner().clone(),
-            generic.parameters().iter().rev().cloned(),
-        );
+        let reversed_generic =
+            InterfaceGenericDeclaration::new(generic.owner().clone(), generic.parameters().iter().rev().cloned());
 
         let reversed_generic_semantics = base.clone().with_declarations(
             base.callable_signatures().iter().cloned(),
@@ -1188,11 +1112,7 @@ mod tests {
         );
 
         assert_eq!(
-            encode_semantics(
-                &reversed_generic_semantics,
-                surface,
-                InterfaceValidationLimits::default(),
-            ),
+            encode_semantics(&reversed_generic_semantics, surface, InterfaceValidationLimits::default(),),
             Err(semantic_invalid_value(
                 InterfaceSemanticRecordKind::GenericDeclaration,
                 InterfaceValidationField::Reference,
@@ -1201,8 +1121,7 @@ mod tests {
 
         let default = &base.callable_parameter_defaults()[0];
 
-        let absent_default =
-            InterfaceCallableParameterDefault::new(default.parameter().clone(), false);
+        let absent_default = InterfaceCallableParameterDefault::new(default.parameter().clone(), false);
 
         let absent_default_semantics = base.clone().with_declarations(
             base.callable_signatures().iter().cloned(),
@@ -1212,11 +1131,7 @@ mod tests {
         );
 
         assert_eq!(
-            encode_semantics(
-                &absent_default_semantics,
-                surface,
-                InterfaceValidationLimits::default(),
-            ),
+            encode_semantics(&absent_default_semantics, surface, InterfaceValidationLimits::default(),),
             Err(semantic_invalid_value(
                 InterfaceSemanticRecordKind::CallableParameterDefault,
                 InterfaceValidationField::Reference,
@@ -1231,8 +1146,7 @@ mod tests {
         let section = section_mut(&mut sections, InterfaceSectionTag::Implementations);
         let implementation = record_range_with_local_owner(&section.2, 0, owner);
 
-        section.2[implementation.start..implementation.start + 4]
-            .copy_from_slice(&u32::MAX.to_le_bytes());
+        section.2[implementation.start..implementation.start + 4].copy_from_slice(&u32::MAX.to_le_bytes());
 
         let decode = || {
             decode_semantic_graph(
@@ -1271,8 +1185,7 @@ mod tests {
         let section = section_mut(&mut sections, InterfaceSectionTag::SemanticTypes);
         let subject_type = record_range(&section.2, 4, 1);
 
-        section.2[subject_type.start..subject_type.start + 4]
-            .copy_from_slice(&u32::MAX.to_le_bytes());
+        section.2[subject_type.start..subject_type.start + 4].copy_from_slice(&u32::MAX.to_le_bytes());
 
         let decode = || {
             decode_semantic_graph(
@@ -1339,16 +1252,11 @@ mod tests {
         );
     }
 
-    fn implementation_fixture() -> (
-        PackageInterfaceSurface,
-        InterfaceSymbolId,
-        Vec<OwnedSection>,
-    ) {
+    fn implementation_fixture() -> (PackageInterfaceSurface, InterfaceSymbolId, Vec<OwnedSection>) {
         let bundle = package_interface_export_bundle();
         let surface = bundle.surface().clone();
 
-        let InterfaceSymbolReference::Local(owner) =
-            local_by_kind(&surface, SymbolKind::NamedTraitImplementation)
+        let InterfaceSymbolReference::Local(owner) = local_by_kind(&surface, SymbolKind::NamedTraitImplementation)
         else {
             panic!("test implementation must be local");
         };
@@ -1358,10 +1266,7 @@ mod tests {
         (surface, owner, sections)
     }
 
-    fn semantic_sections(
-        semantics: &InterfaceSemantics,
-        surface: &PackageInterfaceSurface,
-    ) -> Vec<OwnedSection> {
+    fn semantic_sections(semantics: &InterfaceSemantics, surface: &PackageInterfaceSurface) -> Vec<OwnedSection> {
         encode_semantics(semantics, surface, InterfaceValidationLimits::default())
             .unwrap_or_else(|error| panic!("test semantics must encode: {error:?}"))
             .into_iter()
@@ -1376,13 +1281,7 @@ mod tests {
                 ProtectedAsyncFrameId::new([23; 32]),
                 ProtectedAsyncFrameId::new([29; 32]),
             ],
-            runtime_requirements(
-                None,
-                [],
-                Some(ProtectedFrameAbiVersions::uniform(RuntimeAbiVersion::new(
-                    1, 0,
-                ))),
-            ),
+            runtime_requirements(None, [], Some(ProtectedFrameAbiVersions::uniform(RuntimeAbiVersion::new(1, 0)))),
         )
     }
 

@@ -1,9 +1,7 @@
 use std::sync::Arc;
 
 use bray_base::shared_slice;
-use bray_symbols::{
-    AnyLocalSymbolId, AnySymbolId, LocalBindingSymbolId, NamedTypeSymbolId, SymbolName, TypeId,
-};
+use bray_symbols::{AnyLocalSymbolId, AnySymbolId, LocalBindingSymbolId, NamedTypeSymbolId, SymbolName, TypeId};
 
 use crate::{BoundExpressionId, BoundNodeOrigin, BoundPatternId, BoundUnresolvedReferenceKind};
 
@@ -215,12 +213,7 @@ impl BoundLeadingDotVariantExpression {
         ty: Option<TypeId>,
         is_recovered: bool,
     ) -> Self {
-        Self {
-            origin,
-            selector,
-            ty,
-            is_recovered,
-        }
+        Self { origin, selector, ty, is_recovered }
     }
 
     /// Returns the source or synthesized origin.
@@ -255,18 +248,8 @@ pub struct BoundUnqualifiedVariantExpression {
 
 impl BoundUnqualifiedVariantExpression {
     /// Creates an unqualified variant reference after ordinary lookup found no declaration.
-    pub const fn new(
-        origin: BoundNodeOrigin,
-        name: SymbolName,
-        ty: Option<TypeId>,
-        is_recovered: bool,
-    ) -> Self {
-        Self {
-            origin,
-            name,
-            ty,
-            is_recovered,
-        }
+    pub const fn new(origin: BoundNodeOrigin, name: SymbolName, ty: Option<TypeId>, is_recovered: bool) -> Self {
+        Self { origin, name, ty, is_recovered }
     }
 
     /// Returns the source or synthesized origin.

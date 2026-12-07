@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use bray_base::StableDigestHasher;
 use bray_codegen::{
-    CodegenInstance, CodegenInstanceDependency, CodegenInstanceKey, CodegenOptions,
-    CodegenReachabilityBuilder, CodegenTarget, OptimizationLevel,
+    CodegenInstance, CodegenInstanceDependency, CodegenInstanceKey, CodegenOptions, CodegenReachabilityBuilder,
+    CodegenTarget, OptimizationLevel,
 };
 use bray_ir::{MirUnit, MirUnitId, MirUnitKey};
 
@@ -16,9 +16,7 @@ use super::error::{NativeProductPlanningError, native_batch_error};
 use super::inlining::{ConcreteMirQueries, inline_site_policy};
 use super::reuse::SelectedNativeUnit;
 use super::{ConcreteCodegenDemand, ConcreteCodegenRoot, NativeDemand};
-use crate::fact::{
-    BatchWork, CancellationToken, CompilationFactKey, FactQueryError, OptimizedMirQueryKey,
-};
+use crate::fact::{BatchWork, CancellationToken, CompilationFactKey, FactQueryError, OptimizedMirQueryKey};
 
 enum ReachabilityEvaluation {
     External(Option<SelectedNativeUnit>),
@@ -33,10 +31,7 @@ fn finish_codegen_reachability(
     previous: Option<ConcreteCodegenReachability>,
     roots: &[ConcreteCodegenRoot],
     completed: Vec<(ConcreteCodegenInstance, ReachabilityEvaluation)>,
-    execution_requirements: BTreeMap<
-        CodegenInstanceKey,
-        &'static [bray_runtime_interface::ExecutionLaneRequirement],
-    >,
+    execution_requirements: BTreeMap<CodegenInstanceKey, &'static [bray_runtime_interface::ExecutionLaneRequirement]>,
     cancellation_free: BTreeSet<CodegenInstanceKey>,
 ) -> Result<ConcreteCodegenReachability, NativeProductPlanningError> {
     let (mut realizations, mut demands, mut selected_native) = match previous {
@@ -56,11 +51,7 @@ fn finish_codegen_reachability(
 
     let mut evaluations = BTreeMap::new();
 
-    demands.extend(
-        roots
-            .iter()
-            .map(|root| NativeDemand::root(root.key().clone(), root.reason())),
-    );
+    demands.extend(roots.iter().map(|root| NativeDemand::root(root.key().clone(), root.reason())));
 
     for (realization, evaluation) in completed {
         let key = realization.key().clone();
@@ -80,11 +71,7 @@ fn finish_codegen_reachability(
             }
         }
 
-        if let ReachabilityEvaluation::Instance {
-            demands: dependencies,
-            ..
-        } = &evaluation
-        {
+        if let ReachabilityEvaluation::Instance { demands: dependencies, .. } = &evaluation {
             demands.extend(dependencies.iter().map(|dependency| {
                 NativeDemand::dependency(key.clone(), dependency.key().clone(), dependency.reason())
             }));
@@ -122,13 +109,9 @@ fn finish_codegen_reachability(
 
                     builder.push_external(key.clone())
                 }
-                ReachabilityEvaluation::Instance { instance, .. } => {
-                    builder.push_instance(instance)
-                }
+                ReachabilityEvaluation::Instance { instance, .. } => builder.push_instance(instance),
             }
-            .unwrap_or_else(|cause| {
-                panic!("native InvalidReachability construction failed: {cause:?}")
-            });
+            .unwrap_or_else(|cause| panic!("native InvalidReachability construction failed: {cause:?}"));
         }
     }
 
@@ -140,9 +123,9 @@ fn finish_codegen_reachability(
         );
     }
 
-    let graph = builder.finish().unwrap_or_else(|cause| {
-        panic!("native InvalidReachability construction failed: {cause:?}")
-    });
+    let graph = builder
+        .finish()
+        .unwrap_or_else(|cause| panic!("native InvalidReachability construction failed: {cause:?}"));
 
     Ok(ConcreteCodegenReachability::new(
         execution_requirements,
@@ -167,12 +150,7 @@ impl Compilation {
 
         raw.hash(&mut hasher);
 
-        let key = OptimizedMirQueryKey::new(
-            realization.key().clone(),
-            raw.unit(),
-            options,
-            hasher.finalize(),
-        );
+        let key = OptimizedMirQueryKey::new(realization.key().clone(), raw.unit(), options, hasher.finalize());
 
         let cell = self.state.optimized_mir.cell(key.clone())?;
 
@@ -192,37 +170,22 @@ impl Compilation {
                         synchronous.and_then(|synchronous| {
                             let raw = synchronous.as_ref().unwrap_or(raw);
 
-                            let empty = self.empty_outgoing_operations(
-                                realization,
-                                raw,
-                                target,
-                                cancellation,
-                            )?;
+                            let empty = self.empty_outgoing_operations(realization, raw, target, cancellation)?;
 
                             let admitted = bray_lowering::resolve_empty_admissions(raw, &empty)?;
                             let raw = admitted.as_ref().unwrap_or(raw);
 
-                            self.expand_lifecycle_mir(realization, raw, cancellation)
-                                .and_then(|expanded| {
-                                    let raw = expanded.as_ref().unwrap_or(raw);
+                            self.expand_lifecycle_mir(realization, raw, cancellation).and_then(|expanded| {
+                                let raw = expanded.as_ref().unwrap_or(raw);
 
-                                    if options.optimization() == OptimizationLevel::Basic {
-                                        let context = ConcreteMirQueries::new(
-                                            self,
-                                            target,
-                                            options,
-                                            cancellation,
-                                        )?;
+                                if options.optimization() == OptimizationLevel::Basic {
+                                    let context = ConcreteMirQueries::new(self, target, options, cancellation)?;
 
-                                        bray_lowering::simplify_concrete_mir(
-                                            &context,
-                                            realization,
-                                            raw,
-                                        )
-                                    } else {
-                                        Ok(raw.clone())
-                                    }
-                                })
+                                    bray_lowering::simplify_concrete_mir(&context, realization, raw)
+                                } else {
+                                    Ok(raw.clone())
+                                }
+                            })
                         })
                     }
                     OptimizationLevel::Full => {
@@ -235,20 +198,12 @@ impl Compilation {
                                     return Ok(base);
                                 };
 
-                                let context =
-                                    ConcreteMirQueries::new(self, target, options, cancellation)?;
+                                let context = ConcreteMirQueries::new(self, target, options, cancellation)?;
 
-                                match bray_lowering::inline_concrete_mir(
-                                    &context,
-                                    realization,
-                                    &base,
-                                    policy,
-                                )? {
-                                    Some(inlined) => bray_lowering::simplify_concrete_mir(
-                                        &context,
-                                        realization,
-                                        &inlined,
-                                    ),
+                                match bray_lowering::inline_concrete_mir(&context, realization, &base, policy)? {
+                                    Some(inlined) => {
+                                        bray_lowering::simplify_concrete_mir(&context, realization, &inlined)
+                                    }
                                     None => Ok(base),
                                 }
                             })
@@ -259,10 +214,7 @@ impl Compilation {
             },
         )?;
 
-        result
-            .as_ref()
-            .map(|mir| mir.as_ref().clone())
-            .map_err(Clone::clone)
+        result.as_ref().map(|mir| mir.as_ref().clone()).map_err(Clone::clone)
     }
 
     pub(super) fn codegen_reachability(
@@ -274,15 +226,7 @@ impl Compilation {
         allow_bitcode: bool,
         cancellation: &CancellationToken,
     ) -> Result<ConcreteCodegenReachability, NativeProductPlanningError> {
-        self.codegen_reachability_from(
-            roots,
-            generated_host,
-            None,
-            target,
-            options,
-            allow_bitcode,
-            cancellation,
-        )
+        self.codegen_reachability_from(roots, generated_host, None, target, options, allow_bitcode, cancellation)
     }
 
     #[expect(
@@ -340,160 +284,108 @@ impl Compilation {
             .cloned()
             .collect::<Vec<_>>();
 
-        let generated_host = generated_host
-            .map(|(mir, source_roots)| (CodegenInstanceKey::non_generic(&mir), mir, source_roots));
+        let generated_host =
+            generated_host.map(|(mir, source_roots)| (CodegenInstanceKey::non_generic(&mir), mir, source_roots));
 
         let builder = match previous.as_ref() {
             Some(previous) => CodegenReachabilityBuilder::try_extend(previous.graph(), root_keys),
             None => CodegenReachabilityBuilder::try_new(root_keys),
         }
-        .unwrap_or_else(|cause| {
-            panic!("native InvalidReachability construction failed: {cause:?}")
-        });
+        .unwrap_or_else(|cause| panic!("native InvalidReachability construction failed: {cause:?}"));
 
         let mut completed = self
             .state
             .fact_runtime
             .complete_batch(root_instances, cancellation, |realization| {
-                self.profile_native_product_operation(
-                    crate::profile::ProfileOperation::NativeReachability,
-                    || {
-                        cancellation.check()?;
+                self.profile_native_product_operation(crate::profile::ProfileOperation::NativeReachability, || {
+                    cancellation.check()?;
 
-                        let key = realization.key();
+                    let key = realization.key();
 
-                        if matches!(
-                            key.template(),
-                            MirUnitKey::ExternalCallable(_) | MirUnitKey::ExternalRuntimeDefault(_)
-                        ) {
-                            return Ok(BatchWork::leaf(ReachabilityEvaluation::External(None)));
-                        }
+                    if matches!(
+                        key.template(),
+                        MirUnitKey::ExternalCallable(_) | MirUnitKey::ExternalRuntimeDefault(_)
+                    ) {
+                        return Ok(BatchWork::leaf(ReachabilityEvaluation::External(None)));
+                    }
 
-                        if let Some(selected) = self.selected_imported_native_unit(
-                            key,
-                            options,
-                            allow_bitcode,
-                            cancellation,
-                        )? {
-                            return Ok(BatchWork::leaf(ReachabilityEvaluation::External(Some(
-                                selected,
-                            ))));
-                        }
+                    if let Some(selected) =
+                        self.selected_imported_native_unit(key, options, allow_bitcode, cancellation)?
+                    {
+                        return Ok(BatchWork::leaf(ReachabilityEvaluation::External(Some(selected))));
+                    }
 
-                        let mir = if let Some((host_key, host_mir, _)) = &generated_host
-                            && key == host_key
-                        {
-                            host_mir.clone()
-                        } else if matches!(key.template(), MirUnitKey::Predicate(_)) {
-                            self.codegen_predicate_mir(
-                                realization,
-                                MirUnitId::new(0),
-                                cancellation,
-                            )?
-                        } else if matches!(key.template(), MirUnitKey::CompilerProvidedCallable(_))
-                        {
-                            self.codegen_compiler_provided_mir(
-                                realization,
-                                MirUnitId::new(0),
-                                cancellation,
-                            )?
-                        } else {
-                            match realization.generated_lifecycle_reference() {
-                                Some(reference) => self.codegen_generated_lifecycle_mir(
-                                    key,
-                                    reference,
-                                    MirUnitId::new(0),
-                                    cancellation,
-                                ),
-                                None => self.codegen_mir_for_plan(
-                                    key,
-                                    MirUnitId::new(0),
-                                    None,
-                                    cancellation,
-                                ),
-                            }?
-                        };
-
-                        let mir = self.optimized_mir_for_plan(
-                            realization,
-                            &mir,
-                            options,
-                            target,
-                            cancellation,
-                        )?;
-
-                        let mut concrete_dependencies = self
-                            .concrete_codegen_dependencies_for_mir(
-                                realization,
-                                &mir,
-                                target,
-                                cancellation,
-                            )?;
-
-                        if let Some((host_key, _, source_roots)) = &generated_host
-                            && key == host_key
-                        {
-                            for root in source_roots {
-                                concrete_dependencies.push(ConcreteCodegenDemand::definition(
-                                    root.instance().clone(),
-                                    root.reason(),
-                                ));
+                    let mir = if let Some((host_key, host_mir, _)) = &generated_host
+                        && key == host_key
+                    {
+                        host_mir.clone()
+                    } else if matches!(key.template(), MirUnitKey::Predicate(_)) {
+                        self.codegen_predicate_mir(realization, MirUnitId::new(0), cancellation)?
+                    } else if matches!(key.template(), MirUnitKey::CompilerProvidedCallable(_)) {
+                        self.codegen_compiler_provided_mir(realization, MirUnitId::new(0), cancellation)?
+                    } else {
+                        match realization.generated_lifecycle_reference() {
+                            Some(reference) => {
+                                self.codegen_generated_lifecycle_mir(key, reference, MirUnitId::new(0), cancellation)
                             }
+                            None => self.codegen_mir_for_plan(key, MirUnitId::new(0), None, cancellation),
+                        }?
+                    };
+
+                    let mir = self.optimized_mir_for_plan(realization, &mir, options, target, cancellation)?;
+
+                    let mut concrete_dependencies =
+                        self.concrete_codegen_dependencies_for_mir(realization, &mir, target, cancellation)?;
+
+                    if let Some((host_key, _, source_roots)) = &generated_host
+                        && key == host_key
+                    {
+                        for root in source_roots {
+                            concrete_dependencies
+                                .push(ConcreteCodegenDemand::definition(root.instance().clone(), root.reason()));
                         }
+                    }
 
-                        concrete_dependencies.sort_unstable();
-                        concrete_dependencies.dedup();
+                    concrete_dependencies.sort_unstable();
+                    concrete_dependencies.dedup();
 
-                        let dependencies = concrete_dependencies
-                            .iter()
-                            .map(|dependency| {
-                                CodegenInstanceDependency::new(
-                                    dependency.scheduling(),
-                                    dependency.key().clone(),
-                                )
-                            })
-                            .collect::<BTreeSet<_>>()
-                            .into_iter()
-                            .collect::<Vec<_>>();
+                    let dependencies = concrete_dependencies
+                        .iter()
+                        .map(|dependency| {
+                            CodegenInstanceDependency::new(dependency.scheduling(), dependency.key().clone())
+                        })
+                        .collect::<BTreeSet<_>>()
+                        .into_iter()
+                        .collect::<Vec<_>>();
 
-                        let instance = CodegenInstance::try_new(key.clone(), mir, dependencies)
-                            .unwrap_or_else(|cause| {
-                                panic!(
-                                    "native InvalidCodegenInstance construction failed: {cause:?}"
-                                )
-                            });
+                    let instance = CodegenInstance::try_new(key.clone(), mir, dependencies)
+                        .unwrap_or_else(|cause| panic!("native InvalidCodegenInstance construction failed: {cause:?}"));
 
-                        let scheduled = concrete_dependencies
-                            .iter()
-                            .filter(|dependency| {
-                                previous.as_ref().is_none_or(|previous| {
-                                    previous.instance(dependency.key()).is_none()
-                                })
-                            })
-                            .map(ConcreteCodegenDemand::instance)
-                            .cloned()
-                            .collect::<BTreeSet<_>>()
-                            .into_iter()
-                            .collect::<Vec<_>>();
+                    let scheduled = concrete_dependencies
+                        .iter()
+                        .filter(|dependency| {
+                            previous
+                                .as_ref()
+                                .is_none_or(|previous| previous.instance(dependency.key()).is_none())
+                        })
+                        .map(ConcreteCodegenDemand::instance)
+                        .cloned()
+                        .collect::<BTreeSet<_>>()
+                        .into_iter()
+                        .collect::<Vec<_>>();
 
-                        Ok(BatchWork::new(
-                            ReachabilityEvaluation::Instance {
-                                instance,
-                                demands: concrete_dependencies,
-                            },
-                            scheduled,
-                        ))
-                    },
-                )
+                    Ok(BatchWork::new(
+                        ReachabilityEvaluation::Instance { instance, demands: concrete_dependencies },
+                        scheduled,
+                    ))
+                })
             })
             .map_err(native_batch_error)?;
 
-        let current = completed
-            .iter()
-            .filter_map(|(owner, evaluation)| match evaluation {
-                ReachabilityEvaluation::Instance { instance, .. } => Some((instance, owner)),
-                ReachabilityEvaluation::External(_) => None,
-            });
+        let current = completed.iter().filter_map(|(owner, evaluation)| match evaluation {
+            ReachabilityEvaluation::Instance { instance, .. } => Some((instance, owner)),
+            ReachabilityEvaluation::External(_) => None,
+        });
 
         let retained = previous.iter().flat_map(|previous| {
             previous.graph().instances().iter().map(|instance| {
@@ -511,8 +403,7 @@ impl Compilation {
         let (requirements, helper_requirements) =
             self.frame_execution_requirements(instances.iter().copied(), target, cancellation)?;
 
-        let cancellation_free =
-            crate::compilation::product::realization::cancellation_free_lifecycles(instances);
+        let cancellation_free = crate::compilation::product::realization::cancellation_free_lifecycles(instances);
 
         for (_, evaluation) in &mut completed {
             if let ReachabilityEvaluation::Instance { instance, .. } = evaluation
@@ -520,40 +411,25 @@ impl Compilation {
                 && !requirements.is_empty()
             {
                 // Concrete metadata owns the descriptor while all immutable MIR tables stay shared.
-                let mir = bray_lowering::with_frame_execution_requirements(
-                    instance.mir().clone(),
-                    requirements,
-                );
+                let mir = bray_lowering::with_frame_execution_requirements(instance.mir().clone(), requirements);
 
                 // The graph publishes the realized immutable descriptor to all downstream consumers.
                 *instance = instance.clone().with_realized_mir(mir);
             }
         }
 
-        finish_codegen_reachability(
-            builder,
-            previous,
-            &roots,
-            completed,
-            helper_requirements,
-            cancellation_free,
-        )
+        finish_codegen_reachability(builder, previous, &roots, completed, helper_requirements, cancellation_free)
     }
 
     #[cfg(test)]
     pub(in crate::compilation) fn codegen_graph_for_test(
         &self,
     ) -> Result<bray_codegen::CodegenReachability, NativeProductPlanningError> {
-        let target = self
-            .selected_target()
-            .target()
-            .codegen_target()
-            .map_err(FactQueryError::from)?;
+        let target = self.selected_target().target().codegen_target().map_err(FactQueryError::from)?;
 
         let semantic = self.product_semantics()?;
 
-        let roots =
-            self.product_root_instances(semantic.value(), None, &target, &self.state.cancellation)?;
+        let roots = self.product_root_instances(semantic.value(), None, &target, &self.state.cancellation)?;
 
         let reachability = self.codegen_reachability(
             roots,
@@ -572,7 +448,8 @@ impl Compilation {
         &self,
         mut selected: impl FnMut(&MirUnitKey) -> bool,
     ) -> Result<usize, NativeProductPlanningError> {
-        Ok(self.codegen_graph_for_test()?
+        Ok(self
+            .codegen_graph_for_test()?
             .instances()
             .iter()
             .filter(|instance| selected(instance.key().template()))

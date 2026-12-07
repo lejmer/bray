@@ -66,16 +66,14 @@ mod tests {
 
     use crate::test_support::{keyword, snapshot as test_snapshot, token};
     use crate::{
-        ArgumentListSyntax, SyntaxKind, SyntaxText, TypeFormArgumentListSyntax,
-        TypeFormConstructionExpressionSyntax,
+        ArgumentListSyntax, SyntaxKind, SyntaxText, TypeFormArgumentListSyntax, TypeFormConstructionExpressionSyntax,
     };
 
     #[test]
     fn type_form_construction_expressions_store_arguments() {
         let snapshot = test_snapshot("syntax-type-form-construction-expression-test", "box[]()");
 
-        let mut type_arguments =
-            TypeFormArgumentListSyntax::builder(snapshot.clone(), TextSize::new(3));
+        let mut type_arguments = TypeFormArgumentListSyntax::builder(snapshot.clone(), TextSize::new(3));
 
         let mut arguments = ArgumentListSyntax::builder(snapshot.clone(), TextSize::new(5));
         let mut builder = TypeFormConstructionExpressionSyntax::builder(snapshot, TextSize::ZERO);

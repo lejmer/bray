@@ -2,13 +2,9 @@ use std::cell::RefCell;
 use std::io::{self, Write};
 use std::sync::OnceLock;
 
-use bray_platform::{
-    RunOutputOperation, RunOutputOperationError, RunOutputStream,
-    begin_current_run_output_operation,
-};
+use bray_platform::{RunOutputOperation, RunOutputOperationError, RunOutputStream, begin_current_run_output_operation};
 use bray_platform_abi_support::{
-    native_platform_export, platform_io_error, publish_transfer_count, source_slice,
-    validate_transfer,
+    native_platform_export, platform_io_error, publish_transfer_count, source_slice, validate_transfer,
 };
 use bray_runtime_abi::NativePlatformStatus;
 
@@ -79,15 +75,8 @@ native_platform_export! {
     }
 }
 
-#[expect(
-    unsafe_code,
-    reason = "the validated test-host input boundary initializes caller-owned count storage"
-)]
-fn reject_standard_input(
-    destination: *mut u8,
-    length: u64,
-    transferred: *mut u64,
-) -> NativePlatformStatus {
+#[expect(unsafe_code, reason = "the validated test-host input boundary initializes caller-owned count storage")]
+fn reject_standard_input(destination: *mut u8, length: u64, transferred: *mut u64) -> NativePlatformStatus {
     let Some(_) = validate_transfer(destination, length, transferred) else {
         return NativePlatformStatus::INVALID_INPUT;
     };
@@ -213,12 +202,12 @@ fn begin_standard_stream_operation(stream: RunOutputStream) -> NativePlatformSta
         }
 
         *operation = Some(match stream {
-            RunOutputStream::StandardOutput => StandardStreamOperation::InheritedOutput(
-                INHERITED_STANDARD_OUTPUT.get_or_init(io::stdout).lock(),
-            ),
-            RunOutputStream::StandardError => StandardStreamOperation::InheritedError(
-                INHERITED_STANDARD_ERROR.get_or_init(io::stderr).lock(),
-            ),
+            RunOutputStream::StandardOutput => {
+                StandardStreamOperation::InheritedOutput(INHERITED_STANDARD_OUTPUT.get_or_init(io::stdout).lock())
+            }
+            RunOutputStream::StandardError => {
+                StandardStreamOperation::InheritedError(INHERITED_STANDARD_ERROR.get_or_init(io::stderr).lock())
+            }
         });
 
         NativePlatformStatus::SUCCESS
@@ -235,14 +224,10 @@ fn end_standard_stream_operation(stream: RunOutputStream) -> NativePlatformStatu
             StandardStreamOperation::Redirected(redirected) if redirected.stream() == stream => {
                 NativePlatformStatus::SUCCESS
             }
-            StandardStreamOperation::InheritedOutput(_)
-                if stream == RunOutputStream::StandardOutput =>
-            {
+            StandardStreamOperation::InheritedOutput(_) if stream == RunOutputStream::StandardOutput => {
                 NativePlatformStatus::SUCCESS
             }
-            StandardStreamOperation::InheritedError(_)
-                if stream == RunOutputStream::StandardError =>
-            {
+            StandardStreamOperation::InheritedError(_) if stream == RunOutputStream::StandardError => {
                 NativePlatformStatus::SUCCESS
             }
             _ => NativePlatformStatus::INVALID_INPUT,
@@ -274,10 +259,7 @@ captured_standard_stream_lock!(
     RunOutputStream::StandardError
 );
 
-#[expect(
-    unsafe_code,
-    reason = "the validated test-host transfer boundary borrows caller-owned output bytes"
-)]
+#[expect(unsafe_code, reason = "the validated test-host transfer boundary borrows caller-owned output bytes")]
 fn write_standard_stream(
     stream: RunOutputStream,
     source: *const u8,
@@ -292,8 +274,7 @@ fn write_standard_stream(
 
     let source = unsafe { source_slice(source, length) };
 
-    let Some(result) = with_standard_stream_operation(stream, |operation| operation.write(source))
-    else {
+    let Some(result) = with_standard_stream_operation(stream, |operation| operation.write(source)) else {
         return NativePlatformStatus::INVALID_INPUT;
     };
 
@@ -314,9 +295,8 @@ mod tests {
     use bray_runtime_abi::NativePlatformStatus;
 
     use super::{
-        bray_platform_standard_input_lock, bray_platform_standard_input_read,
-        bray_platform_standard_input_unlock, bray_platform_standard_output_flush,
-        bray_platform_standard_output_lock, bray_platform_standard_output_unlock,
+        bray_platform_standard_input_lock, bray_platform_standard_input_read, bray_platform_standard_input_unlock,
+        bray_platform_standard_output_flush, bray_platform_standard_output_lock, bray_platform_standard_output_unlock,
         bray_platform_standard_output_write,
     };
 
@@ -330,29 +310,22 @@ mod tests {
             NativePlatformStatus::INVALID_INPUT
         );
 
-        assert_eq!(
-            bray_platform_standard_input_lock(),
-            NativePlatformStatus::SUCCESS
-        );
+        assert_eq!(bray_platform_standard_input_lock(), NativePlatformStatus::SUCCESS);
 
         assert_eq!(
             bray_platform_standard_input_read(destination.as_mut_ptr(), 1, &raw mut transferred,),
             NativePlatformStatus::UNSUPPORTED
         );
 
-        assert_eq!(
-            bray_platform_standard_input_unlock(),
-            NativePlatformStatus::SUCCESS
-        );
+        assert_eq!(bray_platform_standard_input_unlock(), NativePlatformStatus::SUCCESS);
 
         assert_eq!(transferred, 0);
     }
 
     #[test]
     fn inherited_stream_errors_preserve_portable_and_native_details() {
-        let broken =
-            super::inherited_io_result::<()>(Err(io::Error::from(io::ErrorKind::BrokenPipe)))
-                .expect_err("broken stream must fail");
+        let broken = super::inherited_io_result::<()>(Err(io::Error::from(io::ErrorKind::BrokenPipe)))
+            .expect_err("broken stream must fail");
 
         let native = super::inherited_io_result::<()>(Err(io::Error::from_raw_os_error(12_345)))
             .expect_err("native error must fail");
@@ -372,20 +345,13 @@ mod tests {
         );
 
         let (write, flush) = with_run_output_context(output.clone(), || {
-            assert_eq!(
-                bray_platform_standard_output_lock(),
-                NativePlatformStatus::SUCCESS
-            );
+            assert_eq!(bray_platform_standard_output_lock(), NativePlatformStatus::SUCCESS);
 
-            let write =
-                bray_platform_standard_output_write(b"abcde".as_ptr(), 5, &raw mut transferred);
+            let write = bray_platform_standard_output_write(b"abcde".as_ptr(), 5, &raw mut transferred);
 
             let flush = bray_platform_standard_output_flush();
 
-            assert_eq!(
-                bray_platform_standard_output_unlock(),
-                NativePlatformStatus::SUCCESS
-            );
+            assert_eq!(bray_platform_standard_output_unlock(), NativePlatformStatus::SUCCESS);
 
             (write, flush)
         });
@@ -408,45 +374,24 @@ mod tests {
         with_run_output_context(output, || {
             let mut transferred = 9;
 
-            assert_eq!(
-                bray_platform_standard_output_flush(),
-                NativePlatformStatus::INVALID_INPUT
-            );
+            assert_eq!(bray_platform_standard_output_flush(), NativePlatformStatus::INVALID_INPUT);
 
-            assert_eq!(
-                bray_platform_standard_output_lock(),
-                NativePlatformStatus::SUCCESS
-            );
+            assert_eq!(bray_platform_standard_output_lock(), NativePlatformStatus::SUCCESS);
 
-            assert_eq!(
-                bray_platform_standard_output_lock(),
-                NativePlatformStatus::INVALID_INPUT
-            );
+            assert_eq!(bray_platform_standard_output_lock(), NativePlatformStatus::INVALID_INPUT);
 
             assert_eq!(
                 bray_platform_standard_output_write(std::ptr::null(), 1, &raw mut transferred,),
                 NativePlatformStatus::INVALID_INPUT
             );
 
-            assert_eq!(
-                bray_platform_standard_output_unlock(),
-                NativePlatformStatus::SUCCESS
-            );
+            assert_eq!(bray_platform_standard_output_unlock(), NativePlatformStatus::SUCCESS);
 
-            assert_eq!(
-                bray_platform_standard_output_unlock(),
-                NativePlatformStatus::INVALID_INPUT
-            );
+            assert_eq!(bray_platform_standard_output_unlock(), NativePlatformStatus::INVALID_INPUT);
 
-            assert_eq!(
-                bray_platform_standard_output_lock(),
-                NativePlatformStatus::SUCCESS
-            );
+            assert_eq!(bray_platform_standard_output_lock(), NativePlatformStatus::SUCCESS);
 
-            assert_eq!(
-                bray_platform_standard_output_unlock(),
-                NativePlatformStatus::SUCCESS
-            );
+            assert_eq!(bray_platform_standard_output_unlock(), NativePlatformStatus::SUCCESS);
         });
     }
 
@@ -456,25 +401,16 @@ mod tests {
         let mut transferred = 9;
 
         with_run_output_context(output, || {
-            assert_eq!(
-                bray_platform_standard_output_lock(),
-                NativePlatformStatus::SUCCESS
-            );
+            assert_eq!(bray_platform_standard_output_lock(), NativePlatformStatus::SUCCESS);
 
             assert_eq!(
                 bray_platform_standard_output_write(std::ptr::null(), 0, &raw mut transferred,),
                 NativePlatformStatus::SUCCESS
             );
 
-            assert_eq!(
-                bray_platform_standard_output_flush(),
-                NativePlatformStatus::SUCCESS
-            );
+            assert_eq!(bray_platform_standard_output_flush(), NativePlatformStatus::SUCCESS);
 
-            assert_eq!(
-                bray_platform_standard_output_unlock(),
-                NativePlatformStatus::SUCCESS
-            );
+            assert_eq!(bray_platform_standard_output_unlock(), NativePlatformStatus::SUCCESS);
         });
 
         assert_eq!(transferred, 0);
@@ -496,38 +432,26 @@ mod tests {
                 with_run_output_context(output, || {
                     barrier.wait();
 
-                    assert_eq!(
-                        bray_platform_standard_output_lock(),
-                        NativePlatformStatus::SUCCESS
-                    );
+                    assert_eq!(bray_platform_standard_output_lock(), NativePlatformStatus::SUCCESS);
 
                     for _ in 0..WRITE_COUNT {
                         let mut transferred = 0;
 
                         assert_eq!(
-                            bray_platform_standard_output_write(
-                                &raw const byte,
-                                1,
-                                &raw mut transferred,
-                            ),
+                            bray_platform_standard_output_write(&raw const byte, 1, &raw mut transferred,),
                             NativePlatformStatus::SUCCESS
                         );
 
                         assert_eq!(transferred, 1);
                     }
 
-                    assert_eq!(
-                        bray_platform_standard_output_unlock(),
-                        NativePlatformStatus::SUCCESS
-                    );
+                    assert_eq!(bray_platform_standard_output_unlock(), NativePlatformStatus::SUCCESS);
                 });
             }));
         }
 
         for thread in threads {
-            thread
-                .join()
-                .unwrap_or_else(|_| panic!("captured stream writer must complete"));
+            thread.join().unwrap_or_else(|_| panic!("captured stream writer must complete"));
         }
 
         let captured = output

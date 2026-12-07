@@ -38,25 +38,16 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .get_insert_block()
             .expect("checked MIR effect translation requires an established mapping or value");
 
-        let header = self
-            .types
-            .context()
-            .append_basic_block(function, "performance.iteration");
+        let header = self.types.context().append_basic_block(function, "performance.iteration");
 
-        let body = self
-            .types
-            .context()
-            .append_basic_block(function, "performance.execute");
+        let body = self.types.context().append_basic_block(function, "performance.execute");
 
         llvm(self.builder.build_unconditional_branch(header))?;
         self.builder.position_at_end(header);
 
         let integer = self.types.context().i64_type();
 
-        let iteration = llvm(
-            self.builder
-                .build_phi(integer, "performance.iteration.index"),
-        )?;
+        let iteration = llvm(self.builder.build_phi(integer, "performance.iteration.index"))?;
 
         let zero = integer.const_zero();
 
@@ -65,12 +56,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         llvm(self.builder.build_unconditional_branch(body))?;
         self.builder.position_at_end(body);
 
-        Ok(Some(PerformanceLoop {
-            function,
-            header,
-            iteration,
-            inner_iterations,
-        }))
+        Ok(Some(PerformanceLoop { function, header, iteration, inner_iterations }))
     }
 
     pub(super) fn finish_performance_interval_iteration(
@@ -104,22 +90,14 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             "performance.iteration.next",
         ))?;
 
-        let within_count = llvm(
-            self.builder.build_int_compare(
-                IntPredicate::ULT,
-                next,
-                iteration
-                    .get_type()
-                    .const_int(performance_loop.inner_iterations.get(), false),
-                "performance.iteration.within_count",
-            ),
-        )?;
-
-        let more = llvm(self.builder.build_and(
-            successful,
-            within_count,
-            "performance.iteration.more",
+        let within_count = llvm(self.builder.build_int_compare(
+            IntPredicate::ULT,
+            next,
+            iteration.get_type().const_int(performance_loop.inner_iterations.get(), false),
+            "performance.iteration.within_count",
         ))?;
+
+        let more = llvm(self.builder.build_and(successful, within_count, "performance.iteration.more"))?;
 
         let body_end = self
             .builder
@@ -131,14 +109,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .context()
             .append_basic_block(performance_loop.function, "performance.iteration.done");
 
-        llvm(
-            self.builder
-                .build_conditional_branch(more, performance_loop.header, done),
-        )?;
+        llvm(self.builder.build_conditional_branch(more, performance_loop.header, done))?;
 
-        performance_loop
-            .iteration
-            .add_incoming(&[(&next, body_end)]);
+        performance_loop.iteration.add_incoming(&[(&next, body_end)]);
 
         self.builder.position_at_end(done);
 
@@ -159,11 +132,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         }
 
         let function = self.module.get_function(symbol).unwrap_or_else(|| {
-            self.module.add_function(
-                symbol,
-                self.types.context().void_type().fn_type(&[], false),
-                None,
-            )
+            self.module
+                .add_function(symbol, self.types.context().void_type().fn_type(&[], false), None)
         });
 
         llvm(self.builder.build_call(function, &[], name))?;
@@ -177,26 +147,12 @@ fn retain_performance_value<'context>(
     builder: &inkwell::builder::Builder<'context>,
     status: inkwell::values::IntValue<'context>,
 ) -> Result<(), CodegenFailure> {
-    let function_type = context
-        .void_type()
-        .fn_type(&[status.get_type().into()], false);
+    let function_type = context.void_type().fn_type(&[status.get_type().into()], false);
 
-    let barrier = context.create_inline_asm(
-        function_type,
-        String::new(),
-        "r,~{memory}".to_owned(),
-        true,
-        false,
-        None,
-        false,
-    );
+    let barrier =
+        context.create_inline_asm(function_type, String::new(), "r,~{memory}".to_owned(), true, false, None, false);
 
-    llvm(builder.build_indirect_call(
-        function_type,
-        barrier,
-        &[status.into()],
-        "performance.iteration.value_barrier",
-    ))?;
+    llvm(builder.build_indirect_call(function_type, barrier, &[status.into()], "performance.iteration.value_barrier"))?;
 
     Ok(())
 }

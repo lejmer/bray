@@ -18,9 +18,9 @@ pub use call::{
     BoundFutureConstruction, BoundGenericArgument, BoundResolvedCall,
 };
 pub use category::{
-    BoundAnonymousCallableExpression, BoundAssignmentExpression, BoundAssignmentOperator,
-    BoundBinaryExpression, BoundConversionExpression, BoundOperator, BoundSliceBounds,
-    BoundStructuredExpression, BoundStructuredExpressionKind, BoundUnaryExpression,
+    BoundAnonymousCallableExpression, BoundAssignmentExpression, BoundAssignmentOperator, BoundBinaryExpression,
+    BoundConversionExpression, BoundOperator, BoundSliceBounds, BoundStructuredExpression,
+    BoundStructuredExpressionKind, BoundUnaryExpression,
 };
 pub use construction::{BoundStructConstructionExpression, BoundStructFieldInitializer};
 pub use control::{BoundForExpression, BoundMatchArm, BoundMatchExpression};
@@ -35,7 +35,7 @@ pub use recovery::{
     BoundUnresolvedReferenceKind,
 };
 pub use selection::{
-    BoundLeadingDotVariantExpression, BoundMemberAccessExpression, BoundMemberSelector,
-    BoundNameExpression, BoundPatternReferenceExpression, BoundReferenceTarget,
-    BoundTraitQualifiedMemberExpression, BoundUnqualifiedVariantExpression,
+    BoundLeadingDotVariantExpression, BoundMemberAccessExpression, BoundMemberSelector, BoundNameExpression,
+    BoundPatternReferenceExpression, BoundReferenceTarget, BoundTraitQualifiedMemberExpression,
+    BoundUnqualifiedVariantExpression,
 };

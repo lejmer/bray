@@ -4,8 +4,7 @@ use bray_checker::{ConstructionInputSurface, OperationCandidate, OperationCandid
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::DefaultValueProvider;
 use bray_symbols::{
-    NamedTypeSymbolId, RuntimeDefaultPresence, StructFieldTypeQuery, SymbolQueryRequest, TypeData,
-    TypeId,
+    NamedTypeSymbolId, RuntimeDefaultPresence, StructFieldTypeQuery, SymbolQueryRequest, TypeData, TypeId,
 };
 
 use super::super::super::Compilation;
@@ -18,10 +17,7 @@ impl Compilation {
     pub(super) fn struct_construction_candidate(
         &self,
         binding_context: &CompilationBindingContext<'_>,
-        site: (
-            bray_bound_tree::BoundUnitView<'_>,
-            bray_bound_tree::BoundExpressionId,
-        ),
+        site: (bray_bound_tree::BoundUnitView<'_>, bray_bound_tree::BoundExpressionId),
         result_type: TypeId,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<OperationCandidate>, FactQueryError> {
@@ -35,12 +31,7 @@ impl Compilation {
             return Ok(None);
         };
 
-        if binding_context
-            .symbols()
-            .compiler_known_provider()
-            .heap_storage_policy()
-            == Some(*structure)
-        {
+        if binding_context.symbols().compiler_known_provider().heap_storage_policy() == Some(*structure) {
             // Only the selected Storage<T> implementation can establish a heap handle's allocation.
             return Ok(None);
         }
@@ -49,15 +40,10 @@ impl Compilation {
             .structure(*structure)
             .map_err(binding_query_error)?
             .ok_or_else(|| {
-                symbol_contract_failure(
-                    (*structure).into(),
-                    SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
-                )
+                symbol_contract_failure((*structure).into(), SemanticQueryViolation::Missing(SemanticDataKind::Symbol))
             })?;
 
-        let Some(bray_bound_tree::BoundExpression::StructConstruction(construction)) =
-            site.0.expression(site.1)
-        else {
+        let Some(bray_bound_tree::BoundExpression::StructConstruction(construction)) = site.0.expression(site.1) else {
             panic!("struct construction candidate requires aggregate syntax");
         };
 
@@ -80,10 +66,7 @@ impl Compilation {
                 .map_err(binding_query_error)?
                 .expect("struct field has a declaration name");
 
-            if construction
-                .fields()
-                .iter()
-                .any(|input| input.name() == Some(name))
+            if construction.fields().iter().any(|input| input.name() == Some(name))
                 && !bray_binder::check_member_access(
                     binding_context,
                     site.0,
@@ -102,9 +85,7 @@ impl Compilation {
             .fields()
             .iter()
             .copied()
-            .map(|field| {
-                self.struct_field_input(binding_context, field, *substitution, diagnostics)
-            })
+            .map(|field| self.struct_field_input(binding_context, field, *substitution, diagnostics))
             .collect::<Result<Option<Vec<_>>, _>>()?;
 
         let Some(inputs) = inputs else {
@@ -118,10 +99,7 @@ impl Compilation {
             .symbol_key((*structure).into())
             .map_err(binding_query_error)?
             .ok_or_else(|| {
-                symbol_contract_failure(
-                    (*structure).into(),
-                    SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
-                )
+                symbol_contract_failure((*structure).into(), SemanticQueryViolation::Missing(SemanticDataKind::Symbol))
             })?;
 
         // The candidate owns the shared key returned by the immutable symbol table.
@@ -149,17 +127,10 @@ impl Compilation {
             .struct_field(field)
             .map_err(binding_query_error)?
             .ok_or_else(|| {
-                symbol_contract_failure(
-                    field.into(),
-                    SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
-                )
+                symbol_contract_failure(field.into(), SemanticQueryViolation::Missing(SemanticDataKind::Symbol))
             })?;
 
-        let Some(name) = binding_context
-            .member_name(field.into())
-            .map_err(binding_query_error)?
-            .cloned()
-        else {
+        let Some(name) = binding_context.member_name(field.into()).map_err(binding_query_error)?.cloned() else {
             return Ok(None);
         };
 
@@ -175,9 +146,7 @@ impl Compilation {
 
         let presence = record.default_presence();
 
-        let default = record
-            .default_provider()
-            .map(DefaultValueProvider::StructField);
+        let default = record.default_provider().map(DefaultValueProvider::StructField);
 
         Ok(Some((
             ConstructionInputSurface::new(

@@ -53,14 +53,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                 };
 
                 // Invocation borrows this path while destruction retains the same owner.
-                self.push_lifecycle_call(
-                    builder,
-                    block,
-                    source,
-                    place.clone(),
-                    callable,
-                    &finalization,
-                )?
+                self.push_lifecycle_call(builder, block, source, place.clone(), callable, &finalization)?
             }
             action => {
                 panic!("selected whole-value finalization must be an invocation, got {action:?}")
@@ -99,31 +92,20 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         outcome: &crate::cleanup_outcome::CleanupOutcome,
     ) -> Result<(bray_ir::MirBlockId, bray_ir::MirOperand), C::Error> {
         // The invocation and failed-owner quiescence retain the same Arc-backed path.
-        let value = self.push_selected_call(
-            builder,
-            block,
-            source,
-            place.clone(),
-            callable.clone(),
-            callable.result,
-        )?;
+        let value =
+            self.push_selected_call(builder, block, source, place.clone(), callable.clone(), callable.result)?;
 
         let (block, value) = match callable.result {
             bray_bound_tree::BoundCallResult::Immediate(_) => (block, value),
-            bray_bound_tree::BoundCallResult::LazyFuture(_) => self.await_lifecycle_call(
-                builder,
-                block,
-                source,
-                value,
-                callable.result.completion_type(),
-                outcome,
-            )?,
+            bray_bound_tree::BoundCallResult::LazyFuture(_) => {
+                self.await_lifecycle_call(builder, block, source, value, callable.result.completion_type(), outcome)?
+            }
         };
 
-        let payloads = self.context.compiler_known_symbols().result_payloads(
-            self.context.semantic_values(),
-            callable.result.completion_type(),
-        );
+        let payloads = self
+            .context
+            .compiler_known_symbols()
+            .result_payloads(self.context.semantic_values(), callable.result.completion_type());
 
         let (completed, abandoned) = outcome
             .retain_finalizer_result(
@@ -137,8 +119,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                     callable.result,
                 ),
                 payloads,
-                self.context
-                    .callable_completion_reports(callable.callable)?,
+                self.context.callable_completion_reports(callable.callable)?,
             )
             .map_err(|cause| self.capacity_error(cause))?;
 
@@ -154,8 +135,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         completion: bray_symbols::TypeId,
         outcome: &crate::cleanup_outcome::CleanupOutcome,
     ) -> Result<(bray_ir::MirBlockId, bray_ir::MirValueId), C::Error> {
-        let (parent, state, cancellation) =
-            self.cleanup_continuation(builder, block, source, outcome)?;
+        let (parent, state, cancellation) = self.cleanup_continuation(builder, block, source, outcome)?;
 
         let value = crate::continuation::await_frame(
             builder,
@@ -186,8 +166,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         composition: bray_ir::MirFrameComposition,
         outcome: &crate::cleanup_outcome::CleanupOutcome,
     ) -> Result<bray_ir::MirBlockId, C::Error> {
-        let (parent, state, cancellation) =
-            self.cleanup_continuation(builder, block, source, outcome)?;
+        let (parent, state, cancellation) = self.cleanup_continuation(builder, block, source, outcome)?;
 
         crate::continuation::compose_frame(
             builder,
@@ -225,9 +204,9 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         ),
         C::Error,
     > {
-        let parent = self.frame.unwrap_or_else(|| {
-            panic!("suspending cleanup expands into its owning protected frame: source={source:?}")
-        });
+        let parent = self
+            .frame
+            .unwrap_or_else(|| panic!("suspending cleanup expands into its owning protected frame: source={source:?}"));
 
         let collection = outcome.collection();
 
@@ -243,16 +222,13 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             .push_block(source.clone(), bray_ir::MirBlockKind::CleanupBroadcast)
             .map_err(|cause| self.capacity_error(cause))?;
 
-        builder.set_terminator(
-            cancelled,
-            source.clone(),
-            bray_ir::MirTerminatorKind::Unreachable,
-        );
+        builder.set_terminator(cancelled, source.clone(), bray_ir::MirTerminatorKind::Unreachable);
 
         let state = bray_ir::MirFrameState::new(
-            bray_ir::MirFrameStateId::new(u32::try_from(self.frame_states.len()).map_err(
-                |_| self.capacity_error(bray_ir::MirCapacityError::IdentityCapacityExceeded),
-            )?),
+            bray_ir::MirFrameStateId::new(
+                u32::try_from(self.frame_states.len())
+                    .map_err(|_| self.capacity_error(bray_ir::MirCapacityError::IdentityCapacityExceeded))?,
+            ),
             resume,
             // Executable states reuse the checked cleanup contract's immutable slices.
             retention.as_ref().clone(),
@@ -274,18 +250,14 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         place: MirPlace,
         callable: bray_bound_tree::LifecycleCallable,
     ) -> Result<(bray_ir::MirBlockId, bray_ir::MirValueId), C::Error> {
-        if callable.callable.definition().callable_symbol().kind()
-            == bray_symbols::SymbolKind::Destructor
-        {
+        if callable.callable.definition().callable_symbol().kind() == bray_symbols::SymbolKind::Destructor {
             return self.push_destruction_body(builder, block, source, place, callable);
         }
 
         let result = callable.result;
 
         let reports = result.execution() == CallableExecution::Synchronous
-            && self
-                .context
-                .callable_completion_reports(callable.callable)?;
+            && self.context.callable_completion_reports(callable.callable)?;
 
         if reports && self.collection.is_none() && self.pending_reports.is_none() {
             let pending = self.allocate_outcome(builder, source)?;

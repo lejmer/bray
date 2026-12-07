@@ -10,10 +10,7 @@ pub(super) fn push_package_interface_export_failure(
 
     let reason = match error {
         Error::SourceDiagnostic(diagnostic) => {
-            fields.push(key_field(
-                "execution_evidence_diagnostic",
-                diagnostic.kind().as_str(),
-            ));
+            fields.push(key_field("execution_evidence_diagnostic", diagnostic.kind().as_str()));
 
             "execution_evidence"
         }
@@ -80,10 +77,7 @@ fn push_invalid_compilation_cause(
         Cause::RuntimeRequirements(cause) => {
             fields.push(key_field("runtime_requirements_cause", cause.as_str()));
 
-            if let bray_runtime_interface::RuntimeRequirementsMergeError::FrameAbiMismatch(
-                operation,
-            ) = cause
-            {
+            if let bray_runtime_interface::RuntimeRequirementsMergeError::FrameAbiMismatch(operation) = cause {
                 fields.push(key_field("frame_abi_operation", operation.as_str()));
             }
         }
@@ -93,15 +87,10 @@ fn push_invalid_compilation_cause(
     }
 }
 
-fn push_evaluation_failure(
-    fields: &mut Vec<DiagnosticFailureField>,
-    error: &crate::fact::FactQueryError,
-) {
+fn push_evaluation_failure(fields: &mut Vec<DiagnosticFailureField>, error: &crate::fact::FactQueryError) {
     fields.push(DiagnosticFailureField::new(
         "evaluation_cause",
-        DiagnosticFailureValue::Evaluation(Box::new(super::super::diagnostic_evaluation_failure(
-            error,
-        ))),
+        DiagnosticFailureValue::Evaluation(Box::new(super::super::diagnostic_evaluation_failure(error))),
     ));
 }
 

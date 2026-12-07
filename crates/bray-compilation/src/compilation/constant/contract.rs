@@ -2,8 +2,8 @@ use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_checker::{ConstantCallContract, ConstantCallTarget, ConstantContractEntry};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
-    CallableContractClauseKind, CallablePredicateContractsQuery, PredicateSignatureTemplateQuery,
-    SymbolQueryRequest, TypeData,
+    CallableContractClauseKind, CallablePredicateContractsQuery, PredicateSignatureTemplateQuery, SymbolQueryRequest,
+    TypeData,
 };
 
 use crate::compilation::template::{argument_names, contract_entry, parameter_names};
@@ -20,8 +20,7 @@ impl Compilation {
         let binding = self.binding_context(cancellation)?;
         let mut diagnostics = DiagnosticBag::new();
 
-        let signature =
-            self.resolve_callable_signature_types(&binding, callable, context, &mut diagnostics)?;
+        let signature = self.resolve_callable_signature_types(&binding, callable, context, &mut diagnostics)?;
 
         let signature = if diagnostics.has_errors() {
             None
@@ -43,36 +42,25 @@ impl Compilation {
         let binding = self.binding_context(cancellation)?;
         let mut diagnostics = DiagnosticBag::new();
 
-        let contextual_self =
-            self.constant_invocation_self_context(target, selected_implementation, cancellation)?;
+        let contextual_self = self.constant_invocation_self_context(target, selected_implementation, cancellation)?;
 
         let context = crate::compilation::checker::CompilationCheckerContext::new(binding)
-            .with_implementation_witnesses(
-                implementation_witnesses
-                    .iter()
-                    .copied()
-                    .chain(selected_implementation),
-            )
+            .with_implementation_witnesses(implementation_witnesses.iter().copied().chain(selected_implementation))
             .with_contextual_self(contextual_self)?;
 
-        let mut normalizer =
-            bray_checker::TypeNormalizer::new(&context, Some(target.substitution()));
+        let mut normalizer = bray_checker::TypeNormalizer::new(&context, Some(target.substitution()));
 
         let contract = match target {
             ConstantCallTarget::Declaration(callable) => {
-                let checked =
-                    self.constant_callable_signature(*callable, &context, cancellation)?;
+                let checked = self.constant_callable_signature(*callable, &context, cancellation)?;
 
                 let predicates = binding
-                    .resolve_symbol_query(
-                        SymbolQueryRequest::<CallablePredicateContractsQuery>::new(
-                            callable.definition().callable_symbol(),
-                        ),
-                    )
+                    .resolve_symbol_query(SymbolQueryRequest::<CallablePredicateContractsQuery>::new(
+                        callable.definition().callable_symbol(),
+                    ))
                     .map_err(binding_query_error)?;
 
-                diagnostics =
-                    DiagnosticBag::merged_all([checked.diagnostics(), predicates.diagnostics()]);
+                diagnostics = DiagnosticBag::merged_all([checked.diagnostics(), predicates.diagnostics()]);
 
                 if diagnostics.has_errors() {
                     None
@@ -94,8 +82,7 @@ impl Compilation {
                 }
             }
             ConstantCallTarget::Anonymous(key, Some(substitution)) => {
-                let declared = self
-                    .declared_value_type_templates_with_cancellation(key.clone(), cancellation)?;
+                let declared = self.declared_value_type_templates_with_cancellation(key.clone(), cancellation)?;
 
                 diagnostics.add_range(declared.result().diagnostics().iter().cloned());
 
@@ -120,18 +107,13 @@ impl Compilation {
                     Some(ConstantCallContract::new(
                         callable.parameters().iter().map(|parameter| parameter.ty()),
                         callable.result(),
-                        callable
-                            .phase_behaviors()
-                            .invocation()
-                            .predicate_requirements()
-                            .iter()
-                            .copied(),
+                        callable.phase_behaviors().invocation().predicate_requirements().iter().copied(),
                     ))
                 }
             }
-            ConstantCallTarget::Anonymous(_, None) => panic!(
-                "constant contract projection requires the selected anonymous generic context"
-            ),
+            ConstantCallTarget::Anonymous(_, None) => {
+                panic!("constant contract projection requires the selected anonymous generic context")
+            }
             ConstantCallTarget::Default(provider, substitution) => {
                 let checked = self.checked_default_template(*provider, cancellation)?;
 
@@ -146,24 +128,21 @@ impl Compilation {
                         .expect("checked default retains its expression template");
 
                     let result = values.substitute_type(
-                        template.nodes()[usize::try_from(template.result().raw())
-                            .expect("checked result index fits host")]
+                        template.nodes()
+                            [usize::try_from(template.result().raw()).expect("checked result index fits host")]
                         .ty(),
                         *substitution,
                     )?;
 
                     let result = normalizer.normalize_type(result)?;
 
-                    let inputs = if let bray_symbols::DefaultValueProvider::CallableParameter(_) =
-                        provider
-                    {
+                    let inputs = if let bray_symbols::DefaultValueProvider::CallableParameter(_) = provider {
                         let subject = binding
                             .runtime_default_subject(provider.symbol())
                             .map_err(binding_query_error)?
                             .expect("default retains its declaration subject");
 
-                        let bray_symbols::AnySymbolId::CallableParameter(parameter) = subject
-                        else {
+                        let bray_symbols::AnySymbolId::CallableParameter(parameter) = subject else {
                             panic!("callable default retains its parameter subject");
                         };
 
@@ -173,15 +152,12 @@ impl Compilation {
                             .expect("default parameter retains its declaration");
 
                         let callable = bray_symbols::CallableInstanceData::new(
-                            bray_symbols::CallableDefinitionId::try_new(
-                                parameter.owner().into_any(),
-                            )
-                            .expect("parameter owner is callable"),
+                            bray_symbols::CallableDefinitionId::try_new(parameter.owner().into_any())
+                                .expect("parameter owner is callable"),
                             *substitution,
                         );
 
-                        let signature =
-                            self.constant_callable_signature(callable, &context, cancellation)?;
+                        let signature = self.constant_callable_signature(callable, &context, cancellation)?;
 
                         diagnostics.add_range(signature.diagnostics().iter().cloned());
 
@@ -189,17 +165,14 @@ impl Compilation {
                             return Ok(DiagnosticResult::new(None, diagnostics));
                         }
 
-                        let signature = signature
-                            .value()
-                            .as_ref()
-                            .expect("checked default owner retains its signature");
+                        let signature =
+                            signature.value().as_ref().expect("checked default owner retains its signature");
 
                         signature
                             .input_types(values)?
                             .into_iter()
                             .take(
-                                usize::try_from(parameter.ordinal())
-                                    .expect("parameter ordinal fits host")
+                                usize::try_from(parameter.ordinal()).expect("parameter ordinal fits host")
                                     + usize::from(signature.receiver().is_some()),
                             )
                             .collect::<Vec<_>>()
@@ -212,11 +185,9 @@ impl Compilation {
             }
             ConstantCallTarget::Predicate(predicate) => {
                 let signature = binding
-                    .resolve_symbol_query(
-                        SymbolQueryRequest::<PredicateSignatureTemplateQuery>::new(
-                            predicate.definition(),
-                        ),
-                    )
+                    .resolve_symbol_query(SymbolQueryRequest::<PredicateSignatureTemplateQuery>::new(
+                        predicate.definition(),
+                    ))
                     .map_err(binding_query_error)?;
 
                 diagnostics.add_range(signature.diagnostics().iter().cloned());
@@ -229,8 +200,7 @@ impl Compilation {
                         .parameters()
                         .iter()
                         .map(|parameter| {
-                            let ty =
-                                super::super::template::resolved_input_type(self, parameter.ty())?;
+                            let ty = super::super::template::resolved_input_type(self, parameter.ty())?;
 
                             let ty = values.substitute_type(ty, predicate.substitution())?;
 
@@ -283,17 +253,14 @@ impl Compilation {
                 .expect("anonymous invocation retains its lexical owner"),
         };
 
-        let Some(self_context) =
-            bray_checker::CheckerRequestContext::enclosing_self_type_context(&context, symbol)?
+        let Some(self_context) = bray_checker::CheckerRequestContext::enclosing_self_type_context(&context, symbol)?
         else {
             return Ok(None);
         };
 
         let binding = self.binding_context(cancellation)?;
 
-        let requirement = crate::compilation::implementation::implementation_instance_requirement(
-            &binding, witness,
-        )?;
+        let requirement = crate::compilation::implementation::implementation_instance_requirement(&binding, witness)?;
 
         Ok(Some((self_context, requirement.subject())))
     }
@@ -306,9 +273,8 @@ impl Compilation {
         index: usize,
         cancellation: &CancellationToken,
     ) -> Result<ConstantContractEntry, FactQueryError> {
-        let span = |anchor: bray_declarations::SyntaxAnchor| {
-            bray_source::SourceSpan::new(anchor.source_id(), anchor.range())
-        };
+        let span =
+            |anchor: bray_declarations::SyntaxAnchor| bray_source::SourceSpan::new(anchor.source_id(), anchor.range());
 
         match target {
             ConstantCallTarget::Declaration(callable) => {
@@ -316,9 +282,7 @@ impl Compilation {
                 let callable = callable.definition().callable_symbol();
 
                 let predicates = binding
-                    .resolve_symbol_query(
-                        SymbolQueryRequest::<CallablePredicateContractsQuery>::new(callable),
-                    )
+                    .resolve_symbol_query(SymbolQueryRequest::<CallablePredicateContractsQuery>::new(callable))
                     .map_err(binding_query_error)?;
 
                 let clause = predicates
@@ -328,14 +292,12 @@ impl Compilation {
                     .nth(index)
                     .expect("failing requirement retains its declaration identity");
 
-                let predicate = clause
-                    .predicate()
-                    .expect("failing requirement retains its checked meaning");
+                let predicate = clause.predicate().expect("failing requirement retains its checked meaning");
 
                 let template = binding
-                    .resolve_symbol_query(SymbolQueryRequest::<
-                        bray_symbols::CallableContractTemplateQuery,
-                    >::new(callable))
+                    .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::CallableContractTemplateQuery>::new(
+                        callable,
+                    ))
                     .map_err(binding_query_error)?;
 
                 // An imported requirement has no source template.
@@ -372,8 +334,7 @@ impl Compilation {
                     panic!("anonymous callable {key:?} has a callable type");
                 };
 
-                let predicate = callable.phase_behaviors().invocation().predicate_requirements()
-                    [index];
+                let predicate = callable.phase_behaviors().invocation().predicate_requirements()[index];
 
                 let names = parameter_names(values, ty);
 

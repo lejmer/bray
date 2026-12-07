@@ -12,9 +12,7 @@ pub(crate) fn attach(
 ) {
     let selection = match object_format {
         bray_target::ObjectFormat::Coff => Some(ComdatSelectionKind::ExactMatch),
-        bray_target::ObjectFormat::Elf | bray_target::ObjectFormat::WebAssembly => {
-            Some(ComdatSelectionKind::Any)
-        }
+        bray_target::ObjectFormat::Elf | bray_target::ObjectFormat::WebAssembly => Some(ComdatSelectionKind::Any),
         bray_target::ObjectFormat::MachO | bray_target::ObjectFormat::Xcoff => None,
     };
 
@@ -30,9 +28,9 @@ pub(crate) fn attach_any(
     object_format: bray_target::ObjectFormat,
 ) {
     let selection = match object_format {
-        bray_target::ObjectFormat::Coff
-        | bray_target::ObjectFormat::Elf
-        | bray_target::ObjectFormat::WebAssembly => Some(ComdatSelectionKind::Any),
+        bray_target::ObjectFormat::Coff | bray_target::ObjectFormat::Elf | bray_target::ObjectFormat::WebAssembly => {
+            Some(ComdatSelectionKind::Any)
+        }
         bray_target::ObjectFormat::MachO | bray_target::ObjectFormat::Xcoff => None,
     };
 

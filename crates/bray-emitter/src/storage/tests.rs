@@ -4,14 +4,15 @@ use std::time::{Duration, SystemTime};
 use super::index::ManagedStore;
 use super::record::{EntryKind, EntryState, StorageOwner};
 use crate::test_support::{product_identity, target_identity, wait_for_lease_release};
-use crate::{
-    ManagedCache, ManagedOperation, StorageCategory, StoragePolicy, StorageSelection,
-    inspect_storage,
-};
+use crate::{ManagedCache, ManagedOperation, StorageCategory, StoragePolicy, StorageSelection, inspect_storage};
 
 #[test]
 fn failed_directory_formation_can_be_inspected_cleaned_and_retried() {
-    let states = [EntryState::Live, EntryState::Retiring, EntryState::RemovingFiles];
+    let states = [
+        EntryState::Live,
+        EntryState::Retiring,
+        EntryState::RemovingFiles,
+    ];
 
     for (kind, state) in [EntryKind::Product, EntryKind::Cache, EntryKind::Operation]
         .into_iter()
@@ -26,13 +27,7 @@ fn failed_directory_formation_can_be_inspected_cleaned_and_retried() {
         std::fs::write(&blocker, b"unmanaged file").expect("fixture blocker must be written");
 
         let error = store
-            .register(
-                &key,
-                kind,
-                StorageOwner::product(&plan),
-                SystemTime::now(),
-                &|| false,
-            )
+            .register(&key, kind, StorageOwner::product(&plan), SystemTime::now(), &|| false)
             .expect_err("directory formation must fail");
 
         assert_eq!(error.path(), blocker);
@@ -84,13 +79,7 @@ fn failed_directory_formation_can_be_inspected_cleaned_and_retried() {
         assert!(store.index.entries.is_empty());
 
         let lease = store
-            .register(
-                &key,
-                kind,
-                StorageOwner::product(&plan),
-                SystemTime::now(),
-                &|| false,
-            )
+            .register(&key, kind, StorageOwner::product(&plan), SystemTime::now(), &|| false)
             .expect("admission must succeed after recovery");
 
         assert!(store.metadata.join(&key).is_dir());
@@ -100,7 +89,11 @@ fn failed_directory_formation_can_be_inspected_cleaned_and_retried() {
 
 #[test]
 fn missing_product_maintenance_releases_claims_and_preserves_unproven_public_files() {
-    for state in [EntryState::Live, EntryState::Retiring, EntryState::RemovingFiles] {
+    for state in [
+        EntryState::Live,
+        EntryState::Retiring,
+        EntryState::RemovingFiles,
+    ] {
         let root = bray_testing::temporary_directory();
         let plan = managed_library_plan(root.path(), "example.missing");
         let key = format!("products/{}", "a".repeat(64));
@@ -228,10 +221,7 @@ fn cache_budget_evicts_the_least_recently_used_entry() {
 
     store
         .maintain_at(
-            StoragePolicy {
-                cache_max_bytes: 3,
-                ..StoragePolicy::default()
-            },
+            StoragePolicy { cache_max_bytes: 3, ..StoragePolicy::default() },
             now,
             16,
             &|| false,
@@ -256,11 +246,9 @@ fn storage_report_marks_the_least_recently_used_cache_over_budget() {
     let newer = ManagedCache::thin_lto(root.path(), &target_identity(), "newer", &|| false)
         .expect("fixture `ManagedCache::thin_lto` call must succeed");
 
-    std::fs::write(older.directory().join("cache"), b"old")
-        .expect("fixture contents must be written");
+    std::fs::write(older.directory().join("cache"), b"old").expect("fixture contents must be written");
 
-    std::fs::write(newer.directory().join("cache"), b"new")
-        .expect("fixture contents must be written");
+    std::fs::write(newer.directory().join("cache"), b"new").expect("fixture contents must be written");
 
     let old_lease = older.directory().join("entry.lock");
     let new_lease = newer.directory().join("entry.lock");
@@ -290,10 +278,7 @@ fn storage_report_marks_the_least_recently_used_cache_over_budget() {
             kind: Some(crate::StorageKind::Caches),
             ..StorageSelection::default()
         },
-        StoragePolicy {
-            cache_max_bytes: 3,
-            ..StoragePolicy::default()
-        },
+        StoragePolicy { cache_max_bytes: 3, ..StoragePolicy::default() },
         &|| false,
     )
     .expect("fixture storage must be inspectable");
@@ -321,13 +306,9 @@ fn public_path_claims_prevent_cross_product_ownership() {
     let first = managed_library_plan(root.path(), "example.first");
     let second = managed_library_plan(root.path(), "example.second");
 
-    let first_store = Path::new(
-        ".bray/products/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-    );
+    let first_store = Path::new(".bray/products/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
 
-    let second_store = Path::new(
-        ".bray/products/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-    );
+    let second_store = Path::new(".bray/products/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
 
     let mut store = ManagedStore::open(root.path()).expect("fixture file must open");
 
@@ -352,10 +333,7 @@ fn public_path_claims_prevent_cross_product_ownership() {
     ));
 
     store
-        .reconcile_product_public_paths(
-            "products/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            [],
-        )
+        .reconcile_product_public_paths("products/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", [])
         .expect("fixture `reconcile_product_public_paths` call must succeed");
 
     let second_lease = store
@@ -399,9 +377,7 @@ fn expired_product_cannot_be_pinned_and_renewed_before_maintenance() {
     let root = bray_testing::temporary_directory();
     let plan = managed_library_plan(root.path(), "example.expired");
 
-    let relative_store = Path::new(
-        ".bray/products/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-    );
+    let relative_store = Path::new(".bray/products/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
 
     let mut store = ManagedStore::open(root.path()).expect("fixture file must open");
 
@@ -473,12 +449,7 @@ fn cache_age_and_budget_never_evict_an_active_linker() {
 
     drop(cache);
 
-    wait_for_lease_release(
-        &path
-            .parent()
-            .expect("fixture cache must have a directory")
-            .join("entry.lock"),
-    );
+    wait_for_lease_release(&path.parent().expect("fixture cache must have a directory").join("entry.lock"));
 
     store
         .maintain_at(policy, SystemTime::now(), 16, &|| false)
@@ -492,26 +463,16 @@ fn cache_age_and_budget_never_evict_an_active_linker() {
 fn repeated_operations_reclaim_completed_intermediates_and_keep_live_work() {
     let root = bray_testing::temporary_directory();
 
-    let active = ManagedOperation::begin(
-        root.path(),
-        &product_identity(),
-        &target_identity(),
-        &|| false,
-    )
-    .expect("fixture operation must begin successfully");
+    let active = ManagedOperation::begin(root.path(), &product_identity(), &target_identity(), &|| false)
+        .expect("fixture operation must begin successfully");
 
     let active_path = active.directory().join("input");
 
     std::fs::write(&active_path, b"live input").expect("fixture contents must be written");
 
     for _ in 0..24 {
-        let operation = ManagedOperation::begin(
-            root.path(),
-            &product_identity(),
-            &target_identity(),
-            &|| false,
-        )
-        .expect("fixture operation must begin successfully");
+        let operation = ManagedOperation::begin(root.path(), &product_identity(), &target_identity(), &|| false)
+            .expect("fixture operation must begin successfully");
 
         std::fs::write(operation.directory().join("temporary"), b"completed output")
             .expect("fixture contents must be written");
@@ -522,21 +483,11 @@ fn repeated_operations_reclaim_completed_intermediates_and_keep_live_work() {
         wait_for_lease_release(&lease);
     }
 
-    let next = ManagedOperation::begin(
-        root.path(),
-        &product_identity(),
-        &target_identity(),
-        &|| false,
-    )
-    .expect("fixture operation must begin successfully");
+    let next = ManagedOperation::begin(root.path(), &product_identity(), &target_identity(), &|| false)
+        .expect("fixture operation must begin successfully");
 
-    let rows = inspect_storage(
-        root.path(),
-        &StorageSelection::default(),
-        StoragePolicy::default(),
-        &|| false,
-    )
-    .expect("fixture storage must be inspectable");
+    let rows = inspect_storage(root.path(), &StorageSelection::default(), StoragePolicy::default(), &|| false)
+        .expect("fixture storage must be inspectable");
 
     assert_eq!(
         std::fs::read(&active_path).expect("fixture contents must be readable"),
@@ -545,10 +496,7 @@ fn repeated_operations_reclaim_completed_intermediates_and_keep_live_work() {
 
     assert_eq!(rows.len(), 2);
 
-    assert!(
-        rows.iter()
-            .all(|row| row.active && row.category == StorageCategory::ActiveWork)
-    );
+    assert!(rows.iter().all(|row| row.active && row.category == StorageCategory::ActiveWork));
 
     assert!(next.directory().exists());
 }
@@ -557,18 +505,17 @@ fn repeated_operations_reclaim_completed_intermediates_and_keep_live_work() {
 fn a_process_exit_releases_ownership_and_allows_abandoned_work_to_be_reclaimed() {
     let root = bray_testing::temporary_directory();
 
-    let mut child = std::process::Command::new(
-        std::env::current_exe().expect("fixture `std::env::current_exe` call must succeed"),
-    )
-    .args([
-        "--exact",
-        "storage::tests::abandoned_operation_child",
-        "--nocapture",
-    ])
-    .env("BRAY_TEST_ABANDONED_STORAGE_ROOT", root.path())
-    .stdout(std::process::Stdio::null())
-    .spawn()
-    .expect("fixture worker must start");
+    let mut child =
+        std::process::Command::new(std::env::current_exe().expect("fixture `std::env::current_exe` call must succeed"))
+            .args([
+                "--exact",
+                "storage::tests::abandoned_operation_child",
+                "--nocapture",
+            ])
+            .env("BRAY_TEST_ABANDONED_STORAGE_ROOT", root.path())
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .expect("fixture worker must start");
 
     let started = std::time::Instant::now();
 
@@ -588,32 +535,21 @@ fn a_process_exit_releases_ownership_and_allows_abandoned_work_to_be_reclaimed()
     }
 
     let abandoned = std::path::PathBuf::from(
-        std::fs::read_to_string(root.path().join("abandoned-path"))
-            .expect("fixture text must be readable"),
+        std::fs::read_to_string(root.path().join("abandoned-path")).expect("fixture text must be readable"),
     );
 
     assert!(abandoned.join("partial").exists());
 
-    let rows = inspect_storage(
-        root.path(),
-        &StorageSelection::default(),
-        StoragePolicy::default(),
-        &|| false,
-    )
-    .expect("fixture storage must be inspectable");
+    let rows = inspect_storage(root.path(), &StorageSelection::default(), StoragePolicy::default(), &|| false)
+        .expect("fixture storage must be inspectable");
 
     assert!(
         rows.iter()
             .all(|row| !row.active && row.category == StorageCategory::Reclaimable)
     );
 
-    let next = ManagedOperation::begin(
-        root.path(),
-        &product_identity(),
-        &target_identity(),
-        &|| false,
-    )
-    .expect("fixture operation must begin successfully");
+    let next = ManagedOperation::begin(root.path(), &product_identity(), &target_identity(), &|| false)
+        .expect("fixture operation must begin successfully");
 
     assert!(!abandoned.exists());
     assert!(next.directory().exists());
@@ -627,22 +563,15 @@ fn abandoned_operation_child() {
 
     let root = std::path::PathBuf::from(root);
 
-    let operation =
-        ManagedOperation::begin(&root, &product_identity(), &target_identity(), &|| false)
-            .expect("fixture operation must begin successfully");
+    let operation = ManagedOperation::begin(&root, &product_identity(), &target_identity(), &|| false)
+        .expect("fixture operation must begin successfully");
 
-    std::fs::write(
-        operation.directory().join("partial"),
-        b"interrupted operation",
-    )
-    .expect("fixture contents must be written");
+    std::fs::write(operation.directory().join("partial"), b"interrupted operation")
+        .expect("fixture contents must be written");
 
     std::fs::write(
         root.join("abandoned-path"),
-        operation
-            .directory()
-            .to_str()
-            .expect("fixture path must contain UTF-8"),
+        operation.directory().to_str().expect("fixture path must contain UTF-8"),
     )
     .expect("fixture contents must be written");
 
@@ -674,19 +603,11 @@ fn storage_metadata_rejects_invalid_owners_and_non_directory_managed_roots() {
 
     record["owner"]["context"]["target"] = serde_json::json!("");
 
-    std::fs::write(
-        &index,
-        serde_json::to_vec(&value).expect("fixture data must serialize"),
-    )
-    .expect("fixture contents must be written");
+    std::fs::write(&index, serde_json::to_vec(&value).expect("fixture data must serialize"))
+        .expect("fixture contents must be written");
 
-    let error = inspect_storage(
-        root.path(),
-        &StorageSelection::default(),
-        StoragePolicy::default(),
-        &|| false,
-    )
-    .expect_err("malformed product context must be rejected");
+    let error = inspect_storage(root.path(), &StorageSelection::default(), StoragePolicy::default(), &|| false)
+        .expect_err("malformed product context must be rejected");
 
     assert_eq!(error.path(), index);
 
@@ -700,8 +621,7 @@ fn storage_metadata_rejects_invalid_owners_and_non_directory_managed_roots() {
 
     let root = bray_testing::temporary_directory();
 
-    std::fs::write(root.path().join(".bray"), b"unmanaged file")
-        .expect("fixture contents must be written");
+    std::fs::write(root.path().join(".bray"), b"unmanaged file").expect("fixture contents must be written");
 
     let error = crate::clean_storage(root.path(), &StorageSelection::default(), false, &|| false)
         .expect_err("unmanaged storage path must be rejected");
@@ -739,15 +659,11 @@ fn cleanup_rejects_symlinks_without_touching_their_target() {
 
     assert_eq!(error.kind(), &crate::StorageErrorKind::UnsafePath);
 
-    assert_eq!(
-        std::fs::read(&file).expect("fixture contents must be readable"),
-        b"keep"
-    );
+    assert_eq!(std::fs::read(&file).expect("fixture contents must be readable"), b"keep");
 }
 
 fn managed_library_plan(root: &std::path::Path, package: &str) -> crate::EmissionPlan {
-    let package = bray_symbols::PackageIdentity::try_new(package)
-        .expect("fixture package identity must be valid");
+    let package = bray_symbols::PackageIdentity::try_new(package).expect("fixture package identity must be valid");
 
     let product = bray_symbols::ProductIdentity::try_new(package.clone(), "application")
         .expect("fixture product identity must be valid");
@@ -766,14 +682,9 @@ fn managed_library_plan(root: &std::path::Path, package: &str) -> crate::Emissio
     )
     .expect("fixture emission request must be valid");
 
-    let interface =
-        bray_package_interface::test_support::interface_artifact_for(package, "application");
+    let interface = bray_package_interface::test_support::interface_artifact_for(package, "application");
 
-    crate::EmissionPlanner::new(
-        crate::test_support::target_output_description(),
-        None,
-        Some(interface),
-    )
-    .plan(request)
-    .expect("fixture `plan` call must succeed")
+    crate::EmissionPlanner::new(crate::test_support::target_output_description(), None, Some(interface))
+        .plan(request)
+        .expect("fixture `plan` call must succeed")
 }

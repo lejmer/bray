@@ -3,22 +3,19 @@ use std::sync::Arc;
 use bray_bound_tree::{BoundExpressionId, BoundUnitKey};
 use bray_checker::TargetValidityRequest;
 use bray_codegen::{
-    BackendArtifactRequest, BackendCapabilityRevision, BackendIdentity, CodegenInstanceKey,
-    CodegenMappings, CodegenOptions, CodegenTarget, CodegenUnitKey,
+    BackendArtifactRequest, BackendCapabilityRevision, BackendIdentity, CodegenInstanceKey, CodegenMappings,
+    CodegenOptions, CodegenTarget, CodegenUnitKey,
 };
 use bray_declarations::ModulePartId;
 use bray_linker::LinkerDriverIdentity;
 use bray_package_interface::InterfaceSemanticRecordKind;
-use bray_runtime_interface::{
-    RuntimeArtifactDigest, RuntimeArtifactId, RuntimeArtifactPurpose, RuntimeCapability,
-};
+use bray_runtime_interface::{RuntimeArtifactDigest, RuntimeArtifactId, RuntimeArtifactPurpose, RuntimeCapability};
 use bray_source::SourceId;
 use bray_symbols::{
     AnySymbolId, CallableTypeDirectiveKey, ConstantInstanceKey, ConstantValueId, FunctionSymbolId,
     GenericConstraintObligationKey, ImplementationCoherenceDomainKey, ImplementationInstanceId,
-    ImplementationRequirementKey, ImplementationSymbolId, ImportedInterfaceId,
-    ImportedSemanticAddress, InterfaceSymbolId, NamedTypeSymbolId, ProductIdentity,
-    SymbolQueryKind, TypeId,
+    ImplementationRequirementKey, ImplementationSymbolId, ImportedInterfaceId, ImportedSemanticAddress,
+    InterfaceSymbolId, NamedTypeSymbolId, ProductIdentity, SymbolQueryKind, TypeId,
 };
 use bray_target::TargetProfile;
 
@@ -36,10 +33,7 @@ impl ImportedExecutableTemplateAddress {
     }
 
     /// Creates one imported root or nested executable-template address.
-    pub(crate) const fn new(
-        symbol: ImportedSemanticAddress,
-        template: bray_ir::MirExecutableTemplateId,
-    ) -> Self {
+    pub(crate) const fn new(symbol: ImportedSemanticAddress, template: bray_ir::MirExecutableTemplateId) -> Self {
         Self { symbol, template }
     }
 
@@ -125,12 +119,7 @@ impl RuntimeNativeIndexQueryIdentity {
         digest: RuntimeArtifactDigest,
         path: std::path::PathBuf,
     ) -> Self {
-        Self {
-            artifact,
-            purpose,
-            digest,
-            path,
-        }
+        Self { artifact, purpose, digest, path }
     }
 
     pub(crate) const fn artifact(&self) -> &RuntimeArtifactId {
@@ -165,11 +154,7 @@ impl ImportedSemanticRecordKey {
         owner: InterfaceSymbolId,
         kind: InterfaceSemanticRecordKind,
     ) -> Self {
-        Self {
-            interface,
-            owner,
-            kind,
-        }
+        Self { interface, owner, kind }
     }
 
     /// Returns the loaded interface containing this record.
@@ -281,12 +266,7 @@ impl OptimizedMirQueryKey {
         options: CodegenOptions,
         raw_content: [u8; 32],
     ) -> Self {
-        Self {
-            instance,
-            unit,
-            options,
-            raw_content,
-        }
+        Self { instance, unit, options, raw_content }
     }
 
     pub(crate) const fn instance(&self) -> &CodegenInstanceKey {
@@ -391,10 +371,7 @@ impl ConstantCallQueryKey {
         }
     }
 
-    pub(crate) fn with_implementation_witnesses(
-        mut self,
-        witnesses: &[ImplementationInstanceId],
-    ) -> Self {
+    pub(crate) fn with_implementation_witnesses(mut self, witnesses: &[ImplementationInstanceId]) -> Self {
         self.implementation_witnesses = Arc::from(witnesses);
 
         self
@@ -458,11 +435,7 @@ impl ConstantInstanceQueryKey {
         target: TargetProfile,
         limits: bray_checker::ConstantEvaluationLimits,
     ) -> Self {
-        Self {
-            instance,
-            target,
-            limits,
-        }
+        Self { instance, target, limits }
     }
 
     pub(crate) const fn instance(&self) -> ConstantInstanceKey {
@@ -786,8 +759,8 @@ mod tests {
     use bray_symbols::{AnySymbolId, FunctionSymbolId, SymbolId, SymbolQueryKind};
 
     use super::{
-        CompilationFactKey, ConstantCallDependencyKey, ConstantCallQueryKey,
-        ConstantInstanceQueryKey, ImportedSemanticRecordKey, SymbolQueryKey,
+        CompilationFactKey, ConstantCallDependencyKey, ConstantCallQueryKey, ConstantInstanceQueryKey,
+        ImportedSemanticRecordKey, SymbolQueryKey,
     };
 
     #[test]
@@ -798,10 +771,7 @@ mod tests {
         assert_eq!(key.symbol(), symbol);
         assert_eq!(key.kind(), SymbolQueryKind::CallableSignature);
 
-        assert_eq!(
-            CompilationFactKey::from(key),
-            CompilationFactKey::Symbol(key)
-        );
+        assert_eq!(CompilationFactKey::from(key), CompilationFactKey::Symbol(key));
     }
 
     #[test]

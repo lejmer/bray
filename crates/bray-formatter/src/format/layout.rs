@@ -54,8 +54,12 @@ struct ActiveBlockItem {
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum Continuation {
     Pending,
-    Indented { indent: usize },
-    Absorbed { indent: usize },
+    Indented {
+        indent: usize,
+    },
+    Absorbed {
+        indent: usize,
+    },
     Inert,
 }
 
@@ -126,9 +130,7 @@ impl Renderer<'_> {
                     self.write_text(text);
                 }
                 LayoutElement::Comment(text) => self.write_text(text),
-                LayoutElement::TrailingComma
-                    if matches!(self.groups.last(), Some(GroupMode::Broken)) =>
-                {
+                LayoutElement::TrailingComma if matches!(self.groups.last(), Some(GroupMode::Broken)) => {
                     self.write_text(",");
                 }
                 LayoutElement::TrailingComma => {}
@@ -141,11 +143,7 @@ impl Renderer<'_> {
                 LayoutElement::GroupEnd => {
                     self.groups.pop();
                 }
-                LayoutElement::BlockItemStart {
-                    item,
-                    previous,
-                    category_boundary,
-                } => {
+                LayoutElement::BlockItemStart { item, previous, category_boundary } => {
                     self.begin_block_item(*item, *previous, *category_boundary);
                 }
                 LayoutElement::BlockItemEnd(item) => self.end_block_item(*item),
@@ -154,12 +152,8 @@ impl Renderer<'_> {
     }
 
     fn begin_block_item(&mut self, item: usize, previous: Option<usize>, category_boundary: bool) {
-        let previous_multiline = previous.is_some_and(|previous| {
-            self.multiline_block_items
-                .get(previous)
-                .copied()
-                .unwrap_or(false)
-        });
+        let previous_multiline =
+            previous.is_some_and(|previous| self.multiline_block_items.get(previous).copied().unwrap_or(false));
 
         self.active_block_items.push(ActiveBlockItem {
             item,
@@ -190,14 +184,11 @@ impl Renderer<'_> {
         self.multiline_block_items[item] = multiline;
 
         if active.has_previous && multiline && !active.separated {
-            self.output
-                .insert_str(active.insertion_offset, self.line_ending);
+            self.output.insert_str(active.insertion_offset, self.line_ending);
 
             self.line = self.line.saturating_add(1);
 
-            self.line_start_offset = self
-                .line_start_offset
-                .saturating_add(self.line_ending.len());
+            self.line_start_offset = self.line_start_offset.saturating_add(self.line_ending.len());
         }
     }
 
@@ -214,8 +205,7 @@ impl Renderer<'_> {
         let already_separated = trailing_line_breaks(&self.output[..insertion_offset]) >= 2;
 
         let separate = self.active_block_items[index].has_previous
-            && (self.active_block_items[index].previous_multiline
-                || self.active_block_items[index].category_boundary)
+            && (self.active_block_items[index].previous_multiline || self.active_block_items[index].category_boundary)
             && !already_separated;
 
         if separate {
@@ -223,9 +213,7 @@ impl Renderer<'_> {
 
             self.line = self.line.saturating_add(1);
 
-            self.line_start_offset = self
-                .line_start_offset
-                .saturating_add(self.line_ending.len());
+            self.line_start_offset = self.line_start_offset.saturating_add(self.line_ending.len());
         }
 
         let active = &mut self.active_block_items[index];
@@ -249,10 +237,7 @@ impl Renderer<'_> {
     }
 
     fn end_continuation(&mut self) {
-        let continuation = self
-            .continuations
-            .pop()
-            .expect("continuation layout must remain balanced");
+        let continuation = self.continuations.pop().expect("continuation layout must remain balanced");
 
         if matches!(continuation, Continuation::Indented { .. }) {
             self.indent = self.indent.saturating_sub(1);
@@ -276,15 +261,11 @@ impl Renderer<'_> {
             .find_map(|continuation| continuation.active_indent());
 
         self.continuations[innermost] = if enclosing == Some(self.indent) {
-            Continuation::Absorbed {
-                indent: self.indent,
-            }
+            Continuation::Absorbed { indent: self.indent }
         } else {
             self.indent = self.indent.saturating_add(1);
 
-            Continuation::Indented {
-                indent: self.indent,
-            }
+            Continuation::Indented { indent: self.indent }
         };
 
         for continuation in &mut self.continuations[..innermost] {
@@ -338,8 +319,7 @@ impl Renderer<'_> {
                 let flat_space = usize::from(space_when_flat);
 
                 if following_width.is_some_and(|width| {
-                    self.column.saturating_add(flat_space).saturating_add(width)
-                        <= self.maximum_width
+                    self.column.saturating_add(flat_space).saturating_add(width) <= self.maximum_width
                 }) {
                     if space_when_flat {
                         self.write_space();
@@ -348,9 +328,7 @@ impl Renderer<'_> {
                     self.write_newlines(1);
                 }
             }
-            BreakKind::Optional { space_when_flat }
-                if matches!(self.groups.last(), Some(GroupMode::Flat)) =>
-            {
+            BreakKind::Optional { space_when_flat } if matches!(self.groups.last(), Some(GroupMode::Flat)) => {
                 if space_when_flat {
                     self.write_space();
                 }
@@ -428,9 +406,7 @@ fn flat_width_until_break(elements: &[LayoutElement]) -> Option<usize> {
 
     for element in elements {
         match element {
-            LayoutElement::Text(text) | LayoutElement::Comment(text)
-                if text.contains(['\r', '\n']) =>
-            {
+            LayoutElement::Text(text) | LayoutElement::Comment(text) if text.contains(['\r', '\n']) => {
                 return None;
             }
             LayoutElement::Text(text) | LayoutElement::Comment(text) => {
@@ -459,9 +435,7 @@ fn flat_width(elements: &[LayoutElement]) -> Option<usize> {
 
     for (index, element) in elements.iter().enumerate() {
         match element {
-            LayoutElement::Text(text) | LayoutElement::Comment(text)
-                if text.contains(['\r', '\n']) =>
-            {
+            LayoutElement::Text(text) | LayoutElement::Comment(text) if text.contains(['\r', '\n']) => {
                 return None;
             }
             LayoutElement::Text(text) | LayoutElement::Comment(text) => {
@@ -476,9 +450,7 @@ fn flat_width(elements: &[LayoutElement]) -> Option<usize> {
             LayoutElement::Break(BreakKind::Fill { space_when_flat }) => {
                 width = width.saturating_add(usize::from(*space_when_flat));
             }
-            LayoutElement::Indent(_)
-            | LayoutElement::ContinuationStart
-            | LayoutElement::ContinuationEnd => {}
+            LayoutElement::Indent(_) | LayoutElement::ContinuationStart | LayoutElement::ContinuationEnd => {}
             LayoutElement::GroupStart => depth = depth.saturating_add(1),
             LayoutElement::GroupEnd if depth == 0 => {
                 let suffix = flat_width_until_break(&elements[index + 1..]).unwrap_or(0);
@@ -504,19 +476,13 @@ mod tests {
             LayoutElement::GroupStart,
             LayoutElement::Text("(".into()),
             LayoutElement::Indent(1),
-            LayoutElement::Break(BreakKind::Optional {
-                space_when_flat: false,
-            }),
+            LayoutElement::Break(BreakKind::Optional { space_when_flat: false }),
             LayoutElement::Text("first".into()),
             LayoutElement::Text(",".into()),
-            LayoutElement::Break(BreakKind::Optional {
-                space_when_flat: true,
-            }),
+            LayoutElement::Break(BreakKind::Optional { space_when_flat: true }),
             LayoutElement::Text("second".into()),
             LayoutElement::Indent(-1),
-            LayoutElement::Break(BreakKind::Optional {
-                space_when_flat: false,
-            }),
+            LayoutElement::Break(BreakKind::Optional { space_when_flat: false }),
             LayoutElement::Text(")".into()),
             LayoutElement::GroupEnd,
         ];

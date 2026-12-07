@@ -1,14 +1,12 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use bray_ir::{
-    MirBlockId, MirEdge, MirImmediateValue, MirOperand, MirOperationKind, MirPatternPredicate,
-    MirStorageId, MirStorageKind, MirTerminatorKind, MirUnit, MirValueId, MirValueOrigin,
-    reconstruct_with_edits,
+    MirBlockId, MirEdge, MirImmediateValue, MirOperand, MirOperationKind, MirPatternPredicate, MirStorageId,
+    MirStorageKind, MirTerminatorKind, MirUnit, MirValueId, MirValueOrigin, reconstruct_with_edits,
 };
 use bray_mir_construction::MirConstructionCapability;
 use bray_symbols::{
-    BorrowKind, ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind,
-    SemanticValueStore,
+    BorrowKind, ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind, SemanticValueStore,
 };
 
 use super::super::ConcreteMirContext;
@@ -55,10 +53,7 @@ pub fn simplify_concrete_mir<C: ConcreteMirContext>(
         let data = values.constant_term_data(resolved);
 
         let ConstantTermData::Value(value) = data else {
-            panic!(
-                "checked native OpenConstantTerm contract failed: {:?}",
-                resolved
-            );
+            panic!("checked native OpenConstantTerm contract failed: {:?}", resolved);
         };
 
         terms.insert(term, *value);
@@ -91,13 +86,8 @@ pub fn simplify_concrete_mir<C: ConcreteMirContext>(
         return Ok(unit.clone());
     }
 
-    let (rewritten, _) = reconstruct_with_edits(
-        MirConstructionCapability::obtain(),
-        unit,
-        &terminators,
-        &omitted,
-        &aliases,
-    )?;
+    let (rewritten, _) =
+        reconstruct_with_edits(MirConstructionCapability::obtain(), unit, &terminators, &omitted, &aliases)?;
 
     Ok(rewritten)
 }
@@ -170,13 +160,7 @@ impl<'a, C: ConcreteMirContext> ScalarAnalysis<'a, C> {
             values: context.semantic_values(),
             terms,
             states: vec![Scalar::Unknown; unit.values().len()],
-            blocks: vec![
-                BlockState {
-                    executable: false,
-                    queued: false,
-                };
-                unit.blocks().len()
-            ],
+            blocks: vec![BlockState { executable: false, queued: false }; unit.blocks().len()],
             users,
             pending: VecDeque::new(),
             allow_unknown_edges: false,
@@ -255,10 +239,7 @@ impl<'a, C: ConcreteMirContext> ScalarAnalysis<'a, C> {
 
             self.blocks[slot(block_id.slot())].queued = false;
 
-            let block = self
-                .unit
-                .block(block_id)
-                .expect("scheduled MIR block must exist");
+            let block = self.unit.block(block_id).expect("scheduled MIR block must exist");
 
             let local = self.evaluate_operations(block_id)?;
 
@@ -274,18 +255,12 @@ impl<'a, C: ConcreteMirContext> ScalarAnalysis<'a, C> {
         Ok(())
     }
 
-    fn evaluate_operations(
-        &mut self,
-        block_id: MirBlockId,
-    ) -> Result<BTreeMap<MirStorageId, Scalar>, C::Error> {
+    fn evaluate_operations(&mut self, block_id: MirBlockId) -> Result<BTreeMap<MirStorageId, Scalar>, C::Error> {
         let mut local = BTreeMap::new();
         let block = self.unit.block(block_id).expect("valid MIR block");
 
         for operation_id in block.operations() {
-            let operation = self
-                .unit
-                .operation(*operation_id)
-                .expect("valid MIR operation");
+            let operation = self.unit.operation(*operation_id).expect("valid MIR operation");
 
             let kind = operation.kind();
 
@@ -295,20 +270,11 @@ impl<'a, C: ConcreteMirContext> ScalarAnalysis<'a, C> {
                 }
             });
 
-            if let MirOperationKind::Store {
-                destination, value, ..
-            } = kind
-            {
+            if let MirOperationKind::Store { destination, value, .. } = kind {
                 if destination.projections().is_empty()
-                    && self
-                        .unit
-                        .storage(destination.storage())
-                        .is_some_and(|storage| {
-                            matches!(
-                                storage.kind(),
-                                MirStorageKind::Local | MirStorageKind::Temporary
-                            )
-                        })
+                    && self.unit.storage(destination.storage()).is_some_and(|storage| {
+                        matches!(storage.kind(), MirStorageKind::Local | MirStorageKind::Temporary)
+                    })
                 {
                     let mut invalidates = false;
 
@@ -341,9 +307,7 @@ impl<'a, C: ConcreteMirContext> ScalarAnalysis<'a, C> {
                 kind.for_each_operand(|operand| {
                     scalar_operands &= match operand {
                         MirOperand::Move(place) => reads_staged && self.staged_value(place).is_some(),
-                        MirOperand::Copy(_) => {
-                            !matches!(self.operand(operand, &local), Scalar::Overdefined)
-                        }
+                        MirOperand::Copy(_) => !matches!(self.operand(operand, &local), Scalar::Overdefined),
                         _ => true,
                     };
                 });
@@ -372,11 +336,7 @@ impl<'a, C: ConcreteMirContext> ScalarAnalysis<'a, C> {
         Ok(local)
     }
 
-    pub(super) fn operand(
-        &self,
-        operand: &MirOperand,
-        local: &BTreeMap<MirStorageId, Scalar>,
-    ) -> Scalar {
+    pub(super) fn operand(&self, operand: &MirOperand, local: &BTreeMap<MirStorageId, Scalar>) -> Scalar {
         match operand {
             MirOperand::Value(value) => self.states[slot(value.slot())],
             MirOperand::Constant { value, .. } => Scalar::Constant(*value),
@@ -386,25 +346,13 @@ impl<'a, C: ConcreteMirContext> ScalarAnalysis<'a, C> {
                     .get(term)
                     .expect("concrete MIR term must resolve before scalar analysis"),
             ),
-            MirOperand::Immediate {
-                value: MirImmediateValue::Boolean(value),
-                ..
-            } => Scalar::Boolean(*value),
-            MirOperand::Immediate {
-                value: MirImmediateValue::NullableAbsent,
-                ..
-            } => Scalar::NullableAbsent,
-            MirOperand::Copy(place) if place.projections().is_empty() => {
-                match local.get(&place.storage()).copied() {
-                    Some(
-                        value @ (Scalar::Boolean(_) | Scalar::Constant(_) | Scalar::NullableAbsent),
-                    ) => value,
-                    _ => Scalar::Overdefined,
-                }
-            }
-            MirOperand::Immediate { .. } | MirOperand::Copy(_) | MirOperand::Move(_) => {
-                Scalar::Overdefined
-            }
+            MirOperand::Immediate { value: MirImmediateValue::Boolean(value), .. } => Scalar::Boolean(*value),
+            MirOperand::Immediate { value: MirImmediateValue::NullableAbsent, .. } => Scalar::NullableAbsent,
+            MirOperand::Copy(place) if place.projections().is_empty() => match local.get(&place.storage()).copied() {
+                Some(value @ (Scalar::Boolean(_) | Scalar::Constant(_) | Scalar::NullableAbsent)) => value,
+                _ => Scalar::Overdefined,
+            },
+            MirOperand::Immediate { .. } | MirOperand::Copy(_) | MirOperand::Move(_) => Scalar::Overdefined,
         }
     }
 
@@ -435,13 +383,18 @@ impl<'a, C: ConcreteMirContext> ScalarAnalysis<'a, C> {
     /// The value a lowered call stored once into an unprojected temporary.
     fn staged_value(&self, place: &bray_ir::MirPlace) -> Option<MirValueId> {
         if !place.projections().is_empty()
-            || !self.unit.storage(place.storage()).is_some_and(|storage| matches!(storage.kind(), MirStorageKind::Temporary))
+            || !self
+                .unit
+                .storage(place.storage())
+                .is_some_and(|storage| matches!(storage.kind(), MirStorageKind::Temporary))
         {
             return None;
         }
 
         let mut stores = self.unit.operations().iter().filter_map(|operation| match operation.kind() {
-            MirOperationKind::Store { destination, value, .. } if destination.storage() == place.storage() => Some(value),
+            MirOperationKind::Store { destination, value, .. } if destination.storage() == place.storage() => {
+                Some(value)
+            }
             _ => None,
         });
 
@@ -451,11 +404,7 @@ impl<'a, C: ConcreteMirContext> ScalarAnalysis<'a, C> {
         }
     }
 
-    pub(super) fn nullable_operand(
-        &self,
-        operand: &MirOperand,
-        local: &BTreeMap<MirStorageId, Scalar>,
-    ) -> Scalar {
+    pub(super) fn nullable_operand(&self, operand: &MirOperand, local: &BTreeMap<MirStorageId, Scalar>) -> Scalar {
         if let MirOperand::Move(place) = operand
             && let Some(value) = self.staged_value(place)
         {
@@ -463,22 +412,12 @@ impl<'a, C: ConcreteMirContext> ScalarAnalysis<'a, C> {
         }
 
         if let MirOperand::Value(value) = operand
-            && let MirValueOrigin::Operation(operation) =
-                self.unit.value(*value).expect("valid MIR value").origin()
-            && let MirOperationKind::Borrow {
-                kind: BorrowKind::Shared,
-                place,
-            } = self
-                .unit
-                .operation(operation)
-                .expect("valid MIR operation")
-                .kind()
+            && let MirValueOrigin::Operation(operation) = self.unit.value(*value).expect("valid MIR value").origin()
+            && let MirOperationKind::Borrow { kind: BorrowKind::Shared, place } =
+                self.unit.operation(operation).expect("valid MIR operation").kind()
             && place.projections().is_empty()
         {
-            let state = local
-                .get(&place.storage())
-                .copied()
-                .unwrap_or(Scalar::Overdefined);
+            let state = local.get(&place.storage()).copied().unwrap_or(Scalar::Overdefined);
 
             if self.nullable_present(state).is_some() {
                 return state;
@@ -494,11 +433,7 @@ impl<'a, C: ConcreteMirContext> ScalarAnalysis<'a, C> {
         local: &BTreeMap<MirStorageId, Scalar>,
     ) -> Result<Decision, C::Error> {
         let result = match terminator {
-            MirTerminatorKind::Branch {
-                condition,
-                then_edge,
-                else_edge,
-            } => {
+            MirTerminatorKind::Branch { condition, then_edge, else_edge } => {
                 let state = self.operand(condition, local);
 
                 match self.boolean(state) {
@@ -507,12 +442,7 @@ impl<'a, C: ConcreteMirContext> ScalarAnalysis<'a, C> {
                     None => self.unresolved_decision(state),
                 }
             }
-            MirTerminatorKind::PatternBranch {
-                subject,
-                predicate,
-                matched,
-                unmatched,
-            } => {
+            MirTerminatorKind::PatternBranch { subject, predicate, matched, unmatched } => {
                 let state = self.operand(subject, local);
 
                 let known = match predicate {
@@ -529,10 +459,7 @@ impl<'a, C: ConcreteMirContext> ScalarAnalysis<'a, C> {
                         let data = self.values.constant_term_data(term);
 
                         let bray_symbols::ConstantTermData::Value(value) = data else {
-                            panic!(
-                                "checked native OpenConstantTerm contract failed: {:?}",
-                                term
-                            );
+                            panic!("checked native OpenConstantTerm contract failed: {:?}", term);
                         };
 
                         self.equals_constant(state, *value)
@@ -546,11 +473,7 @@ impl<'a, C: ConcreteMirContext> ScalarAnalysis<'a, C> {
                     None => self.unresolved_decision(state),
                 }
             }
-            MirTerminatorKind::Switch {
-                discriminant,
-                cases,
-                otherwise,
-            } => {
+            MirTerminatorKind::Switch { discriminant, cases, otherwise } => {
                 let state = self.operand(discriminant, local);
 
                 if let Some(case) = cases
@@ -558,12 +481,10 @@ impl<'a, C: ConcreteMirContext> ScalarAnalysis<'a, C> {
                     .find(|case| self.equals_constant(state, case.value()) == Some(true))
                 {
                     Decision::Known(case.edge().clone())
-                } else if matches!(
-                    state,
-                    Scalar::Constant(_) | Scalar::Boolean(_) | Scalar::NullableAbsent
-                ) && cases
-                    .iter()
-                    .all(|case| self.equals_constant(state, case.value()) == Some(false))
+                } else if matches!(state, Scalar::Constant(_) | Scalar::Boolean(_) | Scalar::NullableAbsent)
+                    && cases
+                        .iter()
+                        .all(|case| self.equals_constant(state, case.value()) == Some(false))
                 {
                     Decision::Known(otherwise.clone())
                 } else {
@@ -604,10 +525,9 @@ impl<'a, C: ConcreteMirContext> ScalarAnalysis<'a, C> {
             .arguments()
             .iter()
             .map(|argument| match argument {
-                MirOperand::Move(place) if place.projections().is_empty() => local
-                    .get(&place.storage())
-                    .copied()
-                    .unwrap_or(Scalar::Overdefined),
+                MirOperand::Move(place) if place.projections().is_empty() => {
+                    local.get(&place.storage()).copied().unwrap_or(Scalar::Overdefined)
+                }
                 _ => self.operand(argument, local),
             })
             .collect::<Vec<_>>();
@@ -615,11 +535,7 @@ impl<'a, C: ConcreteMirContext> ScalarAnalysis<'a, C> {
         self.enter_successor(edge.target(), Some(&arguments));
     }
 
-    fn enter_all_edges(
-        &mut self,
-        terminator: &MirTerminatorKind,
-        local: &BTreeMap<MirStorageId, Scalar>,
-    ) {
+    fn enter_all_edges(&mut self, terminator: &MirTerminatorKind, local: &BTreeMap<MirStorageId, Scalar>) {
         let mut explicit = BTreeMap::<MirBlockId, usize>::new();
 
         // A clone lets the existing exhaustive edge walker expose argument-bearing edges.
@@ -649,11 +565,7 @@ impl<'a, C: ConcreteMirContext> ScalarAnalysis<'a, C> {
 
         self.blocks[slot].executable = true;
 
-        let parameters = self
-            .unit
-            .block(target)
-            .expect("valid MIR successor")
-            .parameters();
+        let parameters = self.unit.block(target).expect("valid MIR successor").parameters();
 
         for (index, parameter) in parameters.iter().enumerate() {
             let incoming = arguments

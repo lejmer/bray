@@ -49,17 +49,15 @@ impl CleanupIncidentMetadata {
 
 impl CleanupIncident {
     pub(crate) fn new(metadata: CleanupIncidentMetadata, payload: crate::RuntimePanic) -> Self {
-        Self {
-            metadata,
-            payload: Some(payload),
-        }
+        Self { metadata, payload: Some(payload) }
     }
 
     pub(crate) fn dispose(&mut self) -> bray_runtime_abi::NativeRuntimeStatus {
-        self.payload.take().map_or(
-            bray_runtime_abi::NativeRuntimeStatus::SUCCESS,
-            |mut report| report.consume(false),
-        )
+        self.payload
+            .take()
+            .map_or(bray_runtime_abi::NativeRuntimeStatus::SUCCESS, |mut report| {
+                report.consume(false)
+            })
     }
 
     /// Returns the deterministic encounter ordinal.
@@ -148,9 +146,7 @@ struct CleanupDrain<'a>(Option<&'a Mutex<CleanupReportState>>);
 impl Drop for CleanupDrain<'_> {
     fn drop(&mut self) {
         if let Some(state) = self.0 {
-            let mut state = state
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut state = state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 
             crate::report_provider::bray_runtime_report_sink_finish(&mut state);
         }
@@ -183,23 +179,11 @@ impl CleanupReportSink {
 
         let mut records = bray_runtime_abi::NativeReportRecords { head, tail, count };
 
-        let mut state = self
-            .state
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 
-        let mut metadata = CleanupIncidentMetadata {
-            ordinal: 0,
-            producer,
-            origin,
-        }
-        .into_native();
+        let mut metadata = CleanupIncidentMetadata { ordinal: 0, producer, origin }.into_native();
 
-        crate::report_provider::bray_runtime_report_sink_transfer(
-            &mut state,
-            &mut records,
-            &mut metadata,
-        );
+        crate::report_provider::bray_runtime_report_sink_transfer(&mut state, &mut records, &mut metadata);
     }
 
     /// Reports and removes every incident in transfer order.
@@ -209,10 +193,7 @@ impl CleanupReportSink {
     /// If a callback unwinds, the remaining detached incidents are released.
     pub fn drain(&self, mut report: impl FnMut(CleanupIncident)) {
         {
-            let mut state = self
-                .state
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 
             if crate::report_provider::bray_runtime_report_sink_begin(&mut state) == 0 {
                 return;
@@ -223,16 +204,11 @@ impl CleanupReportSink {
 
         loop {
             let mut incidents = {
-                let mut state = self
-                    .state
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                let mut state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 
                 let mut batch = bray_runtime_abi::NativeReportRecords::default();
 
-                if crate::report_provider::bray_runtime_report_sink_take(&mut state, &mut batch)
-                    == 0
-                {
+                if crate::report_provider::bray_runtime_report_sink_take(&mut state, &mut batch) == 0 {
                     drain.0 = None;
                     return;
                 }
@@ -275,9 +251,7 @@ pub fn finish_product_shutdown<T, R, E>(
 mod tests {
     use std::cell::RefCell;
 
-    use super::{
-        CleanupIncidentOrigin, CleanupIncidentProducer, CleanupReportSink, finish_product_shutdown,
-    };
+    use super::{CleanupIncidentOrigin, CleanupIncidentProducer, CleanupReportSink, finish_product_shutdown};
     use crate::RunOutcome;
 
     #[test]
@@ -302,8 +276,7 @@ mod tests {
             bray_runtime_model::ProtectedFrameStateId::new(1),
         );
 
-        let mut admitted = OutgoingRecords::admit(4)
-            .expect("fixture outgoing records must admit the supplied values");
+        let mut admitted = OutgoingRecords::admit(4).expect("fixture outgoing records must admit the supplied values");
 
         let denied = crate::outgoing::tests::reject_admission();
         let mut first = RuntimePanic::new(Payload(1), &mut admitted);
@@ -311,21 +284,11 @@ mod tests {
         first.push_suppressed(Box::new(Payload(2)), &mut admitted);
         first.push_suppressed(Box::new(Payload(3)), &mut admitted);
 
-        sink.transfer(
-            CleanupIncidentProducer::SynchronousRoot,
-            origin,
-            first,
-            &mut admitted,
-        );
+        sink.transfer(CleanupIncidentProducer::SynchronousRoot, origin, first, &mut admitted);
 
         let second = RuntimePanic::new(Payload(4), &mut admitted);
 
-        sink.transfer(
-            CleanupIncidentProducer::SynchronousRoot,
-            origin,
-            second,
-            &mut admitted,
-        );
+        sink.transfer(CleanupIncidentProducer::SynchronousRoot, origin, second, &mut admitted);
 
         assert!(OutgoingRecords::admit(1).is_err());
 
@@ -345,7 +308,11 @@ mod tests {
                     .as_ref()
                     .expect("fixture `sink` call must succeed")
                     .suppressed_count(),
-                if ordinal == 0 { 2 } else { 0 }
+                if ordinal == 0 {
+                    2
+                } else {
+                    0
+                }
             );
 
             ordinal += 1;
@@ -372,24 +339,14 @@ mod tests {
 
         let first = crate::RuntimePanic::new("first", &mut first_admitted);
 
-        reports.transfer(
-            CleanupIncidentProducer::SynchronousRoot,
-            origin,
-            first,
-            &mut first_admitted,
-        );
+        reports.transfer(CleanupIncidentProducer::SynchronousRoot, origin, first, &mut first_admitted);
 
         let mut second_admitted = crate::outgoing::OutgoingRecords::admit(1)
             .expect("fixture outgoing records must admit the supplied values");
 
         let second = crate::RuntimePanic::new("second", &mut second_admitted);
 
-        reports.transfer(
-            CleanupIncidentProducer::SynchronousRoot,
-            origin,
-            second,
-            &mut second_admitted,
-        );
+        reports.transfer(CleanupIncidentProducer::SynchronousRoot, origin, second, &mut second_admitted);
 
         let events = RefCell::new(Vec::new());
 

@@ -5,9 +5,7 @@ use bray_diagnostics::DiagnosticLabelStyle;
 use bray_messages::{DiagnosticRenderer, RenderedDiagnostic, RenderedDiagnosticNote};
 use bray_source::{LineColumn, LineIndex, SourceLocation, SourceOrigin, SourceSnapshot};
 
-use crate::output::{
-    color_frame_text, color_note_heading, color_severity_label, path_to_output_string,
-};
+use crate::output::{color_frame_text, color_note_heading, color_severity_label, path_to_output_string};
 
 use super::super::source_map::ResolvedSourceSpan;
 const SOURCE_FRAME_MAX_COLUMNS: usize = 88;
@@ -32,33 +30,20 @@ pub(super) fn write_source_frame(
         format_location_range(resolved.location)
     )?;
 
-    writeln!(
-        writer,
-        "{}",
-        color_frame_text(&blank_gutter(gutter_width, '|'))
-    )?;
+    writeln!(writer, "{}", color_frame_text(&blank_gutter(gutter_width, '|')))?;
 
     for line in lines {
         match line {
             FrameLine::Source(line) => {
                 write_source_line(line, gutter_width, viewport, writer)?;
 
-                write_marker_line(
-                    line,
-                    gutter_width,
-                    viewport,
-                    resolved.location,
-                    diagnostic,
-                    writer,
-                )?;
+                write_marker_line(line, gutter_width, viewport, resolved.location, diagnostic, writer)?;
             }
             FrameLine::Omitted => {
                 writeln!(
                     writer,
                     "{}",
-                    color_frame_text(&format!(
-                        "{SOURCE_FRAME_OMISSION:>gutter_width$} | {SOURCE_FRAME_OMISSION}"
-                    ))
+                    color_frame_text(&format!("{SOURCE_FRAME_OMISSION:>gutter_width$} | {SOURCE_FRAME_OMISSION}"))
                 )?;
             }
         }
@@ -75,11 +60,7 @@ fn write_source_line(
 ) -> io::Result<()> {
     let rendered = clipped_text(line.text, viewport);
 
-    write!(
-        writer,
-        "{}",
-        color_frame_text(&format!("{:>gutter_width$} | ", line.number))
-    )?;
+    write!(writer, "{}", color_frame_text(&format!("{:>gutter_width$} | ", line.number)))?;
 
     writeln!(writer, "{rendered}")
 }
@@ -104,18 +85,10 @@ fn write_marker_line(
         return Ok(());
     }
 
-    write!(
-        writer,
-        "{}",
-        color_frame_text(&format!("{:>gutter_width$} | ", ""))
-    )?;
+    write!(writer, "{}", color_frame_text(&format!("{:>gutter_width$} | ", "")))?;
 
     if let Some(marker) = marker {
-        write!(
-            writer,
-            "{}",
-            color_severity_label(diagnostic.severity(), &marker)
-        )?;
+        write!(writer, "{}", color_severity_label(diagnostic.severity(), &marker))?;
 
         if label.is_some() {
             write!(writer, " ")?;
@@ -136,11 +109,7 @@ fn write_frame_notes(
     writer: &mut impl Write,
 ) -> io::Result<()> {
     for note in notes {
-        write!(
-            writer,
-            "{}",
-            color_frame_text(&format!("{:>gutter_width$} > ", ""))
-        )?;
+        write!(writer, "{}", color_frame_text(&format!("{:>gutter_width$} > ", "")))?;
 
         writeln!(
             writer,
@@ -170,19 +139,11 @@ fn frame_lines<'source>(
     let tail_count = SOURCE_FRAME_MAX_LINES.saturating_sub(head_count);
     let tail_start = end_line.saturating_add(1).saturating_sub(tail_count);
 
-    let mut lines = source_lines(
-        snapshot,
-        line_index,
-        start_line..start_line.saturating_add(head_count),
-    );
+    let mut lines = source_lines(snapshot, line_index, start_line..start_line.saturating_add(head_count));
 
     lines.push(FrameLine::Omitted);
 
-    lines.extend(source_lines(
-        snapshot,
-        line_index,
-        tail_start..end_line.saturating_add(1),
-    ));
+    lines.extend(source_lines(snapshot, line_index, tail_start..end_line.saturating_add(1)));
 
     lines
 }
@@ -310,11 +271,7 @@ fn byte_index_for_char(text: &str, char_index: usize) -> usize {
     }
 }
 
-fn marker_line(
-    line: SourceFrameLine<'_>,
-    viewport: TextFrameViewport,
-    location: SourceLocation<'_>,
-) -> Option<String> {
+fn marker_line(line: SourceFrameLine<'_>, viewport: TextFrameViewport, location: SourceLocation<'_>) -> Option<String> {
     let marker_range = marker_range(line, location)?;
     let visible_range = viewport.start_column..viewport.end_column();
 
@@ -345,11 +302,7 @@ fn marker_range(line: SourceFrameLine<'_>, location: SourceLocation<'_>) -> Opti
         return Some(start..start.saturating_add(1));
     }
 
-    let content_start = line
-        .text
-        .chars()
-        .take_while(|ch| ch.is_whitespace())
-        .count();
+    let content_start = line.text.chars().take_while(|ch| ch.is_whitespace()).count();
 
     let content_end = line.text.trim_end().chars().count();
     let start_line = location.start().line();
@@ -362,9 +315,7 @@ fn marker_range(line: SourceFrameLine<'_>, location: SourceLocation<'_>) -> Opti
     };
 
     let end = if line.number == end_line {
-        zero_based_column(location.end())
-            .saturating_add(1)
-            .min(content_end)
+        zero_based_column(location.end()).saturating_add(1).min(content_end)
     } else {
         content_end
     };
@@ -455,11 +406,7 @@ impl<'source> FrameLine<'source> {
     }
 }
 
-fn viewport_start_column(
-    max_line_len: usize,
-    marker_range: Range<usize>,
-    focus_column: usize,
-) -> usize {
+fn viewport_start_column(max_line_len: usize, marker_range: Range<usize>, focus_column: usize) -> usize {
     let max_start = max_line_len.saturating_sub(SOURCE_FRAME_MAX_COLUMNS);
     let marker_width = marker_range.end.saturating_sub(marker_range.start);
 
@@ -467,7 +414,5 @@ fn viewport_start_column(
         return marker_range.start.saturating_sub(4).min(max_start);
     }
 
-    focus_column
-        .saturating_sub(SOURCE_FRAME_MAX_COLUMNS / 3)
-        .min(max_start)
+    focus_column.saturating_sub(SOURCE_FRAME_MAX_COLUMNS / 3).min(max_start)
 }

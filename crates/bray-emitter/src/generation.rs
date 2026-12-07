@@ -94,12 +94,7 @@ impl PublishedProductGeneration {
     pub fn artifact_path(&self, id: &ArtifactId) -> Option<PathBuf> {
         let artifact = self.artifacts.artifact(id)?;
 
-        let OutputSink::ManagedFilesystem {
-            root,
-            artifact: relative,
-            ..
-        } = artifact.sink()
-        else {
+        let OutputSink::ManagedFilesystem { root, artifact: relative, .. } = artifact.sink() else {
             return None;
         };
 
@@ -114,10 +109,7 @@ impl PublishedProductGeneration {
     pub fn published_artifact_path(&self, id: &ArtifactId) -> Option<PathBuf> {
         let artifact = self.artifacts.artifact(id)?;
 
-        let OutputSink::ManagedFilesystem {
-            root, published, ..
-        } = artifact.sink()
-        else {
+        let OutputSink::ManagedFilesystem { root, published, .. } = artifact.sink() else {
             return None;
         };
 

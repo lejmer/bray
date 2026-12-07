@@ -1,27 +1,25 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundBlockItem, BoundExpression, BoundExpressionId, BoundPatternId,
-    BoundPatternTarget, BoundReferenceTarget, BoundWalkControl, BoundWalkEvent, BoundWalkOutcome,
-    CheckedExpressionTypes, CheckedPatterns, CheckedSemanticSelections, walk_bound_unit_view,
+    AnyBoundNodeId, BoundBlockItem, BoundExpression, BoundExpressionId, BoundPatternId, BoundPatternTarget,
+    BoundReferenceTarget, BoundWalkControl, BoundWalkEvent, BoundWalkOutcome, CheckedExpressionTypes, CheckedPatterns,
+    CheckedSemanticSelections, walk_bound_unit_view,
 };
 use bray_checker::{
-    CheckerOutcome, CheckerUnitView, ConstantEvaluationInput, ConstantEvaluator,
-    ConstantReferenceResolution, DefaultConstantEvaluator, DefaultPatternChecker,
-    GuardConstantEvidence, PatternCheckInput, PatternChecker, PatternConstantEvidence,
+    CheckerOutcome, CheckerUnitView, ConstantEvaluationInput, ConstantEvaluator, ConstantReferenceResolution,
+    DefaultConstantEvaluator, DefaultPatternChecker, GuardConstantEvidence, PatternCheckInput, PatternChecker,
+    PatternConstantEvidence,
 };
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
-    AnyLocalSymbolId, AnySymbolId, ConstantTermData, ConstantTermId, ConstantValueId,
-    ConstantValueKind, LocalConstantSymbolId, TypeId,
+    AnyLocalSymbolId, AnySymbolId, ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind,
+    LocalConstantSymbolId, TypeId,
 };
 
 use super::Compilation;
 use super::checker::CompilationCheckerContext;
 use super::constant::{CompilationConstantCallResolver, collect_constant_references_from};
-use crate::compilation::{
-    SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation,
-};
+use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
@@ -45,15 +43,9 @@ impl Compilation {
                 BoundPatternTarget::Surface(symbol) => {
                     self.surface_pattern_constant(symbol, cancellation, &mut diagnostics)?
                 }
-                BoundPatternTarget::Local(AnyLocalSymbolId::Constant(local)) => self
-                    .local_pattern_constant(
-                        request,
-                        types,
-                        selections,
-                        local,
-                        &mut local_constants,
-                        cancellation,
-                    )?,
+                BoundPatternTarget::Local(AnyLocalSymbolId::Constant(local)) => {
+                    self.local_pattern_constant(request, types, selections, local, &mut local_constants, cancellation)?
+                }
                 BoundPatternTarget::Local(_) => None,
             };
 
@@ -66,34 +58,20 @@ impl Compilation {
         }
 
         if !sites.guards.is_empty() {
-            self.evaluate_local_constants(
-                request,
-                types,
-                selections,
-                &mut local_constants,
-                cancellation,
-            )?;
+            self.evaluate_local_constants(request, types, selections, &mut local_constants, cancellation)?;
         }
 
         for guard in sites.guards {
             cancellation.check()?;
 
-            if let Some(value) = self.evaluate_closed_expression(
-                request,
-                types,
-                selections,
-                guard,
-                &mut local_constants,
-                cancellation,
-            )? {
+            if let Some(value) =
+                self.evaluate_closed_expression(request, types, selections, guard, &mut local_constants, cancellation)?
+            {
                 guards.push(GuardConstantEvidence::new(guard, value));
             }
         }
 
-        Ok((
-            local_constants.patterns.with_constant_guards(guards),
-            diagnostics,
-        ))
+        Ok((local_constants.patterns.with_constant_guards(guards), diagnostics))
     }
 
     fn surface_pattern_constant(
@@ -102,17 +80,13 @@ impl Compilation {
         cancellation: &CancellationToken,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<(TypeId, ConstantTermId)>, FactQueryError> {
-        let Some((ty, resolution)) =
-            self.resolve_surface_constant(symbol, cancellation, diagnostics)?
-        else {
+        let Some((ty, resolution)) = self.resolve_surface_constant(symbol, cancellation, diagnostics)? else {
             return Ok(None);
         };
 
         let term = match resolution {
             ConstantReferenceResolution::Value(value) => self.constant_value_term(value)?,
-            ConstantReferenceResolution::Evaluated(result) => {
-                self.constant_value_term(result.value())?
-            }
+            ConstantReferenceResolution::Evaluated(result) => self.constant_value_term(result.value())?,
             ConstantReferenceResolution::Term(term) => term,
             ConstantReferenceResolution::Cycle { .. } | ConstantReferenceResolution::Invalid => {
                 return Ok(None);
@@ -131,14 +105,7 @@ impl Compilation {
         constants: &mut LocalPatternConstants,
         cancellation: &CancellationToken,
     ) -> Result<Option<(TypeId, ConstantTermId)>, FactQueryError> {
-        self.evaluate_local_constants_through(
-            request,
-            types,
-            selections,
-            local,
-            constants,
-            cancellation,
-        )?;
+        self.evaluate_local_constants_through(request, types, selections, local, constants, cancellation)?;
 
         Ok(constants.values.get(&local).copied())
     }
@@ -151,22 +118,11 @@ impl Compilation {
         constants: &mut LocalPatternConstants,
         cancellation: &CancellationToken,
     ) -> Result<(), FactQueryError> {
-        let Some(last) = constants
-            .initializers
-            .last_key_value()
-            .map(|(local, _)| *local)
-        else {
+        let Some(last) = constants.initializers.last_key_value().map(|(local, _)| *local) else {
             return Ok(());
         };
 
-        self.evaluate_local_constants_through(
-            request,
-            types,
-            selections,
-            last,
-            constants,
-            cancellation,
-        )
+        self.evaluate_local_constants_through(request, types, selections, last, constants, cancellation)
     }
 
     fn evaluate_local_constants_through(
@@ -186,32 +142,21 @@ impl Compilation {
             .collect::<Vec<_>>();
 
         for (local, initializer) in pending {
-            let Some(value) = self.evaluate_closed_expression(
-                request,
-                types,
-                selections,
-                initializer,
-                constants,
-                cancellation,
-            )?
+            let Some(value) =
+                self.evaluate_closed_expression(request, types, selections, initializer, constants, cancellation)?
             else {
                 continue;
             };
 
             let data = self.semantic_value_store()?.constant_value_data(value);
 
-            constants
-                .values
-                .insert(local, (data.ty(), self.constant_value_term(value)?));
+            constants.values.insert(local, (data.ty(), self.constant_value_term(value)?));
         }
 
         Ok(())
     }
 
-    fn constant_value_term(
-        &self,
-        value: ConstantValueId,
-    ) -> Result<ConstantTermId, FactQueryError> {
+    fn constant_value_term(&self, value: ConstantValueId) -> Result<ConstantTermId, FactQueryError> {
         self.semantic_value_store()?
             .intern_constant_term(ConstantTermData::Value(value))
             .map_err(FactQueryError::SemanticValueStore)
@@ -228,11 +173,8 @@ impl Compilation {
     ) -> Result<Option<ConstantValueId>, FactQueryError> {
         let mut dependency_diagnostics = DiagnosticBag::new();
 
-        let references = collect_constant_references_from(
-            request.unit(),
-            selections,
-            expression,
-            |reference, target, instance| {
+        let references =
+            collect_constant_references_from(request.unit(), selections, expression, |reference, target, instance| {
                 if let Some(instance) = instance {
                     return self.resolve_constant_term_reference(
                         instance,
@@ -267,18 +209,14 @@ impl Compilation {
                     return Ok(ConstantReferenceResolution::Term(term));
                 }
 
-                let Some((_, resolution)) = self.resolve_surface_constant(
-                    symbol,
-                    cancellation,
-                    &mut dependency_diagnostics,
-                )?
+                let Some((_, resolution)) =
+                    self.resolve_surface_constant(symbol, cancellation, &mut dependency_diagnostics)?
                 else {
                     return Ok(ConstantReferenceResolution::Invalid);
                 };
 
                 Ok(resolution)
-            },
-        )?;
+            })?;
 
         if dependency_diagnostics.has_errors() {
             return Ok(None);
@@ -346,10 +284,7 @@ struct LocalPatternConstants {
 }
 
 impl LocalPatternConstants {
-    fn new(
-        initializers: BTreeMap<LocalConstantSymbolId, BoundExpressionId>,
-        patterns: PatternCheckInput,
-    ) -> Self {
+    fn new(initializers: BTreeMap<LocalConstantSymbolId, BoundExpressionId>, patterns: PatternCheckInput) -> Self {
         Self {
             initializers,
             values: BTreeMap::new(),
@@ -387,8 +322,7 @@ fn collect_constant_sites(
                 }
             }
             AnyBoundNodeId::Expression(expression) => {
-                let Some(BoundExpression::Match(matched)) = request.view().expression(expression)
-                else {
+                let Some(BoundExpression::Match(matched)) = request.view().expression(expression) else {
                     return BoundWalkControl::Continue;
                 };
 
@@ -418,11 +352,7 @@ fn collect_constant_sites(
     });
 
     match outcome {
-        BoundWalkOutcome::Completed => Ok(ConstantPatternSites {
-            patterns,
-            guards,
-            local_constants,
-        }),
+        BoundWalkOutcome::Completed => Ok(ConstantPatternSites { patterns, guards, local_constants }),
         BoundWalkOutcome::MissingNode(node) => Err(SemanticQueryFailure::contract(
             SemanticQueryContext::Unit(request.unit().key().clone()),
             SemanticQueryViolation::MissingBoundNode(node),

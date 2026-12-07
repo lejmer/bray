@@ -22,10 +22,8 @@ pub struct NativeProductPlan {
     pub(super) mappings: Arc<[CodegenMappings]>,
     pub(super) static_instances: Arc<[bray_codegen::CodegenStaticInstanceKey]>,
     pub(super) product_host: Option<bray_codegen::CodegenProductHostMapping>,
-    pub(super) native_lanes: BTreeMap<
-        bray_codegen::CodegenInstanceKey,
-        &'static [bray_runtime_interface::ExecutionLaneRequirement],
-    >,
+    pub(super) native_lanes:
+        BTreeMap<bray_codegen::CodegenInstanceKey, &'static [bray_runtime_interface::ExecutionLaneRequirement]>,
     pub(super) native_statics: Arc<[bray_native_artifact::NativeStatic]>,
     pub(super) selected_native: Arc<[super::reuse::SelectedNativePayload]>,
 }
@@ -66,13 +64,8 @@ impl NativeProductPlan {
     }
 
     /// Appends host-selected search paths to this product's native link inputs.
-    pub fn with_additional_link_search_paths(
-        mut self,
-        search_paths: impl IntoIterator<Item = LinkSearchPath>,
-    ) -> Self {
-        self.link = self
-            .link
-            .map(|link| link.with_additional_search_paths(search_paths));
+    pub fn with_additional_link_search_paths(mut self, search_paths: impl IntoIterator<Item = LinkSearchPath>) -> Self {
+        self.link = self.link.map(|link| link.with_additional_search_paths(search_paths));
 
         self
     }
@@ -85,9 +78,7 @@ impl NativeProductPlan {
         &self.mappings
     }
 
-    pub(in crate::compilation) fn selected_native_units(
-        &self,
-    ) -> &[super::reuse::SelectedNativePayload] {
+    pub(in crate::compilation) fn selected_native_units(&self) -> &[super::reuse::SelectedNativePayload] {
         &self.selected_native
     }
 
@@ -109,9 +100,7 @@ impl NativeProductPlan {
     }
 
     /// Returns public definitions and lifecycle records preserved during product optimization.
-    pub fn preservation_roots(
-        &self,
-    ) -> impl Iterator<Item = &bray_runtime_interface::BinarySymbolName> {
+    pub fn preservation_roots(&self) -> impl Iterator<Item = &bray_runtime_interface::BinarySymbolName> {
         product_preservation_roots(&self.mappings, self.product_host.as_ref())
     }
 
@@ -144,28 +133,18 @@ pub(super) fn product_preservation_roots<'plan>(
         std::iter::once(host.descriptor_symbol())
             .chain(host.requires_control().then(|| host.control_symbol()))
             .filter(|_| host.is_final_image())
-            .chain(
-                host.statics()
-                    .iter()
-                    .map(bray_codegen::CodegenProductHostStatic::host_symbol),
-            )
+            .chain(host.statics().iter().map(bray_codegen::CodegenProductHostStatic::host_symbol))
     });
 
-    definitions
-        .chain(native_entries)
-        .chain(native_data)
-        .chain(lifecycle)
+    definitions.chain(native_entries).chain(native_data).chain(lifecycle)
 }
 
 pub(super) fn product_native_exports(
     mappings: &[CodegenMappings],
 ) -> impl Iterator<Item = &bray_runtime_interface::BinarySymbolName> {
-    let functions = mappings.iter().flat_map(|mappings| {
-        mappings
-            .symbols()
-            .iter()
-            .filter(|symbol| symbol.defines_in(mappings.unit()))
-    });
+    let functions = mappings
+        .iter()
+        .flat_map(|mappings| mappings.symbols().iter().filter(|symbol| symbol.defines_in(mappings.unit())));
 
     let entries = functions
         .clone()

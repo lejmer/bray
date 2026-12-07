@@ -69,41 +69,25 @@ impl MirSourceAnchor {
         span: SourceSpan,
         version: SourceVersion,
     ) -> Self {
-        Self::ImportedSource {
-            owner,
-            namespace,
-            span,
-            version,
-        }
+        Self::ImportedSource { owner, namespace, span, version }
     }
 
     pub(crate) fn belongs_to(&self, owner: &MirSourceOrigin) -> bool {
         match (self, owner) {
-            (
-                Self::CompilerProvidedCallable(anchor),
-                MirSourceOrigin::CompilerProvidedCallable(owner),
-            ) => anchor == owner,
-            (Self::CompilerProvidedCallable(_), _)
-            | (_, MirSourceOrigin::CompilerProvidedCallable(_)) => false,
+            (Self::CompilerProvidedCallable(anchor), MirSourceOrigin::CompilerProvidedCallable(owner)) => {
+                anchor == owner
+            }
+            (Self::CompilerProvidedCallable(_), _) | (_, MirSourceOrigin::CompilerProvidedCallable(_)) => false,
             (Self::Source(anchor), MirSourceOrigin::Source(owner)) => {
                 let anchor = anchor.source_anchor();
 
                 anchor.syntax().source_id() == owner.syntax().source_id()
                     && anchor.source_version() == owner.source_version()
             }
-            (Self::ExecutableHost(anchor), MirSourceOrigin::ExecutableHost(owner)) => {
-                anchor == owner
-            }
-            (Self::GeneratedHelper(anchor), MirSourceOrigin::GeneratedHelper(owner)) => {
-                anchor == owner
-            }
-            (Self::ImportedExecutable(anchor), MirSourceOrigin::ImportedExecutable(owner)) => {
-                anchor == owner
-            }
-            (
-                Self::ImportedSource { owner: anchor, .. },
-                MirSourceOrigin::ImportedExecutable(owner),
-            ) => anchor == owner,
+            (Self::ExecutableHost(anchor), MirSourceOrigin::ExecutableHost(owner)) => anchor == owner,
+            (Self::GeneratedHelper(anchor), MirSourceOrigin::GeneratedHelper(owner)) => anchor == owner,
+            (Self::ImportedExecutable(anchor), MirSourceOrigin::ImportedExecutable(owner)) => anchor == owner,
+            (Self::ImportedSource { owner: anchor, .. }, MirSourceOrigin::ImportedExecutable(owner)) => anchor == owner,
             (Self::Source(_), MirSourceOrigin::ExecutableHost(_))
             | (Self::Source(_), MirSourceOrigin::GeneratedHelper(_))
             | (Self::Source(_), MirSourceOrigin::ImportedExecutable(_))

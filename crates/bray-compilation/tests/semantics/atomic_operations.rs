@@ -1,6 +1,5 @@
 use crate::test_support::{
-    compilation, compilation_with_target_operations, source_callable_body_key,
-    source_function_body_key,
+    compilation, compilation_with_target_operations, source_callable_body_key, source_function_body_key,
 };
 use bray_bound_tree::CheckedMemoryOperationKind;
 use bray_compilation::Compilation;
@@ -27,10 +26,7 @@ func main()
 
     assert_eq!(operations.value().operations().len(), 1);
 
-    assert_goal_state_diagnostic_kind(
-        operations.diagnostics(),
-        DiagnosticKind::CheckingInvalidAtomicMemoryOrder,
-    );
+    assert_goal_state_diagnostic_kind(operations.diagnostics(), DiagnosticKind::CheckingInvalidAtomicMemoryOrder);
 }
 
 #[test]
@@ -50,11 +46,7 @@ func initialize<T>(pos value: T) -> core.atomic.Atomic<T>
         .memory_operations(source_function_body_key(&compilation, "initialize"))
         .unwrap_or_else(|error| panic!("open generic atomic operation must publish: {error:?}"));
 
-    assert!(
-        operations.diagnostics().is_empty(),
-        "{:#?}",
-        operations.diagnostics()
-    );
+    assert!(operations.diagnostics().is_empty(), "{:#?}", operations.diagnostics());
 
     assert_eq!(operations.value().operations().len(), 1);
 
@@ -133,20 +125,13 @@ func main()
         .memory_operations(source_callable_body_key(&compilation))
         .unwrap_or_else(|error| panic!("transparent atomic operations must publish: {error:?}"));
 
-    assert!(
-        operations.diagnostics().is_empty(),
-        "{:#?}",
-        operations.diagnostics()
-    );
+    assert!(operations.diagnostics().is_empty(), "{:#?}", operations.diagnostics());
 
     assert_eq!(operations.value().operations().len(), 2);
 
     assert!(matches!(
         operations.value().operations()[1].kind(),
-        CheckedMemoryOperationKind::AtomicFetch {
-            kind: bray_bound_tree::AtomicFetchKind::Add,
-            ..
-        }
+        CheckedMemoryOperationKind::AtomicFetch { kind: bray_bound_tree::AtomicFetchKind::Add, .. }
     ));
 }
 
@@ -168,20 +153,13 @@ func main()
         .memory_operations(source_callable_body_key(&compilation))
         .unwrap_or_else(|error| panic!("target-sized atomic operations must publish: {error:?}"));
 
-    assert!(
-        operations.diagnostics().is_empty(),
-        "{:#?}",
-        operations.diagnostics()
-    );
+    assert!(operations.diagnostics().is_empty(), "{:#?}", operations.diagnostics());
 
     assert_eq!(operations.value().operations().len(), 2);
 
     assert!(matches!(
         operations.value().operations()[1].kind(),
-        CheckedMemoryOperationKind::AtomicFetch {
-            kind: bray_bound_tree::AtomicFetchKind::Add,
-            ..
-        }
+        CheckedMemoryOperationKind::AtomicFetch { kind: bray_bound_tree::AtomicFetchKind::Add, .. }
     ));
 }
 
@@ -212,11 +190,7 @@ func main()
         .memory_operations(source_callable_body_key(&compilation))
         .unwrap_or_else(|error| panic!("plain-storage atomic operations must publish: {error:?}"));
 
-    assert!(
-        operations.diagnostics().is_empty(),
-        "{:#?}",
-        operations.diagnostics()
-    );
+    assert!(operations.diagnostics().is_empty(), "{:#?}", operations.diagnostics());
 
     assert_eq!(operations.value().operations().len(), 3);
 }

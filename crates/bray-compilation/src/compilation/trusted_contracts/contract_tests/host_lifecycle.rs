@@ -1,6 +1,6 @@
-use bray_diagnostics::{DiagnosticKind};
-use crate::test_support::{source_function_body_key};
-use super::fixtures::{production_host_compilation};
+use super::fixtures::production_host_compilation;
+use crate::test_support::source_function_body_key;
+use bray_diagnostics::DiagnosticKind;
 
 #[test]
 #[ignore = "tier:proof"]
@@ -33,34 +33,62 @@ fn production_retained_exit_execution_contracts_are_verified() {
 #[test]
 #[ignore = "tier:proof"]
 fn native_exit_authority_is_required_by_actual_production_operations() {
-    super::fixtures::assert_production_probes(&[
-        ("probe_explicit_scope", Some(DiagnosticKind::CheckingTrustedObligationNotProven)),
-        ("probe_admitted_scope", None),
-        ("probe_fabricated_scope", Some(DiagnosticKind::CheckingTrustedObligationNotProven)),
-        ("probe_copied_scope", Some(DiagnosticKind::CheckingTrustedObligationNotProven)),
-        ("probe_native_scope_without_entry", Some(DiagnosticKind::CheckingTrustedObligationNotProven)),
-        ("probe_attachment_leave", Some(DiagnosticKind::CheckingTrustedObligationNotProven)),
-        ("probe_attachment_enter", Some(DiagnosticKind::CheckingTrustedObligationNotProven)),
-        ("probe_acquire_attachment", Some(DiagnosticKind::CheckingTrustedObligationNotProven)),
-        ("probe_mark_main", Some(DiagnosticKind::CheckingTrustedObligationNotProven)),
-        ("probe_bridge_install", Some(DiagnosticKind::CheckingTrustedObligationNotProven)),
-        ("probe_bridge_current", Some(DiagnosticKind::CheckingTrustedObligationNotProven)),
-        ("probe_fabricated_owner", Some(DiagnosticKind::CheckingTrustedObligationNotProven)),
-        ("probe_thread_storage_exit", Some(DiagnosticKind::CheckingTrustedObligationNotProven)),
-        ("probe_finish_native_attachment", Some(DiagnosticKind::CheckingTrustedObligationNotProven)),
-    ], &[
-        ("probe_explicit_scope", "let unadmitted"),
-        ("probe_copied_scope", "finish_attachment(&fake)"),
-        ("probe_acquire_attachment", "attachment.acquire()"),
-        ("probe_native_scope_without_entry", "native_exit_scope(std.memory.null"),
-        ("probe_attachment_leave", "thread_attachment_leave()"),
-        ("probe_attachment_enter", "thread_attachment_enter()"),
-        ("probe_mark_main", "thread_attachment_mark_main()"),
-        ("probe_bridge_install", "entry.bridge.install("),
-        ("probe_bridge_current", "entry.bridge.current()"),
-        ("probe_thread_storage_exit", "thread_storage_exit(std.memory.null"),
-        ("probe_finish_native_attachment", "finish_native_attachment(std.memory.null"),
-    ], super::fixtures::check_probe_storage);
+    super::fixtures::assert_production_probes(
+        &[
+            ("probe_explicit_scope", Some(DiagnosticKind::CheckingTrustedObligationNotProven)),
+            ("probe_admitted_scope", None),
+            (
+                "probe_fabricated_scope",
+                Some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            ),
+            ("probe_copied_scope", Some(DiagnosticKind::CheckingTrustedObligationNotProven)),
+            (
+                "probe_native_scope_without_entry",
+                Some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            ),
+            (
+                "probe_attachment_leave",
+                Some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            ),
+            (
+                "probe_attachment_enter",
+                Some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            ),
+            (
+                "probe_acquire_attachment",
+                Some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            ),
+            ("probe_mark_main", Some(DiagnosticKind::CheckingTrustedObligationNotProven)),
+            ("probe_bridge_install", Some(DiagnosticKind::CheckingTrustedObligationNotProven)),
+            ("probe_bridge_current", Some(DiagnosticKind::CheckingTrustedObligationNotProven)),
+            (
+                "probe_fabricated_owner",
+                Some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            ),
+            (
+                "probe_thread_storage_exit",
+                Some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            ),
+            (
+                "probe_finish_native_attachment",
+                Some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            ),
+        ],
+        &[
+            ("probe_explicit_scope", "let unadmitted"),
+            ("probe_copied_scope", "finish_attachment(&fake)"),
+            ("probe_acquire_attachment", "attachment.acquire()"),
+            ("probe_native_scope_without_entry", "native_exit_scope(std.memory.null"),
+            ("probe_attachment_leave", "thread_attachment_leave()"),
+            ("probe_attachment_enter", "thread_attachment_enter()"),
+            ("probe_mark_main", "thread_attachment_mark_main()"),
+            ("probe_bridge_install", "entry.bridge.install("),
+            ("probe_bridge_current", "entry.bridge.current()"),
+            ("probe_thread_storage_exit", "thread_storage_exit(std.memory.null"),
+            ("probe_finish_native_attachment", "finish_native_attachment(std.memory.null"),
+        ],
+        super::fixtures::check_probe_storage,
+    );
 }
 
 #[test]
@@ -138,12 +166,7 @@ fn production_lease_destructor_checks_and_remains_total() {
 
     assert!(!proof.diagnostics().has_errors(), "{proof:#?}");
 
-    assert!(
-        proof
-            .value()
-            .properties
-            .contains(&bray_symbols::ExecutionProperty::Total)
-    );
+    assert!(proof.value().properties.contains(&bray_symbols::ExecutionProperty::Total));
 }
 
 #[test]
@@ -167,9 +190,7 @@ fn production_selected_exit_destructor_checks_its_mandatory_cleanup() {
         })
         .expect("actual selected exit destructor must exist");
 
-    let checked = compilation
-        .lowered_unit(key)
-        .expect("fixture callable must lower successfully");
+    let checked = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
 
     assert!(!checked.diagnostics().has_errors(), "{checked:#?}");
 }
@@ -177,13 +198,26 @@ fn production_selected_exit_destructor_checks_its_mandatory_cleanup() {
 #[test]
 #[ignore = "tier:proof"]
 fn production_retirement_owner_preserves_its_frozen_row_and_lock() {
-    super::fixtures::assert_production_probes(&[
-        ("probe_retirement_move", None),
-        ("probe_retirement_frozen_host", None),
-        ("probe_retirement_storage_loss", Some(DiagnosticKind::CheckingTrustedObligationNotProven)),
-        ("probe_retirement_identity_write", Some(DiagnosticKind::CheckingMissingMutationAuthority)),
-        ("probe_retirement_lease_write", Some(DiagnosticKind::CheckingMissingMutationAuthority)),
-    ], &[], super::fixtures::check_probe_storage);
+    super::fixtures::assert_production_probes(
+        &[
+            ("probe_retirement_move", None),
+            ("probe_retirement_frozen_host", None),
+            (
+                "probe_retirement_storage_loss",
+                Some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            ),
+            (
+                "probe_retirement_identity_write",
+                Some(DiagnosticKind::CheckingMissingMutationAuthority),
+            ),
+            (
+                "probe_retirement_lease_write",
+                Some(DiagnosticKind::CheckingMissingMutationAuthority),
+            ),
+        ],
+        &[],
+        super::fixtures::check_probe_storage,
+    );
 }
 
 #[test]
@@ -238,10 +272,7 @@ fn catastrophic_abort_skips_lease_cleanup_without_continuing() {
             .lowered_unit(source_function_body_key(&compilation, &format!("guarded_{name}")))
             .expect("target termination must retain its checked result");
 
-        assert!(
-            !checked.diagnostics().has_errors(),
-            "{operation}: {checked:#?}"
-        );
+        assert!(!checked.diagnostics().has_errors(), "{operation}: {checked:#?}");
 
         let key = source_function_body_key(&compilation, &format!("terminal_{name}"));
 
@@ -249,17 +280,10 @@ fn catastrophic_abort_skips_lease_cleanup_without_continuing() {
             .storage_flow(key)
             .expect("terminal operation must publish reached cleanup");
 
-        assert!(
-            !checked.diagnostics().has_errors(),
-            "{operation}: {checked:#?}"
-        );
+        assert!(!checked.diagnostics().has_errors(), "{operation}: {checked:#?}");
 
         assert_eq!(
-            checked
-                .value()
-                .exits()
-                .iter()
-                .any(|exit| exit.has_cleanup()),
+            checked.value().exits().iter().any(|exit| exit.has_cleanup()),
             cleans_up,
             "{operation}: {checked:#?}"
         );
@@ -283,12 +307,7 @@ fn catastrophic_abort_skips_lease_cleanup_without_continuing() {
         .execution_properties(source_function_body_key(&compilation, "production_probe"))
         .expect("reachable abort must retain its execution result");
 
-    assert!(
-        !checked
-            .value()
-            .properties
-            .contains(&bray_symbols::ExecutionProperty::Total)
-    );
+    assert!(!checked.value().properties.contains(&bray_symbols::ExecutionProperty::Total));
 
     bray_testing::assert_goal_state_diagnostic_kind(
         checked.diagnostics(),
@@ -299,21 +318,25 @@ fn catastrophic_abort_skips_lease_cleanup_without_continuing() {
 #[test]
 #[ignore = "tier:proof"]
 fn production_shutdown_owner_uses_ordinary_completion_rules() {
-    super::fixtures::assert_production_probes(&[
-        ("probe_shutdown_pending", Some(DiagnosticKind::CheckingUnresolvedFinalization)),
-        ("probe_shutdown_completed", None),
-        ("probe_shutdown_attempt", Some(DiagnosticKind::CheckingUnresolvedFinalization)),
-        ("probe_shutdown_fallback", None),
-        ("probe_shutdown_panic", None),
-        ("probe_shutdown_optional", Some(DiagnosticKind::CheckingUnresolvedFinalization)),
-        ("probe_shutdown_result", Some(DiagnosticKind::CheckingUnresolvedFinalization)),
-    ], &[], |compilation, key| {
-        let checked = compilation
-            .completed_unit_cleanup(&key, &crate::CancellationToken::new())
-            .expect("production shutdown probe reaches cleanup completion");
+    super::fixtures::assert_production_probes(
+        &[
+            ("probe_shutdown_pending", Some(DiagnosticKind::CheckingUnresolvedFinalization)),
+            ("probe_shutdown_completed", None),
+            ("probe_shutdown_attempt", Some(DiagnosticKind::CheckingUnresolvedFinalization)),
+            ("probe_shutdown_fallback", None),
+            ("probe_shutdown_panic", None),
+            ("probe_shutdown_optional", Some(DiagnosticKind::CheckingUnresolvedFinalization)),
+            ("probe_shutdown_result", Some(DiagnosticKind::CheckingUnresolvedFinalization)),
+        ],
+        &[],
+        |compilation, key| {
+            let checked = compilation
+                .completed_unit_cleanup(&key, &crate::CancellationToken::new())
+                .expect("production shutdown probe reaches cleanup completion");
 
-        checked.result().diagnostics().clone()
-    });
+            checked.result().diagnostics().clone()
+        },
+    );
 }
 
 #[test]
@@ -350,14 +373,8 @@ fn owned_exit_witnesses_move_into_their_consuming_operation() {
 #[ignore = "tier:proof"]
 fn cleanup_registration_requires_the_prepared_owner_and_exact_slot_lease() {
     for (body, valid) in [
-        (
-            "return store_attachment_cleanup(lease, selected, owner);",
-            true,
-        ),
-        (
-            "return store_attachment_cleanup(other, selected, owner);",
-            false,
-        ),
+        ("return store_attachment_cleanup(lease, selected, owner);", true),
+        ("return store_attachment_cleanup(other, selected, owner);", false),
         (
             r"let copied: AttachmentSelection =
                 {
@@ -403,11 +420,7 @@ fn cleanup_registration_requires_the_prepared_owner_and_exact_slot_lease() {
 
         let checked = crate::test_support::source_function_lowering(&compilation, "production_probe");
 
-        assert_eq!(
-            !checked.diagnostics().has_errors(),
-            valid,
-            "{body}: {checked:#?}"
-        );
+        assert_eq!(!checked.diagnostics().has_errors(), valid, "{body}: {checked:#?}");
 
         if !valid {
             bray_testing::assert_goal_state_diagnostic_kind(

@@ -2,8 +2,8 @@ use std::io::ErrorKind;
 use std::path::PathBuf;
 
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticDocumentParseKind, DiagnosticId, DiagnosticIoErrorKind,
-    DiagnosticKind, DiagnosticProjectManifestField, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticDocumentParseKind, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind,
+    DiagnosticProjectManifestField, SeverityKind,
 };
 use bray_symbols::{PackageIdentity, ProductIdentity};
 use bray_target::{TargetIdentity, TargetPropertyKind};
@@ -189,14 +189,10 @@ impl ProjectManifestProblem {
     /// Returns the exact stable category of this validation failure.
     pub const fn kind(&self) -> ProjectManifestProblemKind {
         match self.violation {
-            ProjectManifestViolation::UnsupportedFormat { .. } => {
-                ProjectManifestProblemKind::UnsupportedFormat
-            }
+            ProjectManifestViolation::UnsupportedFormat { .. } => ProjectManifestProblemKind::UnsupportedFormat,
             ProjectManifestViolation::InvalidPath { .. } => ProjectManifestProblemKind::InvalidPath,
             ProjectManifestViolation::InvalidName { .. } => ProjectManifestProblemKind::InvalidName,
-            ProjectManifestViolation::InvalidPackageVersion { .. } => {
-                ProjectManifestProblemKind::InvalidPackageVersion
-            }
+            ProjectManifestViolation::InvalidPackageVersion { .. } => ProjectManifestProblemKind::InvalidPackageVersion,
             ProjectManifestViolation::MissingWorkspacePackageVersion { .. } => {
                 ProjectManifestProblemKind::MissingWorkspacePackageVersion
             }
@@ -209,24 +205,12 @@ impl ProjectManifestProblem {
             ProjectManifestViolation::StandardLibraryRootPackageRequired { .. } => {
                 ProjectManifestProblemKind::StandardLibraryRootPackageRequired
             }
-            ProjectManifestViolation::MissingSelection { .. } => {
-                ProjectManifestProblemKind::MissingSelection
-            }
-            ProjectManifestViolation::DuplicateSelection { .. } => {
-                ProjectManifestProblemKind::DuplicateSelection
-            }
-            ProjectManifestViolation::MissingRootPackage { .. } => {
-                ProjectManifestProblemKind::MissingRootPackage
-            }
-            ProjectManifestViolation::UndeclaredFeature { .. } => {
-                ProjectManifestProblemKind::UndeclaredFeature
-            }
-            ProjectManifestViolation::UnknownSourceRoot { .. } => {
-                ProjectManifestProblemKind::UnknownSourceRoot
-            }
-            ProjectManifestViolation::UnknownTarget { .. } => {
-                ProjectManifestProblemKind::UnknownTarget
-            }
+            ProjectManifestViolation::MissingSelection { .. } => ProjectManifestProblemKind::MissingSelection,
+            ProjectManifestViolation::DuplicateSelection { .. } => ProjectManifestProblemKind::DuplicateSelection,
+            ProjectManifestViolation::MissingRootPackage { .. } => ProjectManifestProblemKind::MissingRootPackage,
+            ProjectManifestViolation::UndeclaredFeature { .. } => ProjectManifestProblemKind::UndeclaredFeature,
+            ProjectManifestViolation::UnknownSourceRoot { .. } => ProjectManifestProblemKind::UnknownSourceRoot,
+            ProjectManifestViolation::UnknownTarget { .. } => ProjectManifestProblemKind::UnknownTarget,
             ProjectManifestViolation::UnknownTargetPredicateProperty { .. } => {
                 ProjectManifestProblemKind::UnknownTargetPredicateProperty
             }
@@ -248,19 +232,11 @@ impl ProjectManifestProblem {
             ProjectManifestViolation::TestedLibraryOnNonTestProduct { .. } => {
                 ProjectManifestProblemKind::TestedLibraryOnNonTestProduct
             }
-            ProjectManifestViolation::InvalidSourceRoot { .. } => {
-                ProjectManifestProblemKind::InvalidSourceRoot
-            }
-            ProjectManifestViolation::SourceSymlink { .. } => {
-                ProjectManifestProblemKind::SourceSymlink
-            }
-            ProjectManifestViolation::NonUtf8SourcePath { .. } => {
-                ProjectManifestProblemKind::NonUtf8SourcePath
-            }
+            ProjectManifestViolation::InvalidSourceRoot { .. } => ProjectManifestProblemKind::InvalidSourceRoot,
+            ProjectManifestViolation::SourceSymlink { .. } => ProjectManifestProblemKind::SourceSymlink,
+            ProjectManifestViolation::NonUtf8SourcePath { .. } => ProjectManifestProblemKind::NonUtf8SourcePath,
             ProjectManifestViolation::DependencyCyclePackage { .. }
-            | ProjectManifestViolation::DependencyCycleProduct { .. } => {
-                ProjectManifestProblemKind::DependencyCycle
-            }
+            | ProjectManifestViolation::DependencyCycleProduct { .. } => ProjectManifestProblemKind::DependencyCycle,
         }
     }
 }
@@ -318,25 +294,11 @@ impl ProjectLoadError {
         actual: u64,
         supported: u64,
     ) -> Self {
-        Self::manifest_problem(
-            path,
-            ProjectManifestViolation::UnsupportedFormat {
-                field,
-                actual,
-                supported,
-            },
-        )
+        Self::manifest_problem(path, ProjectManifestViolation::UnsupportedFormat { field, actual, supported })
     }
 
-    pub(crate) fn invalid_path(
-        manifest: PathBuf,
-        field: DiagnosticProjectManifestField,
-        path: PathBuf,
-    ) -> Self {
-        Self::manifest_problem(
-            manifest,
-            ProjectManifestViolation::InvalidPath { field, path },
-        )
+    pub(crate) fn invalid_path(manifest: PathBuf, field: DiagnosticProjectManifestField, path: PathBuf) -> Self {
+        Self::manifest_problem(manifest, ProjectManifestViolation::InvalidPath { field, path })
     }
 
     pub(crate) fn invalid_name(
@@ -344,13 +306,7 @@ impl ProjectLoadError {
         field: DiagnosticProjectManifestField,
         value: bray_diagnostics::DiagnosticSnippet,
     ) -> Self {
-        Self::manifest_problem(
-            path,
-            ProjectManifestViolation::InvalidName {
-                field,
-                value,
-            },
-        )
+        Self::manifest_problem(path, ProjectManifestViolation::InvalidName { field, value })
     }
 
     pub(crate) fn invalid_package_version(
@@ -358,23 +314,11 @@ impl ProjectLoadError {
         field: DiagnosticProjectManifestField,
         value: bray_diagnostics::DiagnosticSnippet,
     ) -> Self {
-        Self::manifest_problem(
-            path,
-            ProjectManifestViolation::InvalidPackageVersion {
-                field,
-                value,
-            },
-        )
+        Self::manifest_problem(path, ProjectManifestViolation::InvalidPackageVersion { field, value })
     }
 
-    pub(crate) fn missing_workspace_package_version(
-        path: PathBuf,
-        field: DiagnosticProjectManifestField,
-    ) -> Self {
-        Self::manifest_problem(
-            path,
-            ProjectManifestViolation::MissingWorkspacePackageVersion { field },
-        )
+    pub(crate) fn missing_workspace_package_version(path: PathBuf, field: DiagnosticProjectManifestField) -> Self {
+        Self::manifest_problem(path, ProjectManifestViolation::MissingWorkspacePackageVersion { field })
     }
 
     pub(crate) fn reserved_package_identity(
@@ -382,13 +326,7 @@ impl ProjectLoadError {
         field: DiagnosticProjectManifestField,
         identity: bray_diagnostics::DiagnosticSnippet,
     ) -> Self {
-        Self::manifest_problem(
-            path,
-            ProjectManifestViolation::ReservedPackageIdentity {
-                field,
-                identity,
-            },
-        )
+        Self::manifest_problem(path, ProjectManifestViolation::ReservedPackageIdentity { field, identity })
     }
 
     pub(crate) fn standard_library_package_identity_required(
@@ -398,10 +336,7 @@ impl ProjectLoadError {
     ) -> Self {
         Self::manifest_problem(
             path,
-            ProjectManifestViolation::StandardLibraryPackageIdentityRequired {
-                field,
-                identity,
-            },
+            ProjectManifestViolation::StandardLibraryPackageIdentityRequired { field, identity },
         )
     }
 
@@ -412,10 +347,7 @@ impl ProjectLoadError {
     ) -> Self {
         Self::manifest_problem(
             path,
-            ProjectManifestViolation::StandardLibraryRootPackageRequired {
-                field,
-                identity,
-            },
+            ProjectManifestViolation::StandardLibraryRootPackageRequired { field, identity },
         )
     }
 
@@ -428,19 +360,10 @@ impl ProjectLoadError {
         field: DiagnosticProjectManifestField,
         value: bray_diagnostics::DiagnosticSnippet,
     ) -> Self {
-        Self::manifest_problem(
-            path,
-            ProjectManifestViolation::DuplicateSelection {
-                field,
-                value,
-            },
-        )
+        Self::manifest_problem(path, ProjectManifestViolation::DuplicateSelection { field, value })
     }
 
-    pub(crate) fn missing_root_package(
-        path: PathBuf,
-        field: DiagnosticProjectManifestField,
-    ) -> Self {
+    pub(crate) fn missing_root_package(path: PathBuf, field: DiagnosticProjectManifestField) -> Self {
         Self::manifest_problem(path, ProjectManifestViolation::MissingRootPackage { field })
     }
 
@@ -449,13 +372,7 @@ impl ProjectLoadError {
         field: DiagnosticProjectManifestField,
         feature: bray_diagnostics::DiagnosticSnippet,
     ) -> Self {
-        Self::manifest_problem(
-            path,
-            ProjectManifestViolation::UndeclaredFeature {
-                field,
-                feature,
-            },
-        )
+        Self::manifest_problem(path, ProjectManifestViolation::UndeclaredFeature { field, feature })
     }
 
     pub(crate) fn unknown_source_root(
@@ -463,13 +380,7 @@ impl ProjectLoadError {
         field: DiagnosticProjectManifestField,
         root: bray_diagnostics::DiagnosticSnippet,
     ) -> Self {
-        Self::manifest_problem(
-            path,
-            ProjectManifestViolation::UnknownSourceRoot {
-                field,
-                root,
-            },
-        )
+        Self::manifest_problem(path, ProjectManifestViolation::UnknownSourceRoot { field, root })
     }
 
     pub(crate) fn unknown_target(
@@ -477,13 +388,7 @@ impl ProjectLoadError {
         field: DiagnosticProjectManifestField,
         target: bray_diagnostics::DiagnosticSnippet,
     ) -> Self {
-        Self::manifest_problem(
-            path,
-            ProjectManifestViolation::UnknownTarget {
-                field,
-                target,
-            },
-        )
+        Self::manifest_problem(path, ProjectManifestViolation::UnknownTarget { field, target })
     }
 
     pub(crate) fn unknown_target_predicate_property(
@@ -493,10 +398,7 @@ impl ProjectLoadError {
     ) -> Self {
         Self::manifest_problem(
             path,
-            ProjectManifestViolation::UnknownTargetPredicateProperty {
-                field,
-                property,
-            },
+            ProjectManifestViolation::UnknownTargetPredicateProperty { field, property },
         )
     }
 
@@ -509,12 +411,7 @@ impl ProjectLoadError {
     ) -> Self {
         Self::manifest_problem(
             path,
-            ProjectManifestViolation::TargetPredicateValueKindMismatch {
-                field,
-                property,
-                expected,
-                actual,
-            },
+            ProjectManifestViolation::TargetPredicateValueKindMismatch { field, property, expected, actual },
         )
     }
 
@@ -523,10 +420,7 @@ impl ProjectLoadError {
         field: DiagnosticProjectManifestField,
         package: PackageIdentity,
     ) -> Self {
-        Self::manifest_problem(
-            path,
-            ProjectManifestViolation::UnknownDependencyPackage { field, package },
-        )
+        Self::manifest_problem(path, ProjectManifestViolation::UnknownDependencyPackage { field, package })
     }
 
     pub(crate) fn unknown_dependency_product(
@@ -534,10 +428,7 @@ impl ProjectLoadError {
         field: DiagnosticProjectManifestField,
         product: ProductIdentity,
     ) -> Self {
-        Self::manifest_problem(
-            path,
-            ProjectManifestViolation::UnknownDependencyProduct { field, product },
-        )
+        Self::manifest_problem(path, ProjectManifestViolation::UnknownDependencyProduct { field, product })
     }
 
     pub(crate) fn dependency_product_not_library(
@@ -545,10 +436,7 @@ impl ProjectLoadError {
         field: DiagnosticProjectManifestField,
         product: ProductIdentity,
     ) -> Self {
-        Self::manifest_problem(
-            path,
-            ProjectManifestViolation::DependencyProductNotLibrary { field, product },
-        )
+        Self::manifest_problem(path, ProjectManifestViolation::DependencyProductNotLibrary { field, product })
     }
 
     pub(crate) fn dependency_target_unavailable(
@@ -559,11 +447,7 @@ impl ProjectLoadError {
     ) -> Self {
         Self::manifest_problem(
             path,
-            ProjectManifestViolation::DependencyTargetUnavailable {
-                field,
-                product,
-                target,
-            },
+            ProjectManifestViolation::DependencyTargetUnavailable { field, product, target },
         )
     }
 
@@ -572,35 +456,15 @@ impl ProjectLoadError {
         field: DiagnosticProjectManifestField,
         product: bray_diagnostics::DiagnosticSnippet,
     ) -> Self {
-        Self::manifest_problem(
-            path,
-            ProjectManifestViolation::TestedLibraryOnNonTestProduct {
-                field,
-                product,
-            },
-        )
+        Self::manifest_problem(path, ProjectManifestViolation::TestedLibraryOnNonTestProduct { field, product })
     }
 
-    pub(crate) fn invalid_source_root(
-        manifest: PathBuf,
-        field: DiagnosticProjectManifestField,
-        path: PathBuf,
-    ) -> Self {
-        Self::manifest_problem(
-            manifest,
-            ProjectManifestViolation::InvalidSourceRoot { field, path },
-        )
+    pub(crate) fn invalid_source_root(manifest: PathBuf, field: DiagnosticProjectManifestField, path: PathBuf) -> Self {
+        Self::manifest_problem(manifest, ProjectManifestViolation::InvalidSourceRoot { field, path })
     }
 
-    pub(crate) fn source_symlink(
-        manifest: PathBuf,
-        field: DiagnosticProjectManifestField,
-        path: PathBuf,
-    ) -> Self {
-        Self::manifest_problem(
-            manifest,
-            ProjectManifestViolation::SourceSymlink { field, path },
-        )
+    pub(crate) fn source_symlink(manifest: PathBuf, field: DiagnosticProjectManifestField, path: PathBuf) -> Self {
+        Self::manifest_problem(manifest, ProjectManifestViolation::SourceSymlink { field, path })
     }
 
     pub(crate) fn non_utf8_source_path(
@@ -608,10 +472,7 @@ impl ProjectLoadError {
         field: DiagnosticProjectManifestField,
         path: PathBuf,
     ) -> Self {
-        Self::manifest_problem(
-            manifest,
-            ProjectManifestViolation::NonUtf8SourcePath { field, path },
-        )
+        Self::manifest_problem(manifest, ProjectManifestViolation::NonUtf8SourcePath { field, path })
     }
 
     pub(crate) fn dependency_cycle_package(
@@ -619,10 +480,7 @@ impl ProjectLoadError {
         field: DiagnosticProjectManifestField,
         package: PackageIdentity,
     ) -> Self {
-        Self::manifest_problem(
-            path,
-            ProjectManifestViolation::DependencyCyclePackage { field, package },
-        )
+        Self::manifest_problem(path, ProjectManifestViolation::DependencyCyclePackage { field, package })
     }
 
     pub(crate) fn dependency_cycle_product(
@@ -630,53 +488,31 @@ impl ProjectLoadError {
         field: DiagnosticProjectManifestField,
         product: ProductIdentity,
     ) -> Self {
-        Self::manifest_problem(
-            path,
-            ProjectManifestViolation::DependencyCycleProduct { field, product },
-        )
+        Self::manifest_problem(path, ProjectManifestViolation::DependencyCycleProduct { field, product })
     }
 
     /// Converts this project-boundary failure into a locale-neutral diagnostic.
     pub fn into_diagnostic(self, id: DiagnosticId) -> Diagnostic {
         match self {
-            Self::Generator {
-                path,
-                generator,
-                failure,
-            } => Diagnostic::new(
-                id,
-                DiagnosticKind::ProjectGeneratorFailed,
-                SeverityKind::Error,
-            )
-            .with_arg(DiagnosticArg::file_path(path))
-            .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(&generator)))
-            .with_arg(DiagnosticArg::project_generator_failure(failure)),
-            Self::ReadManifest { path, kind } => Diagnostic::new(
-                id,
-                DiagnosticKind::ProjectManifestReadFailed,
-                SeverityKind::Error,
-            )
-            .with_arg(DiagnosticArg::file_path(path))
-            .with_arg(DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::from(
-                kind,
-            ))),
-            Self::ParseManifest {
-                path,
-                kind,
-                line,
-                column,
-            } => Diagnostic::new(
-                id,
-                DiagnosticKind::ProjectManifestParseFailed,
-                SeverityKind::Error,
-            )
-            .with_arg(DiagnosticArg::file_path(path))
-            .with_arg(DiagnosticArg::document_parse_kind(kind))
-            .with_optional_arg(line.map(DiagnosticArg::document_line))
-            .with_optional_arg(column.map(DiagnosticArg::document_column)),
-            Self::InvalidManifest { path, problem } => {
-                invalid_manifest_diagnostic(id, path, problem)
+            Self::Generator { path, generator, failure } => {
+                Diagnostic::new(id, DiagnosticKind::ProjectGeneratorFailed, SeverityKind::Error)
+                    .with_arg(DiagnosticArg::file_path(path))
+                    .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(&generator)))
+                    .with_arg(DiagnosticArg::project_generator_failure(failure))
             }
+            Self::ReadManifest { path, kind } => {
+                Diagnostic::new(id, DiagnosticKind::ProjectManifestReadFailed, SeverityKind::Error)
+                    .with_arg(DiagnosticArg::file_path(path))
+                    .with_arg(DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::from(kind)))
+            }
+            Self::ParseManifest { path, kind, line, column } => {
+                Diagnostic::new(id, DiagnosticKind::ProjectManifestParseFailed, SeverityKind::Error)
+                    .with_arg(DiagnosticArg::file_path(path))
+                    .with_arg(DiagnosticArg::document_parse_kind(kind))
+                    .with_optional_arg(line.map(DiagnosticArg::document_line))
+                    .with_optional_arg(column.map(DiagnosticArg::document_column))
+            }
+            Self::InvalidManifest { path, problem } => invalid_manifest_diagnostic(id, path, problem),
         }
     }
 }

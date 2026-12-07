@@ -1,9 +1,12 @@
-use bray_diagnostics::{DiagnosticKind};
-use crate::test_support::{compilation};
+use crate::test_support::compilation;
+use bray_diagnostics::DiagnosticKind;
 
 #[test]
 fn ordinary_observers_supply_extents_to_trusted_memory_operations() {
-    for (observed, postcondition, valid) in [("count", "ensures(result == count)", true), ("1", "", false)] {
+    for (observed, postcondition, valid) in [
+        ("count", "ensures(result == count)", true),
+        ("1", "", false),
+    ] {
         let source = format!(
             r#"
                 trusted module app;

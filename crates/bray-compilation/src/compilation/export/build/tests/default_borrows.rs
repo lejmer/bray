@@ -213,11 +213,7 @@ fn runtime_default_storage_cannot_escape_source_or_imported_calls() {
 
     let provider = compilation(provider_source);
 
-    assert!(
-        !provider.check_diagnostics().has_errors(),
-        "{:?}",
-        provider.check_diagnostics()
-    );
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
     for (result, invocation, valid) in [
         ("&bool", "choose(first)", false),
@@ -299,10 +295,7 @@ fn runtime_default_storage_cannot_escape_source_or_imported_calls() {
         };
 
         let imported_body = body
-            .replace(
-                &format!("return {invocation};"),
-                &format!("return {imported_invocation};"),
-            )
+            .replace(&format!("return {invocation};"), &format!("return {imported_invocation};"))
             .replace("Flag", "example.package.api.Flag")
             .replace("Holder", "example.package.api.Holder")
             .replace("Wrapper", "example.package.api.Wrapper")
@@ -512,7 +505,8 @@ fn imported_runtime_default_keeps_its_borrowed_result_type() {
         panic!("the imported default promises a shared borrow: {result:?}");
     };
 
-    let boolean = consumer.available_compiler_known_symbols()
+    let boolean = consumer
+        .available_compiler_known_symbols()
         .representation_symbol::<bray_symbols::StructSymbolId>(bray_compiler_known::RepresentationRole::ScalarBool)
         .expect("the current target provides bool");
 
@@ -540,30 +534,15 @@ fn mutable_default_results_allow_field_writes() {
     let mut failures = Vec::new();
 
     for (body, mutable) in [
-        (
-            "func check(pos value: &mut Item) { value.value = false; }",
-            true,
-        ),
-        (
-            "func check(pos value: &mut Item) { direct(value).value = false; }",
-            true,
-        ),
-        (
-            "func check(pos value: &mut Item) { defaulted(value).value = false; }",
-            true,
-        ),
+        ("func check(pos value: &mut Item) { value.value = false; }", true),
+        ("func check(pos value: &mut Item) { direct(value).value = false; }", true),
+        ("func check(pos value: &mut Item) { defaulted(value).value = false; }", true),
         (
             "func check(pos values: &mut Values) { indexed(values, 0).value = false; }",
             true,
         ),
-        (
-            "func check(pos values: &mut Values) { values.item.clear(); }",
-            true,
-        ),
-        (
-            "func check(pos value: &mut Readonly) { value.value = false; }",
-            false,
-        ),
+        ("func check(pos values: &mut Values) { values.item.clear(); }", true),
+        ("func check(pos value: &mut Readonly) { value.value = false; }", false),
     ] {
         let source = compilation(&format!("module api;\n{declarations}\n{body}"));
 
@@ -575,10 +554,8 @@ fn mutable_default_results_allow_field_writes() {
             .replace("defaulted(", "example.package.api.defaulted(")
             .replace("indexed(", "example.package.api.indexed(");
 
-        let imported = execution_consumer(
-            &provider,
-            &format!("module app;\nusing example.package.api;\n{imported_body}"),
-        );
+        let imported =
+            execution_consumer(&provider, &format!("module app;\nusing example.package.api;\n{imported_body}"));
 
         for (kind, consumer) in [("source", &source), ("import", &imported)] {
             let diagnostics = consumer.check_diagnostics();
@@ -612,14 +589,9 @@ fn predicate_contracts_export_reborrowed_inputs() {
     "#,
     );
 
-    assert!(
-        !provider.check_diagnostics().has_errors(),
-        "{:?}",
-        provider.check_diagnostics()
-    );
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
     let bundle = export(&provider);
 
-    bray_package_interface::encode_package_interface(bundle)
-        .expect("reborrowed contract must encode");
+    bray_package_interface::encode_package_interface(bundle).expect("reborrowed contract must encode");
 }

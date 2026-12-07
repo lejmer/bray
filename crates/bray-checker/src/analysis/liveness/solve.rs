@@ -1,18 +1,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    BoundDependencySubject, BoundExecutionSite, LastUse, LiveAcrossScope, LiveAcrossSuspension,
-    Liveness, StorageAccessId, StoragePlan,
+    BoundDependencySubject, BoundExecutionSite, LastUse, LiveAcrossScope, LiveAcrossSuspension, Liveness,
+    StorageAccessId, StoragePlan,
 };
 use bray_symbols::CallableSignatureQuery;
 
-use crate::analysis::fixed_point::{
-    FixedPointDomain, FixedPointOutcome, FixedPointResult, solve_fixed_point,
-};
+use crate::analysis::fixed_point::{FixedPointDomain, FixedPointOutcome, FixedPointResult, solve_fixed_point};
 use crate::analysis::id::AnalysisEdgeId;
 use crate::analysis::model::{
-    AnalysisBlock, AnalysisEdgeKind, AnalysisOperation, AnalysisOperationKind,
-    AnalysisScopeExitPhase, ControlFlowGraph,
+    AnalysisBlock, AnalysisEdgeKind, AnalysisOperation, AnalysisOperationKind, AnalysisScopeExitPhase, ControlFlowGraph,
 };
 use crate::analysis::reachability::ReachabilityResult;
 use crate::{CheckerOutcome, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView};
@@ -61,12 +58,7 @@ where
             let (edge_lifetime_ends, edge_future_accesses) =
                 collect_edge_lifetime_ends(graph, reachability, effects, &domain, &result);
 
-            CheckerOutcome::without_diagnostics((
-            liveness,
-            edge_lifetime_ends,
-            future_accesses,
-            edge_future_accesses,
-        ))
+            CheckerOutcome::without_diagnostics((liveness, edge_lifetime_ends, future_accesses, edge_future_accesses))
         }
         Err(error) => {
             panic!(
@@ -102,16 +94,9 @@ fn block_transfer(
     let mut transfer = SetTransfer::default();
 
     for id in block.operations().iter().rev() {
-        let operation = graph
-            .operation(*id)
-            .expect("liveness block retains its operation");
+        let operation = graph.operation(*id).expect("liveness block retains its operation");
 
-        transfer_operation(
-            &mut transfer.generated,
-            operation,
-            effects,
-            &effects.universe,
-        );
+        transfer_operation(&mut transfer.generated, operation, effects, &effects.universe);
 
         if OperationEffects::operation_requires_conservative_liveness(operation) {
             transfer.killed.clear();
@@ -135,14 +120,7 @@ fn transfer_operation(
         return;
     }
 
-    if let AnalysisOperationKind::ScopeExit {
-        scope,
-        exit,
-        phase,
-        preserves_exit_value,
-        ..
-    } = operation.kind()
-    {
+    if let AnalysisOperationKind::ScopeExit { scope, exit, phase, preserves_exit_value, .. } = operation.kind() {
         if phase == AnalysisScopeExitPhase::LifecycleResolution {
             state.extend(effects.retained_at_exit(scope, exit, preserves_exit_value));
         }
@@ -179,16 +157,12 @@ fn collect_liveness(
             continue;
         }
 
-        let live_out = result
-            .state(block.id())
-            .expect("reachable liveness block has a solved state");
+        let live_out = result.state(block.id()).expect("reachable liveness block has a solved state");
 
         let mut state = live_out.clone();
 
         for operation in block.operations().iter().rev() {
-            let operation = graph
-                .operation(*operation)
-                .expect("liveness block retains its operation");
+            let operation = graph.operation(*operation).expect("liveness block retains its operation");
 
             if let AnalysisOperationKind::ScopeExit {
                 scope: block,
@@ -198,16 +172,16 @@ fn collect_liveness(
                 ..
             } = operation.kind()
             {
-                let retained = state.iter().copied().chain(
-                    effects.retained_at_exit(block, exit, preserves_exit_value),
-                );
+                let retained = state
+                    .iter()
+                    .copied()
+                    .chain(effects.retained_at_exit(block, exit, preserves_exit_value));
 
                 for subject in retained {
                     live_across_scopes.push(LiveAcrossScope::new(block, exit, subject));
 
                     if let Some(occurrence) = operation.cleanup_suspension() {
-                        live_across_suspensions
-                            .push(LiveAcrossSuspension::new(occurrence, subject));
+                        live_across_suspensions.push(LiveAcrossSuspension::new(occurrence, subject));
                     }
                 }
             }
@@ -241,11 +215,12 @@ fn collect_liveness(
                         continuing_uses.insert(last_use);
                     } else {
                         if matches!(subject, BoundDependencySubject::BorrowCapability(_)) {
-                            future_accesses.entry(operation.kind().occurrence()).or_default()
-                                .extend(state.iter().filter_map(|subject| match subject {
+                            future_accesses.entry(operation.kind().occurrence()).or_default().extend(
+                                state.iter().filter_map(|subject| match subject {
                                     BoundDependencySubject::StorageAccess(access) => Some(*access),
                                     _ => None,
-                                }));
+                                }),
+                            );
                         }
 
                         last_uses.push(last_use);
@@ -261,9 +236,11 @@ fn collect_liveness(
     // Its published retirement decision must hold at every reachable graph occurrence.
     last_uses.retain(|last_use| !continuing_uses.contains(last_use));
 
-    if graph.edges().iter().any(|edge| {
-        reachability.is_edge_reachable(edge.id()) && edge.kind() == AnalysisEdgeKind::Recovery
-    }) {
+    if graph
+        .edges()
+        .iter()
+        .any(|edge| reachability.is_edge_reachable(edge.id()) && edge.kind() == AnalysisEdgeKind::Recovery)
+    {
         is_recovered = true;
     }
 
@@ -273,12 +250,8 @@ fn collect_liveness(
         last_uses,
         FixedPointDomain::transfer(
             domain,
-            graph
-                .block(graph.entry())
-                .expect("canonical graph must contain its entry"),
-            result
-                .state(graph.entry())
-                .expect("entry block must have a solved state"),
+            graph.block(graph.entry()).expect("canonical graph must contain its entry"),
+            result.state(graph.entry()).expect("entry block must have a solved state"),
         )
         .into_iter()
         .filter_map(|subject| match subject {
@@ -287,20 +260,22 @@ fn collect_liveness(
         }),
         live_across_scopes,
         live_across_suspensions,
-        effects
-            .owner_dependencies
-            .iter()
-            .flat_map(|(expression, subjects)| {
-                subjects
-                    .iter()
-                    .copied()
-                    .map(|subject| bray_bound_tree::OwnerRetention::new(*expression, subject))
-            }),
+        effects.owner_dependencies.iter().flat_map(|(expression, subjects)| {
+            subjects
+                .iter()
+                .copied()
+                .map(|subject| bray_bound_tree::OwnerRetention::new(*expression, subject))
+        }),
         is_recovered,
     )?;
 
-    Ok((liveness, future_accesses.into_iter()
-        .map(|(site, accesses)| (site, accesses.into_iter().collect())).collect()))
+    Ok((
+        liveness,
+        future_accesses
+            .into_iter()
+            .map(|(site, accesses)| (site, accesses.into_iter().collect()))
+            .collect(),
+    ))
 }
 
 fn collect_edge_lifetime_ends(
@@ -318,17 +293,15 @@ fn collect_edge_lifetime_ends(
             continue;
         }
 
-        let live_out = result
-            .state(target.id())
-            .expect("solved block must have a liveness state");
+        let live_out = result.state(target.id()).expect("solved block must have a liveness state");
 
         let live_in = FixedPointDomain::transfer(domain, target, live_out);
 
-        for edge in target.predecessors().iter().map(|id| {
-            graph
-                .edge(*id)
-                .expect("liveness predecessor edge belongs to its graph")
-        }) {
+        for edge in target
+            .predecessors()
+            .iter()
+            .map(|id| graph.edge(*id).expect("liveness predecessor edge belongs to its graph"))
+        {
             if !reachability.is_edge_reachable(edge.id()) {
                 continue;
             }
@@ -343,11 +316,11 @@ fn collect_edge_lifetime_ends(
                 Some(AnalysisRefinement::InvocationFailure(invocation, _)) => {
                     Some((invocation, Some(bray_bound_tree::StorageValueConsumptionPhase::Admission)))
                 }
-                Some(AnalysisRefinement::InvocationEntry { invocation, admitted: false }
+                Some(
+                    AnalysisRefinement::InvocationEntry { invocation, admitted: false }
                     | AnalysisRefinement::InvocationBackingFailure(invocation)
-                    | AnalysisRefinement::CleanupAdmissionFailure(invocation)) => {
-                    Some((invocation, None))
-                }
+                    | AnalysisRefinement::CleanupAdmissionFailure(invocation),
+                ) => Some((invocation, None)),
                 _ => None,
             };
 
@@ -362,8 +335,7 @@ fn collect_edge_lifetime_ends(
                 .filter(|subject| {
                     matches!(
                         subject,
-                        BoundDependencySubject::Storage(_)
-                            | BoundDependencySubject::BorrowCapability(_)
+                        BoundDependencySubject::Storage(_) | BoundDependencySubject::BorrowCapability(_)
                     ) && !live_in.contains(subject)
                 })
                 .copied()
@@ -375,10 +347,16 @@ fn collect_edge_lifetime_ends(
             if !subjects.is_empty() {
                 ends.insert(edge.id(), subjects);
 
-                future_accesses.insert(edge.id(), live_in.iter().filter_map(|subject| match subject {
-                    BoundDependencySubject::StorageAccess(access) => Some(*access),
-                    _ => None,
-                }).collect());
+                future_accesses.insert(
+                    edge.id(),
+                    live_in
+                        .iter()
+                        .filter_map(|subject| match subject {
+                            BoundDependencySubject::StorageAccess(access) => Some(*access),
+                            _ => None,
+                        })
+                        .collect(),
+                );
             }
         }
     }
@@ -391,11 +369,10 @@ mod tests {
     use std::collections::BTreeSet;
 
     use bray_bound_tree::{
-        AnyBoundNodeId, BorrowCapabilityOrigin, BoundArgument, BoundCallExpression,
-        BoundDependencySubject, BoundErrorExpression, BoundExpression, BoundExpressionId,
-        BoundNodeOrigin, BoundUnit, BoundUnitId, CheckedMemoryOperations, PlannedBorrowCapability,
-        StorageAccess, StorageAccessPurpose, StorageAccessRoot, StorageIdentity,
-        StoragePlanBuilder,
+        AnyBoundNodeId, BorrowCapabilityOrigin, BoundArgument, BoundCallExpression, BoundDependencySubject,
+        BoundErrorExpression, BoundExpression, BoundExpressionId, BoundNodeOrigin, BoundUnit, BoundUnitId,
+        CheckedMemoryOperations, PlannedBorrowCapability, StorageAccess, StorageAccessPurpose, StorageAccessRoot,
+        StorageIdentity, StoragePlanBuilder,
     };
     use bray_symbols::BorrowKind;
 
@@ -410,8 +387,7 @@ mod tests {
 
         let (bound_unit, expression, origin) = test_expression(unit);
 
-        let mut builder =
-            StoragePlanBuilder::new(unit, bray_bound_tree::BoundUnitKind::CallableBody);
+        let mut builder = StoragePlanBuilder::new(unit, bray_bound_tree::BoundUnitKind::CallableBody);
 
         let Ok(storage) = builder.push_identity(StorageIdentity::Temporary(expression)) else {
             panic!("test storage identity must be valid");
@@ -430,12 +406,7 @@ mod tests {
         };
 
         if builder
-            .plan_access(
-                expression.into(),
-                expression,
-                StorageAccessPurpose::Read,
-                access,
-            )
+            .plan_access(expression.into(), expression, StorageAccessPurpose::Read, access)
             .is_err()
         {
             panic!("test access plan must be valid");
@@ -481,9 +452,7 @@ mod tests {
                 StorageIdentity::CompilerCreated(origin)
             };
 
-            let identity = builder
-                .push_identity(provenance)
-                .expect("test identity must build");
+            let identity = builder.push_identity(provenance).expect("test identity must build");
 
             let access = builder
                 .push_access(StorageAccess::new(
@@ -496,19 +465,11 @@ mod tests {
                 .expect("test access must build");
 
             builder
-                .plan_access(
-                    expression.into(),
-                    expression,
-                    StorageAccessPurpose::Read,
-                    access,
-                )
+                .plan_access(expression.into(), expression, StorageAccessPurpose::Read, access)
                 .expect("test access plan must build");
 
-            let effects = OperationEffects::from_storage_plan(
-                &bound_unit,
-                &builder.finish(),
-                &empty_memory_operations(unit),
-            );
+            let effects =
+                OperationEffects::from_storage_plan(&bound_unit, &builder.finish(), &empty_memory_operations(unit));
 
             let operation = AnalysisOperation::new(
                 AnalysisOperationId::new(unit, 0),
@@ -548,10 +509,7 @@ mod tests {
             let (unit, expressions) = expression_unit(BoundUnitId::new(19), |tree, origin| {
                 (0..count)
                     .map(|_| {
-                        push_expression(
-                            tree,
-                            BoundExpression::Error(BoundErrorExpression::new(origin, error_type())),
-                        )
+                        push_expression(tree, BoundExpression::Error(BoundErrorExpression::new(origin, error_type())))
                     })
                     .collect()
             });
@@ -583,12 +541,7 @@ mod tests {
                     .expect("test access must build");
 
                 storage
-                    .plan_access(
-                        (*expression).into(),
-                        *expression,
-                        StorageAccessPurpose::Read,
-                        access,
-                    )
+                    .plan_access((*expression).into(), *expression, StorageAccessPurpose::Read, access)
                     .expect("test access plan must build");
 
                 let block = graph.push_block();
@@ -603,41 +556,27 @@ mod tests {
             let graph = graph.finish(entry);
             let storage = storage.finish();
 
-            let effects = OperationEffects::from_storage_plan(
-                &unit,
-                &storage,
-                &empty_memory_operations(unit.unit()),
-            );
+            let effects = OperationEffects::from_storage_plan(&unit, &storage, &empty_memory_operations(unit.unit()));
 
             let context = TestCheckerContext::new(false);
             let semantic_context = callable_entry(unit.key());
             let request = CheckerUnitView::new(&unit, &semantic_context, &context);
 
-            let reachability =
-                analyze_reachability(&graph, request).expect("test graph must be reachable");
+            let reachability = analyze_reachability(&graph, request).expect("test graph must be reachable");
 
             let domain = super::storage_domain(&graph, &reachability, &effects);
 
-            let FixedPointOutcome::Complete(result) = solve_fixed_point(&graph, &domain, &request)
-            else {
+            let FixedPointOutcome::Complete(result) = solve_fixed_point(&graph, &domain, &request) else {
                 panic!("finite temporary ranges must converge");
             };
 
             let memberships = graph
                 .blocks()
                 .iter()
-                .map(|block| {
-                    result
-                        .state(block.id())
-                        .expect("test block must retain a state")
-                        .len()
-                })
+                .map(|block| result.state(block.id()).expect("test block must retain a state").len())
                 .sum::<usize>();
 
-            assert_eq!(
-                memberships, 0,
-                "identities cannot be live before their defining occurrence"
-            );
+            assert_eq!(memberships, 0, "identities cannot be live before their defining occurrence");
 
             let (liveness, _) = super::collect_liveness(
                 &graph,
@@ -654,10 +593,7 @@ mod tests {
                 liveness
                     .last_uses()
                     .iter()
-                    .filter(|last_use| matches!(
-                        last_use.subject(),
-                        BoundDependencySubject::Storage(_)
-                    ))
+                    .filter(|last_use| matches!(last_use.subject(), BoundDependencySubject::Storage(_)))
                     .count(),
                 count
             );
@@ -670,8 +606,7 @@ mod tests {
 
         let (bound_unit, expression, origin) = test_expression(unit);
 
-        let mut builder =
-            StoragePlanBuilder::new(unit, bray_bound_tree::BoundUnitKind::CallableBody);
+        let mut builder = StoragePlanBuilder::new(unit, bray_bound_tree::BoundUnitKind::CallableBody);
 
         let Ok(storage) = builder.push_identity(StorageIdentity::Temporary(expression)) else {
             panic!("test storage identity must be valid");
@@ -690,12 +625,7 @@ mod tests {
         };
 
         if builder
-            .plan_access(
-                expression.into(),
-                expression,
-                StorageAccessPurpose::Read,
-                access,
-            )
+            .plan_access(expression.into(), expression, StorageAccessPurpose::Read, access)
             .is_err()
         {
             panic!("test access plan must be valid");
@@ -789,17 +719,13 @@ mod tests {
 
         let storage = builder.finish();
 
-        let effects =
-            OperationEffects::from_storage_plan(&bound, &storage, &empty_memory_operations(unit));
+        let effects = OperationEffects::from_storage_plan(&bound, &storage, &empty_memory_operations(unit));
 
         for (site, loan) in sites.into_iter().zip(loans) {
             let operation = |phase| {
                 AnalysisOperation::new(
                     AnalysisOperationId::new(unit, 0),
-                    AnalysisOperationKind::Call {
-                        invocation: site,
-                        phase,
-                    },
+                    AnalysisOperationKind::Call { invocation: site, phase },
                     ProgramPointId::from_slot(unit, 0),
                     ProgramPointId::from_slot(unit, 1),
                 )
@@ -807,9 +733,7 @@ mod tests {
 
             let input = operation(crate::analysis::model::AnalysisCallPhase::Input);
 
-            let view = effects
-                .operation_effect(&input)
-                .expect("loan has its exact birth phase");
+            let view = effects.operation_effect(&input).expect("loan has its exact birth phase");
 
             assert_eq!(
                 view.definitions().copied().collect::<BTreeSet<_>>(),
@@ -851,15 +775,9 @@ mod tests {
             );
         }
 
-        let source = effects
-            .effect(expression.into())
-            .expect("source temporary has a storage birth");
+        let source = effects.effect(expression.into()).expect("source temporary has a storage birth");
 
-        assert!(
-            source
-                .definitions
-                .contains(&BoundDependencySubject::Storage(identity))
-        );
+        assert!(source.definitions.contains(&BoundDependencySubject::Storage(identity)));
 
         assert!(
             source
@@ -874,15 +792,10 @@ mod tests {
         let unit = BoundUnitId::new(10);
 
         let (bound_unit, expressions) = expression_unit(unit, |tree, origin| {
-            let callee = push_expression(
-                tree,
-                BoundExpression::Error(BoundErrorExpression::new(origin, error_type())),
-            );
+            let callee = push_expression(tree, BoundExpression::Error(BoundErrorExpression::new(origin, error_type())));
 
-            let argument = push_expression(
-                tree,
-                BoundExpression::Error(BoundErrorExpression::new(origin, error_type())),
-            );
+            let argument =
+                push_expression(tree, BoundExpression::Error(BoundErrorExpression::new(origin, error_type())));
 
             let call = push_expression(
                 tree,
@@ -908,8 +821,7 @@ mod tests {
             .map(BoundNodeOrigin::source_anchor)
             .unwrap_or_else(|| panic!("test argument must retain its source anchor"));
 
-        let mut builder =
-            StoragePlanBuilder::new(unit, bray_bound_tree::BoundUnitKind::CallableBody);
+        let mut builder = StoragePlanBuilder::new(unit, bray_bound_tree::BoundUnitKind::CallableBody);
 
         let identity = builder
             .push_identity(StorageIdentity::Temporary(*argument))
@@ -940,16 +852,9 @@ mod tests {
         let storage = builder.finish();
         let mut effects = OperationEffects::from_storage_plan(&bound_unit, &storage, &memory);
 
-        let dependencies = bray_bound_tree::CheckedDependencyContracts::try_new(
-            &bound_unit,
-            &storage,
-            [],
-            [],
-            [],
-            [],
-            false,
-        )
-        .expect("test call retains its checked empty dependency table");
+        let dependencies =
+            bray_bound_tree::CheckedDependencyContracts::try_new(&bound_unit, &storage, [], [], [], [], false)
+                .expect("test call retains its checked empty dependency table");
 
         effects.retain_input_dependencies(&bound_unit, &dependencies);
 
@@ -957,11 +862,7 @@ mod tests {
             panic!("call input retention must produce one operation effect");
         };
 
-        assert!(
-            effect
-                .uses
-                .contains(&BoundDependencySubject::BorrowCapability(capability))
-        );
+        assert!(effect.uses.contains(&BoundDependencySubject::BorrowCapability(capability)));
     }
 
     #[test]
@@ -981,18 +882,15 @@ mod tests {
         let subject = BoundDependencySubject::Storage(identity);
 
         let cursor = builder
-            .push_identity(StorageIdentity::InvocationResult(
-                bray_bound_tree::BoundExecutionSite::Iterate(expression),
-            ))
+            .push_identity(StorageIdentity::InvocationResult(bray_bound_tree::BoundExecutionSite::Iterate(
+                expression,
+            )))
             .expect("fixture identity must fit its identity space");
 
         let cursor = BoundDependencySubject::Storage(cursor);
 
-        let effects = OperationEffects::from_storage_plan(
-            &bound_unit,
-            &builder.finish(),
-            &empty_memory_operations(unit),
-        );
+        let effects =
+            OperationEffects::from_storage_plan(&bound_unit, &builder.finish(), &empty_memory_operations(unit));
 
         let operation = |kind| {
             AnalysisOperation::new(
@@ -1004,10 +902,7 @@ mod tests {
         };
 
         for kind in [AnalysisSuspensionKind::Await, AnalysisSuspensionKind::Yield] {
-            let suspended = operation(AnalysisOperationKind::Suspension {
-                occurrence: expression.into(),
-                kind,
-            });
+            let suspended = operation(AnalysisOperationKind::Suspension { occurrence: expression.into(), kind });
 
             let completed = operation(AnalysisOperationKind::Call {
                 invocation: expression.into(),
@@ -1036,7 +931,12 @@ mod tests {
         let mut pending = BTreeSet::from([subject, cursor]);
 
         transfer_operation(&mut pending, &produced, &effects, &effects.universe);
-        assert_eq!(pending, BTreeSet::from([subject, cursor]), "private production does not publish output storage");
+
+        assert_eq!(
+            pending,
+            BTreeSet::from([subject, cursor]),
+            "private production does not publish output storage"
+        );
 
         let published = operation(AnalysisOperationKind::Result {
             expression,
@@ -1072,20 +972,11 @@ mod tests {
             )]
         });
 
-        (
-            unit,
-            expressions[0],
-            BoundNodeOrigin::source(callable_key().source()),
-        )
+        (unit, expressions[0], BoundNodeOrigin::source(callable_key().source()))
     }
 
     fn empty_memory_operations(unit: BoundUnitId) -> CheckedMemoryOperations {
-        CheckedMemoryOperations::try_new(
-            unit,
-            bray_bound_tree::BoundUnitKind::CallableBody,
-            [],
-            false,
-        )
-        .unwrap_or_else(|error| panic!("empty memory operations must build: {error:?}"))
+        CheckedMemoryOperations::try_new(unit, bray_bound_tree::BoundUnitKind::CallableBody, [], false)
+            .unwrap_or_else(|error| panic!("empty memory operations must build: {error:?}"))
     }
 }

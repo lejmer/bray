@@ -1,6 +1,5 @@
 use bray_bound_tree::{
-    BoundExpression, CheckedSemanticSelections, SelectedPropagation, SelectedPropagationBoundary,
-    SemanticSelection,
+    BoundExpression, CheckedSemanticSelections, SelectedPropagation, SelectedPropagationBoundary, SemanticSelection,
 };
 use bray_symbols::DependencyProjection;
 
@@ -19,16 +18,12 @@ impl super::ValueInputs {
                 continue;
             };
 
-            let Some(BoundExpression::Structured(expression)) =
-                request.unit().tree().expression(entry.expression())
+            let Some(BoundExpression::Structured(expression)) = request.unit().tree().expression(entry.expression())
             else {
                 unreachable!("checked propagation retains its structured expression");
             };
 
-            let operand = *expression
-                .operands()
-                .first()
-                .expect("checked propagation retains its operand");
+            let operand = *expression.operands().first().expect("checked propagation retains its operand");
 
             let projection = selection
                 .success()
@@ -65,14 +60,11 @@ impl super::ValueInputs {
             match boundary {
                 SelectedPropagationBoundary::Callable => {}
                 SelectedPropagationBoundary::YieldRegion(target) => {
-                    let owner = targets
-                        .get(target)
-                        .copied().unwrap_or_else(|| panic!("collect_propagation requires control transfer target, target: {target:?}"));
+                    let owner = targets.get(target).copied().unwrap_or_else(|| {
+                        panic!("collect_propagation requires control transfer target, target: {target:?}")
+                    });
 
-                    self.projected
-                        .entry(owner)
-                        .or_default()
-                        .push((operand, vec![projection]));
+                    self.projected.entry(owner).or_default().push((operand, vec![projection]));
                 }
             }
         }

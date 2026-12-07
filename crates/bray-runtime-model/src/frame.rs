@@ -4,8 +4,7 @@ use std::num::NonZeroUsize;
 use std::sync::Arc;
 
 use crate::{
-    BinarySymbolName, ExecutionLaneRequirement, ProtectedAsyncFrameId, ProtectedFrameAbiVersions,
-    RuntimeAbiVersion,
+    BinarySymbolName, ExecutionLaneRequirement, ProtectedAsyncFrameId, ProtectedFrameAbiVersions, RuntimeAbiVersion,
 };
 
 /// Descriptor-local identity of one resumable protected-frame state.
@@ -190,10 +189,7 @@ pub struct ProtectedFrameLayout {
 
 impl ProtectedFrameLayout {
     /// Creates a frame layout when its alignment is a power of two.
-    pub const fn try_new(
-        size: usize,
-        alignment: NonZeroUsize,
-    ) -> Result<Self, ProtectedFrameLayoutBuildError> {
+    pub const fn try_new(size: usize, alignment: NonZeroUsize) -> Result<Self, ProtectedFrameLayoutBuildError> {
         if !alignment.get().is_power_of_two() {
             return Err(ProtectedFrameLayoutBuildError::InvalidAlignment);
         }
@@ -386,9 +382,7 @@ impl ProtectedFrameDescriptor {
     pub fn state(&self, state: ProtectedFrameStateId) -> Option<&ProtectedFrameStateDescriptor> {
         let index = usize::try_from(state.raw()).ok()?;
 
-        self.states
-            .get(index)
-            .filter(|entry| entry.state() == state)
+        self.states.get(index).filter(|entry| entry.state() == state)
     }
 }
 
@@ -416,13 +410,12 @@ mod tests {
     use std::num::NonZeroUsize;
 
     use super::{
-        ProtectedFrameAffinity, ProtectedFrameDescriptor, ProtectedFrameDescriptorBuildError,
-        ProtectedFrameLayout, ProtectedFrameLayoutBuildError, ProtectedFrameOperation,
-        ProtectedFrameOperations, ProtectedFrameStateDescriptor, ProtectedFrameStateId,
+        ProtectedFrameAffinity, ProtectedFrameDescriptor, ProtectedFrameDescriptorBuildError, ProtectedFrameLayout,
+        ProtectedFrameLayoutBuildError, ProtectedFrameOperation, ProtectedFrameOperations,
+        ProtectedFrameStateDescriptor, ProtectedFrameStateId,
     };
     use crate::{
-        BinarySymbolName, ExecutionLaneRequirement, ProtectedAsyncFrameId,
-        ProtectedFrameAbiVersions, RuntimeAbiVersion,
+        BinarySymbolName, ExecutionLaneRequirement, ProtectedAsyncFrameId, ProtectedFrameAbiVersions, RuntimeAbiVersion,
     };
 
     #[test]
@@ -483,10 +476,7 @@ mod tests {
 
         assert_eq!(
             ProtectedFrameLayout::try_new(64, valid_alignment),
-            Ok(ProtectedFrameLayout {
-                size: 64,
-                alignment: valid_alignment,
-            })
+            Ok(ProtectedFrameLayout { size: 64, alignment: valid_alignment })
         );
 
         assert_eq!(
@@ -525,15 +515,7 @@ mod tests {
         let operations = test_operations();
 
         assert_eq!(
-            ProtectedFrameDescriptor::try_new(
-                frame,
-                abi,
-                frame_abi,
-                layout,
-                layout,
-                operations.clone(),
-                []
-            ),
+            ProtectedFrameDescriptor::try_new(frame, abi, frame_abi, layout, layout, operations.clone(), []),
             Err(ProtectedFrameDescriptorBuildError::MissingState)
         );
 
@@ -559,15 +541,7 @@ mod tests {
         );
 
         assert_eq!(
-            ProtectedFrameDescriptor::try_new(
-                frame,
-                abi,
-                frame_abi,
-                layout,
-                layout,
-                operations,
-                [non_contiguous]
-            ),
+            ProtectedFrameDescriptor::try_new(frame, abi, frame_abi, layout, layout, operations, [non_contiguous]),
             Err(ProtectedFrameDescriptorBuildError::NonContiguousState)
         );
     }
@@ -584,9 +558,7 @@ mod tests {
         );
 
         assert_eq!(
-            operations
-                .symbol(ProtectedFrameOperation::LifecycleResolution)
-                .as_str(),
+            operations.symbol(ProtectedFrameOperation::LifecycleResolution).as_str(),
             "__bray_test_resolve_lifecycle"
         );
     }
@@ -604,7 +576,6 @@ mod tests {
     }
 
     fn symbol(name: &'static str) -> BinarySymbolName {
-        BinarySymbolName::try_new(name)
-            .unwrap_or_else(|| panic!("test operation symbol must be nonempty"))
+        BinarySymbolName::try_new(name).unwrap_or_else(|| panic!("test operation symbol must be nonempty"))
     }
 }

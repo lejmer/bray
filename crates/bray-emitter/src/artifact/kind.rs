@@ -6,9 +6,7 @@ use bray_target::TargetOutputKind;
 use crate::{DependencyMetadataProducerId, LinkerProducerId};
 
 /// External or staging artifact categories understood by emission policy.
-#[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, serde::Deserialize, serde::Serialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ArtifactKind {
     /// Human-readable target assembly.
@@ -62,9 +60,7 @@ impl ArtifactKind {
             Self::DebugCompanion => DiagnosticArtifactKind::DebugCompanion,
             Self::PackageInterface => DiagnosticArtifactKind::PackageInterface,
             Self::PackageImplementation => DiagnosticArtifactKind::PackageImplementation,
-            Self::PackageNativeImplementation => {
-                DiagnosticArtifactKind::PackageNativeImplementation
-            }
+            Self::PackageNativeImplementation => DiagnosticArtifactKind::PackageNativeImplementation,
             Self::DependencyMetadata => DiagnosticArtifactKind::DependencyMetadata,
             Self::TestCatalog => DiagnosticArtifactKind::TestCatalog,
             Self::Executable => DiagnosticArtifactKind::Executable,
@@ -270,10 +266,7 @@ mod tests {
         ];
 
         for backend_kind in backend_kinds {
-            assert_eq!(
-                ArtifactKind::from(backend_kind).backend_kind(),
-                Some(backend_kind)
-            );
+            assert_eq!(ArtifactKind::from(backend_kind).backend_kind(), Some(backend_kind));
         }
     }
 

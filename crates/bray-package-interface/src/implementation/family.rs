@@ -13,10 +13,7 @@ pub(crate) fn invalid_executable_template_family(
         let family_size = first.family_size();
         let start = index;
 
-        while templates
-            .get(index)
-            .is_some_and(|template| template.owner() == owner)
-        {
+        while templates.get(index).is_some_and(|template| template.owner() == owner) {
             let template = &templates[index];
 
             let Ok(expected) = u32::try_from(index - start) else {

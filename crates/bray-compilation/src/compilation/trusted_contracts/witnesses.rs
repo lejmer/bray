@@ -10,10 +10,7 @@ impl Compilation {
         &self,
         requirements: &[ExecutionCondition],
         cancellation: &CancellationToken,
-    ) -> Result<
-        DiagnosticResult<Vec<(ExecutionCondition, ExecutionCondition, bool)>>,
-        FactQueryError,
-    > {
+    ) -> Result<DiagnosticResult<Vec<(ExecutionCondition, ExecutionCondition, bool)>>, FactQueryError> {
         let context = self.binding_context(cancellation)?;
         let values = self.semantic_value_store()?;
         let symbols = self.available_compiler_known_symbols();
@@ -43,9 +40,9 @@ impl Compilation {
             };
 
             let signature = context
-                .resolve_symbol_query(bray_symbols::SymbolQueryRequest::<
-                    bray_symbols::PredicateSignatureTemplateQuery,
-                >::new(*predicate))
+                .resolve_symbol_query(
+                    bray_symbols::SymbolQueryRequest::<bray_symbols::PredicateSignatureTemplateQuery>::new(*predicate),
+                )
                 .map_err(crate::compilation::binder::binding_query_error)?;
 
             diagnostics.add_range(signature.diagnostics().iter().cloned());
@@ -61,10 +58,8 @@ impl Compilation {
                 .map(|parameter| parameter.ty().clone())
                 .collect::<Vec<_>>();
 
-            let checked = self.checked_constant_terms_for_templates_with_cancellation(
-                templates.iter(),
-                cancellation,
-            )?;
+            let checked =
+                self.checked_constant_terms_for_templates_with_cancellation(templates.iter(), cancellation)?;
 
             diagnostics.add_range(checked.diagnostics().iter().cloned());
 
@@ -79,26 +74,16 @@ impl Compilation {
             );
 
             for (template, argument) in templates.iter().zip(arguments.iter()) {
-                let ty = bray_checker::resolve_type_expression_template(
-                    values,
-                    template,
-                    checked.value(),
-                )
-                .expect(
-                    "checked predicate parameter template must resolve before trusted analysis",
-                );
+                let ty = bray_checker::resolve_type_expression_template(values, template, checked.value())
+                    .expect("checked predicate parameter template must resolve before trusted analysis");
 
                 let ty = values.substitute_type(ty, *substitution);
 
                 let owns_authority = match values.type_data(ty?) {
                     bray_symbols::TypeData::Named { definition, .. } => {
                         let role = match definition {
-                            bray_symbols::NamedTypeSymbolId::Struct(symbol) => {
-                                symbols.symbol_representation(*symbol)
-                            }
-                            bray_symbols::NamedTypeSymbolId::Union(symbol) => {
-                                symbols.symbol_representation(*symbol)
-                            }
+                            bray_symbols::NamedTypeSymbolId::Struct(symbol) => symbols.symbol_representation(*symbol),
+                            bray_symbols::NamedTypeSymbolId::Union(symbol) => symbols.symbol_representation(*symbol),
                         };
 
                         !role.is_some_and(|role| {
@@ -112,7 +97,9 @@ impl Compilation {
                                 )
                         }) && self.trusted_result_is_witness(
                             ty?,
-                            std::slice::from_ref(&ExecutionCondition::new(bray_checker::ExecutionConditionKind::Trusted(condition.clone()))),
+                            std::slice::from_ref(&ExecutionCondition::new(
+                                bray_checker::ExecutionConditionKind::Trusted(condition.clone()),
+                            )),
                             cancellation,
                             &mut diagnostics,
                         )?
@@ -121,9 +108,7 @@ impl Compilation {
                 };
 
                 if owns_authority {
-                    let containing_value = self.trusted_subject_needs_owner(
-                        ty?, cancellation, &mut diagnostics,
-                    )?;
+                    let containing_value = self.trusted_subject_needs_owner(ty?, cancellation, &mut diagnostics)?;
 
                     witnesses.push((requirement.clone(), argument.clone(), containing_value));
                 }
@@ -184,10 +169,8 @@ impl Compilation {
                             .map(|parameter| parameter.ty().clone())
                             .collect::<Vec<_>>();
 
-                        let checked = self.checked_constant_terms_for_templates_with_cancellation(
-                            templates.iter(),
-                            cancellation,
-                        )?;
+                        let checked = self
+                            .checked_constant_terms_for_templates_with_cancellation(templates.iter(), cancellation)?;
 
                         diagnostics.add_range(checked.diagnostics().iter().cloned());
 
@@ -202,9 +185,8 @@ impl Compilation {
                         );
 
                         for (template, argument) in templates.iter().zip(arguments.iter()) {
-                            let ty = bray_checker::resolve_type_expression_template(
-                                values, template, checked.value(),
-                            ).expect("checked predicate parameter template resolves before trusted analysis");
+                            let ty = bray_checker::resolve_type_expression_template(values, template, checked.value())
+                                .expect("checked predicate parameter template resolves before trusted analysis");
 
                             let ty = values.substitute_type(ty, *substitution)?;
 
@@ -218,30 +200,39 @@ impl Compilation {
                                 let owning = !storage_predicates.contains(predicate);
 
                                 addresses.push(bray_checker::TrustedAddressSubject {
-                                    condition: guarantee.clone(), subject: argument.clone(), ty, owning,
+                                    condition: guarantee.clone(),
+                                    subject: argument.clone(),
+                                    ty,
+                                    owning,
                                 });
                             }
 
                             let subject = if argument.observes_completion_result() {
-                                    let subject = argument.witness_carrier(self.trusted_subject_needs_owner(
-                                        ty, cancellation, diagnostics,
-                                    )?);
+                                let subject = argument.witness_carrier(self.trusted_subject_needs_owner(
+                                    ty,
+                                    cancellation,
+                                    diagnostics,
+                                )?);
 
-                                    // A named container carries its field guarantees. A standalone
-                                    // address retains its copyable storage facts, including in tuples.
-                                    if subject == argument.witness_carrier(false) && !self.trusted_result_is_witness(
+                                // A named container carries its field guarantees. A standalone
+                                // address retains its copyable storage facts, including in tuples.
+                                if subject == argument.witness_carrier(false)
+                                    && !self.trusted_result_is_witness(
                                         values.unborrowed_type(ty),
                                         std::slice::from_ref(guarantee),
                                         cancellation,
                                         diagnostics,
-                                    )? {
-                                        continue;
-                                    }
+                                    )?
+                                {
+                                    continue;
+                                }
 
-                                    subject
+                                subject
                             } else {
                                 argument.witness_carrier(self.trusted_subject_needs_owner(
-                                    ty, cancellation, diagnostics,
+                                    ty,
+                                    cancellation,
+                                    diagnostics,
                                 )?)
                             };
 
@@ -273,19 +264,19 @@ impl Compilation {
             return Ok(false);
         };
 
-        if let Some(role) =
-            crate::compilation::foreign::compiler_known_representation(self, *definition)
-        {
-            return Ok(role.numeric_kind().is_some() || matches!(role,
-                bray_compiler_known::RepresentationRole::ScalarBool
-                    | bray_compiler_known::RepresentationRole::ScalarChar
-                    | bray_compiler_known::RepresentationRole::RawPointer
-                    | bray_compiler_known::RepresentationRole::FunctionPointer
-                    | bray_compiler_known::RepresentationRole::DevicePointer));
+        if let Some(role) = crate::compilation::foreign::compiler_known_representation(self, *definition) {
+            return Ok(role.numeric_kind().is_some()
+                || matches!(
+                    role,
+                    bray_compiler_known::RepresentationRole::ScalarBool
+                        | bray_compiler_known::RepresentationRole::ScalarChar
+                        | bray_compiler_known::RepresentationRole::RawPointer
+                        | bray_compiler_known::RepresentationRole::FunctionPointer
+                        | bray_compiler_known::RepresentationRole::DevicePointer
+                ));
         }
 
-        let representation =
-            self.declared_type_representation_with_cancellation(*definition, cancellation)?;
+        let representation = self.declared_type_representation_with_cancellation(*definition, cancellation)?;
 
         diagnostics.add_range(representation.diagnostics().iter().cloned());
 
@@ -293,9 +284,7 @@ impl Compilation {
             bray_symbols::DeclaredStorageShape::Structure(fields) if fields.is_empty()))
     }
 
-    fn copyable_storage_predicates(
-        &self,
-    ) -> std::collections::BTreeSet<bray_symbols::PredicateDefinitionSymbolId> {
+    fn copyable_storage_predicates(&self) -> std::collections::BTreeSet<bray_symbols::PredicateDefinitionSymbolId> {
         let provider = self.available_compiler_known_symbols().provider();
 
         [
@@ -374,7 +363,8 @@ impl Compilation {
                         continue;
                     }
 
-                    let bray_checker::ExecutionConditionKind::Predicate(predicate, _, _) = (condition.as_ref()).kind() else {
+                    let bray_checker::ExecutionConditionKind::Predicate(predicate, _, _) = (condition.as_ref()).kind()
+                    else {
                         continue;
                     };
 

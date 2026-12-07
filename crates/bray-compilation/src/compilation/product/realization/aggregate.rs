@@ -2,22 +2,19 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU64;
 
 use bray_codegen::{
-    CodegenCallableSignature, CodegenFieldLayout, CodegenTarget, CodegenTypeKind,
-    CodegenTypeMapping, CodegenUnionVariantLayout, TargetAddressSpaceKind,
+    CodegenCallableSignature, CodegenFieldLayout, CodegenTarget, CodegenTypeKind, CodegenTypeMapping,
+    CodegenUnionVariantLayout, TargetAddressSpaceKind,
 };
 use bray_compiler_known::RepresentationRole;
-use bray_symbols::{
-    BorrowKind, GenericSubstitutionId, NamedTypeSymbolId, StructSymbolId, TypeData, TypeId,
-};
+use bray_symbols::{BorrowKind, GenericSubstitutionId, NamedTypeSymbolId, StructSymbolId, TypeData, TypeId};
 use bray_target::{TargetAtomicRepresentation, TargetLayoutContract, TargetValueLayout};
 
 use super::super::super::CodegenPreparationError;
 use super::super::super::Compilation;
 use super::super::super::substitution::named_type;
 use super::support::{
-    align_to, atomic_representation_for_type, atomic_storage_is_padding_free,
-    ensure_target_alignment, packed_alignment, pointer_mapping, signature_types, sized_layout,
-    target_layout_contract,
+    align_to, atomic_representation_for_type, atomic_storage_is_padding_free, ensure_target_alignment,
+    packed_alignment, pointer_mapping, signature_types, sized_layout, target_layout_contract,
 };
 use crate::compilation::{ProductDataKind, ProductQueryContext, ProductQueryFailure};
 use crate::fact::{CancellationToken, FactQueryError};
@@ -37,13 +34,10 @@ impl Compilation {
         mappings: &mut BTreeMap<TypeId, CodegenTypeMapping>,
         pending: &mut BTreeSet<TypeId>,
     ) -> Result<CodegenTypeMapping, CodegenPreparationError> {
-        let representation = self.declared_type_representation_with_cancellation(
-            NamedTypeSymbolId::Union(union),
-            cancellation,
-        )?;
+        let representation =
+            self.declared_type_representation_with_cancellation(NamedTypeSymbolId::Union(union), cancellation)?;
 
-        let bray_symbols::DeclaredStorageShape::Union(storage) = representation.value().storage()
-        else {
+        let bray_symbols::DeclaredStorageShape::Union(storage) = representation.value().storage() else {
             panic!("checked native UnresolvedType contract failed: {:?}", ty);
         };
 
@@ -81,8 +75,7 @@ impl Compilation {
 
                 alignment = alignment.max(field_alignment);
 
-                offset = align_to(offset, field_alignment)
-                    .ok_or(CodegenPreparationError::LayoutOverflow(ty))?;
+                offset = align_to(offset, field_alignment).ok_or(CodegenPreparationError::LayoutOverflow(ty))?;
 
                 fields.push(CodegenFieldLayout::new(
                     field.field().map(bray_ir::MirFieldReference::UnionPayload),
@@ -95,19 +88,15 @@ impl Compilation {
                     .ok_or(CodegenPreparationError::LayoutOverflow(ty))?;
             }
 
-            let size =
-                align_to(offset, alignment).ok_or(CodegenPreparationError::LayoutOverflow(ty))?;
+            let size = align_to(offset, alignment).ok_or(CodegenPreparationError::LayoutOverflow(ty))?;
 
             payload_alignment = payload_alignment.max(alignment);
             payload_size = payload_size.max(size);
             variants.push((variant.variant(), fields));
         }
 
-        let payload_offset = align_to(
-            tag_layout.map_or(0, TargetValueLayout::size),
-            payload_alignment,
-        )
-        .ok_or(CodegenPreparationError::LayoutOverflow(ty))?;
+        let payload_offset = align_to(tag_layout.map_or(0, TargetValueLayout::size), payload_alignment)
+            .ok_or(CodegenPreparationError::LayoutOverflow(ty))?;
 
         let variants = variants
             .into_iter()
@@ -119,11 +108,7 @@ impl Compilation {
                             .checked_add(field.offset_bytes())
                             .ok_or(CodegenPreparationError::LayoutOverflow(ty))?;
 
-                        Ok(CodegenFieldLayout::new(
-                            field.reference(),
-                            field.ty(),
-                            offset,
-                        ))
+                        Ok(CodegenFieldLayout::new(field.reference(), field.ty(), offset))
                     })
                     .collect::<Result<Vec<_>, CodegenPreparationError>>()?;
 
@@ -136,15 +121,9 @@ impl Compilation {
                         .union_tags()
                         .iter()
                         .find(|tag| tag.variant() == variant)
-                        .unwrap_or_else(|| {
-                            panic!("checked native UnresolvedType contract failed: {:?}", ty)
-                        });
+                        .unwrap_or_else(|| panic!("checked native UnresolvedType contract failed: {:?}", ty));
 
-                    Ok(CodegenUnionVariantLayout::new(
-                        variant,
-                        tag.value().clone(),
-                        fields,
-                    ))
+                    Ok(CodegenUnionVariantLayout::new(variant, tag.value().clone(), fields))
                 }
             })
             .collect::<Result<Vec<_>, CodegenPreparationError>>()?;
@@ -164,11 +143,7 @@ impl Compilation {
 
         Ok(CodegenTypeMapping::new(
             ty,
-            TargetValueLayout::new(
-                size,
-                alignment,
-                target_layout_contract(representation.value().layout()),
-            ),
+            TargetValueLayout::new(size, alignment, target_layout_contract(representation.value().layout())),
             match tag {
                 Some(tag) => CodegenTypeKind::union(tag, variants),
                 None => CodegenTypeKind::untagged_union(variants),
@@ -196,27 +171,17 @@ impl Compilation {
 
         let fields = match pointee_data {
             TypeData::Named { definition, .. }
-                if super::super::super::foreign::compiler_known_representation(
-                    self,
-                    *definition,
-                ) == Some(RepresentationRole::String) =>
+                if super::super::super::foreign::compiler_known_representation(self, *definition)
+                    == Some(RepresentationRole::String) =>
             {
                 self.codegen_type(pointee, target, cancellation, mappings, pending)?;
 
-                return Ok(pointer_mapping(
-                    ty,
-                    pointee,
-                    target,
-                    TargetAddressSpaceKind::Default,
-                ));
+                return Ok(pointer_mapping(ty, pointee, target, TargetAddressSpaceKind::Default));
             }
             TypeData::Slice(element) => {
                 self.codegen_type(pointee, target, cancellation, mappings, pending)?;
 
-                let data = self.indirection_metadata_pointer(
-                    *element,
-                    borrow.unwrap_or(BorrowKind::Mutable),
-                )?;
+                let data = self.indirection_metadata_pointer(*element, borrow.unwrap_or(BorrowKind::Mutable))?;
 
                 let length = self.compiler_known_type(RepresentationRole::ScalarUsize)?;
 
@@ -232,12 +197,7 @@ impl Compilation {
                 vec![pointer, pointer]
             }
             _ => {
-                return Ok(pointer_mapping(
-                    ty,
-                    pointee,
-                    target,
-                    TargetAddressSpaceKind::Default,
-                ));
+                return Ok(pointer_mapping(ty, pointee, target, TargetAddressSpaceKind::Default));
             }
         };
 
@@ -265,14 +225,8 @@ impl Compilation {
     ) -> Result<CodegenTypeMapping, CodegenPreparationError> {
         self.codegen_type(element, target, cancellation, mappings, pending)?;
 
-        if mappings
-            .get(&element)
-            .is_none_or(|mapping| mapping.layout().is_none())
-        {
-            panic!(
-                "checked native UnsizedTypeByValue contract failed: {:?}",
-                element
-            );
+        if mappings.get(&element).is_none_or(|mapping| mapping.layout().is_none()) {
+            panic!("checked native UnsizedTypeByValue contract failed: {:?}", element);
         }
 
         let data = self.indirection_metadata_pointer(element, BorrowKind::Mutable)?;
@@ -280,9 +234,7 @@ impl Compilation {
 
         self.codegen_aggregate_type(
             ty,
-            [data, length, length]
-                .into_iter()
-                .map(|field| (None, field)),
+            [data, length, length].into_iter().map(|field| (None, field)),
             TargetLayoutContract::Default,
             None,
             None,
@@ -358,10 +310,7 @@ impl Compilation {
                 )
             })?;
 
-        named_type(
-            self.semantic_value_store()?,
-            NamedTypeSymbolId::Struct(definition),
-        )
+        named_type(self.semantic_value_store()?, NamedTypeSymbolId::Struct(definition))
     }
 
     pub(super) fn indirection_metadata_pointer(
@@ -401,19 +350,13 @@ impl Compilation {
             let field_layout = mappings
                 .get(&field)
                 .and_then(CodegenTypeMapping::layout)
-                .unwrap_or_else(|| {
-                    panic!(
-                        "checked native UnsizedTypeByValue contract failed: {:?}",
-                        field
-                    )
-                });
+                .unwrap_or_else(|| panic!("checked native UnsizedTypeByValue contract failed: {:?}", field));
 
             let field_alignment = packed_alignment(field_layout.alignment(), packing);
 
             alignment = alignment.max(field_alignment);
 
-            offset = align_to(offset, field_alignment)
-                .ok_or(CodegenPreparationError::LayoutOverflow(ty))?;
+            offset = align_to(offset, field_alignment).ok_or(CodegenPreparationError::LayoutOverflow(ty))?;
 
             layouts.push(CodegenFieldLayout::new(reference, field, offset));
 
@@ -428,8 +371,7 @@ impl Compilation {
 
         ensure_target_alignment(ty, alignment, target)?;
 
-        let size =
-            align_to(offset, alignment).ok_or(CodegenPreparationError::LayoutOverflow(ty))?;
+        let size = align_to(offset, alignment).ok_or(CodegenPreparationError::LayoutOverflow(ty))?;
 
         Ok(CodegenTypeMapping::new(
             ty,
@@ -465,8 +407,7 @@ impl Compilation {
 
             alignment = alignment.max(field_layout.alignment());
 
-            offset = align_to(offset, field_layout.alignment())
-                .ok_or(CodegenPreparationError::LayoutOverflow(ty))?;
+            offset = align_to(offset, field_layout.alignment()).ok_or(CodegenPreparationError::LayoutOverflow(ty))?;
 
             layouts.push(CodegenFieldLayout::new(*reference, *field, offset));
 
@@ -487,18 +428,14 @@ impl Compilation {
 
         ensure_target_alignment(ty, alignment, target)?;
 
-        let offset = align_to(offset, element_layout.alignment())
-            .ok_or(CodegenPreparationError::LayoutOverflow(ty))?;
+        let offset = align_to(offset, element_layout.alignment()).ok_or(CodegenPreparationError::LayoutOverflow(ty))?;
 
         Ok(CodegenTypeMapping::new(
             ty,
             TargetValueLayout::new(offset, alignment, contract),
             CodegenTypeKind::aggregate(layouts),
         )
-        .with_behavior(Some(bray_codegen::CodegenTypeBehavior::FlexibleAggregate {
-            element,
-            offset,
-        })))
+        .with_behavior(Some(bray_codegen::CodegenTypeBehavior::FlexibleAggregate { element, offset })))
     }
 
     pub(in crate::compilation::product) fn resolve_codegen_type(
@@ -507,14 +444,10 @@ impl Compilation {
         substitution: GenericSubstitutionId,
         cancellation: &CancellationToken,
     ) -> Result<TypeId, FactQueryError> {
-        let constants =
-            self.checked_constant_terms_for_templates_with_cancellation([template], cancellation)?;
+        let constants = self.checked_constant_terms_for_templates_with_cancellation([template], cancellation)?;
 
-        let ty = bray_checker::resolve_type_expression_template(
-            self.semantic_value_store()?,
-            template,
-            constants.value(),
-        );
+        let ty =
+            bray_checker::resolve_type_expression_template(self.semantic_value_store()?, template, constants.value());
 
         let Some(ty) = ty else {
             return Err(ProductQueryFailure::missing(
@@ -565,12 +498,7 @@ impl Compilation {
 
         match atomic_representation_for_type(self, ty, target, cancellation) {
             Ok(Some(representation))
-                if target
-                    .properties()
-                    .atomics()
-                    .representation(representation)
-                    .operations()
-                    .any() =>
+                if target.properties().atomics().representation(representation).operations().any() =>
             {
                 Ok(Some(representation))
             }

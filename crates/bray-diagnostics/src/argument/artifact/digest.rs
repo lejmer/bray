@@ -3,18 +3,12 @@ use super::super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue};
 impl DiagnosticArg {
     /// Creates an expected artifact byte-count argument.
     pub const fn expected_byte_count(byte_count: u64) -> Self {
-        Self::new(
-            DiagnosticArgName::ExpectedByteCount,
-            DiagnosticArgValue::ByteCount(byte_count),
-        )
+        Self::new(DiagnosticArgName::ExpectedByteCount, DiagnosticArgValue::ByteCount(byte_count))
     }
 
     /// Creates an actual artifact byte-count argument.
     pub const fn actual_byte_count(byte_count: u64) -> Self {
-        Self::new(
-            DiagnosticArgName::ActualByteCount,
-            DiagnosticArgValue::ByteCount(byte_count),
-        )
+        Self::new(DiagnosticArgName::ActualByteCount, DiagnosticArgValue::ByteCount(byte_count))
     }
 
     /// Creates an expected artifact-digest argument.

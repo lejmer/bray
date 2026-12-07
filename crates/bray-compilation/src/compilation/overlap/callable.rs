@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use bray_symbols::{
-    CallableParameterName, CallablePosition, CallableSignatureTemplate, GenericParameterSymbolId,
-    SemanticValueStore, TypeData, TypeExpressionTemplate,
+    CallableParameterName, CallablePosition, CallableSignatureTemplate, GenericParameterSymbolId, SemanticValueStore,
+    TypeData, TypeExpressionTemplate,
 };
 
 use super::semantic::SemanticUnifier;
@@ -25,8 +25,7 @@ pub(in crate::compilation) fn callable_selection_surfaces_overlap(
     match (left.receiver(), right.receiver()) {
         (None, None) => {}
         (Some(left_receiver), Some(right_receiver)) => {
-            let mut unifier =
-                SemanticUnifier::new(left_generic_parameters, right_generic_parameters, values);
+            let mut unifier = SemanticUnifier::new(left_generic_parameters, right_generic_parameters, values);
 
             if !unifier.types_may_overlap(left_receiver.ty(), right_receiver.ty()) {
                 return false;
@@ -40,15 +39,9 @@ pub(in crate::compilation) fn callable_selection_surfaces_overlap(
     let max_positional = left_positional.min(right_positional);
 
     for positional_count in 0..=max_positional {
-        let mut unifier =
-            SemanticUnifier::new(left_generic_parameters, right_generic_parameters, values);
+        let mut unifier = SemanticUnifier::new(left_generic_parameters, right_generic_parameters, values);
 
-        if call_shape_may_overlap(
-            &left_parameters,
-            &right_parameters,
-            positional_count,
-            &mut unifier,
-        ) {
+        if call_shape_may_overlap(&left_parameters, &right_parameters, positional_count, &mut unifier) {
             return true;
         }
     }
@@ -118,11 +111,7 @@ fn call_shape_may_overlap(
         return false;
     }
 
-    for (left, right) in left
-        .iter()
-        .take(positional_count)
-        .zip(right.iter().take(positional_count))
-    {
+    for (left, right) in left.iter().take(positional_count).zip(right.iter().take(positional_count)) {
         if !unifier.type_templates_may_overlap(&left.ty, &right.ty) {
             return false;
         }
@@ -156,9 +145,7 @@ fn call_shape_may_overlap(
 
 #[cfg(test)]
 mod tests {
-    use bray_symbols::{
-        CallableSignatureTemplate, SemanticValueStore, TypeData, TypeExpressionTemplate,
-    };
+    use bray_symbols::{CallableSignatureTemplate, SemanticValueStore, TypeData, TypeExpressionTemplate};
 
     use super::callable_selection_surfaces_overlap;
 

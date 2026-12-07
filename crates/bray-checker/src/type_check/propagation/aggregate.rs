@@ -32,9 +32,11 @@ pub(super) fn infer_tuple<C>(
         return;
     };
 
-    let ty = request
-        .semantic_values()
-        .intern_type(TypeData::tuple(elements)).unwrap_or_else(|error| panic!("The canonical semantic value store rejected a construction or lookup operation. in infer_tuple: {error:?}"));
+    let ty = request.semantic_values().intern_type(TypeData::tuple(elements)).unwrap_or_else(|error| {
+        panic!(
+            "The canonical semantic value store rejected a construction or lookup operation. in infer_tuple: {error:?}"
+        )
+    });
 
     add_aggregate_evidence(expression_id, ty, operands, variables, inference);
 }
@@ -85,9 +87,11 @@ pub(super) fn infer_array<C>(
 
     let length = array_length(request, operands.len());
 
-    let ty = request
-        .semantic_values()
-        .intern_type(TypeData::Array { element, length }).unwrap_or_else(|error| panic!("The canonical semantic value store rejected a construction or lookup operation. in infer_array: {error:?}"));
+    let ty = request.semantic_values().intern_type(TypeData::Array { element, length }).unwrap_or_else(|error| {
+        panic!(
+            "The canonical semantic value store rejected a construction or lookup operation. in infer_array: {error:?}"
+        )
+    });
 
     add_aggregate_evidence(expression_id, ty, operands, variables, inference);
 }
@@ -131,9 +135,13 @@ pub(super) fn infer_repeated_array<C>(
         return;
     };
 
-    let Some(value_variable) = variables.get(value).copied() else { return; };
+    let Some(value_variable) = variables.get(value).copied() else {
+        return;
+    };
 
-    let Some(element) = inference.evidence(value_variable) else { return; };
+    let Some(element) = inference.evidence(value_variable) else {
+        return;
+    };
 
     let element = if element == types.never {
         let Some((_, element)) = expected else {
@@ -142,9 +150,13 @@ pub(super) fn infer_repeated_array<C>(
         };
 
         element
-    } else { element };
+    } else {
+        element
+    };
 
-    let ty = request.semantic_values().intern_type(TypeData::Array { element, length })
+    let ty = request
+        .semantic_values()
+        .intern_type(TypeData::Array { element, length })
         .expect("checked array components form a canonical type");
 
     add_aggregate_evidence(expression_id, ty, operands, variables, inference);
@@ -172,14 +184,11 @@ pub(super) fn infer_range<C>(
     });
 
     if let Some(range) = expected {
-        let Some(element) = request
-            .available_compiler_known_symbols()
-            .unary_representation_argument(
-                request.semantic_values(),
-                RepresentationRole::Range,
-                range,
-            )
-        else {
+        let Some(element) = request.available_compiler_known_symbols().unary_representation_argument(
+            request.semantic_values(),
+            RepresentationRole::Range,
+            range,
+        ) else {
             return;
         };
 
@@ -206,10 +215,7 @@ pub(super) fn infer_range<C>(
 
     inference.unify(start_variable, end_variable, expression_id);
 
-    let Some(element) = inference
-        .evidence(start_variable)
-        .or_else(|| inference.evidence(end_variable))
-    else {
+    let Some(element) = inference.evidence(start_variable).or_else(|| inference.evidence(end_variable)) else {
         return;
     };
 
@@ -251,9 +257,7 @@ pub(super) fn infer_general_generator<C>(
         return;
     };
 
-    if let Some((_, element)) =
-        contextual_container_element(request, variable, inference, generator_element)
-    {
+    if let Some((_, element)) = contextual_container_element(request, variable, inference, generator_element) {
         inference.add_expectation(result_variable, element, expression_id);
     }
 
@@ -318,11 +322,7 @@ pub(super) fn infer_catch<C>(
 
     let panic_report = representation_type(request, RepresentationRole::PanicReport);
 
-    let result = representation_union_type(
-        request,
-        RepresentationRole::Result,
-        [success_type, panic_report],
-    );
+    let result = representation_union_type(request, RepresentationRole::Result, [success_type, panic_report]);
 
     inference.add_evidence(variable, result, expression_id);
 }
@@ -348,15 +348,9 @@ where
         return None;
     };
 
-    let substitution = request
-        .semantic_values()
-        .generic_substitution_data(*substitution);
+    let substitution = request.semantic_values().generic_substitution_data(*substitution);
 
-    match substitution
-        .bindings()
-        .first()
-        .map(|binding| binding.argument())
-    {
+    match substitution.bindings().first().map(|binding| binding.argument()) {
         Some(GenericArgument::Type(success)) => Some(success),
         Some(GenericArgument::Constant(_)) | None => None,
     }
@@ -373,19 +367,13 @@ pub(super) fn infer_array_generator<C>(
 ) where
     C: CheckerRequestContext + ?Sized,
 {
-    let Some((variable, result_variable)) = generator_inference_variables(
-        expression_id,
-        expression,
-        variables,
-        regions,
-        ResultRegionKind::ArrayGenerator,
-    ) else {
+    let Some((variable, result_variable)) =
+        generator_inference_variables(expression_id, expression, variables, regions, ResultRegionKind::ArrayGenerator)
+    else {
         return;
     };
 
-    if let Some((ty, element)) =
-        contextual_container_element(request, variable, inference, array_element)
-    {
+    if let Some((ty, element)) = contextual_container_element(request, variable, inference, array_element) {
         inference.add_expectation(result_variable, element, expression_id);
         inference.add_evidence(variable, ty, expression_id);
 
@@ -396,8 +384,7 @@ pub(super) fn infer_array_generator<C>(
         return;
     };
 
-    let Some(length) = generator_source_array_length(request, expression, variables, inference)
-    else {
+    let Some(length) = generator_source_array_length(request, expression, variables, inference) else {
         return;
     };
 
@@ -405,13 +392,7 @@ pub(super) fn infer_array_generator<C>(
         .semantic_values()
         .intern_type(TypeData::Array { element, length }).unwrap_or_else(|error| panic!("The canonical semantic value store rejected a construction or lookup operation. in infer_array_generator: {error:?}"));
 
-    add_aggregate_evidence(
-        expression_id,
-        ty,
-        expression.operands(),
-        variables,
-        inference,
-    );
+    add_aggregate_evidence(expression_id, ty, expression.operands(), variables, inference);
 
     if inference.is_recovered(result_variable) {
         add_recovered_aggregate(expression_id, variables, types, inference);

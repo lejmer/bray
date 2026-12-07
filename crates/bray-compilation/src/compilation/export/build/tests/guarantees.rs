@@ -1,25 +1,19 @@
 use std::sync::Arc;
 
 use bray_package_interface::{
-    InterfaceLanguageRevision, InterfacePredicateDefinition, InterfaceProductIdentity,
-    InterfaceValidationPolicy, PackageInterfaceExportBundle, ValidatedPackageInterface,
-    encode_package_interface,
+    InterfaceLanguageRevision, InterfacePredicateDefinition, InterfaceProductIdentity, InterfaceValidationPolicy,
+    PackageInterfaceExportBundle, ValidatedPackageInterface, encode_package_interface,
 };
 use bray_symbols::{PackageIdentity, PredicateDefinitionState, ProductKind};
 use bray_testing::test_source_inputs;
 
-use crate::test_support::{
-    FIELD_ORIGIN_ADDRESS_DECLARATIONS, MUTATED_ADDRESS_SOURCE_DECLARATIONS, package_version,
-};
-use crate::{
-    Compilation, CompilationRequest, DependencyInterfaceInput, PackageInterfaceExportRequest,
-    WorkerBudget,
-};
+use crate::test_support::{FIELD_ORIGIN_ADDRESS_DECLARATIONS, MUTATED_ADDRESS_SOURCE_DECLARATIONS, package_version};
+use crate::{Compilation, CompilationRequest, DependencyInterfaceInput, PackageInterfaceExportRequest, WorkerBudget};
 
 use super::fixtures::{
     assert_execution_consumer_checks, compilation, compilation_from_sources,
-    compilation_from_sources_for_product_with_platform_services_and_worker_budget,
-    execution_bundle_dependency, execution_consumer, execution_dependency, export, with_execution,
+    compilation_from_sources_for_product_with_platform_services_and_worker_budget, execution_bundle_dependency,
+    execution_consumer, execution_dependency, export, with_execution,
 };
 
 #[test]
@@ -50,21 +44,36 @@ fn exclusive_entry_tags_require_bounded_effects_or_private_storage() {
 
     let provider = compilation(api);
 
-    assert!(!provider.check_diagnostics().has_errors(), "{:#?}", provider.check_diagnostics());
+    assert!(
+        !provider.check_diagnostics().has_errors(),
+        "{:#?}",
+        provider.check_diagnostics()
+    );
 
     for (operation, capabilities, valid) in [
         ("API.checked_observe(&owner.sibling);", "", true),
         ("API.observe(&owner.sibling);", "", true),
         ("API.opaque(owner);", "", false),
-        ("API.publish_tag(core.memory.address_of_mut<(usize?)>(&mut owner.registration));", "", false),
+        (
+            "API.publish_tag(core.memory.address_of_mut<(usize?)>(&mut owner.registration));",
+            "",
+            false,
+        ),
         ("API.publish_owner(core.memory.address_of_mut<API.Owner>(owner));", "", false),
         ("API.clear(owner);", "", false),
-        (r#"let pointer = core.memory.address_of_mut<(usize?)>(&mut owner.registration);
+        (
+            r#"let pointer = core.memory.address_of_mut<(usize?)>(&mut owner.registration);
                     trusted core.memory.write<(usize?)>(pointer, none);"#,
-            "uses(raw_memory, unchecked_init)", false),
+            "uses(raw_memory, unchecked_init)",
+            false,
+        ),
     ] {
         for imported in [false, true] {
-            let prefix = if imported { "example.package.api" } else { "api" };
+            let prefix = if imported {
+                "example.package.api"
+            } else {
+                "api"
+            };
 
             let memory_import = if operation.contains("core.memory.") {
                 "using core.memory;"
@@ -72,7 +81,8 @@ fn exclusive_entry_tags_require_bounded_effects_or_private_storage() {
                 ""
             };
 
-            let caller = format!(r#"
+            let caller = format!(
+                r#"
                 trusted module app;
 
                 {memory_import}
@@ -86,7 +96,9 @@ fn exclusive_entry_tags_require_bounded_effects_or_private_storage() {
 
                     {operation}
                 }}
-            "#).replace("API", prefix);
+            "#
+            )
+            .replace("API", prefix);
 
             let application = if imported {
                 execution_consumer(&provider, &caller)
@@ -96,11 +108,19 @@ fn exclusive_entry_tags_require_bounded_effects_or_private_storage() {
 
             let diagnostics = application.check_diagnostics();
 
-            bray_testing::assert_goal_state_diagnostic_outcome(diagnostics,
-                (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingPostconditionNotProven), &caller);
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                diagnostics,
+                (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingPostconditionNotProven),
+                &caller,
+            );
 
-            assert!(diagnostics.iter().all(|diagnostic| diagnostic.kind()
-                == bray_diagnostics::DiagnosticKind::CheckingPostconditionNotProven), "{diagnostics:#?}");
+            assert!(
+                diagnostics
+                    .iter()
+                    .all(|diagnostic| diagnostic.kind()
+                        == bray_diagnostics::DiagnosticKind::CheckingPostconditionNotProven),
+                "{diagnostics:#?}"
+            );
         }
     }
 }
@@ -110,16 +130,20 @@ fn imported_domain_selection_is_independent_of_collected_diagnostics() {
     use bray_checker::{ExecutionObligation, ExecutionProperty};
     use bray_diagnostics::{Diagnostic, DiagnosticBag, DiagnosticId, DiagnosticKind, SeverityKind};
 
-    let provider = compilation(r"
+    let provider = compilation(
+        r"
         module api;
 
         func ready()
             executes(pure, total)
         {
         }
-    ");
+    ",
+    );
 
-    let compilation = execution_consumer(&provider, r"
+    let compilation = execution_consumer(
+        &provider,
+        r"
         module app;
 
         using example.package.api;
@@ -128,40 +152,68 @@ fn imported_domain_selection_is_independent_of_collected_diagnostics() {
         {
             example.package.api.ready();
         }
-    ");
+    ",
+    );
 
     let cancellation = crate::fact::CancellationToken::default();
     let key = crate::test_support::source_function_body_key(&compilation, "caller");
-    let semantics = compilation.expression_semantics_with_cancellation(key, &cancellation).expect("caller semantics");
 
-    assert!(!semantics.result().diagnostics().has_errors(), "{:?}", semantics.result().diagnostics());
+    let semantics = compilation
+        .expression_semantics_with_cancellation(key, &cancellation)
+        .expect("caller semantics");
 
-    let callable = semantics.result().value().selections().entries().iter().find_map(|entry| {
-        let bray_bound_tree::SemanticSelection::Call(call) = entry.selection() else { return None; };
+    assert!(
+        !semantics.result().diagnostics().has_errors(),
+        "{:?}",
+        semantics.result().diagnostics()
+    );
 
-        let bray_bound_tree::BoundCallableTarget::Declaration(callable) = call.target() else { return None; };
+    let callable = semantics
+        .result()
+        .value()
+        .selections()
+        .entries()
+        .iter()
+        .find_map(|entry| {
+            let bray_bound_tree::SemanticSelection::Call(call) = entry.selection() else {
+                return None;
+            };
 
-        Some(callable)
-    }).expect("imported ready invocation");
+            let bray_bound_tree::BoundCallableTarget::Declaration(callable) = call.target() else {
+                return None;
+            };
+
+            Some(callable)
+        })
+        .expect("imported ready invocation");
 
     let required = ExecutionObligation::Property(ExecutionProperty::Pure, None);
     let mut clean = DiagnosticBag::new();
 
-    let expected = compilation.select_imported_execution_obligation(
-        callable, required, None, &mut clean, &cancellation,
-    ).expect("selection query");
+    let expected = compilation
+        .select_imported_execution_obligation(callable, required, None, &mut clean, &cancellation)
+        .expect("selection query");
 
     assert!(expected.is_some(), "the declared domain applies: {clean:?}");
     assert!(!clean.has_errors());
 
-    let unrelated = Diagnostic::new(DiagnosticId::new(99), DiagnosticKind::CheckingPostconditionNotProven, SeverityKind::Error);
+    let unrelated = Diagnostic::new(
+        DiagnosticId::new(99),
+        DiagnosticKind::CheckingPostconditionNotProven,
+        SeverityKind::Error,
+    );
+
     let mut collected = DiagnosticBag::single(unrelated.clone());
 
-    let actual = compilation.select_imported_execution_obligation(
-        callable, required, None, &mut collected, &cancellation,
-    ).expect("selection query with collected diagnostic");
+    let actual = compilation
+        .select_imported_execution_obligation(callable, required, None, &mut collected, &cancellation)
+        .expect("selection query with collected diagnostic");
 
-    assert_eq!(actual, expected, "an unrelated failure cannot revoke an applicable execution domain");
+    assert_eq!(
+        actual, expected,
+        "an unrelated failure cannot revoke an applicable execution domain"
+    );
+
     assert_eq!(collected.into_vec(), vec![unrelated]);
 }
 
@@ -234,39 +286,72 @@ fn renewed_loan_guarantees_survive_loop_joins_in_source_and_imported_calls() {
 
         for imported in [false, true] {
             for (origin, entry) in [
-                ("borrowed", false), ("borrowed", true),
-                ("owned", false), ("owned", true), ("fresh", false),
+                ("borrowed", false),
+                ("borrowed", true),
+                ("owned", false),
+                ("owned", true),
+                ("fresh", false),
             ] {
-                let api = if imported { "example.package.api" } else { "api" };
-                let borrowed = origin == "borrowed";
-                let source_type = if borrowed { "&mut " } else { "" };
-                let source_borrow = if borrowed { "" } else { "&mut " };
+                let api = if imported {
+                    "example.package.api"
+                } else {
+                    "api"
+                };
 
-                let parameter = if origin == "fresh" { String::new() } else {
-                    let binding = if borrowed { "source" } else { "mut source" };
+                let borrowed = origin == "borrowed";
+
+                let source_type = if borrowed {
+                    "&mut "
+                } else {
+                    ""
+                };
+
+                let source_borrow = if borrowed {
+                    ""
+                } else {
+                    "&mut "
+                };
+
+                let parameter = if origin == "fresh" {
+                    String::new()
+                } else {
+                    let binding = if borrowed {
+                        "source"
+                    } else {
+                        "mut source"
+                    };
 
                     format!("pos {binding}: {source_type}{api}.Owner, ")
                 };
 
                 let initial = if origin == "fresh" {
-                    format!(r#"
+                    format!(
+                        r#"
                         let mut source: {api}.Owner =
                         {{
                             acquisition = {api}.Marker {{}},
                             pointer = core.memory.null<u64>()
                         }};
-                    "#)
-                } else { String::new() };
+                    "#
+                    )
+                } else {
+                    String::new()
+                };
 
                 let requirement = if entry {
                     format!("requires(trusted {api}.held(owner = &source.acquisition))")
-                } else { String::new() };
+                } else {
+                    String::new()
+                };
 
-                let loan = if entry { format!("{source_borrow}source") } else {
+                let loan = if entry {
+                    format!("{source_borrow}source")
+                } else {
                     format!("{api}.obtain({source_borrow}source)")
                 };
 
-                let source = format!(r#"
+                let source = format!(
+                    r#"
                     module app;
 
                     using {api};
@@ -286,7 +371,8 @@ fn renewed_loan_guarantees_survive_loop_joins_in_source_and_imported_calls() {
 
                         {api}.observe(&owner.acquisition);
                     }}
-                "#);
+                "#
+                );
 
                 let consumer = if imported {
                     execution_consumer(&provider, &source)
@@ -303,9 +389,11 @@ fn renewed_loan_guarantees_survive_loop_joins_in_source_and_imported_calls() {
                     ));
                 }
 
-                if !renewed && !diagnostics.iter().any(|diagnostic| {
-                    diagnostic.kind() == bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven
-                }) {
+                if !renewed
+                    && !diagnostics.iter().any(|diagnostic| {
+                        diagnostic.kind() == bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven
+                    })
+                {
                     failures.push(format!(
                         "unexpected rejection cause: imported={imported}, origin={origin}, entry={entry}: {}",
                         super::fixtures::diagnostic_messages(diagnostics)
@@ -320,17 +408,26 @@ fn renewed_loan_guarantees_survive_loop_joins_in_source_and_imported_calls() {
 
 #[test]
 fn bodyless_execution_promises_require_an_external_assertion() {
-    for boundary in ["", "@link(name = \"c\", kind = system)\n        @symbol(name = \"asserted\")"] {
-        let source = format!(r#"
+    for boundary in [
+        "",
+        "@link(name = \"c\", kind = system)\n        @symbol(name = \"asserted\")",
+    ] {
+        let source = format!(
+            r#"
             trusted module api;
 
             {boundary}
             extern trusted func asserted()
                 executes(pure, total);
-        "#);
+        "#
+        );
 
         let provider = compilation_from_sources_for_product_with_platform_services_and_worker_budget(
-            [&source], ProductKind::Library, [], WorkerBudget::default(), None,
+            [&source],
+            ProductKind::Library,
+            [],
+            WorkerBudget::default(),
+            None,
             [bray_symbols::NativeLinkRequirement::new(
                 bray_base::NonEmptySharedStr::try_new("c").expect("fixture native library name"),
                 bray_symbols::NativeLinkKind::System,
@@ -339,18 +436,37 @@ fn bodyless_execution_promises_require_an_external_assertion() {
 
         let diagnostics = provider.check_diagnostics();
 
-        bray_testing::assert_goal_state_diagnostic_kind(diagnostics,
-            bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven);
+        bray_testing::assert_goal_state_diagnostic_kind(
+            diagnostics,
+            bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven,
+        );
 
-        let failures = diagnostics.iter().filter(|diagnostic| diagnostic.kind()
-            == bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven).collect::<Vec<_>>();
+        let failures = diagnostics
+            .iter()
+            .filter(|diagnostic| {
+                diagnostic.kind() == bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven
+            })
+            .collect::<Vec<_>>();
 
         assert_eq!(failures.len(), 2, "{boundary}: {diagnostics:?}");
 
-        assert!(failures.iter().all(|diagnostic| diagnostic.args().iter().any(|argument| matches!(argument.value(),
-            bray_diagnostics::DiagnosticArgValue::ExecutionProofFailure(bray_diagnostics::DiagnosticExecutionProofFailure::MissingEvidence)))));
+        assert!(
+            failures
+                .iter()
+                .all(|diagnostic| diagnostic.args().iter().any(|argument| matches!(
+                    argument.value(),
+                    bray_diagnostics::DiagnosticArgValue::ExecutionProofFailure(
+                        bray_diagnostics::DiagnosticExecutionProofFailure::MissingEvidence
+                    )
+                )))
+        );
 
-        assert!(provider.package_interface_export_bundle().expect("provider requests export").is_err());
+        assert!(
+            provider
+                .package_interface_export_bundle()
+                .expect("provider requests export")
+                .is_err()
+        );
     }
 }
 
@@ -391,10 +507,16 @@ fn disjoint_raw_slot_moves_still_invalidate_opaque_reachable_observations() {
         bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven,
     );
 
-    assert!(diagnostics.by_kind(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven).any(|diagnostic| {
-        diagnostic.primary_span().is_some_and(|span|
-            crate::test_support::diagnostic_at_call(diagnostic, span.source_id(), source, "inspect(incident)"))
-    }), "{diagnostics:?}");
+    assert!(
+        diagnostics
+            .by_kind(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven)
+            .any(|diagnostic| {
+                diagnostic.primary_span().is_some_and(|span| {
+                    crate::test_support::diagnostic_at_call(diagnostic, span.source_id(), source, "inspect(incident)")
+                })
+            }),
+        "{diagnostics:?}"
+    );
 }
 
 #[test]
@@ -511,11 +633,7 @@ fn relational_slice_bounds_use_live_count_facts_in_source_and_imports() {
     for (requirement, mutation, valid) in [
         ("count > 0, count <= values.length()", "", true),
         ("count >= 0, count <= values.length()", "", false),
-        (
-            "count > 0, count <= values.length()",
-            "values = &empty[..];",
-            false,
-        ),
+        ("count > 0, count <= values.length()", "values = &empty[..];", false),
     ] {
         let provider = compilation(&format!(
             r"
@@ -548,11 +666,7 @@ fn relational_slice_bounds_use_live_count_facts_in_source_and_imports() {
             ",
             );
 
-            assert!(
-                !consumer.check_diagnostics().has_errors(),
-                "{:?}",
-                consumer.check_diagnostics()
-            );
+            assert!(!consumer.check_diagnostics().has_errors(), "{:?}", consumer.check_diagnostics());
         }
     }
 }
@@ -609,11 +723,7 @@ fn integer_precondition_proofs_use_current_entry_values() {
         if valid {
             let consumer = execution_consumer(&provider, FORWARD_NARROWED_BOUND_CONSUMER);
 
-            assert!(
-                !consumer.check_diagnostics().has_errors(),
-                "{:?}",
-                consumer.check_diagnostics()
-            );
+            assert!(!consumer.check_diagnostics().has_errors(), "{:?}", consumer.check_diagnostics());
         } else {
             bray_testing::assert_goal_state_diagnostic_kind(
                 diagnostics,
@@ -647,19 +757,11 @@ fn positive_scalar_and_field_bounds_survive_excluded_endpoints() {
         "
         ));
 
-        assert!(
-            !provider.check_diagnostics().has_errors(),
-            "{:?}",
-            provider.check_diagnostics()
-        );
+        assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
         let consumer = execution_consumer(&provider, FORWARD_NARROWED_BOUND_CONSUMER);
 
-        assert!(
-            !consumer.check_diagnostics().has_errors(),
-            "{:?}",
-            consumer.check_diagnostics()
-        );
+        assert!(!consumer.check_diagnostics().has_errors(), "{:?}", consumer.check_diagnostics());
     }
 }
 
@@ -668,13 +770,7 @@ fn strong_compare_exchange_preserves_its_observed_value_relationship() {
     for (operation, scalar, initial, mutation, valid) in [
         ("compare_exchange", "usize", 0, "", true),
         ("compare_exchange", "usize", 0, "expected = 1;", true),
-        (
-            "compare_exchange",
-            "usize",
-            0,
-            "core.atomic.store<usize, 0>(binding, 0);",
-            true,
-        ),
+        ("compare_exchange", "usize", 0, "core.atomic.store<usize, 0>(binding, 0);", true),
         ("compare_exchange", "usize", 1, "expected = 0;", false),
         ("compare_exchange_weak", "usize", 0, "", false),
         ("compare_exchange", "isize", 0, "", false),
@@ -715,20 +811,18 @@ fn strong_compare_exchange_preserves_its_observed_value_relationship() {
             ",
             );
 
-            assert!(
-                !consumer.check_diagnostics().has_errors(),
-                "{:?}",
-                consumer.check_diagnostics()
-            );
+            assert!(!consumer.check_diagnostics().has_errors(), "{:?}", consumer.check_diagnostics());
         } else {
             bray_testing::assert_goal_state_diagnostic_kind(
                 diagnostics,
                 bray_diagnostics::DiagnosticKind::CheckingPostconditionNotProven,
             );
 
-            assert!(!diagnostics.iter().any(|diagnostic| diagnostic.kind()
-                == bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven),
-                "the atomic operation remains total: {diagnostics:#?}");
+            assert!(
+                !diagnostics.iter().any(|diagnostic| diagnostic.kind()
+                    == bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven),
+                "the atomic operation remains total: {diagnostics:#?}"
+            );
         }
     }
 }
@@ -766,9 +860,7 @@ fn product_static_access_is_total_without_becoming_pure() {
 #[test]
 fn imported_product_static_access_preserves_total_execution() {
     for (duration, valid) in [("", true), ("@thread_local", false)] {
-        let provider = compilation(&format!(
-            "module api; {duration} static VALUE<const N: u32>: u32 = N;"
-        ));
+        let provider = compilation(&format!("module api; {duration} static VALUE<const N: u32>: u32 = N;"));
 
         let consumer = execution_consumer(
             &provider,
@@ -862,14 +954,12 @@ fn imported_predicate_meanings_reject_a_callable_result_as_a_parameter() {
     );
 
     for corrupt in [false, true] {
-        let predicates = source.predicate_definitions().iter().map(|predicate| {
-            match predicate.state() {
-                PredicateDefinitionState::Defined(summary) if corrupt => InterfacePredicateDefinition::new(
-                    predicate.signature().clone(),
-                    PredicateDefinitionState::Defined(summary.with_condition(Some(result), summary.domain())),
-                ),
-                _ => predicate.clone(),
-            }
+        let predicates = source.predicate_definitions().iter().map(|predicate| match predicate.state() {
+            PredicateDefinitionState::Defined(summary) if corrupt => InterfacePredicateDefinition::new(
+                predicate.signature().clone(),
+                PredicateDefinitionState::Defined(summary.with_condition(Some(result), summary.domain())),
+            ),
+            _ => predicate.clone(),
         });
 
         let semantics = source.clone().with_declarations(
@@ -886,11 +976,7 @@ fn imported_predicate_meanings_reject_a_callable_result_as_a_parameter() {
             original.implementation_configuration().clone(),
         );
 
-        assert_eq!(
-            exported.is_ok(),
-            !corrupt,
-            "corrupt {corrupt}: {exported:?}"
-        );
+        assert_eq!(exported.is_ok(), !corrupt, "corrupt {corrupt}: {exported:?}");
     }
 }
 
@@ -905,16 +991,10 @@ fn generic_predicate_meanings_export_const_parameters() {
 
     let original = export(&provider);
 
-    assert!(
-        original
-            .semantics()
-            .predicate_definitions()
-            .iter()
-            .any(|predicate| matches!(
-                predicate.state(),
-                PredicateDefinitionState::Defined(summary) if summary.condition().is_some()
-            ))
-    );
+    assert!(original.semantics().predicate_definitions().iter().any(|predicate| matches!(
+        predicate.state(),
+        PredicateDefinitionState::Defined(summary) if summary.condition().is_some()
+    )));
 }
 
 #[test]
@@ -957,8 +1037,7 @@ fn conditional_finalizer_completion_exports_with_declared_postconditions() {
 
         let bundle = export(&provider);
 
-        let artifact =
-            encode_package_interface(bundle).expect("fixture package interface must encode");
+        let artifact = encode_package_interface(bundle).expect("fixture package interface must encode");
 
         let validated = ValidatedPackageInterface::try_new(
             artifact.bytes(),
@@ -970,10 +1049,7 @@ fn conditional_finalizer_completion_exports_with_declared_postconditions() {
             .decode_semantics(bundle.surface())
             .expect("fixture interface semantics must decode");
 
-        assert_eq!(
-            decoded.callable_contracts(),
-            bundle.semantics().callable_contracts()
-        );
+        assert_eq!(decoded.callable_contracts(), bundle.semantics().callable_contracts());
 
         let consumer = execution_consumer(
             &provider,
@@ -1014,18 +1090,9 @@ fn imported_execution_domains_require_live_authority_and_ordinary_conditions() {
     );
 
     for (body, valid) in [
-        (
-            "let owner = produce(1); return trusted observe(&owner);",
-            true,
-        ),
-        (
-            "let owner = produce(2); return trusted observe(&owner);",
-            false,
-        ),
-        (
-            "let owner: Owner = { value = 1 }; return trusted observe(&owner);",
-            false,
-        ),
+        ("let owner = produce(1); return trusted observe(&owner);", true),
+        ("let owner = produce(2); return trusted observe(&owner);", false),
+        ("let owner: Owner = { value = 1 }; return trusted observe(&owner);", false),
         (
             "let mut owner = produce(1); change(&mut owner); return trusted observe(&owner);",
             false,
@@ -1074,9 +1141,7 @@ fn execution_guarantees_reject_malformed_interface_evidence() {
         .iter()
         .flat_map(|contract| contract.contract().execution_contract().evidence.iter())
         .flat_map(|proof| proof.dependencies.iter())
-        .find(|(_, obligation)| {
-            obligation.property() == Some(bray_symbols::ExecutionProperty::Total)
-        })
+        .find(|(_, obligation)| obligation.property() == Some(bray_symbols::ExecutionProperty::Total))
         .copied()
         .expect("fixture `copied` call must succeed");
 
@@ -1093,7 +1158,11 @@ fn execution_guarantees_reject_malformed_interface_evidence() {
 
                     return bray_package_interface::InterfaceCallableContract::new(
                         contract.owner().clone(),
-                        CallableContractSet::new([], strip(phases.invocation()), phases.deferred_execution().map(strip)),
+                        CallableContractSet::new(
+                            [],
+                            strip(phases.invocation()),
+                            phases.deferred_execution().map(strip),
+                        ),
                     );
                 }
 
@@ -1102,25 +1171,16 @@ fn execution_guarantees_reject_malformed_interface_evidence() {
                 if !execution.evidence.is_empty() {
                     match corruption {
                         0 => execution.evidence = Arc::from([]),
-                        1 => {
-                            Arc::make_mut(&mut execution.domains)[0].ordinal =
-                                SymbolOrdinal::new(99)
-                        }
+                        1 => Arc::make_mut(&mut execution.domains)[0].ordinal = SymbolOrdinal::new(99),
                         2 => {
-                            Arc::make_mut(&mut execution.evidence)[0].origin =
-                                CallableExecutionOrigin::ForeignAssertion
+                            Arc::make_mut(&mut execution.evidence)[0].origin = CallableExecutionOrigin::ForeignAssertion
                         }
-                        3 => {
-                            Arc::make_mut(&mut execution.evidence)[0].origin =
-                                CallableExecutionOrigin::Requirement
-                        }
+                        3 => Arc::make_mut(&mut execution.evidence)[0].origin = CallableExecutionOrigin::Requirement,
                         4 => {
                             for proof in Arc::make_mut(&mut execution.evidence) {
                                 for (target, _) in Arc::make_mut(&mut proof.dependencies) {
                                     *target = bray_symbols::CallableExecutionTarget::Callable(
-                                        bray_package_interface::InterfaceCallableInstanceId::new(
-                                            u32::MAX,
-                                        ),
+                                        bray_package_interface::InterfaceCallableInstanceId::new(u32::MAX),
                                     );
                                 }
                             }
@@ -1128,18 +1188,15 @@ fn execution_guarantees_reject_malformed_interface_evidence() {
                         5 => {
                             for proof in Arc::make_mut(&mut execution.evidence) {
                                 for (_, obligation) in Arc::make_mut(&mut proof.dependencies) {
-                                    *obligation =
-                                        bray_symbols::CallableExecutionObligation::Postcondition(
-                                            SymbolOrdinal::new(99),
-                                        );
+                                    *obligation = bray_symbols::CallableExecutionObligation::Postcondition(
+                                        SymbolOrdinal::new(99),
+                                    );
                                 }
                             }
                         }
                         6 => {
                             for proof in Arc::make_mut(&mut execution.evidence) {
-                                if proof.obligation.property()
-                                    == Some(bray_symbols::ExecutionProperty::Total)
-                                {
+                                if proof.obligation.property() == Some(bray_symbols::ExecutionProperty::Total) {
                                     proof.dependencies = Arc::from([dependency]);
                                 }
                             }
@@ -1156,10 +1213,10 @@ fn execution_guarantees_reject_malformed_interface_evidence() {
             })
             .collect::<Vec<_>>();
 
-        let semantics = original.semantics().clone().with_contracts(
-            original.semantics().constraints().iter().cloned(),
-            contracts,
-        );
+        let semantics = original
+            .semantics()
+            .clone()
+            .with_contracts(original.semantics().constraints().iter().cloned(), contracts);
 
         let malformed = PackageInterfaceExportBundle::try_new(
             original.surface().clone(),
@@ -1168,10 +1225,7 @@ fn execution_guarantees_reject_malformed_interface_evidence() {
             original.implementation_configuration().clone(),
         );
 
-        assert!(
-            malformed.is_err(),
-            "corruption {corruption} must be rejected"
-        );
+        assert!(malformed.is_err(), "corruption {corruption} must be rejected");
     }
 }
 
@@ -1272,10 +1326,8 @@ fn execution_guarantees_survive_provider_consumer_compilation() {
         let consumer = crate::test_support::compilation_with_dependencies(
             &source,
             [DependencyInterfaceInput::new(
-                PackageIdentity::try_new("example.package")
-                    .expect("fixture package identity must be valid"),
-                InterfaceProductIdentity::try_new("library")
-                    .expect("fixture interface product identity must be valid"),
+                PackageIdentity::try_new("example.package").expect("fixture package identity must be valid"),
+                InterfaceProductIdentity::try_new("library").expect("fixture interface product identity must be valid"),
                 "provider.brayi",
                 artifact.shared_bytes(),
                 InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
@@ -1399,7 +1451,8 @@ fn total_scope_cleanup_certifies_the_reached_owners() {
                 (owners, "")
             };
 
-            let source = format!(r#"
+            let source = format!(
+                r#"
                 module app;
                 {prefix}
                 func relay(pos value: box {module}Payload, pos keep: bool, pos remaining: {module}Remaining)
@@ -1421,7 +1474,8 @@ fn total_scope_cleanup_certifies_the_reached_owners() {
                 func finalize_without_child(pos value: {module}Finalized)
                     when(value.child matches none) {{ executes(total) }}
                 {{}}
-            "#);
+            "#
+            );
 
             let compilation = if imported {
                 crate::test_support::compilation_with_dependencies(&source, [dependency.clone()])
@@ -1432,7 +1486,11 @@ fn total_scope_cleanup_certifies_the_reached_owners() {
             let diagnostics = compilation.check_diagnostics();
 
             if valid {
-                assert!(diagnostics.is_empty(), "{source}: {}", super::fixtures::diagnostic_messages(diagnostics));
+                assert!(
+                    diagnostics.is_empty(),
+                    "{source}: {}",
+                    super::fixtures::diagnostic_messages(diagnostics)
+                );
             } else {
                 bray_testing::assert_goal_state_diagnostic_kind(
                     diagnostics,
@@ -1467,7 +1525,8 @@ fn successful_admission_keeps_guarded_completion_evidence() {
                 (definition.to_owned(), "observe")
             };
 
-            let source = format!(r#"
+            let source = format!(
+                r#"
                 module app;
                 {prefix}
                 func root(pos flag: bool) {requires} executes({property})
@@ -1475,7 +1534,8 @@ fn successful_admission_keeps_guarded_completion_evidence() {
                     let choice: i32 = if flag {{ yield 1; }} else {{ yield 2; }};
                     {observe}(flag);
                 }}
-            "#);
+            "#
+            );
 
             let checked = if imported {
                 crate::test_support::compilation_with_dependencies(&source, [dependency.clone()])
@@ -1486,7 +1546,11 @@ fn successful_admission_keeps_guarded_completion_evidence() {
             let diagnostics = checked.check_diagnostics();
 
             if valid {
-                assert!(diagnostics.is_empty(), "{source}: {}", super::fixtures::diagnostic_messages(diagnostics));
+                assert!(
+                    diagnostics.is_empty(),
+                    "{source}: {}",
+                    super::fixtures::diagnostic_messages(diagnostics)
+                );
             } else {
                 bray_testing::assert_goal_state_diagnostic_kind(
                     diagnostics,
@@ -1537,8 +1601,7 @@ fn execution_guarantees_round_trip_and_reject_result_as_an_entry_guard() {
 
     let original = export(&provider);
 
-    let artifact =
-        encode_package_interface(original).expect("fixture package interface must encode");
+    let artifact = encode_package_interface(original).expect("fixture package interface must encode");
 
     let validated = ValidatedPackageInterface::try_new(
         artifact.bytes(),
@@ -1550,37 +1613,42 @@ fn execution_guarantees_round_trip_and_reject_result_as_an_entry_guard() {
         .decode_semantics(original.surface())
         .expect("fixture interface semantics must decode");
 
-    assert_eq!(
-        decoded.callable_contracts(),
-        original.semantics().callable_contracts()
-    );
+    assert_eq!(decoded.callable_contracts(), original.semantics().callable_contracts());
 
     use bray_package_interface::{
-        InterfaceConstantTerm, InterfaceMalformedCause, InterfaceSemanticRecordKind,
-        InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField,
-        PackageInterfaceExportBuildError,
+        InterfaceConstantTerm, InterfaceMalformedCause, InterfaceSemanticRecordKind, InterfaceValidationContext,
+        InterfaceValidationError, InterfaceValidationField, PackageInterfaceExportBuildError,
     };
 
-    let checked = original.surface().exports().iter()
+    let checked = original
+        .surface()
+        .exports()
+        .iter()
         .find(|edge| edge.name().as_str() == "checked")
         .expect("fixture function is exported")
         .target();
 
     let mut contracts = decoded.callable_contracts().to_vec();
 
-    let index = contracts.iter().position(|contract| contract.owner() == checked)
+    let index = contracts
+        .iter()
+        .position(|contract| contract.owner() == checked)
         .expect("fixture function has a decoded contract");
 
     let mut execution = contracts[index].contract().execution_contract().clone();
 
-    let domain = Arc::make_mut(&mut execution.domains).iter_mut()
+    let domain = Arc::make_mut(&mut execution.domains)
+        .iter_mut()
         .find(|domain| !domain.entry.is_empty())
         .expect("fixture function has a guarded domain");
 
     // The result follows the selected function's one input in execution terms.
     let result_term = InterfaceConstantTerm::CallableArgument(bray_symbols::SymbolOrdinal::new(1));
 
-    let result_index = decoded.constant_terms().iter().position(|term| *term == result_term)
+    let result_index = decoded
+        .constant_terms()
+        .iter()
+        .position(|term| *term == result_term)
         .expect("fixture exports a one-argument callable result term");
 
     let result = bray_package_interface::InterfaceConstantTermId::new(
@@ -1590,9 +1658,7 @@ fn execution_guarantees_round_trip_and_reject_result_as_an_entry_guard() {
     domain.entry = Arc::from([result]);
     contracts[index] = with_execution(&contracts[index], execution);
 
-    let semantics = decoded
-        .clone()
-        .with_contracts(decoded.constraints().iter().cloned(), contracts);
+    let semantics = decoded.clone().with_contracts(decoded.constraints().iter().cloned(), contracts);
 
     let error = PackageInterfaceExportBundle::try_new(
         original.surface().clone(),
@@ -1609,9 +1675,7 @@ fn execution_guarantees_round_trip_and_reject_result_as_an_entry_guard() {
                 kind: InterfaceSemanticRecordKind::CallableContracts,
                 index: u64::try_from(index).expect("fixture contract index"),
             },
-            cause: InterfaceMalformedCause::InvalidValue {
-                field: InterfaceValidationField::Reference,
-            },
+            cause: InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::Reference },
         }),
     );
 }
@@ -1638,17 +1702,12 @@ fn execution_guarantees_retain_foreign_trust_and_caller_obligations() {
         WorkerBudget::default(),
         None,
         [bray_symbols::NativeLinkRequirement::new(
-            bray_base::NonEmptySharedStr::try_new("c")
-                .expect("fixture non empty shared str must be valid"),
+            bray_base::NonEmptySharedStr::try_new("c").expect("fixture non empty shared str must be valid"),
             bray_symbols::NativeLinkKind::Dynamic,
         )],
     );
 
-    assert!(
-        provider.check_diagnostics().is_empty(),
-        "{:?}",
-        provider.check_diagnostics()
-    );
+    assert!(provider.check_diagnostics().is_empty(), "{:?}", provider.check_diagnostics());
 
     let bundle = export(&provider);
 
@@ -1658,10 +1717,7 @@ fn execution_guarantees_retain_foreign_trust_and_caller_obligations() {
         assert_eq!(boundary.links().len(), 1);
         assert_eq!(boundary.links()[0].name(), "c");
 
-        assert_eq!(
-            boundary.links()[0].kind(),
-            bray_symbols::NativeLinkKind::Dynamic
-        );
+        assert_eq!(boundary.links()[0].kind(), bray_symbols::NativeLinkKind::Dynamic);
     }
 
     assert!(
@@ -1694,19 +1750,15 @@ fn execution_guarantees_retain_foreign_trust_and_caller_obligations() {
         bray_testing::assert_diagnostic_free(consumer.check_diagnostics(), valid, &source);
     }
 
-    let contracts = bundle
-        .semantics()
-        .callable_contracts()
-        .iter()
-        .map(|contract| {
-            let mut execution = contract.contract().execution_contract().clone();
+    let contracts = bundle.semantics().callable_contracts().iter().map(|contract| {
+        let mut execution = contract.contract().execution_contract().clone();
 
-            for proof in Arc::make_mut(&mut execution.evidence) {
-                proof.origin = bray_symbols::CallableExecutionOrigin::CompilerIntrinsic;
-            }
+        for proof in Arc::make_mut(&mut execution.evidence) {
+            proof.origin = bray_symbols::CallableExecutionOrigin::CompilerIntrinsic;
+        }
 
-            with_execution(contract, execution)
-        });
+        with_execution(contract, execution)
+    });
 
     let forged = PackageInterfaceExportBundle::try_new(
         bundle.surface().clone(),
@@ -1754,14 +1806,12 @@ fn execution_guarantees_follow_transitive_provider_dependencies() {
         "#,
     );
 
-    let package = PackageIdentity::try_new("example.wrapper")
-        .expect("fixture package identity must be valid");
+    let package = PackageIdentity::try_new("example.wrapper").expect("fixture package identity must be valid");
 
     let identity = bray_package_interface::PackageInterfaceIdentity::try_new(
         package.clone(),
         package_version(),
-        InterfaceProductIdentity::try_new("library")
-            .expect("fixture interface product identity must be valid"),
+        InterfaceProductIdentity::try_new("library").expect("fixture interface product identity must be valid"),
         bray_package_interface::InterfaceProductKind::Library,
         "public",
     )
@@ -1781,18 +1831,11 @@ fn execution_guarantees_follow_transitive_provider_dependencies() {
 
     let request = CompilationRequest::new(package, test_source_inputs("wrapper", [source]))
         .with_dependency_interfaces([execution_dependency(&provider)])
-        .with_package_interface_export(PackageInterfaceExportRequest::new(
-            identity,
-            InterfaceLanguageRevision::new(0),
-        ));
+        .with_package_interface_export(PackageInterfaceExportRequest::new(identity, InterfaceLanguageRevision::new(0)));
 
     let wrapper = Compilation::load(request).expect("fixture input must load");
 
-    assert!(
-        wrapper.check_diagnostics().is_empty(),
-        "{:?}",
-        wrapper.check_diagnostics()
-    );
+    assert!(wrapper.check_diagnostics().is_empty(), "{:?}", wrapper.check_diagnostics());
 
     for include_provider in [true, false] {
         let mut dependencies = vec![execution_dependency(&wrapper)];
@@ -1842,11 +1885,7 @@ fn imported_trusted_contracts_preserve_requirements_and_live_witnesses() {
     "#,
     );
 
-    assert!(
-        !provider.check_diagnostics().has_errors(),
-        "{:?}",
-        provider.check_diagnostics()
-    );
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
     let bundle = export(&provider);
     let artifact = encode_package_interface(bundle).expect("fixture package interface must encode");
@@ -1864,10 +1903,7 @@ fn imported_trusted_contracts_preserve_requirements_and_live_witnesses() {
     assert_eq!(&decoded, bundle.semantics());
 
     for (body, valid) in [
-        (
-            "let value = example.package.api.negative_owner(); let copied = value;",
-            false,
-        ),
+        ("let value = example.package.api.negative_owner(); let copied = value;", false),
         (
             "let value = example.package.api.owner(); example.package.api.observe(&value);",
             true,
@@ -1938,11 +1974,7 @@ fn imported_mixed_predicate_conditions_preserve_trusted_occurrences() {
     "#,
     );
 
-    assert!(
-        !provider.check_diagnostics().has_errors(),
-        "{:?}",
-        provider.check_diagnostics()
-    );
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
     let bundle = export(&provider);
     let artifact = encode_package_interface(bundle).expect("fixture package interface must encode");
@@ -1962,11 +1994,7 @@ fn imported_mixed_predicate_conditions_preserve_trusted_occurrences() {
 
     for (precondition, body, valid) in [
         ("requires(live(value))", "observe(value, flag);", false),
-        (
-            "requires(trusted live(value))",
-            "observe(value, flag);",
-            true,
-        ),
+        ("requires(trusted live(value))", "observe(value, flag);", true),
         ("requires(flag)", "observe(value, flag);", true),
         ("requires(ready(value))", "observe_guarded(value);", true),
         ("requires(live(value))", "observe_guarded(value);", false),
@@ -2050,10 +2078,7 @@ fn imported_mixed_predicate_conditions_preserve_trusted_occurrences() {
     }
 
     for (precondition, valid) in [
-        (
-            "requires(trusted example.package.api.live_bool(&value.0))",
-            true,
-        ),
+        ("requires(trusted example.package.api.live_bool(&value.0))", true),
         ("requires(example.package.api.live_bool(&value.0))", false),
     ] {
         let source = format!(
@@ -2081,10 +2106,7 @@ fn imported_mixed_predicate_conditions_preserve_trusted_occurrences() {
     }
 
     for (precondition, valid) in [
-        (
-            "requires(trusted example.package.api.live_byte(&value[0]))",
-            true,
-        ),
+        ("requires(trusted example.package.api.live_byte(&value[0]))", true),
         ("requires(example.package.api.live_byte(&value[0]))", false),
     ] {
         let source = format!(
@@ -2123,11 +2145,7 @@ fn nullable_pattern_contracts_survive_interface_transport() {
     "#,
             ));
 
-            assert!(
-                !provider.check_diagnostics().has_errors(),
-                "{:?}",
-                provider.check_diagnostics()
-            );
+            assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
             for (value, valid) in [("none", pattern == "none"), ("1", pattern == "?_")] {
                 let source = format!(
@@ -2156,11 +2174,7 @@ fn imported_cleanup_guarantees_reach_following_calls() {
     "#,
     );
 
-    assert!(
-        !provider.check_diagnostics().has_errors(),
-        "{:?}",
-        provider.check_diagnostics()
-    );
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
     for (interference, valid) in [
         ("", true),
@@ -2205,11 +2219,7 @@ fn imported_cleanup_postconditions_follow_the_updated_borrowed_storage() {
     "#,
     );
 
-    assert!(
-        !provider.check_diagnostics().has_errors(),
-        "{:?}",
-        provider.check_diagnostics()
-    );
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
     for (mutation, observed, valid) in [
         ("", "first", true),
@@ -2264,10 +2274,7 @@ fn imported_union_variant_contracts_preserve_checked_tags() {
             "let value = example.package.api.create(); _ = example.package.api.observe(&value);",
             true,
         ),
-        (
-            "let value = relay(); _ = example.package.api.observe(&value);",
-            true,
-        ),
+        ("let value = relay(); _ = example.package.api.observe(&value);", true),
         (
             "let value: Result<u32, u32> = Error(7); _ = example.package.api.observe(&value);",
             false,
@@ -2286,8 +2293,14 @@ fn imported_union_variant_contracts_preserve_checked_tags() {
         if valid {
             let summary = crate::compilation::result_dependencies::source_function_dependencies(&consumer, "relay");
 
-            assert!(summary.captured_values().iter().flat_map(|row| row.bindings.iter())
-                .any(|(_, value)| value.variants().next().is_some()), "{summary:#?}");
+            assert!(
+                summary
+                    .captured_values()
+                    .iter()
+                    .flat_map(|row| row.bindings.iter())
+                    .any(|(_, value)| value.variants().next().is_some()),
+                "{summary:#?}"
+            );
         }
     }
 }
@@ -2317,10 +2330,7 @@ fn imported_forwarded_carrier_preserves_its_original_boundary() {
             "let wrapper = example.package.api.wrap(); let guard = wrapper.guard; example.package.api.observe(&guard);",
             true,
         ),
-        (
-            "let marker = example.package.api.wrap().guard.marker;",
-            false,
-        ),
+        ("let marker = example.package.api.wrap().guard.marker;", false),
     ] {
         let source = format!(
             r#"
@@ -2416,9 +2426,7 @@ fn imported_cleanup_capacity_follows_the_destructor_unwind_behavior() {
         for application in [&provider, &consumer] {
             let key = crate::test_support::source_function_body_key(application, "dispose");
 
-            let bound = application
-                .bound_unit(key)
-                .expect("fixture callable must bind successfully");
+            let bound = application.bound_unit(key).expect("fixture callable must bind successfully");
 
             assert!(!bound.diagnostics().has_errors(), "{bound:#?}");
 
@@ -2427,17 +2435,10 @@ fn imported_cleanup_capacity_follows_the_destructor_unwind_behavior() {
             let cancellation = crate::CancellationToken::new();
 
             let selected = application
-                .selected_lifecycle_signature(
-                    ty,
-                    bray_symbols::TypeAssociatedLifecycleSlot::Destructor,
-                    &cancellation,
-                )
+                .selected_lifecycle_signature(ty, bray_symbols::TypeAssociatedLifecycleSlot::Destructor, &cancellation)
                 .expect("fixture `selected_lifecycle_signature` call must succeed");
 
-            let (callable, _) = selected
-                .value()
-                .as_ref()
-                .expect("fixture optional value must be present");
+            let (callable, _) = selected.value().as_ref().expect("fixture optional value must be present");
 
             // Capacity covers the incident of a destructor that can unwind on any legal input.
             let destructor = bray_checker::ExecutionDependencyTarget::Callable(
@@ -2456,10 +2457,7 @@ fn imported_cleanup_capacity_follows_the_destructor_unwind_behavior() {
                 application
                     .verified_execution_obligation(
                         *callable,
-                        bray_checker::ExecutionObligation::Property(
-                            bray_checker::ExecutionProperty::Total,
-                            None
-                        ),
+                        bray_checker::ExecutionObligation::Property(bray_checker::ExecutionProperty::Total, None),
                         None,
                         &cancellation
                     )
@@ -2587,10 +2585,7 @@ fn imported_checked_edges_retain_the_producers_selected_entry_domain() {
     );
 
     for (entry, valid) in [
-        (
-            "requires(trusted example.package.api.admitted(value))",
-            true,
-        ),
+        ("requires(trusted example.package.api.admitted(value))", true),
         ("", false),
     ] {
         let source = format!(
@@ -2732,11 +2727,7 @@ fn checked_total_calls_support_imported_static_termination() {
     "
     ));
 
-    assert!(
-        !source.check_diagnostics().has_errors(),
-        "{:#?}",
-        source.check_diagnostics()
-    );
+    assert!(!source.check_diagnostics().has_errors(), "{:#?}", source.check_diagnostics());
 
     let consumer = execution_consumer(
         &provider,
@@ -2780,11 +2771,7 @@ fn guarded_callable_types_preserve_generic_inputs_across_interfaces() {
     "#,
     );
 
-    assert!(
-        !provider.check_diagnostics().has_errors(),
-        "{:?}",
-        provider.check_diagnostics()
-    );
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
     let original = export(&provider);
     let artifact = encode_package_interface(&original).expect("guarded callable interface encodes");
@@ -2877,11 +2864,7 @@ fn imported_callable_postconditions_can_weaken_but_cannot_strengthen() {
     "#,
     );
 
-    assert!(
-        !provider.check_diagnostics().has_errors(),
-        "{:?}",
-        provider.check_diagnostics()
-    );
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
     for (source_type, target_type, valid) in [
         ("Unconditional", "Guarded", true),
@@ -2975,11 +2958,7 @@ fn guarded_foreign_assertions_and_postconditions_match_imported_behavior() {
         )],
     );
 
-    assert!(
-        !provider.check_diagnostics().has_errors(),
-        "{:?}",
-        provider.check_diagnostics()
-    );
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
     let bundle = export(&provider);
 
@@ -3156,11 +3135,7 @@ fn imported_address_retirement_preserves_independent_returned_guarantees() {
         "#,
     );
 
-    assert!(
-        !provider.check_diagnostics().has_errors(),
-        "{:?}",
-        provider.check_diagnostics()
-    );
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
     for (value, after, valid, asynchronous) in [
         (
@@ -3236,7 +3211,11 @@ fn imported_address_retirement_preserves_independent_returned_guarantees() {
             true,
         ),
     ] {
-        let asynchronous = if asynchronous { "async" } else { "" };
+        let asynchronous = if asynchronous {
+            "async"
+        } else {
+            ""
+        };
 
         let consumer = execution_consumer(
             &provider,
@@ -3420,7 +3399,7 @@ fn imported_address_store_keeps_destination_initialization_independent_of_the_po
         ("_ = core.memory.read<u32>(bits);", false),
     ] {
         let source = format!(
-                r#"
+            r#"
                 trusted module app;
                 using core.memory;
                 using example.package.api;
@@ -3446,12 +3425,18 @@ fn imported_address_store_keeps_destination_initialization_independent_of_the_po
             let caller = crate::test_support::source_function_body_key(&consumer, "caller");
             let source_id = caller.source().syntax().source_id();
 
-            assert!(diagnostics.iter().any(|diagnostic| {
-                diagnostic.kind() == bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven
-                    && crate::test_support::diagnostic_at_call(
-                        diagnostic, source_id, &source, "core.memory.read<u32>(bits)",
-                    )
-            }), "{diagnostics:#?}");
+            assert!(
+                diagnostics.iter().any(|diagnostic| {
+                    diagnostic.kind() == bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven
+                        && crate::test_support::diagnostic_at_call(
+                            diagnostic,
+                            source_id,
+                            &source,
+                            "core.memory.read<u32>(bits)",
+                        )
+                }),
+                "{diagnostics:#?}"
+            );
         }
     }
 }
@@ -3484,10 +3469,7 @@ fn imported_input_address_postconditions_preserve_independent_field_origins() {
             "let sources = produce(&expired, &retained); derive_borrowed(&mut values, &sources);",
             false,
         ),
-        (
-            "let sources = produce(&expired, &retained); yield copy_from(&sources);",
-            true,
-        ),
+        ("let sources = produce(&expired, &retained); yield copy_from(&sources);", true),
     ] {
         for (field, valid) in [("left", false), ("right", true)] {
             let body = if returned {
@@ -3512,19 +3494,14 @@ fn imported_input_address_postconditions_preserve_independent_field_origins() {
                 "copy_from",
                 "observe",
             ] {
-                body = body.replace(
-                    &format!("{function}("),
-                    &format!("example.package.api.{function}("),
-                );
+                body = body.replace(&format!("{function}("), &format!("example.package.api.{function}("));
             }
 
             body = body.replace(" set(", " example.package.api.set(");
 
             let consumer = execution_consumer(
                 &provider,
-                &format!(
-                    "module app; using core.memory; using example.package.api; func caller() {{ {body} }}"
-                ),
+                &format!("module app; using core.memory; using example.package.api; func caller() {{ {body} }}"),
             );
 
             let diagnostics = consumer.check_diagnostics();
@@ -3561,7 +3538,11 @@ fn imported_mutated_address_sources_preserve_their_entry_bounds() {
                     provider.replace("source.pointer = core.memory.null<u32>();", "")
                 };
 
-                let payload = if expired { "expired" } else { "retained" };
+                let payload = if expired {
+                    "expired"
+                } else {
+                    "retained"
+                };
 
                 let body = format!(
                     "let retained: u32 = 1; let mut source = produce(&retained); let mut destination = empty(); {{ let expired: u32 = 0; source = produce(&{payload}); {operation} }} observe(destination.pointer);"
@@ -3571,10 +3552,7 @@ fn imported_mutated_address_sources_preserve_their_entry_bounds() {
                 let mut body = body;
 
                 for function in ["produce", "empty", "observe"] {
-                    body = body.replace(
-                        &format!("{function}("),
-                        &format!("example.package.api.{function}("),
-                    );
+                    body = body.replace(&format!("{function}("), &format!("example.package.api.{function}("));
                 }
 
                 body = body
@@ -3583,9 +3561,7 @@ fn imported_mutated_address_sources_preserve_their_entry_bounds() {
 
                 let consumer = execution_consumer(
                     &provider,
-                    &format!(
-                        "module app; using example.package.api; func caller() {{ {body} }}"
-                    ),
+                    &format!("module app; using example.package.api; func caller() {{ {body} }}"),
                 );
 
                 let diagnostics = consumer.check_diagnostics();

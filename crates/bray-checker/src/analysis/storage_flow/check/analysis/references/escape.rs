@@ -22,11 +22,7 @@ impl ReachedReferenceRegions {
     pub(in crate::analysis::storage_flow::check::analysis) fn new(
         regions: impl IntoIterator<Item = (Target, DependencyReferenceKind)>,
     ) -> Self {
-        Self::with_borrow_kinds(
-            regions
-                .into_iter()
-                .map(|(target, kind)| (target, kind, None)),
-        )
+        Self::with_borrow_kinds(regions.into_iter().map(|(target, kind)| (target, kind, None)))
     }
 
     pub(in crate::analysis::storage_flow::check::analysis) fn with_borrow_kinds(
@@ -52,9 +48,7 @@ impl ReachedReferenceRegions {
 
         let borrowed = classified
             .iter()
-            .filter_map(|(target, access)| {
-                (*access != ReferenceAccess::Address).then_some(target.clone())
-            })
+            .filter_map(|(target, access)| (*access != ReferenceAccess::Address).then_some(target.clone()))
             .collect();
 
         Self {
@@ -66,11 +60,7 @@ impl ReachedReferenceRegions {
     pub(in crate::analysis::storage_flow::check::analysis) fn borrowed(
         regions: impl IntoIterator<Item = Target>,
     ) -> Self {
-        Self::new(
-            regions
-                .into_iter()
-                .map(|target| (target, DependencyReferenceKind::Borrow)),
-        )
+        Self::new(regions.into_iter().map(|target| (target, DependencyReferenceKind::Borrow)))
     }
 
     pub(in crate::analysis::storage_flow::check::analysis) fn regions(&self) -> &[Target] {

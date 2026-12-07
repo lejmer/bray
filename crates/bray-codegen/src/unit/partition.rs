@@ -5,9 +5,8 @@ use std::sync::Arc;
 use bray_base::{StableDigestHasher, shared_slice};
 
 use super::{
-    CodegenInstance, CodegenInstanceDependencyKind, CodegenInstanceKey,
-    CodegenPartitionCompatibility, CodegenPartitionPolicy, CodegenReachability, CodegenUnit,
-    CodegenUnitBuildError, CodegenWork,
+    CodegenInstance, CodegenInstanceDependencyKind, CodegenInstanceKey, CodegenPartitionCompatibility,
+    CodegenPartitionPolicy, CodegenReachability, CodegenUnit, CodegenUnitBuildError, CodegenWork,
 };
 
 /// Partitions a closed reachable graph using deterministic dependency and MIR structure.
@@ -96,9 +95,7 @@ pub fn partition_codegen_units(
         // Pending units retain Arc-backed instance payloads across group iterations.
         current.extend(group.instances.into_iter().cloned());
 
-        if current_work >= policy.lower_bound()
-            && is_content_boundary(policy, group.anchor, group.work)
-        {
+        if current_work >= policy.lower_bound() && is_content_boundary(policy, group.anchor, group.work) {
             finish_unit(
                 policy,
                 &mut current,
@@ -149,9 +146,7 @@ fn required_groups<'a>(
         }
     }
 
-    for component in
-        bray_base::strongly_connected_components(0..edges.len(), |node| edges[node].iter().copied())
-    {
+    for component in bray_base::strongly_connected_components(0..edges.len(), |node| edges[node].iter().copied()) {
         let Some((&first, rest)) = component.split_first() else {
             continue;
         };
@@ -164,10 +159,7 @@ fn required_groups<'a>(
     let mut groups = BTreeMap::new();
 
     for index in 0..instances.len() {
-        groups
-            .entry(disjoint.find(index))
-            .or_insert_with(Vec::new)
-            .push(index);
+        groups.entry(disjoint.find(index)).or_insert_with(Vec::new).push(index);
     }
 
     groups
@@ -190,29 +182,18 @@ fn finish_unit(
     *current_work = CodegenWork::new(0);
 
     units.push(
-        CodegenUnit::try_from_partition(
-            policy,
-            instances,
-            compatibility,
-            false,
-            mir_content_identity,
-        )
-        .map_err(CodegenPartitionError::InvalidUnit)?,
+        CodegenUnit::try_from_partition(policy, instances, compatibility, false, mir_content_identity)
+            .map_err(CodegenPartitionError::InvalidUnit)?,
     );
 
     Ok(())
 }
 
-fn is_content_boundary(
-    policy: CodegenPartitionPolicy,
-    anchor: [u8; 32],
-    group_work: CodegenWork,
-) -> bool {
+fn is_content_boundary(policy: CodegenPartitionPolicy, anchor: [u8; 32], group_work: CodegenWork) -> bool {
     // Partition ordering consumes the digest prefix. Use a disjoint suffix so the
     // cut marker remains independent of an insertion's sorted position.
     let marker = u64::from_le_bytes([
-        anchor[24], anchor[25], anchor[26], anchor[27], anchor[28], anchor[29], anchor[30],
-        anchor[31],
+        anchor[24], anchor[25], anchor[26], anchor[27], anchor[28], anchor[29], anchor[30], anchor[31],
     ]);
 
     marker % policy.target_work().units() < group_work.units().min(policy.target_work().units())
@@ -255,13 +236,8 @@ impl<'a> PartitionGroup<'a> {
         // A library unit must not introduce another member's unrelated semantic
         // dependency closure. Independent leaves and callers with the same providers
         // can still share bounded publication work. Product batching has closed demand.
-        let dependencies = if policy.identity()
-            == CodegenPartitionPolicy::NATIVE_LIBRARY_PUBLICATION.identity()
-        {
-            let owned = group_instances
-                .iter()
-                .map(|instance| instance.key())
-                .collect::<BTreeSet<_>>();
+        let dependencies = if policy.identity() == CodegenPartitionPolicy::NATIVE_LIBRARY_PUBLICATION.identity() {
+            let owned = group_instances.iter().map(|instance| instance.key()).collect::<BTreeSet<_>>();
 
             PublicationDependencies {
                 instances: group_instances
@@ -292,16 +268,12 @@ impl<'a> PartitionGroup<'a> {
             dependencies,
             // Overridable definitions and optional native references can make bitcode
             // summaries opaque. Do not hide unrelated exports in their publication unit.
-            independent_publication: policy.identity()
-                == CodegenPartitionPolicy::NATIVE_LIBRARY_PUBLICATION.identity()
+            independent_publication: policy.identity() == CodegenPartitionPolicy::NATIVE_LIBRARY_PUBLICATION.identity()
                 && members.iter().any(|&member| {
                     let class = &classes[member];
 
                     class.native_selection_boundary()
-                        || matches!(
-                            class.linkage(),
-                            crate::CodegenLinkage::Weak | crate::CodegenLinkage::Fallback
-                        )
+                        || matches!(class.linkage(), crate::CodegenLinkage::Weak | crate::CodegenLinkage::Fallback)
                         || class.linkage() == crate::CodegenLinkage::LinkOnce
                             && instances[member].key().target().machine().object_format()
                                 != bray_target::ObjectFormat::Coff
@@ -393,9 +365,8 @@ mod tests {
 
     use super::partition_codegen_units;
     use crate::{
-        CodegenDefinitionVisibility, CodegenInstance, CodegenInstanceDependency,
-        CodegenInstanceKey, CodegenLinkage, CodegenOversizedUnitReason,
-        CodegenPartitionCompatibility, CodegenPartitionPolicy, CodegenReachabilityBuilder,
+        CodegenDefinitionVisibility, CodegenInstance, CodegenInstanceDependency, CodegenInstanceKey, CodegenLinkage,
+        CodegenOversizedUnitReason, CodegenPartitionCompatibility, CodegenPartitionPolicy, CodegenReachabilityBuilder,
         CodegenWork,
     };
 
@@ -404,17 +375,13 @@ mod tests {
         let first = CodegenInstance::non_generic(test_mir_unit(4));
         let second = CodegenInstance::non_generic(test_mir_unit_with_declaration(8, 1));
 
-        let forward = partitions(
-            CodegenPartitionPolicy::NATIVE_BALANCED,
-            [first.clone(), second.clone()],
-            |_| compatibility(1, CodegenLinkage::Internal),
-        );
+        let forward = partitions(CodegenPartitionPolicy::NATIVE_BALANCED, [first.clone(), second.clone()], |_| {
+            compatibility(1, CodegenLinkage::Internal)
+        });
 
-        let reversed = partitions(
-            CodegenPartitionPolicy::NATIVE_BALANCED,
-            [second, first],
-            |_| compatibility(1, CodegenLinkage::Internal),
-        );
+        let reversed = partitions(CodegenPartitionPolicy::NATIVE_BALANCED, [second, first], |_| {
+            compatibility(1, CodegenLinkage::Internal)
+        });
 
         assert_eq!(forward, reversed);
         assert_eq!(forward.len(), 1);
@@ -424,9 +391,7 @@ mod tests {
     fn optional_content_cuts_wait_for_the_lower_bound() {
         let instances = (0..16).map(partition_test_instance).collect::<Vec<_>>();
 
-        let units = partitions(locality_policy(), instances, |_| {
-            compatibility(1, CodegenLinkage::Internal)
-        });
+        let units = partitions(locality_policy(), instances, |_| compatibility(1, CodegenLinkage::Internal));
 
         assert!(
             units
@@ -446,16 +411,11 @@ mod tests {
             compatibility(1, CodegenLinkage::Internal)
         });
 
-        let updated = partitions(
-            locality_policy(),
-            instances.into_iter().chain([added.clone()]),
-            |_| compatibility(1, CodegenLinkage::Internal),
-        );
+        let updated = partitions(locality_policy(), instances.into_iter().chain([added.clone()]), |_| {
+            compatibility(1, CodegenLinkage::Internal)
+        });
 
-        let baseline_memberships: Vec<_> = baseline
-            .iter()
-            .map(|unit| unit.key().instances().to_vec())
-            .collect();
+        let baseline_memberships: Vec<_> = baseline.iter().map(|unit| unit.key().instances().to_vec()).collect();
 
         let updated_memberships: Vec<_> = updated
             .iter()
@@ -528,16 +488,11 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("first instance must validate: {error:?}"));
 
-        let second = CodegenInstance::try_new(
-            second_key,
-            second_mir,
-            [CodegenInstanceDependency::definition(first_key)],
-        )
-        .unwrap_or_else(|error| panic!("second instance must validate: {error:?}"));
+        let second =
+            CodegenInstance::try_new(second_key, second_mir, [CodegenInstanceDependency::definition(first_key)])
+                .unwrap_or_else(|error| panic!("second instance must validate: {error:?}"));
 
-        let units = partitions(tiny_policy(), [first, second], |_| {
-            compatibility(1, CodegenLinkage::Internal)
-        });
+        let units = partitions(tiny_policy(), [first, second], |_| compatibility(1, CodegenLinkage::Internal));
 
         assert_eq!(units.len(), 1);
         assert_eq!(units[0].instances().len(), 2);
@@ -583,10 +538,7 @@ mod tests {
         let first = &units[0].instances()[0];
         let second = &units[0].instances()[1];
 
-        assert_ne!(
-            units[0].compatibility(first.key()),
-            units[0].compatibility(second.key())
-        );
+        assert_ne!(units[0].compatibility(first.key()), units[0].compatibility(second.key()));
     }
 
     #[test]
@@ -634,30 +586,15 @@ mod tests {
         let units = partitions(
             CodegenPartitionPolicy::NATIVE_LIBRARY_PUBLICATION,
             (0..256).map(partition_test_instance),
-            |instance| {
-                compatibility(
-                    u64::from(instance.mir().unit().raw() % 4),
-                    CodegenLinkage::Export,
-                )
-            },
+            |instance| compatibility(u64::from(instance.mir().unit().raw() % 4), CodegenLinkage::Export),
         );
 
-        assert!(
-            units.len() > 1 && units.len() < 64,
-            "bounded publication: {units:?}"
-        );
+        assert!(units.len() > 1 && units.len() < 64, "bounded publication: {units:?}");
 
-        assert_eq!(
-            units
-                .iter()
-                .map(|unit| unit.instances().len())
-                .sum::<usize>(),
-            256
-        );
+        assert_eq!(units.iter().map(|unit| unit.instances().len()).sum::<usize>(), 256);
 
         assert!(units.iter().all(|unit| {
-            unit.estimated_work()
-                <= CodegenPartitionPolicy::NATIVE_LIBRARY_PUBLICATION.upper_bound()
+            unit.estimated_work() <= CodegenPartitionPolicy::NATIVE_LIBRARY_PUBLICATION.upper_bound()
                 && unit.oversized().is_none()
         }));
     }
@@ -753,14 +690,7 @@ mod tests {
                     .push_operation(block, source.clone(), operation, None)
                     .expect("fixture operation must fit its identity space");
 
-                builder.set_terminator(
-                    block,
-                    source,
-                    bray_ir::MirTerminatorKind::Return {
-                        value: None,
-                        report: None,
-                    },
-                );
+                builder.set_terminator(block, source, bray_ir::MirTerminatorKind::Return { value: None, report: None });
 
                 CodegenInstance::non_generic(builder.finish(block))
             })
@@ -774,11 +704,7 @@ mod tests {
 
         assert!(units.iter().any(|unit| unit.instances().len() > 1));
 
-        assert!(
-            units
-                .iter()
-                .all(|unit| crate::demanded_runtime_references(unit).len() == 1)
-        );
+        assert!(units.iter().all(|unit| crate::demanded_runtime_references(unit).len() == 1));
 
         let cycle = (0..2).map(|index| {
             CodegenInstance::try_new(
@@ -791,11 +717,9 @@ mod tests {
             .expect("fixture codegen instance must be valid")
         });
 
-        let units = partitions(
-            CodegenPartitionPolicy::NATIVE_LIBRARY_PUBLICATION,
-            cycle,
-            |_| compatibility(1, CodegenLinkage::Export),
-        );
+        let units = partitions(CodegenPartitionPolicy::NATIVE_LIBRARY_PUBLICATION, cycle, |_| {
+            compatibility(1, CodegenLinkage::Export)
+        });
 
         assert_eq!(units.len(), 1);
         assert_eq!(crate::demanded_runtime_references(&units[0]).len(), 2);
@@ -811,28 +735,20 @@ mod tests {
             let instances = (0..32).map(partition_test_instance).collect::<Vec<_>>();
             let selected = instances[0].key().clone();
 
-            let units = partitions(
-                CodegenPartitionPolicy::NATIVE_LIBRARY_PUBLICATION,
-                instances,
-                |instance| {
-                    compatibility(
-                        1,
-                        if instance.key() == &selected {
-                            linkage
-                        } else {
-                            CodegenLinkage::Export
-                        },
-                    )
-                },
-            );
+            let units = partitions(CodegenPartitionPolicy::NATIVE_LIBRARY_PUBLICATION, instances, |instance| {
+                compatibility(
+                    1,
+                    if instance.key() == &selected {
+                        linkage
+                    } else {
+                        CodegenLinkage::Export
+                    },
+                )
+            });
 
             let boundary = units
                 .iter()
-                .find(|unit| {
-                    unit.instances()
-                        .iter()
-                        .any(|instance| instance.key() == &selected)
-                })
+                .find(|unit| unit.instances().iter().any(|instance| instance.key() == &selected))
                 .unwrap_or_else(|| panic!("native selection boundary must publish"));
 
             assert_eq!(boundary.instances().len(), 1);
@@ -842,27 +758,19 @@ mod tests {
         let instances = (0..32).map(partition_test_instance).collect::<Vec<_>>();
         let selected = instances[0].key().clone();
 
-        let units = partitions(
-            CodegenPartitionPolicy::NATIVE_LIBRARY_PUBLICATION,
-            instances,
-            |instance| {
-                let class = compatibility(1, CodegenLinkage::Export);
+        let units = partitions(CodegenPartitionPolicy::NATIVE_LIBRARY_PUBLICATION, instances, |instance| {
+            let class = compatibility(1, CodegenLinkage::Export);
 
-                if instance.key() == &selected {
-                    class.with_native_selection_boundary()
-                } else {
-                    class
-                }
-            },
-        );
+            if instance.key() == &selected {
+                class.with_native_selection_boundary()
+            } else {
+                class
+            }
+        });
 
         let boundary = units
             .iter()
-            .find(|unit| {
-                unit.instances()
-                    .iter()
-                    .any(|instance| instance.key() == &selected)
-            })
+            .find(|unit| unit.instances().iter().any(|instance| instance.key() == &selected))
             .unwrap_or_else(|| panic!("native selection boundary must publish"));
 
         assert_eq!(boundary.instances().len(), 1);
@@ -877,18 +785,12 @@ mod tests {
             CodegenPartitionPolicy::NATIVE_LIBRARY_PUBLICATION,
             [
                 CodegenInstance::non_generic(test_mir_unit_for_target(4, target.clone())),
-                CodegenInstance::non_generic(test_mir_unit_with_declaration_for_target(
-                    8, 1, target,
-                )),
+                CodegenInstance::non_generic(test_mir_unit_with_declaration_for_target(8, 1, target)),
             ],
             |_| compatibility(1, CodegenLinkage::LinkOnce),
         );
 
-        assert_eq!(
-            units.len(),
-            1,
-            "COFF link-once definitions have exact COMDAT selection"
-        );
+        assert_eq!(units.len(), 1, "COFF link-once definitions have exact COMDAT selection");
 
         let units = partitions(
             CodegenPartitionPolicy::NATIVE_BALANCED,
@@ -899,11 +801,7 @@ mod tests {
             |_| compatibility(1, CodegenLinkage::Fallback),
         );
 
-        assert_eq!(
-            units.len(),
-            1,
-            "product batching does not impose library extraction boundaries"
-        );
+        assert_eq!(units.len(), 1, "product batching does not impose library extraction boundaries");
     }
 
     #[test]
@@ -923,21 +821,12 @@ mod tests {
         });
 
         assert_eq!(
-            baseline
-                .iter()
-                .map(|unit| unit.key().instances())
-                .collect::<Vec<_>>(),
-            updated
-                .iter()
-                .map(|unit| unit.key().instances())
-                .collect::<Vec<_>>(),
+            baseline.iter().map(|unit| unit.key().instances()).collect::<Vec<_>>(),
+            updated.iter().map(|unit| unit.key().instances()).collect::<Vec<_>>(),
         );
 
         assert_eq!(
-            baseline
-                .iter()
-                .filter(|unit| updated.contains(unit))
-                .count(),
+            baseline.iter().filter(|unit| updated.contains(unit)).count(),
             baseline.len() - 1
         );
     }
@@ -958,19 +847,13 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("started task must validate: {error:?}"));
 
-        let units = partitions(
-            tiny_policy(),
-            [first, CodegenInstance::non_generic(second_mir)],
-            |_| compatibility(1, CodegenLinkage::Internal),
-        );
+        let units = partitions(tiny_policy(), [first, CodegenInstance::non_generic(second_mir)], |_| {
+            compatibility(1, CodegenLinkage::Internal)
+        });
 
         assert_eq!(units.len(), 2);
 
-        assert!(
-            units
-                .iter()
-                .any(|unit| unit.external_instances().contains(&second_key))
-        );
+        assert!(units.iter().any(|unit| unit.external_instances().contains(&second_key)));
     }
 
     #[test]
@@ -990,16 +873,11 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("started task must validate: {error:?}"));
 
-        let second = CodegenInstance::try_new(
-            second_key,
-            second_mir,
-            [CodegenInstanceDependency::definition(first_key)],
-        )
-        .unwrap_or_else(|error| panic!("cycle must validate: {error:?}"));
+        let second =
+            CodegenInstance::try_new(second_key, second_mir, [CodegenInstanceDependency::definition(first_key)])
+                .unwrap_or_else(|error| panic!("cycle must validate: {error:?}"));
 
-        let units = partitions(tiny_policy(), [first, second], |_| {
-            compatibility(1, CodegenLinkage::Internal)
-        });
+        let units = partitions(tiny_policy(), [first, second], |_| compatibility(1, CodegenLinkage::Internal));
 
         assert_eq!(units.len(), 1);
 
@@ -1025,9 +903,7 @@ mod tests {
 
         let units = partitions(
             tiny_policy(),
-            callers
-                .into_iter()
-                .chain([CodegenInstance::non_generic(private_mir)]),
+            callers.into_iter().chain([CodegenInstance::non_generic(private_mir)]),
             |instance| {
                 if instance.key() == &private_key {
                     CodegenPartitionCompatibility::new(
@@ -1058,12 +934,9 @@ mod tests {
         let key = CodegenInstanceKey::non_generic(&mir);
         let external = CodegenInstanceKey::non_generic(&test_mir_unit_with_declaration(8, 1));
 
-        let instance = CodegenInstance::try_new(
-            key.clone(),
-            mir,
-            [CodegenInstanceDependency::definition(external.clone())],
-        )
-        .unwrap_or_else(|error| panic!("test instance must validate: {error:?}"));
+        let instance =
+            CodegenInstance::try_new(key.clone(), mir, [CodegenInstanceDependency::definition(external.clone())])
+                .unwrap_or_else(|error| panic!("test instance must validate: {error:?}"));
 
         let mut builder = CodegenReachabilityBuilder::try_new([key])
             .unwrap_or_else(|error| panic!("test roots must validate: {error:?}"));
@@ -1074,10 +947,7 @@ mod tests {
             .push_instance(instance)
             .unwrap_or_else(|error| panic!("test instance must publish: {error:?}"));
 
-        assert_eq!(
-            builder.take_frontier().as_ref(),
-            std::slice::from_ref(&external)
-        );
+        assert_eq!(builder.take_frontier().as_ref(), std::slice::from_ref(&external));
 
         builder
             .push_external(external.clone())
@@ -1097,27 +967,21 @@ mod tests {
 
         assert_eq!(units.len(), 1);
 
-        assert_eq!(
-            units[0].external_instances(),
-            std::slice::from_ref(&external)
-        );
+        assert_eq!(units[0].external_instances(), std::slice::from_ref(&external));
     }
 
     #[test]
     fn target_identity_is_a_partition_boundary() {
         let first_target = test_mir_target();
 
-        let second_target =
-            MirTargetContract::new(first_target.profile().clone(), RuntimeAbiVersion::new(2, 0));
+        let second_target = MirTargetContract::new(first_target.profile().clone(), RuntimeAbiVersion::new(2, 0));
 
         let first = CodegenInstance::non_generic(test_mir_unit_for_target(4, first_target));
         let second = CodegenInstance::non_generic(test_mir_unit_for_target(8, second_target));
 
-        let units = partitions(
-            CodegenPartitionPolicy::NATIVE_BALANCED,
-            [first, second],
-            |_| compatibility(1, CodegenLinkage::Internal),
-        );
+        let units = partitions(CodegenPartitionPolicy::NATIVE_BALANCED, [first, second], |_| {
+            compatibility(1, CodegenLinkage::Internal)
+        });
 
         assert_eq!(units.len(), 2);
         assert_ne!(units[0].target(), units[1].target());
@@ -1137,16 +1001,11 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("first instance must validate: {error:?}"));
 
-        let second = CodegenInstance::try_new(
-            second_key,
-            second_mir,
-            [CodegenInstanceDependency::definition(first_key)],
-        )
-        .unwrap_or_else(|error| panic!("second instance must validate: {error:?}"));
+        let second =
+            CodegenInstance::try_new(second_key, second_mir, [CodegenInstanceDependency::definition(first_key)])
+                .unwrap_or_else(|error| panic!("second instance must validate: {error:?}"));
 
-        let units = partitions(tiny_policy(), [first, second], |_| {
-            compatibility(1, CodegenLinkage::Internal)
-        });
+        let units = partitions(tiny_policy(), [first, second], |_| compatibility(1, CodegenLinkage::Internal));
 
         let oversized = units[0]
             .oversized()
@@ -1155,10 +1014,7 @@ mod tests {
         assert_eq!(oversized.work(), units[0].estimated_work());
         assert_eq!(oversized.upper_bound(), tiny_policy().upper_bound());
 
-        assert_eq!(
-            oversized.reason(),
-            CodegenOversizedUnitReason::IndivisibleDependencyGroup
-        );
+        assert_eq!(oversized.reason(), CodegenOversizedUnitReason::IndivisibleDependencyGroup);
     }
 
     #[test]
@@ -1171,10 +1027,7 @@ mod tests {
             .oversized()
             .unwrap_or_else(|| panic!("the single definition must exceed the tiny bound"));
 
-        assert_eq!(
-            oversized.reason(),
-            CodegenOversizedUnitReason::IndivisibleDefinition
-        );
+        assert_eq!(oversized.reason(), CodegenOversizedUnitReason::IndivisibleDefinition);
 
         let reconstructed = crate::CodegenUnit::try_from_key(
             units[0].key(),
@@ -1205,10 +1058,8 @@ mod tests {
     fn graph(instances: impl IntoIterator<Item = CodegenInstance>) -> crate::CodegenReachability {
         let instances: Vec<_> = instances.into_iter().collect();
 
-        let mut builder = CodegenReachabilityBuilder::try_new(
-            instances.iter().map(|instance| instance.key().clone()),
-        )
-        .unwrap_or_else(|error| panic!("test roots must validate: {error:?}"));
+        let mut builder = CodegenReachabilityBuilder::try_new(instances.iter().map(|instance| instance.key().clone()))
+            .unwrap_or_else(|error| panic!("test roots must validate: {error:?}"));
 
         let _ = builder.take_frontier();
 
@@ -1227,54 +1078,25 @@ mod tests {
         let package = PackageIdentity::try_new(format!("test.package.{package}"))
             .unwrap_or_else(|| panic!("test package identity must be valid"));
 
-        CodegenPartitionCompatibility::new(
-            package,
-            [0; 32],
-            linkage,
-            CodegenDefinitionVisibility::Product,
-        )
+        CodegenPartitionCompatibility::new(package, [0; 32], linkage, CodegenDefinitionVisibility::Product)
     }
 
     fn tiny_policy() -> CodegenPartitionPolicy {
-        CodegenPartitionPolicy::try_new(
-            7,
-            1,
-            1,
-            CodegenWork::new(1),
-            CodegenWork::new(16),
-            CodegenWork::new(32),
-        )
-        .unwrap_or_else(|error| panic!("test policy must validate: {error:?}"))
+        CodegenPartitionPolicy::try_new(7, 1, 1, CodegenWork::new(1), CodegenWork::new(16), CodegenWork::new(32))
+            .unwrap_or_else(|error| panic!("test policy must validate: {error:?}"))
     }
 
     fn locality_policy() -> CodegenPartitionPolicy {
-        CodegenPartitionPolicy::try_new(
-            8,
-            1,
-            1,
-            CodegenWork::new(128),
-            CodegenWork::new(256),
-            CodegenWork::new(512),
-        )
-        .unwrap_or_else(|error| panic!("locality policy must validate: {error:?}"))
+        CodegenPartitionPolicy::try_new(8, 1, 1, CodegenWork::new(128), CodegenWork::new(256), CodegenWork::new(512))
+            .unwrap_or_else(|error| panic!("locality policy must validate: {error:?}"))
     }
 
     fn singleton_policy() -> CodegenPartitionPolicy {
-        CodegenPartitionPolicy::try_new(
-            9,
-            1,
-            1,
-            CodegenWork::new(1),
-            CodegenWork::new(8),
-            CodegenWork::new(16),
-        )
-        .unwrap_or_else(|error| panic!("singleton policy must validate: {error:?}"))
+        CodegenPartitionPolicy::try_new(9, 1, 1, CodegenWork::new(1), CodegenWork::new(8), CodegenWork::new(16))
+            .unwrap_or_else(|error| panic!("singleton policy must validate: {error:?}"))
     }
 
     fn partition_test_instance(ordinal: u32) -> CodegenInstance {
-        CodegenInstance::non_generic(test_mir_unit_with_declaration(
-            ordinal.saturating_add(1),
-            ordinal,
-        ))
+        CodegenInstance::non_generic(test_mir_unit_with_declaration(ordinal.saturating_add(1), ordinal))
     }
 }

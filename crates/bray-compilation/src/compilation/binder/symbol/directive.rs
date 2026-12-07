@@ -9,9 +9,8 @@ use bray_bound_tree::{BoundSourceAnchor, BoundUnitKey};
 use bray_declarations::{ModulePartRecord, SyntaxAnchor};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
-    AnySymbolId, CallableTypeDirectiveKey, DeclarationDirectivesQuery, DirectiveAttachment,
-    DirectiveKind, DirectiveSurface, DirectiveTemplate, ModuleSymbolId, SymbolKeyData,
-    SymbolQueryContract, SymbolQueryRequest,
+    AnySymbolId, CallableTypeDirectiveKey, DeclarationDirectivesQuery, DirectiveAttachment, DirectiveKind,
+    DirectiveSurface, DirectiveTemplate, ModuleSymbolId, SymbolKeyData, SymbolQueryContract, SymbolQueryRequest,
 };
 use bray_syntax::{SyntaxNodeView, SyntaxWalkControl, walk_direct_child_nodes};
 
@@ -20,8 +19,7 @@ use super::cache::CompilationSymbolSemantics;
 use super::surface::{syntax_node_for_anchor, with_declaration_root};
 use crate::compilation::Compilation;
 use crate::compilation::binder::{
-    CompilationBindingContext, binding_query_error,
-    symbol_query_contract_binding_error as query_contract,
+    CompilationBindingContext, binding_query_error, symbol_query_contract_binding_error as query_contract,
 };
 use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryViolation};
 use crate::fact::{FactQueryError, SymbolQueryCache};
@@ -36,9 +34,7 @@ impl CompilationSymbolQueryEvaluator<DeclarationDirectivesQuery> for Compilation
         context: &CompilationBindingContext<'_>,
         request: SymbolQueryRequest<DeclarationDirectivesQuery>,
     ) -> BindingQueryResult<
-        bray_diagnostics::DiagnosticResult<
-            <DeclarationDirectivesQuery as bray_symbols::SymbolQueryContract>::Value,
-        >,
+        bray_diagnostics::DiagnosticResult<<DeclarationDirectivesQuery as bray_symbols::SymbolQueryContract>::Value>,
     > {
         bind_declaration_directives(context, request.owner())
     }
@@ -54,9 +50,7 @@ impl Compilation {
             return Err(crate::compilation::SemanticQueryFailure::contract(
                 crate::compilation::SemanticQueryContext::Symbol(symbol),
                 crate::compilation::SemanticQueryViolation::Unsupported(
-                    crate::compilation::SemanticDataKind::SymbolQuery(
-                        DeclarationDirectivesQuery::KIND,
-                    ),
+                    crate::compilation::SemanticDataKind::SymbolQuery(DeclarationDirectivesQuery::KIND),
                 ),
             )
             .into());
@@ -65,9 +59,7 @@ impl Compilation {
         let binding_context = self.binding_context(&self.state.cancellation)?;
 
         binding_context
-            .resolve_symbol_query(SymbolQueryRequest::<DeclarationDirectivesQuery>::new(
-                symbol,
-            ))
+            .resolve_symbol_query(SymbolQueryRequest::<DeclarationDirectivesQuery>::new(symbol))
             .map_err(binding_query_error)
     }
 
@@ -93,21 +85,14 @@ impl Compilation {
             || {
                 let context = self.binding_context(cancellation)?;
 
-                let syntax =
-                    syntax_node_for_anchor(&context, key.syntax()).map_err(binding_query_error)?;
+                let syntax = syntax_node_for_anchor(&context, key.syntax()).map_err(binding_query_error)?;
 
-                let result = bind_callable_type_directive_surface(key.owner(), syntax)
-                    .map_err(binding_query_error)?;
+                let result = bind_callable_type_directive_surface(key.owner(), syntax).map_err(binding_query_error)?;
 
                 let (surface, mut diagnostics) = result.into_parts();
 
-                bind_directive_argument_diagnostics(
-                    &context,
-                    key.owner(),
-                    surface.directives(),
-                    &mut diagnostics,
-                )
-                .map_err(binding_query_error)?;
+                bind_directive_argument_diagnostics(&context, key.owner(), surface.directives(), &mut diagnostics)
+                    .map_err(binding_query_error)?;
 
                 Ok(Arc::new(DiagnosticResult::new(surface, diagnostics)))
             },
@@ -121,9 +106,7 @@ fn bind_declaration_directives(
     context: &CompilationBindingContext<'_>,
     owner: AnySymbolId,
 ) -> BindingQueryResult<
-    bray_diagnostics::DiagnosticResult<
-        <DeclarationDirectivesQuery as bray_symbols::SymbolQueryContract>::Value,
-    >,
+    bray_diagnostics::DiagnosticResult<<DeclarationDirectivesQuery as bray_symbols::SymbolQueryContract>::Value>,
 > {
     let mut diagnostics = DiagnosticBag::new();
 
@@ -132,10 +115,7 @@ fn bind_declaration_directives(
         _ => bind_nonmodule_directives(context, owner, &mut diagnostics)?,
     };
 
-    Ok(DiagnosticResult::new(
-        DirectiveSurface::new(directives),
-        diagnostics,
-    ))
+    Ok(DiagnosticResult::new(DirectiveSurface::new(directives), diagnostics))
 }
 
 fn bind_module_directives(
@@ -157,9 +137,7 @@ fn bind_module_directives(
     for part in module.module_parts() {
         let part = declarations
             .module_part(*part)
-            .ok_or(BindingQueryError::Binding(
-                BindingError::ModulePartRecordUnavailable(*part),
-            ))?;
+            .ok_or(BindingQueryError::Binding(BindingError::ModulePartRecordUnavailable(*part)))?;
 
         let attachment = DirectiveAttachment::ModulePart(part.id());
 
@@ -206,10 +184,7 @@ pub(in crate::compilation) fn bind_module_part_directives_for_selection(
         &mut diagnostics,
     )?;
 
-    Ok(DiagnosticResult::new(
-        DirectiveSurface::new(directives),
-        diagnostics,
-    ))
+    Ok(DiagnosticResult::new(DirectiveSurface::new(directives), diagnostics))
 }
 
 fn bind_nonmodule_directives(
@@ -227,11 +202,12 @@ fn bind_nonmodule_directives(
 
     match key.data() {
         SymbolKeyData::SourceDeclaration { declaration, .. } => {
-            let declaration = context.declarations().declaration(*declaration).ok_or(
-                BindingQueryError::Binding(BindingError::DeclarationRecordUnavailable(
+            let declaration = context
+                .declarations()
+                .declaration(*declaration)
+                .ok_or(BindingQueryError::Binding(BindingError::DeclarationRecordUnavailable(
                     *declaration,
-                )),
-            )?;
+                )))?;
 
             let mut directives = Vec::new();
 
@@ -246,19 +222,13 @@ fn bind_nonmodule_directives(
 
             Ok(directives)
         }
-        SymbolKeyData::CompilerKnownDeclaration { .. } => {
-            bind_compiler_known_directives(context, owner, diagnostics)
-        }
+        SymbolKeyData::CompilerKnownDeclaration { .. } => bind_compiler_known_directives(context, owner, diagnostics),
         SymbolKeyData::External(_) => Ok(Vec::new()),
-        SymbolKeyData::Root(_) | SymbolKeyData::Module { .. } | SymbolKeyData::Synthesized(_) => {
-            Err(query_contract(
-                owner,
-                DeclarationDirectivesQuery::KIND,
-                SemanticQueryViolation::Unsupported(SemanticDataKind::SymbolQuery(
-                    DeclarationDirectivesQuery::KIND,
-                )),
-            ))
-        }
+        SymbolKeyData::Root(_) | SymbolKeyData::Module { .. } | SymbolKeyData::Synthesized(_) => Err(query_contract(
+            owner,
+            DeclarationDirectivesQuery::KIND,
+            SemanticQueryViolation::Unsupported(SemanticDataKind::SymbolQuery(DeclarationDirectivesQuery::KIND)),
+        )),
     }
 }
 
@@ -273,19 +243,13 @@ fn bind_anchors(
     for anchor in anchors {
         let syntax = syntax_node_for_anchor(context, *anchor)?;
 
-        let result = bind_directive_template(owner, attachment, syntax)
-            .map_err(BindingQueryError::with_upstream)?;
+        let result = bind_directive_template(owner, attachment, syntax).map_err(BindingQueryError::with_upstream)?;
 
         let (directive, result_diagnostics) = result.into_parts();
 
         diagnostics.add_range(result_diagnostics);
 
-        bind_directive_argument_diagnostics(
-            context,
-            owner,
-            std::slice::from_ref(&directive),
-            diagnostics,
-        )?;
+        bind_directive_argument_diagnostics(context, owner, std::slice::from_ref(&directive), diagnostics)?;
 
         directives.push(directive);
     }
@@ -328,9 +292,8 @@ fn bind_directive_argument_diagnostics(
             // Each bound argument unit owns the stable Arc-backed declaration identity.
             let source = BoundSourceAnchor::new(syntax, source.version());
 
-            let key = BoundUnitKey::embedded_constant(owner_key.clone(), source).ok_or(
-                BindingQueryError::Binding(BindingError::InvalidUnitKey { source, owner }),
-            )?;
+            let key = BoundUnitKey::embedded_constant(owner_key.clone(), source)
+                .ok_or(BindingQueryError::Binding(BindingError::InvalidUnitKey { source, owner }))?;
 
             let bound = context
                 .compilation()
@@ -348,15 +311,12 @@ fn directive_argument_is_bare_symbol(
     context: &CompilationBindingContext<'_>,
     syntax: SyntaxAnchor,
 ) -> BindingQueryResult<bool> {
-    let source = context
-        .compilation()
-        .source(syntax.source_id())
-        .ok_or_else(|| {
-            crate::compilation::binder::semantic_contract_binding_error(
-                SemanticQueryContext::Source(syntax.source_id()),
-                SemanticQueryViolation::Missing(SemanticDataKind::SourceSnapshot),
-            )
-        })?;
+    let source = context.compilation().source(syntax.source_id()).ok_or_else(|| {
+        crate::compilation::binder::semantic_contract_binding_error(
+            SemanticQueryContext::Source(syntax.source_id()),
+            SemanticQueryViolation::Missing(SemanticDataKind::SourceSnapshot),
+        )
+    })?;
 
     Ok(crate::compilation::directive::bare_directive_argument_name(
         context.compilation().syntax_tree_result().syntax_tree(),
@@ -377,23 +337,11 @@ fn bind_compiler_known_directives(
 
         walk_direct_child_nodes(&root, |child| {
             if DirectiveKind::try_from_syntax_kind(child.kind()).is_some() {
-                push_compiler_known_directive(
-                    owner,
-                    child,
-                    &mut directives,
-                    diagnostics,
-                    &mut failed,
-                );
+                push_compiler_known_directive(owner, child, &mut directives, diagnostics, &mut failed);
             } else {
                 walk_direct_child_nodes(&child, |directive| {
                     if DirectiveKind::try_from_syntax_kind(directive.kind()).is_some() {
-                        push_compiler_known_directive(
-                            owner,
-                            directive,
-                            &mut directives,
-                            diagnostics,
-                            &mut failed,
-                        );
+                        push_compiler_known_directive(owner, directive, &mut directives, diagnostics, &mut failed);
                     }
 
                     SyntaxWalkControl::Continue
@@ -439,13 +387,11 @@ mod tests {
     use bray_declarations::SyntaxAnchor;
     use bray_diagnostics::DiagnosticKind;
     use bray_symbols::{
-        CallableSignatureQuery, CallableSymbolId, CallableTypeDirectiveKey, DirectiveArgumentName,
-        DirectiveAttachment, DirectiveKind, ProductKind, SymbolOrigin, SymbolQueryRequest,
-        TypeExpressionTemplate,
+        CallableSignatureQuery, CallableSymbolId, CallableTypeDirectiveKey, DirectiveArgumentName, DirectiveAttachment,
+        DirectiveKind, ProductKind, SymbolOrigin, SymbolQueryRequest, TypeExpressionTemplate,
     };
     use bray_syntax::{
-        SyntaxCast, SyntaxKind, SyntaxWalkControl, SyntaxWalkEvent, TypeExpressionSyntax,
-        walk_syntax_tree,
+        SyntaxCast, SyntaxKind, SyntaxWalkControl, SyntaxWalkEvent, TypeExpressionSyntax, walk_syntax_tree,
     };
 
     use super::Compilation;
@@ -499,10 +445,7 @@ mod tests {
         assert!(surface.diagnostics().is_empty());
 
         assert_eq!(
-            directives
-                .iter()
-                .map(|directive| directive.kind())
-                .collect::<Vec<_>>(),
+            directives.iter().map(|directive| directive.kind()).collect::<Vec<_>>(),
             [
                 DirectiveKind::Abi,
                 DirectiveKind::Link,
@@ -515,10 +458,7 @@ mod tests {
 
         assert_eq!(directives[1].arguments().len(), 2);
 
-        assert_eq!(
-            directives[1].arguments()[0].name(),
-            &DirectiveArgumentName::Positional
-        );
+        assert_eq!(directives[1].arguments()[0].name(), &DirectiveArgumentName::Positional);
 
         assert!(matches!(
             directives[1].arguments()[1].name(),
@@ -533,12 +473,7 @@ mod tests {
 
     #[test]
     fn malformed_directive_arguments_publish_binding_diagnostics() {
-        let compilation = compilation(concat!(
-            "module app;\n",
-            "\n",
-            "@link(name = )\n",
-            "extern func read();\n",
-        ));
+        let compilation = compilation(concat!("module app;\n", "\n", "@link(name = )\n", "extern func read();\n",));
 
         let symbols = crate::test_support::symbol_graph(&compilation);
 
@@ -565,10 +500,7 @@ mod tests {
             .map(bray_diagnostics::Diagnostic::kind)
             .collect::<Vec<_>>();
 
-        assert_eq!(
-            diagnostic_kinds,
-            [DiagnosticKind::BindingMalformedDirectiveArgument]
-        );
+        assert_eq!(diagnostic_kinds, [DiagnosticKind::BindingMalformedDirectiveArgument]);
     }
 
     #[test]
@@ -585,11 +517,7 @@ mod tests {
 
         let symbols = crate::test_support::symbol_graph(&compilation);
 
-        let Some(union) = symbols
-            .unions()
-            .iter()
-            .find(|union| union.origin() == SymbolOrigin::Source)
-        else {
+        let Some(union) = symbols.unions().iter().find(|union| union.origin() == SymbolOrigin::Source) else {
             panic!("test source must declare a union");
         };
 
@@ -611,11 +539,7 @@ mod tests {
     fn module_directives_retain_exact_partial_module_attachments() {
         let compilation = compilation_with_sources_product_and_worker_budget(
             &[
-                concat!(
-                    "@target(target.scalar.U64)\n",
-                    "@link(\"first\")\n",
-                    "module app;\n",
-                ),
+                concat!("@target(target.scalar.U64)\n", "@link(\"first\")\n", "module app;\n",),
                 concat!("@test\n", "@link(\"second\")\n", "module app;\n"),
             ],
             ProductKind::Test,
@@ -624,11 +548,7 @@ mod tests {
 
         let symbols = crate::test_support::symbol_graph(&compilation);
 
-        let Some(module) = symbols
-            .modules()
-            .iter()
-            .find(|module| module.origin() == SymbolOrigin::Source)
-        else {
+        let Some(module) = symbols.modules().iter().find(|module| module.origin() == SymbolOrigin::Source) else {
             panic!("test sources must declare a module");
         };
 
@@ -644,25 +564,13 @@ mod tests {
 
         assert_eq!(directives.len(), 4);
 
-        assert_eq!(
-            directives[0].attachment(),
-            DirectiveAttachment::ModulePart(*first_part)
-        );
+        assert_eq!(directives[0].attachment(), DirectiveAttachment::ModulePart(*first_part));
 
-        assert_eq!(
-            directives[1].attachment(),
-            DirectiveAttachment::ModulePart(*first_part)
-        );
+        assert_eq!(directives[1].attachment(), DirectiveAttachment::ModulePart(*first_part));
 
-        assert_eq!(
-            directives[2].attachment(),
-            DirectiveAttachment::ModulePart(*second_part)
-        );
+        assert_eq!(directives[2].attachment(), DirectiveAttachment::ModulePart(*second_part));
 
-        assert_eq!(
-            directives[3].attachment(),
-            DirectiveAttachment::ModulePart(*second_part)
-        );
+        assert_eq!(directives[3].attachment(), DirectiveAttachment::ModulePart(*second_part));
     }
 
     #[test]
@@ -694,11 +602,7 @@ mod tests {
             panic!("test source must declare a struct");
         };
 
-        let Some(union) = symbols
-            .unions()
-            .iter()
-            .find(|union| union.origin() == SymbolOrigin::Source)
-        else {
+        let Some(union) = symbols.unions().iter().find(|union| union.origin() == SymbolOrigin::Source) else {
             panic!("test source must declare a union");
         };
 
@@ -761,9 +665,7 @@ mod tests {
 
         let signature = resolved_query(
             &binding_context,
-            SymbolQueryRequest::<CallableSignatureQuery>::new(CallableSymbolId::from(
-                function.id(),
-            )),
+            SymbolQueryRequest::<CallableSignatureQuery>::new(CallableSymbolId::from(function.id())),
         );
 
         let values = compilation
@@ -779,8 +681,7 @@ mod tests {
             panic!("constant-free callable parameter must resolve canonically");
         };
 
-        let key =
-            CallableTypeDirectiveKey::new(function.id().into(), callable_type_anchor(&compilation));
+        let key = CallableTypeDirectiveKey::new(function.id().into(), callable_type_anchor(&compilation));
 
         let surface = compilation
             .callable_type_directives(key)
@@ -788,9 +689,7 @@ mod tests {
 
         let repeated = compilation
             .callable_type_directives(key)
-            .unwrap_or_else(|error| {
-                panic!("callable type directives must remain cached: {error:?}")
-            });
+            .unwrap_or_else(|error| panic!("callable type directives must remain cached: {error:?}"));
 
         let [directive] = surface.value().directives() else {
             panic!("callable type must publish one ABI directive");
@@ -800,15 +699,9 @@ mod tests {
         assert!(surface.diagnostics().is_empty());
         assert_eq!(directive.kind(), DirectiveKind::Abi);
 
-        assert!(matches!(
-            directive.attachment(),
-            DirectiveAttachment::CallableType(_)
-        ));
+        assert!(matches!(directive.attachment(), DirectiveAttachment::CallableType(_)));
 
-        assert_eq!(
-            expression_text(&compilation, directive.arguments()[0].expression()),
-            "c"
-        );
+        assert_eq!(expression_text(&compilation, directive.arguments()[0].expression()), "c");
     }
 
     fn callable_type_anchor(compilation: &Compilation) -> SyntaxAnchor {
@@ -842,10 +735,7 @@ mod tests {
         }
     }
 
-    fn expression_text(
-        compilation: &Compilation,
-        expression: bray_symbols::DeclarationExpressionTemplate,
-    ) -> &str {
+    fn expression_text(compilation: &Compilation, expression: bray_symbols::DeclarationExpressionTemplate) -> &str {
         let syntax = expression.syntax();
 
         let Some(source) = compilation.source(syntax.source_id()) else {

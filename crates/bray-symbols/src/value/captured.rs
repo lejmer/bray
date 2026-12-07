@@ -57,7 +57,13 @@ impl<Projection> CapturedValueOperation<Projection> {
         match self {
             Self::EmptyPrefix => 0,
             Self::Append | Self::Reference | Self::Owned | Self::Scalar | Self::Add | Self::Subtract => 2,
-            Self::Select(_) | Self::OwningStorage(_) | Self::Read | Self::Inline | Self::Present | Self::Last | Self::Remainder => 1,
+            Self::Select(_)
+            | Self::OwningStorage(_)
+            | Self::Read
+            | Self::Inline
+            | Self::Present
+            | Self::Last
+            | Self::Remainder => 1,
         }
     }
 }
@@ -66,8 +72,12 @@ impl<Projection> CapturedValueOperation<Projection> {
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
 #[semantic(instance(Callable = I::CallableInstance, Type = I::Ty, Requirement = I::ImplementationRequirement, Witness = I::ImplementationInstance))]
 #[semantic(family = Dependency)]
-pub struct CapturedCallable<Callable = crate::CallableInstanceId, Type = crate::TypeId,
-    Requirement = crate::ImplementationRequirementKey, Witness = crate::ImplementationInstanceId> {
+pub struct CapturedCallable<
+    Callable = crate::CallableInstanceId,
+    Type = crate::TypeId,
+    Requirement = crate::ImplementationRequirementKey,
+    Witness = crate::ImplementationInstanceId,
+> {
     /// Selected declaration and generic substitution.
     pub instance: Callable,
     /// Instantiated callable signature of the selected declaration.
@@ -87,8 +97,13 @@ pub struct CapturedCallable<Callable = crate::CallableInstanceId, Type = crate::
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
 #[semantic(instance(Input = I::ConstantTerm, Projection = crate::DependencyProjection<I>, Static = crate::StaticReferenceSelection<I>, Callee = crate::CapturedCallable<I::CallableInstance, I::Ty, I::ImplementationRequirement, I::ImplementationInstance>, Variant = I::Symbol<crate::UnionVariantSymbolId>))]
 #[semantic(family = Dependency, recursive)]
-pub enum CapturedValueTemplate<Input = ConstantTermId, Projection = DependencyProjection, Static = crate::StaticReferenceSelection,
-    Callee = CapturedCallable, Variant = crate::UnionVariantSymbolId> {
+pub enum CapturedValueTemplate<
+    Input = ConstantTermId,
+    Projection = DependencyProjection,
+    Static = crate::StaticReferenceSelection,
+    Callee = CapturedCallable,
+    Variant = crate::UnionVariantSymbolId,
+> {
     /// The actual value bound to a receiver-first formal term.
     #[semantic(tag = 1)]
     Input(Input),
@@ -131,8 +146,13 @@ pub enum CapturedValueTemplate<Input = ConstantTermId, Projection = DependencyPr
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
 #[semantic(instance(Input = I::ConstantTerm, Projection = crate::DependencyProjection<I>, Static = crate::StaticReferenceSelection<I>, Callee = crate::CapturedCallable<I::CallableInstance, I::Ty, I::ImplementationRequirement, I::ImplementationInstance>, Variant = I::Symbol<crate::UnionVariantSymbolId>))]
 #[semantic(family = Dependency)]
-pub struct CapturedDeferredInvocation<Input = ConstantTermId, Projection = DependencyProjection, Static = crate::StaticReferenceSelection,
-    Callee = CapturedCallable, Variant = crate::UnionVariantSymbolId> {
+pub struct CapturedDeferredInvocation<
+    Input = ConstantTermId,
+    Projection = DependencyProjection,
+    Static = crate::StaticReferenceSelection,
+    Callee = CapturedCallable,
+    Variant = crate::UnionVariantSymbolId,
+> {
     /// Ordinary selection facts in the containing value's entry scope.
     pub guard: Option<Input>,
     /// Exact semantic callee and witnesses. Formal arguments index this environment.
@@ -158,8 +178,12 @@ impl<Input, Projection, Static, Callee, Variant> CapturedValueTemplate<Input, Pr
                     pending.extend(fields.iter().rev().map(|(_, value)| value));
                     pending.push(base);
                 }
-                Self::Deferred { alternatives, .. } => pending.extend(alternatives.iter().rev()
-                    .flat_map(|alternative| alternative.captures.iter().rev())),
+                Self::Deferred { alternatives, .. } => pending.extend(
+                    alternatives
+                        .iter()
+                        .rev()
+                        .flat_map(|alternative| alternative.captures.iter().rev()),
+                ),
                 Self::Input(_) | Self::Data(_) | Self::Static(_) | Self::Unknown => {}
             }
 
@@ -171,7 +195,10 @@ impl<Input, Projection, Static, Callee, Variant> CapturedValueTemplate<Input, Pr
     pub fn projections(&self) -> impl Iterator<Item = &Projection> {
         self.nodes().flat_map(|node| {
             let (selected, fields) = match node {
-                Self::Operation(CapturedValueOperation::Select(field) | CapturedValueOperation::OwningStorage(field), _) => (Some(field), &[][..]),
+                Self::Operation(
+                    CapturedValueOperation::Select(field) | CapturedValueOperation::OwningStorage(field),
+                    _,
+                ) => (Some(field), &[][..]),
                 Self::Aggregate { fields, .. } => (None, fields.as_ref()),
                 _ => (None, &[][..]),
             };
@@ -182,24 +209,34 @@ impl<Input, Projection, Static, Callee, Variant> CapturedValueTemplate<Input, Pr
 
     /// Visits the formal terms needed to bind this immutable expression.
     pub fn inputs(&self) -> impl Iterator<Item = &Input> {
-        self.nodes().filter_map(|node| match node { Self::Input(input) => Some(input), _ => None })
+        self.nodes().filter_map(|node| match node {
+            Self::Input(input) => Some(input),
+            _ => None,
+        })
     }
 
     /// Visits selected deferred callables independently from the captured argument terms.
     pub fn callees(&self) -> impl Iterator<Item = &Callee> {
-        self.nodes().flat_map(|node| match node {
-            Self::Deferred { alternatives, .. } => alternatives.as_ref(),
-            _ => &[],
-        }).filter_map(|alternative| alternative.call.as_deref())
+        self.nodes()
+            .flat_map(|node| match node {
+                Self::Deferred { alternatives, .. } => alternatives.as_ref(),
+                _ => &[],
+            })
+            .filter_map(|alternative| alternative.call.as_deref())
     }
 
     /// Visits the actual union discriminants carried by this value expression.
     pub fn variants(&self) -> impl Iterator<Item = &Variant> {
-        self.nodes().filter_map(|node| match node { Self::Tagged(variant, _) => Some(variant), _ => None })
+        self.nodes().filter_map(|node| match node {
+            Self::Tagged(variant, _) => Some(variant),
+            _ => None,
+        })
     }
 
     /// Remaps portable identities while preserving the complete value expression.
-    pub fn try_map<E, OtherInput, OtherProjection, OtherStatic, OtherCallee, OtherVariant>(&self, input: &mut impl FnMut(&Input) -> Result<OtherInput, E>,
+    pub fn try_map<E, OtherInput, OtherProjection, OtherStatic, OtherCallee, OtherVariant>(
+        &self,
+        input: &mut impl FnMut(&Input) -> Result<OtherInput, E>,
         projection: &mut impl FnMut(&Projection) -> Result<OtherProjection, E>,
         static_root: &mut impl FnMut(&Static) -> Result<OtherStatic, E>,
         callee: &mut impl FnMut(&Callee) -> Result<OtherCallee, E>,
@@ -212,37 +249,63 @@ impl<Input, Projection, Static, Callee, Variant> CapturedValueTemplate<Input, Pr
             Self::Data(value) => Value::Data(input(value)?),
             Self::Static(value) => Value::Static(static_root(value)?),
             Self::Deferred { alternatives, unknown } => Value::Deferred {
-                alternatives: alternatives.iter().map(|alternative| Ok(CapturedDeferredInvocation {
-                    guard: alternative.guard.as_ref().map(&mut *input).transpose()?,
-                    call: alternative.call.as_deref().map(&mut *callee).transpose()?.map(Arc::new),
-                    captures: alternative.captures.iter().map(|value| value.try_map(input, projection, static_root, callee, variant)).collect::<Result<_, E>>()?,
-                    owned_inputs: Arc::clone(&alternative.owned_inputs),
-                })).collect::<Result<_, E>>()?,
+                alternatives: alternatives
+                    .iter()
+                    .map(|alternative| {
+                        Ok(CapturedDeferredInvocation {
+                            guard: alternative.guard.as_ref().map(&mut *input).transpose()?,
+                            call: alternative.call.as_deref().map(&mut *callee).transpose()?.map(Arc::new),
+                            captures: alternative
+                                .captures
+                                .iter()
+                                .map(|value| value.try_map(input, projection, static_root, callee, variant))
+                                .collect::<Result<_, E>>()?,
+                            owned_inputs: Arc::clone(&alternative.owned_inputs),
+                        })
+                    })
+                    .collect::<Result<_, E>>()?,
                 unknown: *unknown,
             },
             Self::Unknown => Value::Unknown,
-            Self::Tagged(tag, value) => Value::Tagged(variant(tag)?,
-                Arc::new(value.try_map(input, projection, static_root, callee, variant)?)),
-            Self::Operation(operation, values) => Value::Operation(match operation {
-                CapturedValueOperation::Select(field) => CapturedValueOperation::Select(projection(field)?),
-                CapturedValueOperation::OwningStorage(field) => CapturedValueOperation::OwningStorage(projection(field)?),
-                CapturedValueOperation::Read => CapturedValueOperation::Read,
-                CapturedValueOperation::Reference => CapturedValueOperation::Reference,
-                CapturedValueOperation::Owned => CapturedValueOperation::Owned,
-                CapturedValueOperation::Scalar => CapturedValueOperation::Scalar,
-                CapturedValueOperation::Inline => CapturedValueOperation::Inline,
-                CapturedValueOperation::Present => CapturedValueOperation::Present,
-                CapturedValueOperation::Add => CapturedValueOperation::Add,
-                CapturedValueOperation::Subtract => CapturedValueOperation::Subtract,
-                CapturedValueOperation::EmptyPrefix => CapturedValueOperation::EmptyPrefix,
-                CapturedValueOperation::Append => CapturedValueOperation::Append,
-                CapturedValueOperation::Last => CapturedValueOperation::Last,
-                CapturedValueOperation::Remainder => CapturedValueOperation::Remainder,
-            }, values.iter().map(|value| value.try_map(input, projection, static_root, callee, variant)).collect::<Result<_, _>>()?),
+            Self::Tagged(tag, value) => Value::Tagged(
+                variant(tag)?,
+                Arc::new(value.try_map(input, projection, static_root, callee, variant)?),
+            ),
+            Self::Operation(operation, values) => Value::Operation(
+                match operation {
+                    CapturedValueOperation::Select(field) => CapturedValueOperation::Select(projection(field)?),
+                    CapturedValueOperation::OwningStorage(field) => {
+                        CapturedValueOperation::OwningStorage(projection(field)?)
+                    }
+                    CapturedValueOperation::Read => CapturedValueOperation::Read,
+                    CapturedValueOperation::Reference => CapturedValueOperation::Reference,
+                    CapturedValueOperation::Owned => CapturedValueOperation::Owned,
+                    CapturedValueOperation::Scalar => CapturedValueOperation::Scalar,
+                    CapturedValueOperation::Inline => CapturedValueOperation::Inline,
+                    CapturedValueOperation::Present => CapturedValueOperation::Present,
+                    CapturedValueOperation::Add => CapturedValueOperation::Add,
+                    CapturedValueOperation::Subtract => CapturedValueOperation::Subtract,
+                    CapturedValueOperation::EmptyPrefix => CapturedValueOperation::EmptyPrefix,
+                    CapturedValueOperation::Append => CapturedValueOperation::Append,
+                    CapturedValueOperation::Last => CapturedValueOperation::Last,
+                    CapturedValueOperation::Remainder => CapturedValueOperation::Remainder,
+                },
+                values
+                    .iter()
+                    .map(|value| value.try_map(input, projection, static_root, callee, variant))
+                    .collect::<Result<_, _>>()?,
+            ),
             Self::Aggregate { base, fields } => Value::Aggregate {
                 base: Arc::new(base.try_map(input, projection, static_root, callee, variant)?),
-                fields: fields.iter().map(|(field, value)|
-                    Ok((projection(field)?, value.try_map(input, projection, static_root, callee, variant)?))).collect::<Result<_, E>>()?,
+                fields: fields
+                    .iter()
+                    .map(|(field, value)| {
+                        Ok((
+                            projection(field)?,
+                            value.try_map(input, projection, static_root, callee, variant)?,
+                        ))
+                    })
+                    .collect::<Result<_, E>>()?,
             },
         })
     }
@@ -287,9 +350,14 @@ pub type FailureOutcome<I> = <CapturedFailureOutcome as crate::SemanticValue<cra
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
 #[semantic(instance(Guard = I::ConstantTerm, Report = std::sync::Arc<[crate::DependencyRequirement<I>]>, Effect = crate::DependencyStorageEffect<crate::DependencySubject<I>, crate::DependencyProjection<I>, I::Ty, I::CallableInstance, I::ImplementationRequirement>, Write = (crate::DependencySubject<I>, crate::CapturedValueTemplate<I::ConstantTerm, crate::DependencyProjection<I>, crate::StaticReferenceSelection<I>, crate::CapturedCallable<I::CallableInstance, I::Ty, I::ImplementationRequirement, I::ImplementationInstance>, I::Symbol<crate::UnionVariantSymbolId>>), Subject = crate::DependencySubject<I>, Projection = crate::DependencyProjection<I>))]
 #[semantic(family = Dependency)]
-pub struct CapturedFailureOutcome<Guard = ConstantTermId, Report = Arc<[super::DependencyRequirement]>,
-    Effect = super::DependencyStorageEffect, Write = (super::DependencySubject, CapturedValueTemplate),
-    Subject = super::DependencySubject, Projection = super::DependencyProjection> {
+pub struct CapturedFailureOutcome<
+    Guard = ConstantTermId,
+    Report = Arc<[super::DependencyRequirement]>,
+    Effect = super::DependencyStorageEffect,
+    Write = (super::DependencySubject, CapturedValueTemplate),
+    Subject = super::DependencySubject,
+    Projection = super::DependencyProjection,
+> {
     /// The actual exit kind, or an opaque summary covering either kind.
     pub kind: Option<DependencyFailureKind>,
     /// Entry condition for this exit, independent of any normal result.
@@ -380,32 +448,44 @@ impl<Guard, Report, Effect, Write, Subject, Projection>
 impl CapturedFailureOutcome {
     /// Widens recursive failure writes while preserving distinct performed prefixes and reports.
     pub fn join_reachable(left: &[Self], right: &[Self]) -> Vec<Self> {
-        if left == right { return left.to_vec(); }
+        if left == right {
+            return left.to_vec();
+        }
 
         let mut outcomes = std::collections::BTreeMap::new();
 
         for row in left.iter().chain(right) {
-            let key = (row.kind, row.guard, row.effects.clone(), row.cell_changes.clone(), row.report.clone());
+            let key = (
+                row.kind,
+                row.guard,
+                row.effects.clone(),
+                row.cell_changes.clone(),
+                row.report.clone(),
+            );
 
-            outcomes.entry(key).and_modify(|known: &mut Self| {
-                if known.writes != row.writes {
-                    known.writes = common_bindings([known.writes.as_ref(), row.writes.as_ref()].into_iter(),
-                        &CapturedValueTemplate::Unknown);
-                }
+            outcomes
+                .entry(key)
+                .and_modify(|known: &mut Self| {
+                    if known.writes != row.writes {
+                        known.writes = common_bindings(
+                            [known.writes.as_ref(), row.writes.as_ref()].into_iter(),
+                            &CapturedValueTemplate::Unknown,
+                        );
+                    }
 
-                if known.references != row.references {
-                    known.references = reference_origins([&*known, row], PartialEq::eq);
-                }
+                    if known.references != row.references {
+                        known.references = reference_origins([&*known, row], PartialEq::eq);
+                    }
 
-                if known.stored_values != row.stored_values {
-                    known.stored_values = stored_dependencies([&*known, row], PartialEq::eq);
-                }
-            }).or_insert_with(|| row.clone());
+                    if known.stored_values != row.stored_values {
+                        known.stored_values = stored_dependencies([&*known, row], PartialEq::eq);
+                    }
+                })
+                .or_insert_with(|| row.clone());
         }
 
         outcomes.into_values().collect()
     }
-
 }
 
 /// The dependencies of a report held in the produced value at a normal exit.
@@ -426,9 +506,19 @@ pub struct CapturedReportPayload<Subject = super::DependencySubject, Report = su
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
 #[semantic(instance(Subject = crate::DependencySubject<I>, Input = I::ConstantTerm, Projection = crate::DependencyProjection<I>, Static = crate::StaticReferenceSelection<I>, Guard = I::ConstantTerm, OwnedProjection = crate::ConstantProjectionKind<I>, Callee = crate::CapturedCallable<I::CallableInstance, I::Ty, I::ImplementationRequirement, I::ImplementationInstance>, Variant = I::Symbol<crate::UnionVariantSymbolId>, Report = crate::DependencyRequirement<I>, Effect = crate::DependencyStorageEffect<crate::DependencySubject<I>, crate::DependencyProjection<I>, I::Ty, I::CallableInstance, I::ImplementationRequirement>, WitnessSubject = crate::DependencySubject<I>))]
 #[semantic(family = Dependency)]
-pub struct CapturedValueOutcome<Subject = super::DependencySubject, Input = ConstantTermId, Projection = DependencyProjection,
-    Static = crate::StaticReferenceSelection, Guard = Input, OwnedProjection = super::ConstantProjectionKind, Callee = CapturedCallable, Variant = crate::UnionVariantSymbolId,
-    Report = super::DependencyRequirement, Effect = super::DependencyStorageEffect, WitnessSubject = super::DependencySubject> {
+pub struct CapturedValueOutcome<
+    Subject = super::DependencySubject,
+    Input = ConstantTermId,
+    Projection = DependencyProjection,
+    Static = crate::StaticReferenceSelection,
+    Guard = Input,
+    OwnedProjection = super::ConstantProjectionKind,
+    Callee = CapturedCallable,
+    Variant = crate::UnionVariantSymbolId,
+    Report = super::DependencyRequirement,
+    Effect = super::DependencyStorageEffect,
+    WitnessSubject = super::DependencySubject,
+> {
     /// The report produced on this exit, including any storage dependencies it carries.
     #[semantic(set)]
     pub report: Option<Arc<[Report]>>,
@@ -479,7 +569,10 @@ impl CapturedValueOutcome {
             match value {
                 CapturedValueTemplate::Tagged(variant, _) => return Some(*variant),
                 CapturedValueTemplate::Aggregate { base, .. } => value = base,
-                CapturedValueTemplate::Operation(CapturedValueOperation::Owned | CapturedValueOperation::Scalar, inputs) => value = &inputs[1],
+                CapturedValueTemplate::Operation(
+                    CapturedValueOperation::Owned | CapturedValueOperation::Scalar,
+                    inputs,
+                ) => value = &inputs[1],
                 CapturedValueTemplate::Operation(CapturedValueOperation::Inline, inputs) => value = &inputs[0],
                 _ => return None,
             }
@@ -487,8 +580,38 @@ impl CapturedValueOutcome {
     }
 }
 
-impl<Subject, Input, Projection, Static, Guard, OwnedProjection, Callee: Eq, Variant: Eq, Report, Effect, WitnessSubject> CapturedValueOutcome<Subject, Input, Projection, Static, Guard, OwnedProjection, Callee, Variant, Report, Effect, WitnessSubject>
-where Subject: Ord, Input: Eq, Projection: Eq, Static: Eq {
+impl<
+    Subject,
+    Input,
+    Projection,
+    Static,
+    Guard,
+    OwnedProjection,
+    Callee: Eq,
+    Variant: Eq,
+    Report,
+    Effect,
+    WitnessSubject,
+>
+    CapturedValueOutcome<
+        Subject,
+        Input,
+        Projection,
+        Static,
+        Guard,
+        OwnedProjection,
+        Callee,
+        Variant,
+        Report,
+        Effect,
+        WitnessSubject,
+    >
+where
+    Subject: Ord,
+    Input: Eq,
+    Projection: Eq,
+    Static: Eq,
+{
     /// Retains the report accompanying this normal result.
     pub fn with_report(mut self, report: Option<Arc<[Report]>>) -> Self {
         self.report = report;
@@ -497,8 +620,13 @@ where Subject: Ord, Input: Eq, Projection: Eq, Static: Eq {
     }
 
     /// Retains the selected result's actual report payloads.
-    pub fn with_report_payloads(mut self, payloads: impl IntoIterator<Item = CapturedReportPayload<Subject, Report>>) -> Self
-    where Report: Clone + Ord {
+    pub fn with_report_payloads(
+        mut self,
+        payloads: impl IntoIterator<Item = CapturedReportPayload<Subject, Report>>,
+    ) -> Self
+    where
+        Report: Clone + Ord,
+    {
         let mut payloads = payloads.into_iter().collect::<Vec<_>>();
 
         payloads.sort_unstable_by(|left, right| left.destination.cmp(&right.destination));
@@ -531,15 +659,24 @@ where Subject: Ord, Input: Eq, Projection: Eq, Static: Eq {
 
     /// Records the possible transition prefix of this exit.
     pub fn with_effects(mut self, effects: impl IntoIterator<Item = Effect>) -> Self
-    where Effect: Ord {
+    where
+        Effect: Ord,
+    {
         self.effects = bray_base::sorted_unique_shared_slice(effects);
 
         self
     }
 
     /// Attaches only guarantees established by this exit.
-    pub fn with_carriers(mut self, carriers: impl IntoIterator<Item = super::DependencyWitnessCarrier<Projection, Guard, WitnessSubject>>) -> Self
-    where Projection: Ord, Guard: Ord, WitnessSubject: Ord {
+    pub fn with_carriers(
+        mut self,
+        carriers: impl IntoIterator<Item = super::DependencyWitnessCarrier<Projection, Guard, WitnessSubject>>,
+    ) -> Self
+    where
+        Projection: Ord,
+        Guard: Ord,
+        WitnessSubject: Ord,
+    {
         self.carriers = bray_base::sorted_unique_shared_slice(carriers);
 
         self
@@ -576,12 +713,17 @@ where Subject: Ord, Input: Eq, Projection: Eq, Static: Eq {
     }
 
     /// Binds all writes of one exit. Aliased destinations retain only a common value.
-    pub fn new(guard: Option<Guard>, bindings: impl IntoIterator<Item = (Subject, CapturedValueTemplate<Input, Projection, Static, Callee, Variant>)>) -> Self {
+    pub fn new(
+        guard: Option<Guard>,
+        bindings: impl IntoIterator<Item = (Subject, CapturedValueTemplate<Input, Projection, Static, Callee, Variant>)>,
+    ) -> Self {
         let mut writes = std::collections::BTreeMap::new();
 
         for (destination, value) in bindings {
             match writes.entry(destination) {
-                std::collections::btree_map::Entry::Vacant(entry) => { entry.insert(value); }
+                std::collections::btree_map::Entry::Vacant(entry) => {
+                    entry.insert(value);
+                }
                 std::collections::btree_map::Entry::Occupied(mut entry) if entry.get() != &value => {
                     entry.insert(CapturedValueTemplate::Unknown);
                 }
@@ -605,8 +747,32 @@ where Subject: Ord, Input: Eq, Projection: Eq, Static: Eq {
     }
 }
 
-impl<Subject: Ord + Clone, Input: Ord + Clone, Projection: Ord + Clone, Static: Ord + Clone, Guard: Ord + Copy, OwnedProjection: Ord + Clone, Callee: Ord + Clone, Variant: Ord + Clone, Report: Ord + Clone, Effect: Ord + Clone, WitnessSubject: Ord + Clone>
-    CapturedValueOutcome<Subject, Input, Projection, Static, Guard, OwnedProjection, Callee, Variant, Report, Effect, WitnessSubject>
+impl<
+    Subject: Ord + Clone,
+    Input: Ord + Clone,
+    Projection: Ord + Clone,
+    Static: Ord + Clone,
+    Guard: Ord + Copy,
+    OwnedProjection: Ord + Clone,
+    Callee: Ord + Clone,
+    Variant: Ord + Clone,
+    Report: Ord + Clone,
+    Effect: Ord + Clone,
+    WitnessSubject: Ord + Clone,
+>
+    CapturedValueOutcome<
+        Subject,
+        Input,
+        Projection,
+        Static,
+        Guard,
+        OwnedProjection,
+        Callee,
+        Variant,
+        Report,
+        Effect,
+        WitnessSubject,
+    >
 {
     /// Restores the canonical form after a mapping that can merge distinct values, such as a
     /// substitution.
@@ -636,96 +802,164 @@ impl<Subject: Ord + Clone, Input: Ord + Clone, Projection: Ord + Clone, Static: 
     }
 
     /// Joins the established reference origins for callers that cannot select an exit.
-    pub fn reference_origins<'a>(rows: impl IntoIterator<Item = &'a Self>, contains: impl Fn(&Subject, &Subject) -> bool) -> Arc<[super::DependencyBorrowRelation<Subject, Projection>]>
-    where Self: 'a {
+    pub fn reference_origins<'a>(
+        rows: impl IntoIterator<Item = &'a Self>,
+        contains: impl Fn(&Subject, &Subject) -> bool,
+    ) -> Arc<[super::DependencyBorrowRelation<Subject, Projection>]>
+    where
+        Self: 'a,
+    {
         reference_origins(rows, contains)
     }
 
     /// Joins known stored dependencies without treating a missing active slot as independent.
-    pub fn stored_dependencies<'a>(rows: impl IntoIterator<Item = &'a Self>, contains: impl Fn(&Subject, &Subject) -> bool) -> Arc<[super::DependencyStoredValue<Subject>]>
-    where Self: 'a {
+    pub fn stored_dependencies<'a>(
+        rows: impl IntoIterator<Item = &'a Self>,
+        contains: impl Fn(&Subject, &Subject) -> bool,
+    ) -> Arc<[super::DependencyStoredValue<Subject>]>
+    where
+        Self: 'a,
+    {
         stored_dependencies(rows, contains)
     }
 
     /// Retains inactive subtrees established by every feasible normal exit.
-    pub fn common_inactive_payloads<'a>(rows: impl IntoIterator<Item = &'a Self>, contains: impl Fn(&Subject, &Subject) -> bool) -> Arc<[Subject]>
-    where Self: 'a {
+    pub fn common_inactive_payloads<'a>(
+        rows: impl IntoIterator<Item = &'a Self>,
+        contains: impl Fn(&Subject, &Subject) -> bool,
+    ) -> Arc<[Subject]>
+    where
+        Self: 'a,
+    {
         let mut rows = rows.into_iter();
 
-        let Some(first) = rows.next() else { return Arc::new([]); };
+        let Some(first) = rows.next() else {
+            return Arc::new([]);
+        };
 
-        let Some(second) = rows.next() else { return Arc::clone(&first.inactive_payloads); };
+        let Some(second) = rows.next() else {
+            return Arc::clone(&first.inactive_payloads);
+        };
 
         let rows = [first, second].into_iter().chain(rows).collect::<Vec<_>>();
 
-        bray_base::sorted_unique_shared_slice(rows.iter().flat_map(|row| row.inactive_payloads.iter())
-            .filter(|payload| rows.iter().all(|row| row.inactive_payloads.iter().any(|ancestor| contains(ancestor, payload))))
-            .cloned())
+        bray_base::sorted_unique_shared_slice(
+            rows.iter()
+                .flat_map(|row| row.inactive_payloads.iter())
+                .filter(|payload| {
+                    rows.iter()
+                        .all(|row| row.inactive_payloads.iter().any(|ancestor| contains(ancestor, payload)))
+                })
+                .cloned(),
+        )
     }
 
     /// Joins possible reports across normal exits, retaining independent reports.
     pub fn possible_report<'a>(rows: impl IntoIterator<Item = &'a Self>) -> Option<Arc<[Report]>>
-    where Self: 'a {
+    where
+        Self: 'a,
+    {
         let mut reports = rows.into_iter().filter_map(|row| row.report.as_ref());
         let first = reports.next()?;
 
         if let Some(second) = reports.next() {
-            Some(bray_base::sorted_unique_shared_slice(first.iter().chain(second.iter())
-                .chain(reports.flat_map(|report| report.iter())).cloned()))
+            Some(bray_base::sorted_unique_shared_slice(
+                first
+                    .iter()
+                    .chain(second.iter())
+                    .chain(reports.flat_map(|report| report.iter()))
+                    .cloned(),
+            ))
         } else {
             Some(Arc::clone(first))
         }
     }
 
     /// Whether this row accounts for all support of a report at the checked path.
-    pub fn accounts_for_report_payload(&self, destination: &Subject, contains: impl Fn(&Subject, &Subject) -> bool) -> bool {
-        match self.report_payloads.binary_search_by(|payload| payload.destination.cmp(destination)) {
+    pub fn accounts_for_report_payload(
+        &self,
+        destination: &Subject,
+        contains: impl Fn(&Subject, &Subject) -> bool,
+    ) -> bool {
+        match self
+            .report_payloads
+            .binary_search_by(|payload| payload.destination.cmp(destination))
+        {
             Ok(index) => self.report_payloads[index].complete,
             Err(_) => self.inactive_payloads.iter().any(|payload| contains(payload, destination)),
         }
     }
 
-    fn joined_report_payloads(rows: &[Self], contains: impl Fn(&Subject, &Subject) -> bool)
-        -> Arc<[CapturedReportPayload<Subject, Report>]> {
+    fn joined_report_payloads(
+        rows: &[Self],
+        contains: impl Fn(&Subject, &Subject) -> bool,
+    ) -> Arc<[CapturedReportPayload<Subject, Report>]> {
         use std::collections::{BTreeMap, BTreeSet};
 
         let mut payloads = BTreeMap::<_, BTreeSet<_>>::new();
 
         for row in rows {
             for payload in &*row.report_payloads {
-                payloads.entry(&payload.destination).or_default()
+                payloads
+                    .entry(&payload.destination)
+                    .or_default()
                     .extend(payload.requirements.iter().cloned());
             }
         }
 
-        payloads.into_iter().map(|(destination, requirements)| {
-            let complete = rows.iter().all(|row| row.accounts_for_report_payload(destination, &contains));
+        payloads
+            .into_iter()
+            .map(|(destination, requirements)| {
+                let complete = rows.iter().all(|row| row.accounts_for_report_payload(destination, &contains));
 
-            CapturedReportPayload { destination: destination.clone(), requirements: requirements.into_iter().collect(), complete }
-        }).collect()
+                CapturedReportPayload {
+                    destination: destination.clone(),
+                    requirements: requirements.into_iter().collect(),
+                    complete,
+                }
+            })
+            .collect()
     }
 
     /// Widens successive approximations of reachable exits at a fixed point.
     /// An unspecified normal outcome supplies no guaranteed writes.
     pub fn join_reachable(left: &[Self], right: &[Self], contains: impl Fn(&Subject, &Subject) -> bool) -> Arc<[Self]> {
-        if left == right { return left.into(); }
+        if left == right {
+            return left.into();
+        }
 
         let opaque = Self::new(None, []);
-        let rows = |side: &[Self]| if side.is_empty() { vec![opaque.clone()] } else { side.to_vec() };
+
+        let rows = |side: &[Self]| {
+            if side.is_empty() {
+                vec![opaque.clone()]
+            } else {
+                side.to_vec()
+            }
+        };
+
         let mut groups = std::collections::BTreeMap::<_, (Vec<Self>, Vec<Self>)>::new();
 
-        for row in rows(left) { groups.entry(row.guard.clone()).or_default().0.push(row); }
-        for row in rows(right) { groups.entry(row.guard.clone()).or_default().1.push(row); }
+        for row in rows(left) {
+            groups.entry(row.guard.clone()).or_default().0.push(row);
+        }
+
+        for row in rows(right) {
+            groups.entry(row.guard.clone()).or_default().1.push(row);
+        }
 
         let mut result = Vec::new();
 
         for (guard, (mut old, new)) in groups {
-            if old.is_empty() { result.extend(new); }
-            else if new.is_empty() || old == new { result.extend(old); }
-            else {
+            if old.is_empty() {
+                result.extend(new);
+            } else if new.is_empty() || old == new {
+                result.extend(old);
+            } else {
                 old.extend(new);
 
-                let bindings = common_bindings(old.iter().map(|row| row.bindings.as_ref()), &CapturedValueTemplate::Unknown);
+                let bindings =
+                    common_bindings(old.iter().map(|row| row.bindings.as_ref()), &CapturedValueTemplate::Unknown);
 
                 let carriers = Self::common_carriers(&old);
                 let references = Self::reference_origins(&old, &contains);
@@ -734,11 +968,26 @@ impl<Subject: Ord + Clone, Input: Ord + Clone, Projection: Ord + Clone, Static: 
                 let inactive_payloads = Self::common_inactive_payloads(&old, &contains);
                 let report = Self::possible_report(&old);
                 let report_payloads = Self::joined_report_payloads(&old, &contains);
-                let effects = bray_base::sorted_unique_shared_slice(old.iter().flat_map(|row| row.effects.iter().cloned()));
+
+                let effects =
+                    bray_base::sorted_unique_shared_slice(old.iter().flat_map(|row| row.effects.iter().cloned()));
+
                 let cell_changes = common_cell_changes(old.iter().map(|row| row.cell_changes.as_ref()));
                 let ownership = super::DependencyOwnedResult::choice(old.into_iter().map(|row| row.ownership));
 
-                result.push(Self { guard, report, report_payloads, effects, cell_changes, bindings, ownership, carriers, references, stored_values, inactive_payloads });
+                result.push(Self {
+                    guard,
+                    report,
+                    report_payloads,
+                    effects,
+                    cell_changes,
+                    bindings,
+                    ownership,
+                    carriers,
+                    references,
+                    stored_values,
+                    inactive_payloads,
+                });
             }
         }
 
@@ -754,7 +1003,19 @@ trait CapturedStorageRow<Subject, Projection> {
 
 impl<Subject, Input, Projection, Static, Guard, OwnedProjection, Callee, Variant, Report, Effect, WitnessSubject>
     CapturedStorageRow<Subject, Projection>
-    for CapturedValueOutcome<Subject, Input, Projection, Static, Guard, OwnedProjection, Callee, Variant, Report, Effect, WitnessSubject>
+    for CapturedValueOutcome<
+        Subject,
+        Input,
+        Projection,
+        Static,
+        Guard,
+        OwnedProjection,
+        Callee,
+        Variant,
+        Report,
+        Effect,
+        WitnessSubject,
+    >
 {
     fn references(&self) -> &[super::DependencyBorrowRelation<Subject, Projection>] {
         &self.references
@@ -794,13 +1055,19 @@ fn normalize_references<Subject: Ord, Projection: Ord>(
         let provenance = relation.provenance();
         let key = relation.with_provenance(super::DependencyReferenceProvenance::Alternatives);
 
-        strongest.entry(key).and_modify(|current: &mut super::DependencyReferenceProvenance| {
-            *current = (*current).min(provenance);
-        }).or_insert(provenance);
+        strongest
+            .entry(key)
+            .and_modify(|current: &mut super::DependencyReferenceProvenance| {
+                *current = (*current).min(provenance);
+            })
+            .or_insert(provenance);
     }
 
-    bray_base::sorted_unique_shared_slice(strongest.into_iter().map(|(relation, provenance)|
-        relation.with_provenance(provenance)))
+    bray_base::sorted_unique_shared_slice(
+        strongest
+            .into_iter()
+            .map(|(relation, provenance)| relation.with_provenance(provenance)),
+    )
 }
 
 fn reference_origins<'a, Row, Subject, Projection>(
@@ -848,15 +1115,19 @@ where
                 let provenance = relation.provenance();
                 let key = relation.with_provenance(super::DependencyReferenceProvenance::Alternatives);
 
-                joined.entry(key).and_modify(|previous: &mut super::DependencyReferenceProvenance| {
-                    *previous = (*previous).max(provenance);
-                }).or_insert(provenance);
+                joined
+                    .entry(key)
+                    .and_modify(|previous: &mut super::DependencyReferenceProvenance| {
+                        *previous = (*previous).max(provenance);
+                    })
+                    .or_insert(provenance);
             }
 
             let exact = joined.len() == 1;
 
             joined.into_iter().map(move |(relation, provenance)| {
-                relation.with_provenance(provenance)
+                relation
+                    .with_provenance(provenance)
                     .with_exactness(exact && provenance == super::DependencyReferenceProvenance::Exact)
             })
         },
@@ -874,51 +1145,76 @@ where
 {
     let mut rows = rows.into_iter();
 
-    let Some(first) = rows.next() else { return Arc::new([]); };
+    let Some(first) = rows.next() else {
+        return Arc::new([]);
+    };
 
-    let Some(second) = rows.next() else { return first.stored_values().into(); };
+    let Some(second) = rows.next() else {
+        return first.stored_values().into();
+    };
 
     let rows = [first, second].into_iter().chain(rows).collect::<Vec<_>>();
 
-    let merged = super::DependencyStoredValue::normalize(
-        rows.iter().flat_map(|row| row.stored_values().iter().cloned()),
-    );
+    let merged =
+        super::DependencyStoredValue::normalize(rows.iter().flat_map(|row| row.stored_values().iter().cloned()));
 
-    merged.iter().cloned().map(|value| {
-        let destination = value.destination();
+    merged
+        .iter()
+        .cloned()
+        .map(|value| {
+            let destination = value.destination();
 
-        if rows.iter().all(|row| {
-            row.stored_values().binary_search_by(|incoming| incoming.destination().cmp(destination)).is_ok()
-                || destination.dereferences() == 0
-                    && row.references().iter().any(|reference| {
-                        reference.exit() == destination.subject() && reference.is_no_payload()
-                    })
-                || row.inactive_payloads().iter().any(|payload| contains(payload, destination.subject()))
-        }) {
-            value
-        } else {
-            value.incomplete()
-        }
-    }).collect()
+            if rows.iter().all(|row| {
+                row.stored_values()
+                    .binary_search_by(|incoming| incoming.destination().cmp(destination))
+                    .is_ok()
+                    || destination.dereferences() == 0
+                        && row
+                            .references()
+                            .iter()
+                            .any(|reference| reference.exit() == destination.subject() && reference.is_no_payload())
+                    || row
+                        .inactive_payloads()
+                        .iter()
+                        .any(|payload| contains(payload, destination.subject()))
+            }) {
+                value
+            } else {
+                value.incomplete()
+            }
+        })
+        .collect()
 }
 
 fn common_bindings<'a, Subject: Clone + Ord + 'a, Value: Clone + Eq + 'a>(
     mut rows: impl Iterator<Item = &'a [(Subject, Value)]> + Clone,
     unknown: &Value,
 ) -> Arc<[(Subject, Value)]> {
-    let Some(first) = rows.next() else { return Arc::new([]); };
+    let Some(first) = rows.next() else {
+        return Arc::new([]);
+    };
 
-    first.iter().filter_map(|(destination, value)| {
-        let mut matches = true;
+    first
+        .iter()
+        .filter_map(|(destination, value)| {
+            let mut matches = true;
 
-        for row in rows.clone() {
-            let index = row.binary_search_by(|(other, _)| other.cmp(destination)).ok()?;
+            for row in rows.clone() {
+                let index = row.binary_search_by(|(other, _)| other.cmp(destination)).ok()?;
 
-            matches &= value == &row[index].1;
-        }
+                matches &= value == &row[index].1;
+            }
 
-        Some((destination.clone(), if matches { value.clone() } else { unknown.clone() }))
-    }).collect()
+            Some((
+                destination.clone(),
+                if matches {
+                    value.clone()
+                } else {
+                    unknown.clone()
+                },
+            ))
+        })
+        .collect()
 }
 
 /// Intersects the definite cell transfers supplied by every feasible outcome.
@@ -927,15 +1223,19 @@ pub fn common_cell_changes<'a, Effect: Clone + Ord + 'a>(
 ) -> Option<Arc<[Effect]>> {
     let first = rows.next()??;
 
-    if rows.clone().any(|row| row.is_none()) { return None; }
+    if rows.clone().any(|row| row.is_none()) {
+        return None;
+    }
 
     if rows.clone().all(|row| row.is_some_and(|row| row == first)) {
         return Some(Arc::clone(first));
     }
 
-    let common = first.iter().filter(|effect| rows.clone().all(|row| {
-        row.is_some_and(|row| row.binary_search(effect).is_ok())
-    })).cloned().collect::<Vec<_>>();
+    let common = first
+        .iter()
+        .filter(|effect| rows.clone().all(|row| row.is_some_and(|row| row.binary_search(effect).is_ok())))
+        .cloned()
+        .collect::<Vec<_>>();
 
     Some(common.into())
 }
@@ -943,8 +1243,7 @@ pub fn common_cell_changes<'a, Effect: Clone + Ord + 'a>(
 #[cfg(test)]
 mod tests {
     use super::{
-        CapturedFailureOutcome as FailureOutcome, CapturedValueOutcome as Outcome,
-        CapturedValueTemplate as Value,
+        CapturedFailureOutcome as FailureOutcome, CapturedValueOutcome as Outcome, CapturedValueTemplate as Value,
     };
     type Row = Outcome<u8, u8, (), (), u8>;
     type Failure = FailureOutcome<u8, (), (), (), u8, ()>;
@@ -968,8 +1267,7 @@ mod tests {
     #[test]
     fn inactive_payloads_and_unknown_observations_have_distinct_joins() {
         use super::super::{
-            DependencyBorrowRelation, DependencyReferenceKind, DependencyStoredValue,
-            DependencyStoredValuePath,
+            DependencyBorrowRelation, DependencyReferenceKind, DependencyStoredValue, DependencyStoredValuePath,
         };
 
         let input = DependencyStoredValuePath::new(1, 0);
@@ -981,7 +1279,10 @@ mod tests {
         let active = Row::new(None, []).with_storage([origin.clone()], [dependencies.clone()]);
 
         let inactive = Row::new(None, []).with_storage(
-            [DependencyBorrowRelation::new_no_payload(2, DependencyReferenceKind::Address)],
+            [DependencyBorrowRelation::new_no_payload(
+                2,
+                DependencyReferenceKind::Address,
+            )],
             [],
         );
 
@@ -990,14 +1291,25 @@ mod tests {
         for inactive in [inactive, Row::new(None, []).with_inactive_payloads([3])] {
             let feasible = [active.clone(), inactive];
 
-            assert_eq!(Row::reference_origins(&feasible, contains).as_ref(), std::slice::from_ref(&origin));
-            assert_eq!(Row::stored_dependencies(&feasible, contains).as_ref(), std::slice::from_ref(&dependencies));
+            assert_eq!(
+                Row::reference_origins(&feasible, contains).as_ref(),
+                std::slice::from_ref(&origin)
+            );
+
+            assert_eq!(
+                Row::stored_dependencies(&feasible, contains).as_ref(),
+                std::slice::from_ref(&dependencies)
+            );
         }
 
         let feasible = [active, Row::new(None, [])];
 
         assert!(Row::reference_origins(&feasible, PartialEq::eq).is_empty());
-        assert_eq!(Row::stored_dependencies(&feasible, PartialEq::eq).as_ref(), [dependencies.incomplete()]);
+
+        assert_eq!(
+            Row::stored_dependencies(&feasible, PartialEq::eq).as_ref(),
+            [dependencies.incomplete()]
+        );
     }
 
     #[test]
@@ -1009,28 +1321,30 @@ mod tests {
         let one_exit = Row::new(None, []).with_storage([bound.clone(), exact.clone()], []);
 
         assert_eq!(one_exit.references.as_ref(), std::slice::from_ref(&exact));
-        assert_eq!(Row::reference_origins([&one_exit], PartialEq::eq).as_ref(), std::slice::from_ref(&exact));
+
+        assert_eq!(
+            Row::reference_origins([&one_exit], PartialEq::eq).as_ref(),
+            std::slice::from_ref(&exact)
+        );
 
         let other_exit = Row::new(None, []).with_storage([bound.clone()], []);
 
-        assert_eq!(Row::reference_origins([&one_exit, &other_exit], PartialEq::eq).as_ref(), std::slice::from_ref(&bound));
+        assert_eq!(
+            Row::reference_origins([&one_exit, &other_exit], PartialEq::eq).as_ref(),
+            std::slice::from_ref(&bound)
+        );
     }
 
     #[test]
     fn abnormal_rows_join_logical_and_physical_writes_at_the_same_selection() {
         use super::super::{
-            DependencyBorrowRelation, DependencyReferenceKind, DependencyStoredValue,
-            DependencyStoredValuePath,
+            DependencyBorrowRelation, DependencyReferenceKind, DependencyStoredValue, DependencyStoredValuePath,
         };
 
         let input = DependencyStoredValuePath::new(1, 0);
         let destination = DependencyStoredValuePath::new(2, 0);
 
-        let origin = DependencyBorrowRelation::new(
-            Some(1),
-            2,
-            DependencyReferenceKind::Address,
-        );
+        let origin = DependencyBorrowRelation::new(Some(1), 2, DependencyReferenceKind::Address);
 
         let dependency = DependencyStoredValue::new(destination, [input], true);
         let active = failure([origin.clone()], [dependency.clone()]);

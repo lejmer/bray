@@ -10,10 +10,7 @@ pub struct ImplementationRequirementKey {
 impl ImplementationRequirementKey {
     /// Creates an exact implementation requirement key.
     pub const fn new(subject: TypeId, trait_application: TraitApplicationId) -> Self {
-        Self {
-            subject,
-            trait_application,
-        }
+        Self { subject, trait_application }
     }
 
     /// Returns the exact semantic subject type.

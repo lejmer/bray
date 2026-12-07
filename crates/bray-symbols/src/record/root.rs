@@ -2,8 +2,8 @@ use bray_declarations::{DeclarationId, ModulePartId};
 
 use crate::relationship::ModuleRelationships;
 use crate::{
-    CompilerKnownEnvironmentSymbolId, MemberVisibility, ModuleOwnerId, ModulePathKey,
-    ModuleSymbolId, PackageIdentity, PackageSymbolId, SymbolKey, SymbolOrigin,
+    CompilerKnownEnvironmentSymbolId, MemberVisibility, ModuleOwnerId, ModulePathKey, ModuleSymbolId, PackageIdentity,
+    PackageSymbolId, SymbolKey, SymbolOrigin,
 };
 
 /// The single compilation-local root for ambient compiler-known declarations.
@@ -22,12 +22,7 @@ impl CompilerKnownEnvironmentSymbol {
         modules: Box<[ModuleSymbolId]>,
         relationships: ModuleRelationships,
     ) -> Self {
-        Self {
-            id,
-            key,
-            modules,
-            relationships,
-        }
+        Self { id, key, modules, relationships }
     }
 
     /// Returns this root's exact compilation-local ID.
@@ -139,13 +134,7 @@ impl PackageSymbol {
         origin: SymbolOrigin,
         modules: Box<[ModuleSymbolId]>,
     ) -> Self {
-        Self {
-            id,
-            key,
-            identity,
-            origin,
-            modules,
-        }
+        Self { id, key, identity, origin, modules }
     }
 
     /// Returns this package's exact compilation-local ID.

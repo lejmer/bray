@@ -1,6 +1,6 @@
-use bray_diagnostics::{DiagnosticArg, DiagnosticKind, DiagnosticLabelKind, DiagnosticNoteKind};
 use crate::test_support::{compilation, compilation_with_options};
 use bray_compilation::{CompilationOptions, SemanticAnalysisLimits};
+use bray_diagnostics::{DiagnosticArg, DiagnosticKind, DiagnosticLabelKind, DiagnosticNoteKind};
 
 #[test]
 fn growing_owned_cleanup_shapes_report_the_configured_limit() {
@@ -37,35 +37,23 @@ fn growing_owned_cleanup_shapes_report_the_configured_limit() {
 
             let limit = diagnostics
                 .iter()
-                .find(|diagnostic| {
-                    diagnostic.kind() == DiagnosticKind::CheckingCleanupRecursionLimitExceeded
-                })
-                .unwrap_or_else(|| {
-                    panic!("growing cleanup must report its limit: {diagnostics:?}")
-                });
+                .find(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingCleanupRecursionLimitExceeded)
+                .unwrap_or_else(|| panic!("growing cleanup must report its limit: {diagnostics:?}"));
 
             assert_eq!(
                 limit.args(),
                 [
                     DiagnosticArg::declaration_name(bray_testing::diagnostic_name("main")),
-                    DiagnosticArg::actual_count(
-                        u64::try_from(maximum + 1).expect("test depth fits")
-                    ),
+                    DiagnosticArg::actual_count(u64::try_from(maximum + 1).expect("test depth fits")),
                     DiagnosticArg::maximum_count(u64::try_from(maximum).expect("test limit fits")),
                 ]
             );
 
             assert!(limit.primary_span().is_some());
 
-            assert_eq!(
-                limit.labels()[0].kind(),
-                DiagnosticLabelKind::CleanupRecursionLimitExceeded
-            );
+            assert_eq!(limit.labels()[0].kind(), DiagnosticLabelKind::CleanupRecursionLimitExceeded);
 
-            assert_eq!(
-                limit.notes()[0].kind(),
-                DiagnosticNoteKind::SimplifyRecursiveCleanup
-            );
+            assert_eq!(limit.notes()[0].kind(), DiagnosticNoteKind::SimplifyRecursiveCleanup);
         }
     }
 }

@@ -18,7 +18,9 @@ impl UnprovenExecutionCondition {
         actual: &super::ExecutionCondition,
         passed: impl IntoIterator<Item = &'a super::ExecutionCondition>,
     ) -> Self {
-        let sources = passed.into_iter().filter_map(super::ExecutionCondition::joined_source)
+        let sources = passed
+            .into_iter()
+            .filter_map(super::ExecutionCondition::joined_source)
             .map(|(value, source)| (value.clone(), source.clone()))
             .collect();
 
@@ -77,30 +79,24 @@ pub struct ExecutionCallEvidence {
     pub(crate) witness_allocations: std::collections::BTreeMap<Condition, Condition>,
     /// Existing complete values selected by checked moves out of borrowed slots.
     /// The transfer's input term identifies the original admission at completion.
-    pub(crate) extracted_values:
-        std::collections::BTreeMap<bray_symbols::ConstantTermId, Condition>,
+    pub(crate) extracted_values: std::collections::BTreeMap<bray_symbols::ConstantTermId, Condition>,
     /// Noncopying owned inputs, in receiver-first checked signature order.
     pub(crate) owned_inputs: Arc<[bray_symbols::SymbolOrdinal]>,
     /// Planned access authority for each evaluated outer borrow input.
-    pub(crate) input_borrow_kinds:
-        std::collections::BTreeMap<bray_symbols::SymbolOrdinal, bray_symbols::BorrowKind>,
+    pub(crate) input_borrow_kinds: std::collections::BTreeMap<bray_symbols::SymbolOrdinal, bray_symbols::BorrowKind>,
     /// Declaration aliases mapped to their receiver-first evaluated input.
-    pub(crate) input_ordinals:
-        std::collections::BTreeMap<super::ValueName, bray_symbols::SymbolOrdinal>,
+    pub(crate) input_ordinals: std::collections::BTreeMap<super::ValueName, bray_symbols::SymbolOrdinal>,
     /// Reached storage lifetimes retained by the evaluated loan at each ordinal.
-    pub(crate) borrow_owners:
-        std::collections::BTreeMap<bray_symbols::SymbolOrdinal, Arc<[super::ExecutionPlace]>>,
+    pub(crate) borrow_owners: std::collections::BTreeMap<bray_symbols::SymbolOrdinal, Arc<[super::ExecutionPlace]>>,
     /// Access dependencies captured before consuming inputs, without owning authority.
-    pub(crate) addresses:
-        std::collections::BTreeMap<super::ValueName, super::AddressDependencies>,
+    pub(crate) addresses: std::collections::BTreeMap<super::ValueName, super::AddressDependencies>,
     pub(crate) anonymous_target: Option<bray_bound_tree::BoundUnitKey>,
     pub(crate) trusted_boundary: bool,
     pub(crate) pending_execution: bool,
     /// The reached normal transition left storage observations unchanged.
     pub(crate) storage_unchanged: bool,
     pub(crate) memory_access: Option<MemoryAccessProof>,
-    pub(crate) arguments:
-        std::collections::BTreeMap<super::ValueName, super::ExecutionCondition>,
+    pub(crate) arguments: std::collections::BTreeMap<super::ValueName, super::ExecutionCondition>,
     pub(crate) assumptions: super::ExecutionAssumptions,
     pub(crate) trusted_assumptions: super::ExecutionAssumptions,
     /// The types of all these values.
@@ -140,8 +136,7 @@ impl ExecutionCallEvidence {
         if self.pending_execution {
             self.assumptions.retain(|(condition, _)| !stale(condition));
 
-            self.trusted_assumptions
-                .retain(|(condition, _)| !stale(condition));
+            self.trusted_assumptions.retain(|(condition, _)| !stale(condition));
         }
 
         for value in self.arguments.values_mut().filter(|value| stale(value)) {
@@ -151,9 +146,7 @@ impl ExecutionCallEvidence {
         if self.outputs.conditions().any(stale) {
             self.outputs = self
                 .outputs
-                .try_map(|value| {
-                    Ok::<_, std::convert::Infallible>(value.without_evaluation(mutation))
-                })
+                .try_map(|value| Ok::<_, std::convert::Infallible>(value.without_evaluation(mutation)))
                 .expect("evaluation retirement is total");
         }
 
@@ -163,39 +156,30 @@ impl ExecutionCallEvidence {
     pub(crate) fn witness_support_revoked(
         &self,
         owner_revoked: &impl Fn(&Condition, &super::ExecutionWitness) -> bool,
-        clause_revoked: &impl Fn(
-            &Condition,
-            &Condition,
-            &super::ExecutionGuarantee,
-            *const super::ExecutionWitness,
-        ) -> bool,
+        clause_revoked: &impl Fn(&Condition, &Condition, &super::ExecutionGuarantee, *const super::ExecutionWitness) -> bool,
     ) -> bool {
         self.witness_inputs.iter().any(|(owner, witness)| {
             owner_revoked(owner, witness)
-                || witness.conditions.iter().any(|(condition, support)| {
-                    clause_revoked(owner, condition, support, Arc::as_ptr(witness))
-                })
+                || witness
+                    .conditions
+                    .iter()
+                    .any(|(condition, support)| clause_revoked(owner, condition, support, Arc::as_ptr(witness)))
         }) || self.witness_allocations.iter().any(|(condition, owner)| {
-            self.witness_inputs.get(owner).is_none_or(|witness| {
-                clause_revoked(owner, condition, &Default::default(), Arc::as_ptr(witness))
-            })
+            self.witness_inputs
+                .get(owner)
+                .is_none_or(|witness| clause_revoked(owner, condition, &Default::default(), Arc::as_ptr(witness)))
         })
     }
 
     pub(crate) fn revoke_witness_support(
         &mut self,
         owner_revoked: &impl Fn(&Condition, &super::ExecutionWitness) -> bool,
-        clause_revoked: &impl Fn(
-            &Condition,
-            &Condition,
-            &super::ExecutionGuarantee,
-            *const super::ExecutionWitness,
-        ) -> bool,
+        clause_revoked: &impl Fn(&Condition, &Condition, &super::ExecutionGuarantee, *const super::ExecutionWitness) -> bool,
     ) {
         self.witness_allocations.retain(|condition, owner| {
-            self.witness_inputs.get(owner).is_some_and(|witness| {
-                !clause_revoked(owner, condition, &Default::default(), Arc::as_ptr(witness))
-            })
+            self.witness_inputs
+                .get(owner)
+                .is_some_and(|witness| !clause_revoked(owner, condition, &Default::default(), Arc::as_ptr(witness)))
         });
 
         self.witness_inputs.retain(|owner, witness| {
@@ -205,9 +189,7 @@ impl ExecutionCallEvidence {
 
             let identity = Arc::as_ptr(witness);
 
-            witness.retain_conditions(|condition, support| {
-                !clause_revoked(owner, condition, support, identity)
-            });
+            witness.retain_conditions(|condition, support| !clause_revoked(owner, condition, support, identity));
 
             !witness.conditions.is_empty() || !witness.dependencies.is_empty()
         });
@@ -235,18 +217,12 @@ impl ExecutionCallEvidence {
             rows.iter()
                 .enumerate()
                 .filter_map(|(index, outcome)| {
-                    let guard = outcome
-                        .guard
-                        .map(|guard| self.bind_term(values, guard, &Condition::unknown()));
+                    let guard = outcome.guard.map(|guard| self.bind_term(values, guard, &Condition::unknown()));
 
                     guard
                         .as_ref()
                         .is_none_or(|condition| proof.can_assume(condition, true))
-                        .then_some(ExecutionFailureRow {
-                            index,
-                            kind: outcome.kind,
-                            guard,
-                        })
+                        .then_some(ExecutionFailureRow { index, kind: outcome.kind, guard })
                 })
                 .collect()
         })
@@ -257,18 +233,13 @@ impl ExecutionCallEvidence {
     }
 
     pub(crate) fn admits_failure_row(rows: Option<&[ExecutionFailureRow]>, row: usize) -> bool {
-        rows.is_none_or(|rows| {
-            rows.binary_search_by_key(&row, |candidate| candidate.index)
-                .is_ok()
-        })
+        rows.is_none_or(|rows| rows.binary_search_by_key(&row, |candidate| candidate.index).is_ok())
     }
 
     pub(crate) fn failure_guard(&self, row: usize) -> Option<&Condition> {
         let rows = self.failure_rows.as_deref()?;
 
-        let index = rows
-            .binary_search_by_key(&row, |candidate| candidate.index)
-            .ok()?;
+        let index = rows.binary_search_by_key(&row, |candidate| candidate.index).ok()?;
 
         rows[index].guard.as_ref()
     }
@@ -300,11 +271,7 @@ impl ExecutionCallEvidence {
 
     pub(crate) fn bind_condition(&self, formal: &Condition, result: &Condition) -> Condition {
         formal.substitute(
-            &|name| {
-                name
-                    .value_in(&self.arguments)
-                    .unwrap_or_else(Condition::unknown)
-            },
+            &|name| name.value_in(&self.arguments).unwrap_or_else(Condition::unknown),
             result,
         )
     }
@@ -330,11 +297,7 @@ impl ExecutionCallEvidence {
     /// Resolves entry observations before binding current arguments or the result.
     pub(crate) fn capture_condition(&self, formal: &Condition) -> Condition {
         formal.capture_entry(
-            &|name| {
-                name
-                    .value_in(&self.arguments)
-                    .unwrap_or_else(Condition::unknown)
-            },
+            &|name| name.value_in(&self.arguments).unwrap_or_else(Condition::unknown),
             &self.trusted_assumptions,
             &self.assumptions,
         )
@@ -358,37 +321,21 @@ impl ExecutionCallEvidence {
                 witness
                     .conditions
                     .iter()
-                    .flat_map(|(condition, guarantee)| {
-                        std::iter::once(condition).chain(guarantee.addresses.keys())
-                    })
+                    .flat_map(|(condition, guarantee)| std::iter::once(condition).chain(guarantee.addresses.keys()))
             }))
             .chain(self.witness_allocations.keys())
             .chain(self.extracted_values.values())
-            .chain(
-                self.addresses
-                    .values()
-                    .flat_map(|addresses| addresses.keys()),
-            )
+            .chain(self.addresses.values().flat_map(|addresses| addresses.keys()))
             .chain(self.assumptions.iter().map(|(condition, _)| condition))
-            .chain(
-                self.trusted_assumptions
-                    .iter()
-                    .map(|(condition, _)| condition),
-            )
+            .chain(self.trusted_assumptions.iter().map(|(condition, _)| condition))
     }
 
     /// Evaluated arguments in receiver-first formal order, excluding declaration aliases.
-    pub(crate) fn positional_arguments(
-        &self,
-    ) -> impl Iterator<Item = (bray_symbols::SymbolOrdinal, &Condition)> {
-        self.arguments
-            .iter()
-            .filter_map(|(place, value)| match place.root {
-                super::ValueOrigin::Argument(ordinal) if place.projections.is_empty() => {
-                    Some((ordinal, value))
-                }
-                _ => None,
-            })
+    pub(crate) fn positional_arguments(&self) -> impl Iterator<Item = (bray_symbols::SymbolOrdinal, &Condition)> {
+        self.arguments.iter().filter_map(|(place, value)| match place.root {
+            super::ValueOrigin::Argument(ordinal) if place.projections.is_empty() => Some((ordinal, value)),
+            _ => None,
+        })
     }
 
     /// The inline physical snapshot of the evaluated operand at this ordinal.
@@ -410,10 +357,7 @@ impl ExecutionCallEvidence {
     }
 
     /// Returns the evaluated input position named by a formal or positional place.
-    pub(crate) fn input_ordinal(
-        &self,
-        name: &super::ValueName,
-    ) -> Option<bray_symbols::SymbolOrdinal> {
+    pub(crate) fn input_ordinal(&self, name: &super::ValueName) -> Option<bray_symbols::SymbolOrdinal> {
         match name.root {
             super::ValueOrigin::Argument(ordinal) => Some(ordinal),
             _ => self.input_ordinals.get(name).copied(),
@@ -464,10 +408,7 @@ impl ExecutionCallEvidence {
         kind: bray_symbols::BorrowKind,
     ) {
         if let Some(previous) = self.input_borrow_kinds.insert(ordinal, kind) {
-            assert_eq!(
-                previous, kind,
-                "one checked input retains its planned borrow authority"
-            );
+            assert_eq!(previous, kind, "one checked input retains its planned borrow authority");
         }
     }
 
@@ -475,10 +416,7 @@ impl ExecutionCallEvidence {
     pub(crate) fn argument_regions(
         &self,
         count: usize,
-    ) -> Option<(
-        Arc<[bray_bound_tree::StorageTarget]>,
-        Arc<[bray_bound_tree::StorageTarget]>,
-    )> {
+    ) -> Option<(Arc<[bray_bound_tree::StorageTarget]>, Arc<[bray_bound_tree::StorageTarget]>)> {
         let mut arguments = self.positional_arguments();
         let mut raw = Vec::new();
         let mut borrowed = Vec::new();
@@ -506,23 +444,19 @@ impl ExecutionCallEvidence {
 
     /// Actual values moved into the receiver-first noncopying input slots.
     pub(crate) fn owned_arguments(&self) -> impl Iterator<Item = super::ExecutionCondition> + '_ {
-        self.owned_inputs.iter().filter_map(|ordinal| {
-            super::ValueName::argument(*ordinal).value_in(&self.arguments)
-        })
+        self.owned_inputs
+            .iter()
+            .filter_map(|ordinal| super::ValueName::argument(*ordinal).value_in(&self.arguments))
     }
 
     /// Values whose existing evidence is admitted independently of result publication.
     pub(crate) fn witness_sources(&self) -> impl Iterator<Item = super::ExecutionCondition> + '_ {
-        self.owned_arguments()
-            .chain(self.extracted_values.values().cloned())
+        self.owned_arguments().chain(self.extracted_values.values().cloned())
     }
 
     /// Ends admitted proof that no surviving value or result retains.
-    pub(crate) fn retiring_witness_values(
-        &self,
-    ) -> impl Iterator<Item = super::ExecutionCondition> + '_ {
-        self.witness_sources()
-            .chain(self.witness_inputs.keys().cloned())
+    pub(crate) fn retiring_witness_values(&self) -> impl Iterator<Item = super::ExecutionCondition> + '_ {
+        self.witness_sources().chain(self.witness_inputs.keys().cloned())
     }
 
     /// Reads the logical facts of the admitted invocation without physical capture metadata.
@@ -546,8 +480,7 @@ impl ExecutionCallEvidence {
                 .map(|(index, value)| {
                     (
                         super::ValueName::argument(bray_symbols::SymbolOrdinal::new(
-                            u32::try_from(index)
-                                .expect("constant call argument index fits its signature"),
+                            u32::try_from(index).expect("constant call argument index fits its signature"),
                         )),
                         super::ExecutionCondition::from_constant(values, *value),
                     )
@@ -687,16 +620,13 @@ impl ExecutionCallEvidence {
 
         self.storage_unchanged &= other.storage_unchanged;
 
-        self.memory_access = self
-            .memory_access
-            .zip(other.memory_access)
-            .map(|(left, right)| {
-                if left == right {
-                    left
-                } else {
-                    MemoryAccessProof::Initialized
-                }
-            });
+        self.memory_access = self.memory_access.zip(other.memory_access).map(|(left, right)| {
+            if left == right {
+                left
+            } else {
+                MemoryAccessProof::Initialized
+            }
+        });
 
         self.borrow_owners.retain(|ordinal, owners| {
             let Some(incoming) = other.borrow_owners.get(ordinal) else {
@@ -706,9 +636,7 @@ impl ExecutionCallEvidence {
             };
 
             if incoming.as_ref() != owners.as_ref() {
-                let joined = bray_base::sorted_unique_shared_slice(
-                    owners.iter().chain(incoming.iter()).cloned(),
-                );
+                let joined = bray_base::sorted_unique_shared_slice(owners.iter().chain(incoming.iter()).cloned());
 
                 if joined.as_ref() != owners.as_ref() {
                     *owners = joined;
@@ -757,28 +685,18 @@ impl ExecutionCallEvidence {
         // A frame's selector constrains its own incoming capture. Use those
         // facts while joining values. The joined entry retains its common facts.
         let selected = selections.map(|[left, right]| {
-            [(&self.assumptions, left), (&other.assumptions, right)].map(
-                |(assumptions, selection)| {
-                    let mut assumptions = assumptions.clone();
+            [(&self.assumptions, left), (&other.assumptions, right)].map(|(assumptions, selection)| {
+                let mut assumptions = assumptions.clone();
 
-                    assumptions.extend(selection.iter().cloned());
+                assumptions.extend(selection.iter().cloned());
 
-                    assumptions
-                },
-            )
+                assumptions
+            })
         });
 
-        let left = cache.ordinary_proof(
-            selected
-                .as_ref()
-                .map_or(&self.assumptions, |proof| &proof[0]),
-        );
+        let left = cache.ordinary_proof(selected.as_ref().map_or(&self.assumptions, |proof| &proof[0]));
 
-        let right = cache.ordinary_proof(
-            selected
-                .as_ref()
-                .map_or(&other.assumptions, |proof| &proof[1]),
-        );
+        let right = cache.ordinary_proof(selected.as_ref().map_or(&other.assumptions, |proof| &proof[1]));
 
         let outputs_changed = self.outputs.intersect(&other.outputs, (&left, &right));
 
@@ -792,14 +710,9 @@ impl ExecutionCallEvidence {
             // Invocation entries use the same snapshot join as current values.
             // Loss of contents knowledge does not retire a common carrier or loan.
             let joined = incoming.map_or_else(super::ExecutionCondition::unknown, |incoming| {
-                super::common_components(
-                    value,
-                    incoming,
-                    None,
-                    (&left, &right),
-                    &mut joined_facts,
-                    &mut { super::ExecutionCondition::WORK_LIMIT },
-                )
+                super::common_components(value, incoming, None, (&left, &right), &mut joined_facts, &mut {
+                    super::ExecutionCondition::WORK_LIMIT
+                })
             });
 
             if *value != joined {
@@ -821,8 +734,7 @@ impl ExecutionCallEvidence {
             .retain(|owner, witness| other.witness_inputs.get(owner) == Some(&*witness));
 
         self.witness_allocations.retain(|condition, owner| {
-            other.witness_allocations.get(condition) == Some(&*owner)
-                && self.witness_inputs.contains_key(owner)
+            other.witness_allocations.get(condition) == Some(&*owner) && self.witness_inputs.contains_key(owner)
         });
 
         self.extracted_values
@@ -836,10 +748,7 @@ impl ExecutionCallEvidence {
                 for row in left.iter().chain(right) {
                     rows.entry(row.index)
                         .and_modify(|bound| {
-                            assert_eq!(
-                                bound.kind, row.kind,
-                                "one admitted failure row retains its kind"
-                            );
+                            assert_eq!(bound.kind, row.kind, "one admitted failure row retains its kind");
 
                             if bound.guard != row.guard {
                                 bound.guard = None;
@@ -904,8 +813,7 @@ impl ExecutionCallEvidence {
         cache: &super::ExecutionProofCache,
         conditions: impl IntoIterator<Item = &'a super::ExecutionCondition>,
     ) -> Result<(), UnprovenExecutionCondition> {
-        self.proof_inputs_with_cache(cache)
-            .prove_requirements(conditions)
+        self.proof_inputs_with_cache(cache).prove_requirements(conditions)
     }
 
     /// Proves every trusted obligation from the captured live evidence.
@@ -922,8 +830,7 @@ impl ExecutionCallEvidence {
         conditions: &[super::ExecutionCondition],
         inputs: &[bray_bound_tree::BoundReferenceTarget],
     ) -> Result<(), UnprovenExecutionCondition> {
-        self.proof_inputs()
-            .prove_trusted_with_inputs(conditions, inputs)
+        self.proof_inputs().prove_trusted_with_inputs(conditions, inputs)
     }
 }
 
@@ -936,8 +843,7 @@ mod tests {
     fn joined_admission_requires_live_address_support_on_both_predecessors() {
         let argument = ValueName::argument(bray_symbols::SymbolOrdinal::new(0));
 
-        let address =
-            ExecutionCondition::new(crate::ExecutionConditionKind::Input(argument.clone()));
+        let address = ExecutionCondition::new(crate::ExecutionConditionKind::Input(argument.clone()));
 
         let left = ExecutionPlace::slot(1);
         let right = ExecutionPlace::slot(2);
@@ -973,7 +879,11 @@ mod tests {
         joined.assumptions.insert_bound(input(1));
         other.assumptions.insert_bound(input(0));
 
-        assert!(joined.intersect(&other, &cache), "dropping a bound that one side lacks is a change");
+        assert!(
+            joined.intersect(&other, &cache),
+            "dropping a bound that one side lacks is a change"
+        );
+
         assert_eq!(joined.assumptions.bounds(), &[(input(0), true)].into());
         assert!(joined.assumptions.is_empty(), "a joined bound stays out of the premises");
         assert!(!joined.intersect(&other, &cache));
@@ -984,16 +894,11 @@ mod tests {
         let argument = ValueName::argument(bray_symbols::SymbolOrdinal::new(0));
         let owner = ValueName::argument(bray_symbols::SymbolOrdinal::new(1));
 
-        let field =
-            bray_bound_tree::StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(0));
+        let field = bray_bound_tree::StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(0));
 
-        let required = ExecutionCondition::new(crate::ExecutionConditionKind::Input(
-            argument.clone().component(field),
-        ));
+        let required = ExecutionCondition::new(crate::ExecutionConditionKind::Input(argument.clone().component(field)));
 
-        let contents = ExecutionCondition::new(crate::ExecutionConditionKind::Input(
-            owner.clone().component(field),
-        ));
+        let contents = ExecutionCondition::new(crate::ExecutionConditionKind::Input(owner.clone().component(field)));
 
         let mut entry = ExecutionCallEvidence::default();
         let cache = crate::execution_guarantees::ExecutionProofCache::default();
@@ -1007,11 +912,7 @@ mod tests {
 
         assert!(entry.prove_requirements([&required]).is_ok());
 
-        assert!(
-            entry
-                .prove_requirements_with_cache(&cache, [&required])
-                .is_ok()
-        );
+        assert!(entry.prove_requirements_with_cache(&cache, [&required]).is_ok());
 
         assert!(
             entry
@@ -1025,37 +926,22 @@ mod tests {
 
         assert!(entry.prove_requirements([&required]).is_err());
 
-        assert!(
-            entry
-                .prove_requirements_with_cache(&cache, [&required])
-                .is_err()
-        );
+        assert!(entry.prove_requirements_with_cache(&cache, [&required]).is_err());
 
         entry.assumptions.insert((contents, false));
 
         assert!(entry.prove_requirements([&required]).is_err());
 
-        assert!(
-            entry
-                .prove_requirements_with_cache(&cache, [&required])
-                .is_err()
-        );
+        assert!(entry.prove_requirements_with_cache(&cache, [&required]).is_err());
 
         entry.arguments.insert(
             argument,
-            ExecutionCondition::new(crate::ExecutionConditionKind::Input(
-                ValueName::slot(2),
-            ))
-            .borrowed(),
+            ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(2))).borrowed(),
         );
 
         assert!(entry.prove_requirements([&required]).is_err());
 
-        assert!(
-            entry
-                .prove_requirements_with_cache(&cache, [&required])
-                .is_err()
-        );
+        assert!(entry.prove_requirements_with_cache(&cache, [&required]).is_err());
     }
 
     #[test]
@@ -1081,9 +967,7 @@ mod tests {
 
         let mut entry = ExecutionCallEvidence::default();
 
-        entry
-            .arguments
-            .insert(input, ExecutionCondition::boolean(true));
+        entry.arguments.insert(input, ExecutionCondition::boolean(true));
 
         assert!(entry.prove_requirements([&required]).is_ok());
     }

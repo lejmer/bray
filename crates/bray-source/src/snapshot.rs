@@ -184,15 +184,9 @@ mod tests {
         assert_eq!(snapshot.bytes(), b"module main\n");
         assert_eq!(snapshot.text_len(), TextSize::new(12));
 
-        assert_eq!(
-            snapshot.checksum(),
-            SourceChecksum::for_text("module main\n")
-        );
+        assert_eq!(snapshot.checksum(), SourceChecksum::for_text("module main\n"));
 
-        assert_eq!(
-            snapshot.full_range(),
-            TextRange::new(TextSize::ZERO, TextSize::new(12))
-        );
+        assert_eq!(snapshot.full_range(), TextRange::new(TextSize::ZERO, TextSize::new(12)));
 
         assert!(!snapshot.is_empty());
     }
@@ -217,10 +211,7 @@ mod tests {
             Some("é")
         );
 
-        assert_eq!(
-            snapshot.text_slice(TextRange::new(TextSize::new(2), TextSize::new(3))),
-            None
-        );
+        assert_eq!(snapshot.text_slice(TextRange::new(TextSize::new(2), TextSize::new(3))), None);
 
         assert_eq!(
             snapshot.byte_slice(TextRange::new(TextSize::new(2), TextSize::new(4))),

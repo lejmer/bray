@@ -3,9 +3,7 @@ use std::num::NonZeroU64;
 use bray_diagnostics::DiagnosticBag;
 
 use crate::outcome::failed_outcome;
-use crate::{
-    LinkFailure, LinkInputSource, LinkOutcome, LinkPlan, LinkedArtifact, LinkedArtifactRequirement,
-};
+use crate::{LinkFailure, LinkInputSource, LinkOutcome, LinkPlan, LinkedArtifact, LinkedArtifactRequirement};
 
 pub(crate) fn validate_file_inputs(plan: &LinkPlan) -> Result<(), LinkFailure> {
     for input in plan.inputs() {
@@ -49,11 +47,7 @@ pub(crate) fn complete_linked_outputs(plan: &LinkPlan) -> LinkOutcome {
             return failed_outcome(plan, LinkFailure::InvalidOutput(destination.id()));
         }
 
-        artifacts.push(LinkedArtifact::new(
-            output.kind(),
-            destination.id(),
-            byte_len,
-        ));
+        artifacts.push(LinkedArtifact::new(output.kind(), destination.id(), byte_len));
     }
 
     LinkOutcome::complete(artifacts, DiagnosticBag::new())

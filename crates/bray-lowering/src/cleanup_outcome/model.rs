@@ -1,6 +1,4 @@
-use bray_ir::{
-    MirCapacityError, MirOperand, MirPlace, MirSourceAnchor, MirStorageKind, MirUnitBuilder,
-};
+use bray_ir::{MirCapacityError, MirOperand, MirPlace, MirSourceAnchor, MirStorageKind, MirUnitBuilder};
 use bray_runtime_interface::RuntimeAbiVersion;
 use bray_symbols::TypeId;
 use std::cell::Cell;
@@ -88,11 +86,7 @@ impl CleanupOutcome {
         let storage = if let Some(storage) = self.incoming_report.get() {
             storage
         } else {
-            let storage = builder.push_storage(
-                source.clone(),
-                self.incoming_kind.clone(),
-                self.report.ty(),
-            )?;
+            let storage = builder.push_storage(source.clone(), self.incoming_kind.clone(), self.report.ty())?;
 
             self.incoming_report.set(Some(storage));
 
@@ -107,10 +101,7 @@ impl CleanupOutcome {
             .with_retention(self.retention.clone())
     }
 
-    pub(crate) fn with_retention(
-        mut self,
-        retention: Option<std::sync::Arc<bray_ir::MirFrameRetention>>,
-    ) -> Self {
+    pub(crate) fn with_retention(mut self, retention: Option<std::sync::Arc<bray_ir::MirFrameRetention>>) -> Self {
         // A nested synchronous step must not discard its enclosing frame.
         self.retention = retention.or(self.retention);
 

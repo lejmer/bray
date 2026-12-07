@@ -8,8 +8,8 @@ use super::super::core::StorageFlowCollector;
 use crate::CheckerRequestContext;
 use crate::analysis::guarantee::ExecutionState;
 use crate::analysis::model::AnalysisOperationKind;
-use crate::analysis::storage_flow::model::StorageFlowState;
 use crate::analysis::storage_flow::memory::{Effect, State, Target};
+use crate::analysis::storage_flow::model::StorageFlowState;
 
 /// The receiver writes of a lifecycle call, bound to the receiver it reached.
 pub(super) struct ReceiverWrites {
@@ -29,14 +29,20 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let route = route?;
 
         let reached = if let Some((assignment, _)) = replacement.filter(|&(_, destination)| destination == access) {
-            self.assignment_destination(memory, assignment, access)?.address.single_location()?.clone()
+            self.assignment_destination(memory, assignment, access)?
+                .address
+                .single_location()?
+                .clone()
         } else {
-            self.input.reference_target(self.request.semantic_values(), memory, self.storage, access)?
+            self.input
+                .reference_target(self.request.semantic_values(), memory, self.storage, access)?
         };
 
         let locations = memory.reference_locations(self.request.semantic_values(), reached, route, None)?;
 
-        let [receiver] = locations.as_slice() else { return None; };
+        let [receiver] = locations.as_slice() else {
+            return None;
+        };
 
         Some(receiver.clone())
     }
@@ -76,14 +82,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 bray_symbols::DependencySubject::contains,
             );
 
-            self.stage_failure_outputs(
-                state,
-                operation.occurrence(),
-                output,
-                &mut references,
-                &failure_stored,
-                true,
-            );
+            self.stage_failure_outputs(state, operation.occurrence(), output, &mut references, &failure_stored, true);
         } else {
             self.stage_invocation_outputs(
                 state,
@@ -129,26 +128,22 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 continue;
             }
 
-            let Some((ty, prepared)) = storage.subject(relation.exit())
-            else {
+            let Some((ty, prepared)) = storage.subject(relation.exit()) else {
                 continue;
             };
 
             let pointee = crate::representation::borrow_target_type(self.request.semantic_values(), ty)
                 .expect("a checked borrow relation binds a borrow type");
 
-            let Some(locations) = memory.reference_locations(self.request.semantic_values(), receiver.clone(), prepared, None) else {
+            let Some(locations) =
+                memory.reference_locations(self.request.semantic_values(), receiver.clone(), prepared, None)
+            else {
                 continue;
             };
 
             let observed = StoragePath {
                 root: path.root,
-                projections: path
-                    .projections
-                    .iter()
-                    .chain(prepared.projections())
-                    .copied()
-                    .collect(),
+                projections: path.projections.iter().chain(prepared.projections()).copied().collect(),
             };
 
             for location in locations {
@@ -172,9 +167,14 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     continue;
                 }
 
-                let Some(pointee) = crate::representation::borrow_target_type(self.request.semantic_values(), ty) else { continue; };
+                let Some(pointee) = crate::representation::borrow_target_type(self.request.semantic_values(), ty)
+                else {
+                    continue;
+                };
 
-                let Some(locations) = memory.reference_locations(self.request.semantic_values(), receiver.clone(), prepared, None) else {
+                let Some(locations) =
+                    memory.reference_locations(self.request.semantic_values(), receiver.clone(), prepared, None)
+                else {
                     continue;
                 };
 
@@ -193,12 +193,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 observations.insert(
                     StoragePath {
                         root: path.root,
-                        projections: path
-                            .projections
-                            .iter()
-                            .chain(prepared.projections())
-                            .copied()
-                            .collect(),
+                        projections: path.projections.iter().chain(prepared.projections()).copied().collect(),
                     },
                     bray_bound_tree::StorageObservedTarget::borrowed(target, pointee),
                 );
@@ -221,7 +216,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         call: &crate::analysis::guarantee::LifecycleInvocation<'_>,
         receiver: &Target,
     ) -> Option<ReceiverWrites> {
-        if !receiver.is_exact() { return None; }
+        if !receiver.is_exact() {
+            return None;
+        }
 
         let storage = &self.input.lifecycle_storage[&call.lifecycle.call.callable];
         let recipes = self.execution.cleanup_receiver_writes(call, mutation);
@@ -232,11 +229,16 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             } else {
                 let (ty, path) = storage.subject(subject)?;
 
-                let locations = memory.reference_locations(self.request.semantic_values(), receiver.clone(), path, None)?;
+                let locations =
+                    memory.reference_locations(self.request.semantic_values(), receiver.clone(), path, None)?;
 
-                let [target] = locations.as_slice() else { return None; };
+                let [target] = locations.as_slice() else {
+                    return None;
+                };
 
-                if !target.is_exact() { return None; }
+                if !target.is_exact() {
+                    return None;
+                }
 
                 (ty, target.clone())
             };
@@ -248,14 +250,23 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         let transition = bray_bound_tree::StorageValueTransition::new(None, writes);
 
-        if transition.outcome.bindings.is_empty() { return None; }
+        if transition.outcome.bindings.is_empty() {
+            return None;
+        }
 
-        let input = memory.capture_reached_value(receiver)
+        let input = memory
+            .capture_reached_value(receiver)
             .with_observations(self.input.footprint.typed_observations(call.ty));
 
-        let values = self.execution.bind_cleanup_receiver_outputs(execution, call.entry, mutation, &input, &transition);
+        let values = self
+            .execution
+            .bind_cleanup_receiver_outputs(execution, call.entry, mutation, &input, &transition);
 
-        Some(ReceiverWrites { input: Arc::new(input), transition: Arc::new(transition), values })
+        Some(ReceiverWrites {
+            input: Arc::new(input),
+            transition: Arc::new(transition),
+            values,
+        })
     }
 
     /// Publish bound receiver writes as current values and record them in the completion.
@@ -281,16 +292,28 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             }
 
             self.record_current_write(state, target, *ty);
-            self.publish_value_graph(state, target.clone(), value.clone(), super::super::references::ValuePublication::ReceiverWrite);
+
+            self.publish_value_graph(
+                state,
+                target.clone(),
+                value.clone(),
+                super::super::references::ValuePublication::ReceiverWrite,
+            );
 
             if let Some(path) = target.storage_path() {
                 self.observe_transferred_value(state, Some(&value), path, *ty);
             }
 
-            let snapshot = Arc::new(state.memory.capture_reached_value(target)
-                .with_observations(self.input.footprint.typed_observations(*ty)));
+            let snapshot = Arc::new(
+                state
+                    .memory
+                    .capture_reached_value(target)
+                    .with_observations(self.input.footprint.typed_observations(*ty)),
+            );
 
-            self.execution.publish_current_value(execution, target, *ty, value.captured_value(snapshot.clone()));
+            self.execution
+                .publish_current_value(execution, target, *ty, value.captured_value(snapshot.clone()));
+
             completion.publish(destination, snapshot);
         }
     }

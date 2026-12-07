@@ -1,8 +1,8 @@
 use std::io::{self, Write};
 
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticLabel, DiagnosticNote,
-    DiagnosticRelatedLocation, DiagnosticSourceEdit, DiagnosticSuggestion,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticLabel, DiagnosticNote, DiagnosticRelatedLocation,
+    DiagnosticSourceEdit, DiagnosticSuggestion,
 };
 use bray_source::SourceStore;
 use serde::Serialize;
@@ -31,29 +31,20 @@ pub(in crate::output::diagnostic) fn write_json_diagnostic_groups<'diagnostic>(
         diagnostics.extend(diagnostic_jsons(bag, sources));
     }
 
-    let report = DiagnosticJsonReport {
-        has_errors,
-        diagnostics,
-    };
+    let report = DiagnosticJsonReport { has_errors, diagnostics };
 
     serde_json::to_writer_pretty(&mut *writer, &report).map_err(io::Error::other)?;
 
     writeln!(writer)
 }
 
-pub(crate) fn diagnostic_jsons(
-    diagnostics: &DiagnosticBag,
-    sources: Option<&SourceStore>,
-) -> Vec<DiagnosticJson> {
+pub(crate) fn diagnostic_jsons(diagnostics: &DiagnosticBag, sources: Option<&SourceStore>) -> Vec<DiagnosticJson> {
     let source_map = DiagnosticSourceMap::new(sources);
 
     diagnostic_jsons_from_map(diagnostics, &source_map)
 }
 
-fn diagnostic_jsons_from_map(
-    diagnostics: &DiagnosticBag,
-    source_map: &DiagnosticSourceMap<'_>,
-) -> Vec<DiagnosticJson> {
+fn diagnostic_jsons_from_map(diagnostics: &DiagnosticBag, source_map: &DiagnosticSourceMap<'_>) -> Vec<DiagnosticJson> {
     diagnostics
         .iter()
         .map(|diagnostic| DiagnosticJson::from_diagnostic(diagnostic, source_map))
@@ -147,10 +138,7 @@ struct DiagnosticRelatedLocationJson {
 }
 
 impl DiagnosticRelatedLocationJson {
-    fn from_location(
-        location: &DiagnosticRelatedLocation,
-        source_map: &DiagnosticSourceMap<'_>,
-    ) -> Self {
+    fn from_location(location: &DiagnosticRelatedLocation, source_map: &DiagnosticSourceMap<'_>) -> Self {
         Self {
             kind: location.kind().as_str(),
             span: SourceSpanJson::from_span(location.span(), source_map),
@@ -172,10 +160,7 @@ struct DiagnosticSuggestionJson {
 }
 
 impl DiagnosticSuggestionJson {
-    fn from_suggestion(
-        suggestion: &DiagnosticSuggestion,
-        source_map: &DiagnosticSourceMap<'_>,
-    ) -> Self {
+    fn from_suggestion(suggestion: &DiagnosticSuggestion, source_map: &DiagnosticSourceMap<'_>) -> Self {
         Self {
             kind: suggestion.kind().as_str(),
             applicability: suggestion.applicability().as_str(),

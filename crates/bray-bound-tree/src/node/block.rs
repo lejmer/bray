@@ -193,16 +193,8 @@ pub struct BoundBlock {
 
 impl BoundBlock {
     /// Creates a block from checked items in source-semantic order.
-    pub fn new(
-        origin: BoundNodeOrigin,
-        items: impl IntoIterator<Item = BoundBlockItem>,
-        is_recovered: bool,
-    ) -> Self {
-        Self {
-            origin,
-            items: shared_slice(items),
-            is_recovered,
-        }
+    pub fn new(origin: BoundNodeOrigin, items: impl IntoIterator<Item = BoundBlockItem>, is_recovered: bool) -> Self {
+        Self { origin, items: shared_slice(items), is_recovered }
     }
 
     /// Returns the source or synthesized origin of this block.

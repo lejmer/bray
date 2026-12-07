@@ -3,9 +3,7 @@ use std::sync::Arc;
 
 use bray_diagnostics::DiagnosticResult;
 use bray_package_interface::InterfaceCallableContract;
-use bray_symbols::{
-    AnySymbolId, CallableContractSet, CallableSymbolId, SymbolQueryKind,
-};
+use bray_symbols::{AnySymbolId, CallableContractSet, CallableSymbolId, SymbolQueryKind};
 
 use super::super::PackageInterfaceExportError;
 use super::context::SemanticExporter;
@@ -26,10 +24,8 @@ pub(super) fn callable_contracts(
             continue;
         };
 
-        let key = CompilationFactKey::from(SymbolQueryKey::new(
-            callable.into_any(),
-            SymbolQueryKind::CallableContracts,
-        ));
+        let key =
+            CompilationFactKey::from(SymbolQueryKey::new(callable.into_any(), SymbolQueryKind::CallableContracts));
 
         compilation
             .state
@@ -43,9 +39,7 @@ pub(super) fn callable_contracts(
             .check()
             .map_err(super::super::fact_query_export_error)?;
 
-        let contract = resolved
-            .get(&symbol)
-            .ok_or_else(|| super::templates::incomplete(symbol))?;
+        let contract = resolved.get(&symbol).ok_or_else(|| super::templates::incomplete(symbol))?;
 
         compilation
             .state
@@ -57,11 +51,7 @@ pub(super) fn callable_contracts(
             return Err(super::templates::incomplete(symbol));
         }
 
-        contracts.push(export.callable_contract(
-            symbol,
-            contract.value(),
-            execution.get(&symbol),
-        )?);
+        contracts.push(export.callable_contract(symbol, contract.value(), execution.get(&symbol))?);
     }
 
     contracts.sort_by(|left, right| left.owner().cmp(right.owner()));

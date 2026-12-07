@@ -6,9 +6,7 @@ use super::super::state::ExecutionState;
 use crate::execution_guarantees::{ExecutionAssumptions, ExecutionGuarantee, ExecutionSubstitution, ExecutionWitness};
 use crate::{ExecutionCondition, ExecutionPlace};
 use bray_bound_tree::StorageProjection;
-use bray_symbols::{
-    ConstantTermId, DependencyProjection, DependencyWitnessCarrier, DependencyWitnessSupport,
-};
+use bray_symbols::{ConstantTermId, DependencyProjection, DependencyWitnessCarrier, DependencyWitnessSupport};
 
 pub(in crate::analysis) type ReturnedCarrier =
     DependencyWitnessCarrier<StorageProjection, ConstantTermId, ExecutionPlace>;
@@ -128,13 +126,10 @@ impl<C: crate::CheckerRequestContext + ?Sized> super::super::flow::ExecutionFlow
             }
         }
 
-        for owner in borrowed_inputs.iter().flat_map(|ordinal| {
-            entry
-                .borrow_owners
-                .get(ordinal)
-                .into_iter()
-                .flat_map(|owners| owners.iter())
-        }) {
+        for owner in borrowed_inputs
+            .iter()
+            .flat_map(|ordinal| entry.borrow_owners.get(ordinal).into_iter().flat_map(|owners| owners.iter()))
+        {
             if let Some(carrier) = owner.value_in(&state.current)
                 && !carriers.contains(&carrier)
             {
@@ -161,8 +156,7 @@ impl<C: crate::CheckerRequestContext + ?Sized> super::super::flow::ExecutionFlow
         let inferred = carriers
             .iter()
             .flat_map(|carrier| {
-                let condition =
-                    entry.formal_condition(self.request.semantic_values(), carrier.guarantee());
+                let condition = entry.formal_condition(self.request.semantic_values(), carrier.guarantee());
 
                 let subject = carrier
                     .path()
@@ -234,9 +228,7 @@ impl super::check::TrustedChecks {
             let subjects = inputs
                 .guarantee_witness_subjects
                 .iter()
-                .filter(|(guarantee, subject)| {
-                    guarantee == declared && subject.observes_completion_result()
-                })
+                .filter(|(guarantee, subject)| guarantee == declared && subject.observes_completion_result())
                 .map(|(_, subject)| subject);
 
             let declared_paths = declared_result_paths(domain, state, result, &owners, subjects);
@@ -248,10 +240,7 @@ impl super::check::TrustedChecks {
                 continue;
             }
 
-            let checked = self
-                .guarantees
-                .get(index)
-                .map_or(declared, |(condition, _)| condition);
+            let checked = self.guarantees.get(index).map_or(declared, |(condition, _)| condition);
 
             let mut published = checked_declared_carriers(
                 domain,
@@ -278,12 +267,7 @@ impl super::check::TrustedChecks {
         }
 
         if inputs.infer_result_witnesses {
-            carriers.extend(inferred_carriers(
-                request,
-                state,
-                &owners,
-                return_substitution,
-            ));
+            carriers.extend(inferred_carriers(request, state, &owners, return_substitution));
         }
 
         carriers
@@ -299,16 +283,15 @@ pub(in crate::analysis) fn portable<C: crate::CheckerRequestContext + ?Sized>(
 
     // The results of a recursive function depend on themselves. Without a limit,
     // their conditions would grow with every round of the analysis.
-    if !condition.fits(ExecutionCondition::WORK_LIMIT) { return None; }
+    if !condition.fits(ExecutionCondition::WORK_LIMIT) {
+        return None;
+    }
 
     crate::execution_condition_term(
         request.semantic_values(),
         condition,
         &inputs.inputs,
-        crate::representation::representation_type(
-            request,
-            bray_compiler_known::RepresentationRole::ScalarBool,
-        ),
+        crate::representation::representation_type(request, bray_compiler_known::RepresentationRole::ScalarBool),
     )
     .expect("checked carrier conditions intern in the same semantic store")
 }
@@ -331,9 +314,11 @@ fn inferred_carriers<C: crate::CheckerRequestContext + ?Sized>(
             continue;
         }
 
-        for (condition, support) in witness.conditions.iter().filter(|(condition, guarantee)| {
-            guarantee.witness && proof.decide(condition) == Some(true)
-        }) {
+        for (condition, support) in witness
+            .conditions
+            .iter()
+            .filter(|(condition, guarantee)| guarantee.witness && proof.decide(condition) == Some(true))
+        {
             // Rename actual returned storage identities, never ordinary field equalities.
             let path = if let Some((StorageProjection::NullableValue, parent)) = path.split_last() {
                 condition
@@ -356,9 +341,7 @@ fn inferred_carriers<C: crate::CheckerRequestContext + ?Sized>(
             if let Some(term) = portable(request, &condition) {
                 let support = portable_support(request, witness, [support], return_substitution);
 
-                result.insert(
-                    DependencyWitnessCarrier::new(term, path.iter().copied()).with_support(support),
-                );
+                result.insert(DependencyWitnessCarrier::new(term, path.iter().copied()).with_support(support));
             }
         }
     }
@@ -373,9 +356,7 @@ pub(in crate::analysis::guarantee) fn result_projection(
     crate::storage::storage_projections(values, path)
         .expect("checked result carrier retains its projection")
         .into_iter()
-        .fold(ExecutionCondition::result(), |value, projection| {
-            value.project(projection)
-        })
+        .fold(ExecutionCondition::result(), |value, projection| value.project(projection))
 }
 
 fn declared_result_paths<'a, C: crate::CheckerRequestContext + ?Sized>(
@@ -390,10 +371,7 @@ fn declared_result_paths<'a, C: crate::CheckerRequestContext + ?Sized>(
         .filter_map(|subject| {
             let subject = domain.completion_condition(state, subject, result);
 
-            owners
-                .get(&subject)
-                .or_else(|| owners.get(subject.owner_identity()))
-                .cloned()
+            owners.get(&subject).or_else(|| owners.get(subject.owner_identity())).cloned()
         })
         .collect()
 }
@@ -406,10 +384,7 @@ fn checked_declared_carriers<C: crate::CheckerRequestContext + ?Sized>(
     guarantee: &ExecutionCondition,
     declared_paths: &BTreeSet<Vec<StorageProjection>>,
     return_substitution: &impl Fn(&ExecutionCondition) -> ExecutionCondition,
-) -> BTreeSet<(
-    Vec<StorageProjection>,
-    Option<DependencyWitnessSupport<ExecutionPlace>>,
-)> {
+) -> BTreeSet<(Vec<StorageProjection>, Option<DependencyWitnessSupport<ExecutionPlace>>)> {
     let proof = state.proof();
     let guarantee = domain.completion_condition(state, guarantee, result);
 
@@ -422,9 +397,7 @@ fn checked_declared_carriers<C: crate::CheckerRequestContext + ?Sized>(
 
         let returned_path = owners.get(carrier);
 
-        if declared_paths.is_empty()
-            && (returned_path.is_none() || !state.directly_carries_witness(carrier))
-        {
+        if declared_paths.is_empty() && (returned_path.is_none() || !state.directly_carries_witness(carrier)) {
             continue;
         }
 
@@ -433,8 +406,7 @@ fn checked_declared_carriers<C: crate::CheckerRequestContext + ?Sized>(
         let mut supports = Vec::new();
 
         for (condition, support) in witness.conditions.iter().filter(|(condition, guarantee)| {
-            (guarantee.witness || !declared_paths.is_empty())
-                && proof.decide(condition) == Some(true)
+            (guarantee.witness || !declared_paths.is_empty()) && proof.decide(condition) == Some(true)
         }) {
             // An authored result owner can adopt a checked address fact. Without
             // that result subject, only an existing owning witness can publish.
@@ -448,10 +420,12 @@ fn checked_declared_carriers<C: crate::CheckerRequestContext + ?Sized>(
 
         // Each published owner must independently support the entire clause.
         // Combining unrelated owners here would let either one outlive the other.
-        if domain.proofs.proof(&evidence, &state.assumptions).proves(&guarantee)
-        {
+        if domain.proofs.proof(&evidence, &state.assumptions).proves(&guarantee) {
             let independent = witness.dependencies.is_empty()
-                && domain.proofs.proof(&independent_evidence, &state.assumptions).proves(&guarantee);
+                && domain
+                    .proofs
+                    .proof(&independent_evidence, &state.assumptions)
+                    .proves(&guarantee);
 
             let support = if independent {
                 Some(DependencyWitnessSupport::new([], []))
@@ -460,19 +434,9 @@ fn checked_declared_carriers<C: crate::CheckerRequestContext + ?Sized>(
             };
 
             if declared_paths.is_empty() {
-                paths.insert((
-                    returned_path
-                        .expect("a fallback declared carrier is returned")
-                        .clone(),
-                    support,
-                ));
+                paths.insert((returned_path.expect("a fallback declared carrier is returned").clone(), support));
             } else {
-                paths.extend(
-                    declared_paths
-                        .iter()
-                        .cloned()
-                        .map(|path| (path, support.clone())),
-                );
+                paths.extend(declared_paths.iter().cloned().map(|path| (path, support.clone())));
             }
         }
     }
@@ -495,15 +459,10 @@ fn portable_support<'a, C: crate::CheckerRequestContext + ?Sized>(
         })
         .collect::<Option<Vec<_>>>()?;
 
-    Some(DependencyWitnessSupport::new(
-        witness.dependencies.iter().cloned(),
-        addresses,
-    ))
+    Some(DependencyWitnessSupport::new(witness.dependencies.iter().cloned(), addresses))
 }
 
-fn returned_owners(
-    result: &ExecutionCondition,
-) -> BTreeMap<ExecutionCondition, Vec<StorageProjection>> {
+fn returned_owners(result: &ExecutionCondition) -> BTreeMap<ExecutionCondition, Vec<StorageProjection>> {
     let mut owners = BTreeMap::new();
 
     visit_returned_components(result, true, |value, path, declared_view| {
@@ -625,15 +584,11 @@ impl ExecutionState {
                 return;
             };
 
-            if !matches!(origin.kind(), Kind::Input(name) if matches!(name.root, ValueOrigin::FrameInput { .. }))
-            {
+            if !matches!(origin.kind(), Kind::Input(name) if matches!(name.root, ValueOrigin::FrameInput { .. })) {
                 return;
             }
 
-            let output = path
-                .iter()
-                .copied()
-                .fold(root.clone(), ExecutionCondition::project);
+            let output = path.iter().copied().fold(root.clone(), ExecutionCondition::project);
 
             if !output.is_unknown() && owner != &output {
                 owners.entry(owner.clone()).or_insert(output);
@@ -676,10 +631,7 @@ impl ExecutionState {
                     let entry = &candidate.entry;
 
                     if !entry.pending_execution
-                        || !entry
-                            .witness_inputs
-                            .values()
-                            .any(|witness| witness.has_guards())
+                        || !entry.witness_inputs.values().any(|witness| witness.has_guards())
                         || !super::super::deferred::possible(&candidate.selection, &ambient)
                     {
                         continue;
@@ -692,19 +644,13 @@ impl ExecutionState {
                     let mut trusted = entry.trusted_assumptions.clone();
                     let mut refined_entry = Arc::clone(entry);
 
-                    for (owner, witness) in entry
-                        .witness_inputs
-                        .iter()
-                        .filter(|(_, witness)| witness.has_guards())
-                    {
+                    for (owner, witness) in entry.witness_inputs.iter().filter(|(_, witness)| witness.has_guards()) {
                         let mut refined = Arc::clone(witness);
 
                         refined.refine(&mut trusted, &mut assumptions, &proofs);
 
                         if !Arc::ptr_eq(witness, &refined) {
-                            Arc::make_mut(&mut refined_entry)
-                                .witness_inputs
-                                .insert(owner.clone(), refined);
+                            Arc::make_mut(&mut refined_entry).witness_inputs.insert(owner.clone(), refined);
                         }
                     }
 

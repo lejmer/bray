@@ -3,8 +3,8 @@ use bray_bound_tree::BoundOperator;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use super::scope::{RewriteMap, RewriteMemo};
 use super::super::memo::{ConditionMemo, cached_condition};
+use super::scope::{RewriteMap, RewriteMemo};
 
 impl ExecutionCondition {
     pub(crate) fn substitute(
@@ -36,24 +36,24 @@ impl ExecutionCondition {
         rewritten(memo, self, || self.substitute_values_inner(replace, memo))
     }
 
-    fn substitute_values_inner(
-        &self,
-        replace: &impl Fn(&Self) -> Option<Self>,
-        memo: &ConditionMemo<Self>,
-    ) -> Self {
+    fn substitute_values_inner(&self, replace: &impl Fn(&Self) -> Option<Self>, memo: &ConditionMemo<Self>) -> Self {
         if let Some(value) = replace(self) {
             return self.reuse_unchanged(value);
         }
 
         let rewritten = match self.kind() {
             // Immutable epoch origins and admitted entry facts are substitution boundaries.
-            K::ScalarValue(_) | K::PostState(_, _) | K::InitializedSnapshot(_, _, _)
+            K::ScalarValue(_)
+            | K::PostState(_, _)
+            | K::InitializedSnapshot(_, _, _)
             | K::Entry { captured: true, .. } => self.clone(),
             K::Predicate(predicate, substitution, operands) => Self::predicate(
                 *predicate,
                 *substitution,
-                operands.iter().map(|operand| operand.substitute_values(replace, memo)
-                    .argument_value(operand.is_reference())).collect(),
+                operands
+                    .iter()
+                    .map(|operand| operand.substitute_values(replace, memo).argument_value(operand.is_reference()))
+                    .collect(),
             ),
             _ => self.map_children(|child| child.substitute_values(replace, memo)),
         };
@@ -68,10 +68,7 @@ impl ExecutionCondition {
         ordinary: &BTreeSet<(Self, bool)>,
     ) -> Self {
         let rewritten = match self.kind() {
-            K::Entry {
-                condition,
-                captured: false,
-            } => {
+            K::Entry { condition, captured: false } => {
                 let condition = condition.substitute(input, &Self::unknown());
 
                 let condition = match condition.prove_trusted(trusted, ordinary) {
@@ -80,10 +77,7 @@ impl ExecutionCondition {
                     None => condition,
                 };
 
-                Self::new(K::Entry {
-                    condition: Arc::new(condition),
-                    captured: true,
-                })
+                Self::new(K::Entry { condition: Arc::new(condition), captured: true })
             }
             K::Operation(operator, operands) => Self::operation(
                 *operator,
@@ -107,9 +101,15 @@ impl ExecutionCondition {
         for (condition, value) in facts {
             let (left, right) = match condition.kind() {
                 K::ValueAlias(left, right) if *value => (left.as_ref(), right.as_ref()),
-                K::Operation(operator, operands) if matches!((operator, value),
-                    (BoundOperator::Equal, true) | (BoundOperator::NotEqual, false)) => {
-                    let [left, right] = operands.as_ref() else { continue; };
+                K::Operation(operator, operands)
+                    if matches!(
+                        (operator, value),
+                        (BoundOperator::Equal, true) | (BoundOperator::NotEqual, false)
+                    ) =>
+                {
+                    let [left, right] = operands.as_ref() else {
+                        continue;
+                    };
 
                     (left, right)
                 }
@@ -127,17 +127,15 @@ impl ExecutionCondition {
             // whose scoped authority is ending. Otherwise a value never names a deeper one,
             // so rewriting always ends.
             let left_order = (
-                expiring.is_some_and(|scope| {
-                    left.depends_on(bray_bound_tree::StorageMutation::Operation(scope.into()))
-                }),
+                expiring
+                    .is_some_and(|scope| left.depends_on(bray_bound_tree::StorageMutation::Operation(scope.into()))),
                 left.depth(),
                 &left,
             );
 
             let right_order = (
-                expiring.is_some_and(|scope| {
-                    right.depends_on(bray_bound_tree::StorageMutation::Operation(scope.into()))
-                }),
+                expiring
+                    .is_some_and(|scope| right.depends_on(bray_bound_tree::StorageMutation::Operation(scope.into()))),
                 right.depth(),
                 &right,
             );
@@ -153,7 +151,12 @@ impl ExecutionCondition {
     }
 
     pub(crate) fn with_equalities(&self, replacements: &BTreeMap<Self, Self>) -> Self {
-        EqualityRewrite { values: RewriteMap::new(replacements), owners: None, memo: &RewriteMemo::default() }.value(self)
+        EqualityRewrite {
+            values: RewriteMap::new(replacements),
+            owners: None,
+            memo: &RewriteMemo::default(),
+        }
+        .value(self)
     }
 
     pub(crate) fn with_joined_values(
@@ -173,7 +176,9 @@ pub(super) fn snapshot_value(
         return Some(value.clone());
     }
 
-    let crate::ExecutionConditionKind::Input(name) = condition.kind() else { return None; };
+    let crate::ExecutionConditionKind::Input(name) = condition.kind() else {
+        return None;
+    };
 
     for length in (0..name.projections.len()).rev() {
         let mut prefix = name.clone();
@@ -181,8 +186,11 @@ pub(super) fn snapshot_value(
         prefix.projections = name.projections[..length].into();
 
         if let Some(value) = snapshots.get(&ExecutionCondition::new(crate::ExecutionConditionKind::Input(prefix))) {
-            return Some(name.projections[length..].iter()
-                .fold(value.clone(), |value, field| value.project(*field)));
+            return Some(
+                name.projections[length..]
+                    .iter()
+                    .fold(value.clone(), |value, field| value.project(*field)),
+            );
         }
     }
 
@@ -214,7 +222,9 @@ fn rewritten(
     rewrite: impl FnOnce() -> ExecutionCondition,
 ) -> ExecutionCondition {
     // Rewriting a few levels again costs less than remembering them.
-    if condition.depth() < 4 { return rewrite(); }
+    if condition.depth() < 4 {
+        return rewrite();
+    }
 
     cached_condition(memo, condition, rewrite)
 }
@@ -235,7 +245,9 @@ pub(super) struct EqualityRewrite<'a> {
 
 impl EqualityRewrite<'_> {
     pub(super) fn value(&self, value: &ExecutionCondition) -> ExecutionCondition {
-        if !self.changes(MapRole::Value) { return value.clone(); }
+        if !self.changes(MapRole::Value) {
+            return value.clone();
+        }
 
         self.rewrite(value, MapRole::Value)
     }
@@ -246,9 +258,15 @@ impl EqualityRewrite<'_> {
         let component = matches!(owner.kind(), K::Projection(_, _))
             || matches!(owner.kind(), K::Input(name) if !name.projections.is_empty());
 
-        let role = if component { MapRole::Value } else { MapRole::Owner };
+        let role = if component {
+            MapRole::Value
+        } else {
+            MapRole::Owner
+        };
 
-        if !self.changes(role) { return owner.clone(); }
+        if !self.changes(role) {
+            return owner.clone();
+        }
 
         self.rewrite(owner, role).owner_identity().clone()
     }
@@ -265,7 +283,9 @@ impl EqualityRewrite<'_> {
     }
 
     fn owner(&self, owner: &ExecutionCondition) -> ExecutionCondition {
-        if self.owners.is_none_or(|owners| !owners.changed) { return owner.clone(); }
+        if self.owners.is_none_or(|owners| !owners.changed) {
+            return owner.clone();
+        }
 
         self.rewrite(owner, MapRole::Owner)
     }
@@ -276,7 +296,10 @@ impl EqualityRewrite<'_> {
             return value.clone();
         }
 
-        let memo = match role { MapRole::Value => &self.memo.values, MapRole::Owner => &self.memo.owners };
+        let memo = match role {
+            MapRole::Value => &self.memo.values,
+            MapRole::Owner => &self.memo.owners,
+        };
 
         rewritten(memo, value, || value.reuse_unchanged(self.rewrite_parts(value, role)))
     }
@@ -314,25 +337,35 @@ impl EqualityRewrite<'_> {
 
                 value.with_deferred_value(frame)
             }
-            K::StorageValue(operation, operands) => ExecutionCondition::storage_value(*operation, rewrite_all(operands).into()),
+            K::StorageValue(operation, operands) => {
+                ExecutionCondition::storage_value(*operation, rewrite_all(operands).into())
+            }
             K::Discriminant(value) => self.rewrite(value, role).discriminant(),
             K::Descriptor(kind, value) => self.owner(value).descriptor(*kind),
-            K::ValueAlias(left, right) => ExecutionCondition::value_alias(self.rewrite(left, role), self.rewrite(right, role)),
-            K::Trusted(child) if !joins => value.map_wrapped_child(child, |child| {
-                // Ordinary Boolean equalities cannot rename the predicate that owns trusted authority.
-                match child.kind() {
-                    K::Predicate(predicate, substitution, operands) =>
-                        ExecutionCondition::predicate(*predicate, *substitution, rewrite_all(operands)),
-                    _ => child.clone(),
-                }
-            }, K::Trusted),
+            K::ValueAlias(left, right) => {
+                ExecutionCondition::value_alias(self.rewrite(left, role), self.rewrite(right, role))
+            }
+            K::Trusted(child) if !joins => value.map_wrapped_child(
+                child,
+                |child| {
+                    // Ordinary Boolean equalities cannot rename the predicate that owns trusted authority.
+                    match child.kind() {
+                        K::Predicate(predicate, substitution, operands) => {
+                            ExecutionCondition::predicate(*predicate, *substitution, rewrite_all(operands))
+                        }
+                        _ => child.clone(),
+                    }
+                },
+                K::Trusted,
+            ),
             K::VariantTest(variant, value) => self.rewrite(value, role).matches_variant(*variant),
             K::Borrowed(value) if joins => self.rewrite(value, role).borrowed(),
             K::Entry { captured: true, .. } if joins => value.clone(),
             // Equal contents do not equate the physical referents of borrowed observations.
             K::Borrowed(_) => value.clone(),
-            K::Entry { .. } | K::Tagged(..) | K::Present(_) | K::Constructed(..) | K::Trusted(_) =>
-                value.map_children(|child| self.rewrite(child, role)),
+            K::Entry { .. } | K::Tagged(..) | K::Present(_) | K::Constructed(..) | K::Trusted(_) => {
+                value.map_children(|child| self.rewrite(child, role))
+            }
             K::Input(name) if joins => {
                 let mut rewritten = None;
 
@@ -368,8 +401,9 @@ impl EqualityRewrite<'_> {
                 Some(&value),
             ),
             K::Operation(operator, operands) => ExecutionCondition::operation(*operator, rewrite_all(operands)),
-            K::Predicate(predicate, substitution, operands) =>
-                ExecutionCondition::predicate(*predicate, *substitution, rewrite_all(operands)),
+            K::Predicate(predicate, substitution, operands) => {
+                ExecutionCondition::predicate(*predicate, *substitution, rewrite_all(operands))
+            }
             K::Call(callable, implementation, witnesses, operands, returned) => ExecutionCondition::call(
                 *callable,
                 *implementation,
@@ -380,6 +414,10 @@ impl EqualityRewrite<'_> {
             _ => value.clone(),
         };
 
-        if joins { value } else { resolve_equality(&value, replacements) }
+        if joins {
+            value
+        } else {
+            resolve_equality(&value, replacements)
+        }
     }
 }

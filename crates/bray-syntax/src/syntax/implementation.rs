@@ -1,7 +1,6 @@
 use super::member::{
-    DestructorMemberDeclarationSyntax, FinalizerMemberDeclarationSyntax,
-    ImplementationTypeMemberBindingSyntax, ScopeEnterMemberDeclarationSyntax,
-    ScopeExitMemberDeclarationSyntax, TypeCallableMemberDeclarationSyntax,
+    DestructorMemberDeclarationSyntax, FinalizerMemberDeclarationSyntax, ImplementationTypeMemberBindingSyntax,
+    ScopeEnterMemberDeclarationSyntax, ScopeExitMemberDeclarationSyntax, TypeCallableMemberDeclarationSyntax,
     TypeConstructorMemberDeclarationSyntax,
 };
 use super::path::PathSyntax;
@@ -409,13 +408,11 @@ mod tests {
 
     use crate::test_support::{
         identifier_path, identifier_type_expression, implementation_body, implementation_subject,
-        implementation_type_member_binding, keyword, snapshot as test_snapshot, token,
-        trait_application,
+        implementation_type_member_binding, keyword, snapshot as test_snapshot, token, trait_application,
     };
     use crate::{
-        GenericArgumentListSyntax, GenericArgumentSyntax, ImplementationBodySyntax,
-        ImplementationSubjectSyntax, InherentImplementationDeclarationSyntax,
-        NamedTraitImplementationDeclarationSyntax, SyntaxKind, SyntaxText,
+        GenericArgumentListSyntax, GenericArgumentSyntax, ImplementationBodySyntax, ImplementationSubjectSyntax,
+        InherentImplementationDeclarationSyntax, NamedTraitImplementationDeclarationSyntax, SyntaxKind, SyntaxText,
         UnnamedTraitImplementationDeclarationSyntax,
     };
 
@@ -423,8 +420,7 @@ mod tests {
     fn inherent_implementation_declarations_store_subject_and_body() {
         let snapshot = test_snapshot("syntax-implementation-test", "impl Point {}");
 
-        let mut builder =
-            InherentImplementationDeclarationSyntax::builder(snapshot.clone(), TextSize::ZERO);
+        let mut builder = InherentImplementationDeclarationSyntax::builder(snapshot.clone(), TextSize::ZERO);
 
         builder.push_impl_keyword(keyword(SyntaxKind::ImplKeyword, 0, 4, true));
         builder.push_implementation_subject(implementation_subject(snapshot.clone(), 5, 10, true));
@@ -435,10 +431,7 @@ mod tests {
 
         assert_eq!(declaration.full_text(), "impl Point {}");
 
-        assert_eq!(
-            declaration.implementation_subject().path().full_text(),
-            "Point "
-        );
+        assert_eq!(declaration.implementation_subject().path().full_text(), "Point ");
 
         assert_eq!(declaration.implementation_body().full_text(), "{}");
     }
@@ -447,8 +440,7 @@ mod tests {
     fn unnamed_trait_implementation_declarations_store_subject_trait_and_body() {
         let snapshot = test_snapshot("syntax-implementation-test", "impl Point(Equatable) {}");
 
-        let mut builder =
-            UnnamedTraitImplementationDeclarationSyntax::builder(snapshot.clone(), TextSize::ZERO);
+        let mut builder = UnnamedTraitImplementationDeclarationSyntax::builder(snapshot.clone(), TextSize::ZERO);
 
         builder.push_impl_keyword(keyword(SyntaxKind::ImplKeyword, 0, 4, true));
         builder.push_implementation_subject(implementation_subject(snapshot.clone(), 5, 10, false));
@@ -467,24 +459,15 @@ mod tests {
 
     #[test]
     fn named_trait_implementation_declarations_store_name_subject_trait_and_body() {
-        let snapshot = test_snapshot(
-            "syntax-implementation-test",
-            "impl PointEq = Point(Equatable) {}",
-        );
+        let snapshot = test_snapshot("syntax-implementation-test", "impl PointEq = Point(Equatable) {}");
 
-        let mut builder =
-            NamedTraitImplementationDeclarationSyntax::builder(snapshot.clone(), TextSize::ZERO);
+        let mut builder = NamedTraitImplementationDeclarationSyntax::builder(snapshot.clone(), TextSize::ZERO);
 
         builder.push_impl_keyword(keyword(SyntaxKind::ImplKeyword, 0, 4, true));
         builder.push_identifier_token(keyword(SyntaxKind::IdentifierToken, 5, 12, true));
         builder.push_equals_token(keyword(SyntaxKind::EqualsToken, 13, 14, true));
 
-        builder.push_implementation_subject(implementation_subject(
-            snapshot.clone(),
-            15,
-            20,
-            false,
-        ));
+        builder.push_implementation_subject(implementation_subject(snapshot.clone(), 15, 20, false));
 
         builder.push_open_paren_token(token(SyntaxKind::OpenParenToken, 20, 21));
         builder.push_trait_application(trait_application(snapshot.clone(), 21, 30));
@@ -494,15 +477,9 @@ mod tests {
 
         let declaration = builder.build();
 
-        assert_eq!(
-            declaration.full_text(),
-            "impl PointEq = Point(Equatable) {}"
-        );
+        assert_eq!(declaration.full_text(), "impl PointEq = Point(Equatable) {}");
 
-        assert_eq!(
-            declaration.identifier_token().kind(),
-            SyntaxKind::IdentifierToken
-        );
+        assert_eq!(declaration.identifier_token().kind(), SyntaxKind::IdentifierToken);
 
         assert_eq!(declaration.implementation_subject().full_text(), "Point");
         assert_eq!(declaration.trait_application().full_text(), "Equatable");
@@ -515,17 +492,13 @@ mod tests {
 
         builder.push_open_brace_token(keyword(SyntaxKind::OpenBraceToken, 0, 1, true));
 
-        builder.push_implementation_type_member_binding(implementation_type_member_binding(
-            snapshot, 2, true,
-        ));
+        builder.push_implementation_type_member_binding(implementation_type_member_binding(snapshot, 2, true));
 
         builder.push_close_brace_token(token(SyntaxKind::CloseBraceToken, 23, 24));
 
         let body = builder.build();
 
-        let bindings = body
-            .implementation_type_member_bindings()
-            .collect::<Vec<_>>();
+        let bindings = body.implementation_type_member_bindings().collect::<Vec<_>>();
 
         let [binding] = bindings.as_slice() else {
             panic!("expected one implementation type member binding: {bindings:?}");

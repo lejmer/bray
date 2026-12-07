@@ -23,15 +23,11 @@ pub(crate) fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
         })?;
 
         if check_only {
-            crate::progress::run("Checking Rust structural style", || {
-                rust_style::check_workspace(&root)
-            })?;
+            crate::progress::run("Checking Rust structural style", || rust_style::check_workspace(&root))?;
 
             crate::source_format::check_workspace(&root)
         } else {
-            crate::progress::run("Applying Rust structural style", || {
-                rust_style::fix_workspace(&root)
-            })?;
+            crate::progress::run("Applying Rust structural style", || rust_style::fix_workspace(&root))?;
 
             crate::source_format::write_workspace(&root)
         }
@@ -59,26 +55,16 @@ fn check_fixture_source_names(root: &Path) -> Result<(), String> {
 
     Err(invalid
         .iter()
-        .map(|path| {
-            format!(
-                "compiled fixture source filename must use kebab-case: {}",
-                path.display()
-            )
-        })
+        .map(|path| format!("compiled fixture source filename must use kebab-case: {}", path.display()))
         .collect::<Vec<_>>()
         .join("\n"))
 }
 
-fn collect_invalid_fixture_names(
-    directory: &Path,
-    invalid: &mut Vec<PathBuf>,
-) -> Result<(), String> {
-    let entries = fs::read_dir(directory)
-        .map_err(|error| workspace::io_error("read directory", directory, error))?;
+fn collect_invalid_fixture_names(directory: &Path, invalid: &mut Vec<PathBuf>) -> Result<(), String> {
+    let entries = fs::read_dir(directory).map_err(|error| workspace::io_error("read directory", directory, error))?;
 
     for entry in entries {
-        let entry =
-            entry.map_err(|error| workspace::io_error("read directory entry", directory, error))?;
+        let entry = entry.map_err(|error| workspace::io_error("read directory entry", directory, error))?;
 
         let path = entry.path();
 
@@ -91,17 +77,11 @@ fn collect_invalid_fixture_names(
                 collect_invalid_fixture_names(&path, invalid)?;
             }
         } else if is_compiled_source(&path)
-            && path
-                .file_stem()
-                .and_then(|stem| stem.to_str())
-                .is_none_or(|stem| {
-                    !stem.split('-').all(|word| {
-                        !word.is_empty()
-                            && word
-                                .bytes()
-                                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
-                    })
+            && path.file_stem().and_then(|stem| stem.to_str()).is_none_or(|stem| {
+                !stem.split('-').all(|word| {
+                    !word.is_empty() && word.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
                 })
+            })
         {
             invalid.push(path);
         }
@@ -210,10 +190,7 @@ mod tests {
                 .to_str()
                 .expect("UTF-8 test filename");
 
-            assert!(
-                error.contains(name),
-                "missing invalid filename {file}: {error}"
-            );
+            assert!(error.contains(name), "missing invalid filename {file}: {error}");
         }
     }
 

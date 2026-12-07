@@ -13,10 +13,7 @@ pub struct PredicateConditionInput {
 
 impl PredicateConditionInput {
     /// Creates one predicate input from its retained meaning and checking authority.
-    pub const fn new(
-        condition: Option<bray_symbols::ConstantTermId>,
-        domain: bray_symbols::PredicateDomain,
-    ) -> Self {
+    pub const fn new(condition: Option<bray_symbols::ConstantTermId>, domain: bray_symbols::PredicateDomain) -> Self {
         Self { condition, domain }
     }
 
@@ -44,8 +41,7 @@ pub struct TrustedContractInputs {
     /// Closed declaration constants used by this body's conditions.
     pub constants: BTreeMap<crate::ExecutionPlace, ExecutionCondition>,
     /// Checked predicate meanings and opaque declaration authority.
-    pub predicates:
-        BTreeMap<bray_symbols::PredicateInstanceData, PredicateConditionInput>,
+    pub predicates: BTreeMap<bray_symbols::PredicateInstanceData, PredicateConditionInput>,
     /// Trusted conditions the caller must supply at entry.
     pub requirements: Vec<ExecutionCondition>,
     /// Borrowed or owning subjects whose established entry authority cannot be copied.
@@ -145,15 +141,21 @@ impl TrustedCallContract {
                 contract.execution_requirements.push(condition.clone());
             }
 
-            if predicate.is_trusted() { contract.requirements.push(condition); }
-            else { contract.preconditions.push((condition, predicate.domain())); }
+            if predicate.is_trusted() {
+                contract.requirements.push(condition);
+            } else {
+                contract.preconditions.push((condition, predicate.domain()));
+            }
         }
 
         for predicate in completion.predicate_guarantees() {
             let condition = decode(predicate)?;
 
-            if predicate.is_trusted() { contract.guarantees.push(condition); }
-            else { contract.postconditions.push(condition); }
+            if predicate.is_trusted() {
+                contract.guarantees.push(condition);
+            } else {
+                contract.postconditions.push(condition);
+            }
         }
 
         Ok(contract)

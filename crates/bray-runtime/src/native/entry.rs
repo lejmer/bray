@@ -1,18 +1,13 @@
 use std::cell::Cell;
 
-use bray_runtime_abi::{
-    NativeReportRecords, NativeRunOutcome, NativeRunState, NativeThreadOperationCallback,
-};
+use bray_runtime_abi::{NativeReportRecords, NativeRunOutcome, NativeRunState, NativeThreadOperationCallback};
 
 use crate::outgoing::OutgoingRecords;
 
 type Callback = extern "C" fn(usize, &mut NativeRunOutcome, &mut NativeReportRecords);
 type Entry = extern "C" fn(Callback, usize, &mut NativeRunOutcome) -> u32;
 
-#[expect(
-    unsafe_code,
-    reason = "native tests exercise the linked production Bray entry provider"
-)]
+#[expect(unsafe_code, reason = "native tests exercise the linked production Bray entry provider")]
 unsafe extern "C" {
     safe fn bray_runtime_synchronous_root_execution(
         callback: Callback,
@@ -30,25 +25,15 @@ thread_local! {
     static CURRENT: Cell<Option<NativeThreadOperationCallback>> = const { Cell::new(None) };
 }
 
-pub(super) extern "C" fn root(
-    callback: NativeThreadOperationCallback,
-    context: usize,
-) -> NativeRunOutcome {
+pub(super) extern "C" fn root(callback: NativeThreadOperationCallback, context: usize) -> NativeRunOutcome {
     execute(bray_runtime_synchronous_root_execution, callback, context)
 }
 
-pub(super) extern "C" fn foreign(
-    callback: NativeThreadOperationCallback,
-    context: usize,
-) -> NativeRunOutcome {
+pub(super) extern "C" fn foreign(callback: NativeThreadOperationCallback, context: usize) -> NativeRunOutcome {
     execute(bray_runtime_foreign_callback_execution, callback, context)
 }
 
-fn execute(
-    entry: Entry,
-    callback: NativeThreadOperationCallback,
-    context: usize,
-) -> NativeRunOutcome {
+fn execute(entry: Entry, callback: NativeThreadOperationCallback, context: usize) -> NativeRunOutcome {
     let _isolation = super::state::test_runtime_isolation();
 
     let Ok(_bridge) = super::bridge::Scope::enter() else {
@@ -70,11 +55,7 @@ impl Drop for CallbackScope {
     }
 }
 
-extern "C" fn invoke(
-    context: usize,
-    destination: &mut NativeRunOutcome,
-    records: &mut NativeReportRecords,
-) {
+extern "C" fn invoke(context: usize, destination: &mut NativeRunOutcome, records: &mut NativeReportRecords) {
     let chain = std::mem::take(records);
     let mut admitted = OutgoingRecords::from_parts(chain.head, chain.tail, chain.count);
 

@@ -4,9 +4,9 @@ use bray_base::sorted_unique_shared_slice;
 use bray_target::{ObjectFormat, TargetArchitecture};
 
 use crate::{
-    DeadStripPolicy, DebugLinkPolicy, LinkInputKind, LinkInputMode, LinkModel, LinkPlan,
-    LinkSearchPathKind, LinkSubsystem, LinkTimeOptimizationKind, LinkedArtifactKind,
-    LinkedProductKind, LinkerDriverIdentity, LinkerTargetIdentity, SectionGarbageCollectionPolicy,
+    DeadStripPolicy, DebugLinkPolicy, LinkInputKind, LinkInputMode, LinkModel, LinkPlan, LinkSearchPathKind,
+    LinkSubsystem, LinkTimeOptimizationKind, LinkedArtifactKind, LinkedProductKind, LinkerDriverIdentity,
+    LinkerTargetIdentity, SectionGarbageCollectionPolicy,
 };
 
 use crate::archive::ArchiveFormat;
@@ -184,10 +184,7 @@ impl LinkerTargetCapabilities {
     }
 
     /// Creates a capability contract scoped to one exact target identity and triple.
-    pub fn for_target(
-        target: LinkerTargetIdentity,
-        plan: impl IntoIterator<Item = LinkPlanCapability>,
-    ) -> Self {
+    pub fn for_target(target: LinkerTargetIdentity, plan: impl IntoIterator<Item = LinkPlanCapability>) -> Self {
         Self {
             architecture: target.architecture(),
             object_format: target.object_format(),
@@ -223,9 +220,10 @@ impl LinkerTargetCapabilities {
     fn matches(&self, target: &crate::LinkTarget) -> bool {
         self.architecture == target.architecture()
             && self.object_format == target.object_format()
-            && self.exact_target.as_ref().is_none_or(|exact| {
-                exact.identity() == target.identity() && exact.triple() == target.triple()
-            })
+            && self
+                .exact_target
+                .as_ref()
+                .is_none_or(|exact| exact.identity() == target.identity() && exact.triple() == target.triple())
     }
 }
 
@@ -239,9 +237,7 @@ pub struct LinkerDriverCapabilities {
 
 impl LinkerDriverCapabilities {
     /// Declares the complete capability record of an embedded or external LLD driver.
-    pub fn try_for_lld(
-        identity: LinkerDriverIdentity,
-    ) -> Result<Self, LinkerDriverCapabilitiesBuildError> {
+    pub fn try_for_lld(identity: LinkerDriverIdentity) -> Result<Self, LinkerDriverCapabilitiesBuildError> {
         lld_driver_capabilities(identity)
     }
 
@@ -255,9 +251,7 @@ impl LinkerDriverCapabilities {
     }
 
     /// Declares the complete capability record of the deterministic LLVM archiver.
-    pub fn try_for_llvm_archive(
-        identity: LinkerDriverIdentity,
-    ) -> Result<Self, LinkerDriverCapabilitiesBuildError> {
+    pub fn try_for_llvm_archive(identity: LinkerDriverIdentity) -> Result<Self, LinkerDriverCapabilitiesBuildError> {
         archive_driver_capabilities(identity)
     }
 
@@ -289,11 +283,7 @@ impl LinkerDriverCapabilities {
             return Err(LinkerDriverCapabilitiesBuildError::DuplicateTarget);
         }
 
-        Ok(Self {
-            identity,
-            targets: targets.into(),
-            operational,
-        })
+        Ok(Self { identity, targets: targets.into(), operational })
     }
 
     /// Returns the exact driver, capability, and toolchain identity.
@@ -312,31 +302,20 @@ impl LinkerDriverCapabilities {
     }
 
     /// Returns whether the record supports one target and product pair.
-    pub fn supports_target_product(
-        &self,
-        target: &crate::LinkTarget,
-        product: LinkedProductKind,
-    ) -> bool {
+    pub fn supports_target_product(&self, target: &crate::LinkTarget, product: LinkedProductKind) -> bool {
         self.target(target)
             .is_some_and(|capabilities| capabilities.supports(LinkPlanCapability::Product(product)))
     }
 
     /// Returns whether one target contract declares a typed plan capability.
-    pub fn supports_plan_capability(
-        &self,
-        target: &crate::LinkTarget,
-        capability: LinkPlanCapability,
-    ) -> bool {
-        self.target(target)
-            .is_some_and(|target| target.supports(capability))
+    pub fn supports_plan_capability(&self, target: &crate::LinkTarget, capability: LinkPlanCapability) -> bool {
+        self.target(target).is_some_and(|target| target.supports(capability))
     }
 
     /// Validates every driver-owned requirement of one complete immutable plan.
     pub fn validate(&self, plan: &LinkPlan) -> Result<(), UnsupportedLinkRequirement> {
         let Some(target) = self.target(plan.target()) else {
-            return Err(UnsupportedLinkRequirement::Target(
-                plan.target().linker_identity(),
-            ));
+            return Err(UnsupportedLinkRequirement::Target(plan.target().linker_identity()));
         };
 
         require(
@@ -397,12 +376,8 @@ impl LinkerDriverCapabilities {
 
         require(
             target,
-            LinkPlanCapability::SectionGarbageCollection(
-                plan.policy().section_garbage_collection(),
-            ),
-            UnsupportedLinkRequirement::SectionGarbageCollection(
-                plan.policy().section_garbage_collection(),
-            ),
+            LinkPlanCapability::SectionGarbageCollection(plan.policy().section_garbage_collection()),
+            UnsupportedLinkRequirement::SectionGarbageCollection(plan.policy().section_garbage_collection()),
         )?;
 
         require(
@@ -453,9 +428,7 @@ pub(crate) fn lld_driver_capabilities(
             LinkCancellationCapability::ExternalProcessBoundary,
             LinkDeterminismCapability::ToolchainDependent,
         ),
-        LinkerDriverKind::System
-        | LinkerDriverKind::Archiver
-        | LinkerDriverKind::TargetSpecific => {
+        LinkerDriverKind::System | LinkerDriverKind::Archiver | LinkerDriverKind::TargetSpecific => {
             return Err(LinkerDriverCapabilitiesBuildError::DriverKindMismatch);
         }
     };
@@ -478,18 +451,14 @@ pub(crate) fn system_driver_capabilities(
     }
 
     if !LldFlavor::TARGETS.iter().any(|candidate| {
-        candidate.0 == target.architecture()
-            && candidate.1 == target.object_format()
-            && candidate.2 == family.flavor()
+        candidate.0 == target.architecture() && candidate.1 == target.object_format() && candidate.2 == family.flavor()
     }) {
         return Err(LinkerDriverCapabilitiesBuildError::UnsupportedTarget);
     }
 
     let response_files = match family.response_file_encoding() {
         Some(ResponseFileEncoding::Utf8) => LinkResponseFileCapability::Utf8,
-        Some(ResponseFileEncoding::Utf16LittleEndian) => {
-            LinkResponseFileCapability::Utf16LittleEndian
-        }
+        Some(ResponseFileEncoding::Utf16LittleEndian) => LinkResponseFileCapability::Utf16LittleEndian,
         None => LinkResponseFileCapability::InlineArguments,
     };
 
@@ -503,12 +472,7 @@ pub(crate) fn system_driver_capabilities(
         identity,
         [LinkerTargetCapabilities::for_target(
             target,
-            linked_plan_capabilities(
-                family.flavor().object_format(),
-                startup,
-                accepts_thin_lto,
-                accepts_thin_lto,
-            ),
+            linked_plan_capabilities(family.flavor().object_format(), startup, accepts_thin_lto, accepts_thin_lto),
         )],
         LinkerOperationalCapabilities::new(
             response_files,
@@ -542,11 +506,9 @@ pub(crate) fn archive_driver_capabilities(
         LinkPlanCapability::Startup(LinkStartupMode::NotApplicable),
     ];
 
-    let targets = ArchiveFormat::TARGETS
-        .into_iter()
-        .map(|(architecture, object_format, _)| {
-            LinkerTargetCapabilities::new(architecture, object_format, requirements)
-        });
+    let targets = ArchiveFormat::TARGETS.into_iter().map(|(architecture, object_format, _)| {
+        LinkerTargetCapabilities::new(architecture, object_format, requirements)
+    });
 
     LinkerDriverCapabilities::try_new(
         identity,
@@ -564,15 +526,13 @@ fn linked_target_capabilities(
     startup: LinkStartupMode,
     accepts_bitcode: bool,
 ) -> impl Iterator<Item = LinkerTargetCapabilities> {
-    LldFlavor::TARGETS
-        .into_iter()
-        .map(move |(architecture, object_format, _)| {
-            LinkerTargetCapabilities::new(
-                architecture,
-                object_format,
-                linked_plan_capabilities(object_format, startup, accepts_bitcode, false),
-            )
-        })
+    LldFlavor::TARGETS.into_iter().map(move |(architecture, object_format, _)| {
+        LinkerTargetCapabilities::new(
+            architecture,
+            object_format,
+            linked_plan_capabilities(object_format, startup, accepts_bitcode, false),
+        )
+    })
 }
 
 fn linked_plan_capabilities(
@@ -599,9 +559,7 @@ fn linked_plan_capabilities(
         LinkPlanCapability::DeadStrip(DeadStripPolicy::Preserve),
         LinkPlanCapability::DeadStrip(DeadStripPolicy::RemoveUnreachable),
         LinkPlanCapability::SectionGarbageCollection(SectionGarbageCollectionPolicy::Preserve),
-        LinkPlanCapability::SectionGarbageCollection(
-            SectionGarbageCollectionPolicy::RemoveUnreferenced,
-        ),
+        LinkPlanCapability::SectionGarbageCollection(SectionGarbageCollectionPolicy::RemoveUnreferenced),
         LinkPlanCapability::Subsystem(LinkSubsystem::Console),
         LinkPlanCapability::Symbol(LinkSymbolRequirement::EntryPoint),
         LinkPlanCapability::Symbol(LinkSymbolRequirement::ExportedSymbols),
@@ -615,9 +573,7 @@ fn linked_plan_capabilities(
     }
 
     if accepts_thin_lto {
-        capabilities.push(LinkPlanCapability::Optimization(
-            LinkTimeOptimizationKind::ThinLto,
-        ));
+        capabilities.push(LinkPlanCapability::Optimization(LinkTimeOptimizationKind::ThinLto));
     }
 
     match object_format {
@@ -629,13 +585,9 @@ fn linked_plan_capabilities(
         ObjectFormat::Coff => {
             capabilities.push(LinkPlanCapability::LinkModel(LinkModel::Static));
 
-            capabilities.push(LinkPlanCapability::Output(
-                LinkedArtifactKind::ImportLibrary,
-            ));
+            capabilities.push(LinkPlanCapability::Output(LinkedArtifactKind::ImportLibrary));
 
-            capabilities.push(LinkPlanCapability::Output(
-                LinkedArtifactKind::DebugCompanion,
-            ));
+            capabilities.push(LinkPlanCapability::Output(LinkedArtifactKind::DebugCompanion));
 
             capabilities.push(LinkPlanCapability::Debug(DebugLinkPolicy::None));
             capabilities.push(LinkPlanCapability::Debug(DebugLinkPolicy::Companion));
@@ -645,9 +597,7 @@ fn linked_plan_capabilities(
         ObjectFormat::MachO => {
             capabilities.push(LinkPlanCapability::Input(LinkInputKind::Framework));
 
-            capabilities.push(LinkPlanCapability::SearchPath(
-                LinkSearchPathKind::Framework,
-            ));
+            capabilities.push(LinkPlanCapability::SearchPath(LinkSearchPathKind::Framework));
 
             capabilities.push(LinkPlanCapability::Debug(DebugLinkPolicy::None));
             capabilities.push(LinkPlanCapability::Debug(DebugLinkPolicy::Embedded));

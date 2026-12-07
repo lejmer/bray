@@ -2,9 +2,8 @@ use std::collections::BTreeSet;
 
 use bray_compiler_known::RepresentationRole;
 use bray_symbols::{
-    AvailableCompilerKnownSymbols, GenericArgument, GenericOwnerId, GenericParameterSymbolId,
-    GenericSubstitutionData, NamedTypeSymbolId, SemanticValueStore, StructSymbolId, SymbolProvider,
-    TypeData, TypeId, UnionSymbolId,
+    AvailableCompilerKnownSymbols, GenericArgument, GenericOwnerId, GenericParameterSymbolId, GenericSubstitutionData,
+    NamedTypeSymbolId, SemanticValueStore, StructSymbolId, SymbolProvider, TypeData, TypeId, UnionSymbolId,
 };
 use num_bigint::BigInt;
 
@@ -30,9 +29,11 @@ pub(crate) fn reference_target_type<C: CheckerRequestContext + ?Sized>(
         ]
         .into_iter()
         .find_map(|role| {
-            request
-                .available_compiler_known_symbols()
-                .unary_representation_argument(request.semantic_values(), role, ty)
+            request.available_compiler_known_symbols().unary_representation_argument(
+                request.semantic_values(),
+                role,
+                ty,
+            )
         })
     })
 }
@@ -65,18 +66,11 @@ pub(crate) fn raw_buffer_fields<C: CheckerRequestContext + ?Sized>(
 ) -> Result<Option<RawBufferFields>, CheckerQueryError<C::UpstreamError>> {
     let data = request.semantic_values().type_data(ty);
 
-    let TypeData::Named {
-        definition,
-        substitution,
-    } = *data
-    else {
+    let TypeData::Named { definition, substitution } = *data else {
         return Ok(None);
     };
 
-    let Some(element) = request
-        .context()
-        .raw_buffer_element(definition, substitution)?
-    else {
+    let Some(element) = request.context().raw_buffer_element(definition, substitution)? else {
         return Ok(None);
     };
 
@@ -161,9 +155,7 @@ where
 
             complete
         }
-        TypeData::Array { element, .. }
-        | TypeData::Generator(element)
-        | TypeData::Nullable(element) => {
+        TypeData::Array { element, .. } | TypeData::Generator(element) | TypeData::Nullable(element) => {
             type_supports_complete_fixed_layout_inner(request, *element, pending)?
         }
         TypeData::Borrow { .. } | TypeData::OwnedIndirection { .. } | TypeData::Callable(_) => true,
@@ -201,17 +193,12 @@ where
     let representation = request.declared_type_representation(*definition)?;
     let representation = representation.value();
 
-    Ok(
-        representation.layout() == bray_symbols::DeclaredLayoutMode::C
-            && !representation.is_incomplete()
-            && representation.has_flexible_trailing_member(request.semantic_values()),
-    )
+    Ok(representation.layout() == bray_symbols::DeclaredLayoutMode::C
+        && !representation.is_incomplete()
+        && representation.has_flexible_trailing_member(request.semantic_values()))
 }
 
-pub(crate) fn type_representation<C>(
-    request: CheckerUnitView<'_, C>,
-    ty: TypeId,
-) -> Option<RepresentationRole>
+pub(crate) fn type_representation<C>(request: CheckerUnitView<'_, C>, ty: TypeId) -> Option<RepresentationRole>
 where
     C: CheckerRequestContext + ?Sized,
 {
@@ -236,19 +223,27 @@ where
 
     let limit = BigInt::from(1) << usize::from(width - u16::from(signed));
 
-    Some(Range::new(if signed { -&limit } else { BigInt::ZERO }, limit - 1))
+    Some(Range::new(
+        if signed {
+            -&limit
+        } else {
+            BigInt::ZERO
+        },
+        limit - 1,
+    ))
 }
 
 /// Whether a representation carries an immutable scalar value rather than storage identity.
 pub(crate) fn is_scalar(role: RepresentationRole) -> bool {
-    role.numeric_kind().is_some()
-        || matches!(role, RepresentationRole::ScalarBool | RepresentationRole::ScalarChar)
+    role.numeric_kind().is_some() || matches!(role, RepresentationRole::ScalarBool | RepresentationRole::ScalarChar)
 }
 
 /// Whether the representation stores an address with independent reached storage.
 pub(crate) fn is_address(role: RepresentationRole) -> bool {
-    matches!(role, RepresentationRole::RawPointer | RepresentationRole::FunctionPointer
-        | RepresentationRole::DevicePointer)
+    matches!(
+        role,
+        RepresentationRole::RawPointer | RepresentationRole::FunctionPointer | RepresentationRole::DevicePointer
+    )
 }
 
 /// Whether the stored datum is scalar data or copied address bits.
@@ -256,10 +251,7 @@ pub(crate) fn is_scalar_value(role: RepresentationRole) -> bool {
     is_scalar(role) || is_address(role)
 }
 
-pub(crate) fn type_representation_for_context<C>(
-    request: &C,
-    ty: TypeId,
-) -> Option<RepresentationRole>
+pub(crate) fn type_representation_for_context<C>(request: &C, ty: TypeId) -> Option<RepresentationRole>
 where
     C: CheckerRequestContext + ?Sized,
 {
@@ -279,19 +271,12 @@ pub fn integer_conversion_representations(
     bray_compiler_known::IntegerRepresentation,
 )> {
     Some((
-        available
-            .type_representation(values, source)?
-            .integer_representation()?,
-        available
-            .type_representation(values, target)?
-            .integer_representation()?,
+        available.type_representation(values, source)?.integer_representation()?,
+        available.type_representation(values, target)?.integer_representation()?,
     ))
 }
 
-pub(crate) fn representation_type<C>(
-    request: CheckerUnitView<'_, C>,
-    role: RepresentationRole,
-) -> TypeId
+pub(crate) fn representation_type<C>(request: CheckerUnitView<'_, C>, role: RepresentationRole) -> TypeId
 where
     C: CheckerRequestContext + ?Sized,
 {
@@ -312,10 +297,7 @@ where
         );
     };
 
-    intern_named_type(
-        request.semantic_values(),
-        NamedTypeSymbolId::Struct(definition),
-    )
+    intern_named_type(request.semantic_values(), NamedTypeSymbolId::Struct(definition))
 }
 
 pub(crate) fn representation_union_type<C>(
@@ -336,8 +318,7 @@ where
         );
     };
 
-    let Some(symbol) = SymbolProvider::<UnionSymbolId>::symbol(request.symbols(), definition)
-    else {
+    let Some(symbol) = SymbolProvider::<UnionSymbolId>::symbol(request.symbols(), definition) else {
         panic!(
             "Canonical semantic value construction or lookup failed without an available store cause. in representation_union_type"
         );
@@ -374,37 +355,35 @@ where
         .intern_type(TypeData::Named {
             definition: NamedTypeSymbolId::Union(definition),
             substitution,
-        }).unwrap_or_else(|error| panic!("representation_union_type must satisfy its checked construction contract: {error:?}"))
+        })
+        .unwrap_or_else(|error| {
+            panic!("representation_union_type must satisfy its checked construction contract: {error:?}")
+        })
 }
 
-pub(crate) fn named_type<C>(
-    request: CheckerUnitView<'_, C>,
-    definition: NamedTypeSymbolId,
-) -> TypeId
+pub(crate) fn named_type<C>(request: CheckerUnitView<'_, C>, definition: NamedTypeSymbolId) -> TypeId
 where
     C: CheckerRequestContext + ?Sized,
 {
     intern_named_type(request.semantic_values(), definition)
 }
 
-pub(crate) fn intern_named_type(
-    values: &SemanticValueStore,
-    definition: NamedTypeSymbolId,
-) -> TypeId {
+pub(crate) fn intern_named_type(values: &SemanticValueStore, definition: NamedTypeSymbolId) -> TypeId {
     values
         .intern_non_generic_named_type(definition)
-        .unwrap_or_else(|error| {
-            panic!("intern_named_type must satisfy its checked construction contract: {error:?}")
-        })
+        .unwrap_or_else(|error| panic!("intern_named_type must satisfy its checked construction contract: {error:?}"))
 }
 
 pub(crate) fn union_variant<C: CheckerRequestContext + ?Sized>(
-    request: CheckerUnitView<'_, C>, variant: &str,
+    request: CheckerUnitView<'_, C>,
+    variant: &str,
 ) -> bray_symbols::UnionVariantSymbolId {
     let key = bray_compiler_known::CompilerKnownDeclarationKey::try_new(variant)
         .expect("union selection uses a compiler-known variant");
 
-    request.available_compiler_known_symbols().declaration_symbol(&key)
+    request
+        .available_compiler_known_symbols()
+        .declaration_symbol(&key)
         .expect("recognized union retains its variant")
 }
 
@@ -412,10 +391,7 @@ pub(crate) fn union_payload<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     variant: &str,
     field: &str,
-) -> (
-    bray_symbols::UnionVariantSymbolId,
-    bray_symbols::UnionPayloadFieldSymbolId,
-) {
+) -> (bray_symbols::UnionVariantSymbolId, bray_symbols::UnionPayloadFieldSymbolId) {
     let symbols = request.available_compiler_known_symbols();
 
     let field = bray_compiler_known::CompilerKnownDeclarationKey::try_new(field)

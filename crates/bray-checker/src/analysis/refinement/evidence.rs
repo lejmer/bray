@@ -1,10 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundPatternId, BoundPatternKind,
-    BoundStructuredExpressionKind, BoundUnitView, CheckedPatterns, PatternPredicate,
-    PatternRefutability, Refinement, RefinementKind, StorageAccessId, StorageBinding,
-    StorageBindingTarget, StoragePlan, StorageRelationship,
+    BoundExpression, BoundExpressionId, BoundPatternId, BoundPatternKind, BoundStructuredExpressionKind, BoundUnitView,
+    CheckedPatterns, PatternPredicate, PatternRefutability, Refinement, RefinementKind, StorageAccessId,
+    StorageBinding, StorageBindingTarget, StoragePlan, StorageRelationship,
 };
 
 pub(super) fn expression_dependencies(
@@ -47,14 +46,11 @@ pub(super) fn condition_refinements(
     if let Some(BoundExpression::Structured(test)) = view.expression(expression)
         && matches!(
             test.kind(),
-            BoundStructuredExpressionKind::PatternTest
-                | BoundStructuredExpressionKind::PatternBinding
+            BoundStructuredExpressionKind::PatternTest | BoundStructuredExpressionKind::PatternBinding
         )
         && let ([subject], [pattern]) = (test.operands(), test.patterns())
     {
-        result.extend(pattern_refinements(
-            view, patterns, storage, *subject, *pattern, value,
-        ));
+        result.extend(pattern_refinements(view, patterns, storage, *subject, *pattern, value));
     }
 
     result
@@ -72,10 +68,7 @@ pub(super) fn pattern_refinements(
         return Vec::new();
     };
 
-    let Some(checked) = patterns
-        .pattern(root)
-        .filter(|checked| !checked.is_recovered())
-    else {
+    let Some(checked) = patterns.pattern(root).filter(|checked| !checked.is_recovered()) else {
         return Vec::new();
     };
 
@@ -106,9 +99,7 @@ pub(super) fn pattern_refinements(
     let structural_test_can_fail = predicate.is_some_and(|predicate| {
         !matches!(
             predicate,
-            PatternPredicate::ProductShape(_)
-                | PatternPredicate::TupleShape(_)
-                | PatternPredicate::OwnedTarget
+            PatternPredicate::ProductShape(_) | PatternPredicate::TupleShape(_) | PatternPredicate::OwnedTarget
         )
     });
 
@@ -136,8 +127,7 @@ pub(super) fn pattern_refinements(
     let mut result = Vec::new();
 
     if let Some(predicate) = predicate
-        && let Some(StorageBinding::Access(access)) =
-            storage.binding(StorageBindingTarget::PatternSubject(root))
+        && let Some(StorageBinding::Access(access)) = storage.binding(StorageBindingTarget::PatternSubject(root))
     {
         let (predicate, value) = match (predicate, value) {
             (PatternPredicate::NullableAbsent, false) => (PatternPredicate::NullablePresent, true),
@@ -146,21 +136,14 @@ pub(super) fn pattern_refinements(
         };
 
         result.push(Refinement::new(
-            RefinementKind::Pattern {
-                subject,
-                predicate,
-                access,
-                value,
-            },
+            RefinementKind::Pattern { subject, predicate, access, value },
             [access],
         ));
     }
 
     if value {
         for child in bound.children() {
-            result.extend(pattern_refinements(
-                view, patterns, storage, subject, *child, true,
-            ));
+            result.extend(pattern_refinements(view, patterns, storage, subject, *child, true));
         }
     }
 
@@ -171,12 +154,7 @@ fn retain_common(left: &mut Vec<Refinement>, right: &[Refinement], storage: &Sto
     left.retain(|left| {
         right.iter().any(|right| match (left.kind(), right.kind()) {
             (
-                RefinementKind::Pattern {
-                    access: left,
-                    predicate,
-                    value,
-                    ..
-                },
+                RefinementKind::Pattern { access: left, predicate, value, .. },
                 RefinementKind::Pattern {
                     access: right,
                     predicate: other,
@@ -193,23 +171,16 @@ fn retain_common(left: &mut Vec<Refinement>, right: &[Refinement], storage: &Sto
     });
 }
 
-pub(super) fn equivalent_pattern_accesses(
-    storage: &StoragePlan,
-) -> BTreeMap<StorageAccessId, StorageAccessId> {
+pub(super) fn equivalent_pattern_accesses(storage: &StoragePlan) -> BTreeMap<StorageAccessId, StorageAccessId> {
     let mut groups = BTreeMap::<_, Vec<StorageAccessId>>::new();
     let mut result = BTreeMap::new();
 
     for (target, binding) in storage.bindings() {
-        let (StorageBindingTarget::PatternSubject(_), StorageBinding::Access(access)) =
-            (target, binding)
-        else {
+        let (StorageBindingTarget::PatternSubject(_), StorageBinding::Access(access)) = (target, binding) else {
             continue;
         };
 
-        let (Some(root), Some(path)) = (
-            storage.root_identity(*access),
-            storage.resolved_projections(*access),
-        ) else {
+        let (Some(root), Some(path)) = (storage.root_identity(*access), storage.resolved_projections(*access)) else {
             continue;
         };
 
@@ -218,9 +189,7 @@ pub(super) fn equivalent_pattern_accesses(
         let representative = candidates
             .iter()
             .copied()
-            .find(|candidate| {
-                storage.relationship(*candidate, *access) == StorageRelationship::Identical
-            })
+            .find(|candidate| storage.relationship(*candidate, *access) == StorageRelationship::Identical)
             .unwrap_or_else(|| {
                 candidates.push(*access);
 

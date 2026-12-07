@@ -16,20 +16,13 @@ pub(super) fn rust_source_paths(root: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(paths)
 }
 
-fn collect_rust_source_paths(
-    root: &Path,
-    directory: &Path,
-    paths: &mut Vec<PathBuf>,
-) -> Result<(), String> {
-    let entries = std::fs::read_dir(directory)
-        .map_err(|error| io_error("read directory", directory, error))?;
+fn collect_rust_source_paths(root: &Path, directory: &Path, paths: &mut Vec<PathBuf>) -> Result<(), String> {
+    let entries = std::fs::read_dir(directory).map_err(|error| io_error("read directory", directory, error))?;
 
     for entry in entries {
         let entry = entry.map_err(|error| io_error("read directory", directory, error))?;
 
-        let file_type = entry
-            .file_type()
-            .map_err(|error| io_error("inspect", &entry.path(), error))?;
+        let file_type = entry.file_type().map_err(|error| io_error("inspect", &entry.path(), error))?;
 
         let path = entry.path();
 
@@ -37,8 +30,7 @@ fn collect_rust_source_paths(
             if !is_excluded_directory(root, &path) {
                 collect_rust_source_paths(root, &path, paths)?;
             }
-        } else if file_type.is_file() && path.extension().is_some_and(|extension| extension == "rs")
-        {
+        } else if file_type.is_file() && path.extension().is_some_and(|extension| extension == "rs") {
             paths.push(path);
         }
     }
@@ -116,9 +108,7 @@ pub(super) fn io_error(action: &str, path: &Path, error: impl std::fmt::Display)
 
 pub(super) fn is_test_source(path: &Path) -> bool {
     path.file_name().is_some_and(|name| name == "tests.rs")
-        || path
-            .components()
-            .any(|component| component.as_os_str() == "tests")
+        || path.components().any(|component| component.as_os_str() == "tests")
 }
 
 pub(super) fn test_only_ranges(file: &ast::SourceFile, source: &str) -> Vec<TextRange> {
@@ -159,10 +149,7 @@ fn remove_nested_ranges(ranges: &mut Vec<TextRange>) {
     let mut outer = Vec::with_capacity(ranges.len());
 
     for range in ranges.drain(..) {
-        if outer
-            .last()
-            .is_some_and(|previous: &TextRange| previous.contains_range(range))
-        {
+        if outer.last().is_some_and(|previous: &TextRange| previous.contains_range(range)) {
             continue;
         }
 
@@ -212,17 +199,11 @@ pub(super) fn line_offsets_in_range(source: &str, range: TextRange) -> Vec<TextS
         return Vec::new();
     };
 
-    starts[start_line..=end_line]
-        .iter()
-        .copied()
-        .map(text_size)
-        .collect()
+    starts[start_line..=end_line].iter().copied().map(text_size).collect()
 }
 
 pub(super) fn range_is_test_only(range: TextRange, test_ranges: &[TextRange]) -> bool {
-    test_ranges
-        .iter()
-        .any(|test_range| test_range.contains_range(range))
+    test_ranges.iter().any(|test_range| test_range.contains_range(range))
 }
 
 #[cfg(test)]
@@ -231,29 +212,28 @@ mod tests {
 
     use ra_ap_syntax::{AstNode, Edition, SourceFile};
 
-    use super::{
-        is_excluded_directory, line_offsets_in_range, production_line_offsets, test_only_ranges,
-    };
+    use super::{is_excluded_directory, line_offsets_in_range, production_line_offsets, test_only_ranges};
 
     #[test]
     fn source_discovery_excludes_repository_metadata_and_build_workspaces() {
         let root = Path::new("workspace");
 
-        for directory in [".cargo-targets", ".claude", ".git", ".worktrees", "scratch", "target"] {
+        for directory in [
+            ".cargo-targets",
+            ".claude",
+            ".git",
+            ".worktrees",
+            "scratch",
+            "target",
+        ] {
             assert!(is_excluded_directory(root, &root.join(directory)));
         }
 
         assert!(!is_excluded_directory(root, &root.join("crates")));
 
-        assert!(!is_excluded_directory(
-            root,
-            &root.join("crates/example/src/target")
-        ));
+        assert!(!is_excluded_directory(root, &root.join("crates/example/src/target")));
 
-        assert!(is_excluded_directory(
-            root,
-            &root.join("crates/example/.git")
-        ));
+        assert!(is_excluded_directory(root, &root.join("crates/example/.git")));
     }
 
     #[test]
@@ -282,17 +262,10 @@ fn standalone_test() {}
         let source = "before\nfn example() {\n    value\n}\nafter\n";
         let parsed = SourceFile::parse(source, Edition::Edition2024).tree();
 
-        let Some(function) = parsed
-            .syntax()
-            .descendants()
-            .find_map(ra_ap_syntax::ast::Fn::cast)
-        else {
+        let Some(function) = parsed.syntax().descendants().find_map(ra_ap_syntax::ast::Fn::cast) else {
             panic!("test source should contain a function");
         };
 
-        assert_eq!(
-            line_offsets_in_range(source, function.syntax().text_range()).len(),
-            3
-        );
+        assert_eq!(line_offsets_in_range(source, function.syntax().text_range()).len(), 3);
     }
 }

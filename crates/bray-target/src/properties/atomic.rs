@@ -106,11 +106,7 @@ impl TargetAtomicOperations {
 
     /// Returns whether any operation is available.
     pub const fn any(self) -> bool {
-        self.load_store
-            || self.exchange
-            || self.compare_exchange
-            || self.fetch_arithmetic
-            || self.fetch_bitwise
+        self.load_store || self.exchange || self.compare_exchange || self.fetch_arithmetic || self.fetch_bitwise
     }
 
     /// Returns whether atomic loads and stores are available.
@@ -238,53 +234,38 @@ impl TargetAtomicSupport {
     }
 
     /// Returns properties for one representation.
-    pub const fn representation(
-        self,
-        representation: TargetAtomicRepresentation,
-    ) -> TargetAtomicRepresentationSupport {
+    pub const fn representation(self, representation: TargetAtomicRepresentation) -> TargetAtomicRepresentationSupport {
         self.representations[representation.index()]
     }
 
     /// Returns whether atomic `u8` operations are available.
     pub const fn u8(self) -> bool {
-        self.representation(TargetAtomicRepresentation::U8)
-            .operations()
-            .any()
+        self.representation(TargetAtomicRepresentation::U8).operations().any()
     }
 
     /// Returns whether atomic `u16` operations are available.
     pub const fn u16(self) -> bool {
-        self.representation(TargetAtomicRepresentation::U16)
-            .operations()
-            .any()
+        self.representation(TargetAtomicRepresentation::U16).operations().any()
     }
 
     /// Returns whether atomic `u32` operations are available.
     pub const fn u32(self) -> bool {
-        self.representation(TargetAtomicRepresentation::U32)
-            .operations()
-            .any()
+        self.representation(TargetAtomicRepresentation::U32).operations().any()
     }
 
     /// Returns whether atomic `u64` operations are available.
     pub const fn u64(self) -> bool {
-        self.representation(TargetAtomicRepresentation::U64)
-            .operations()
-            .any()
+        self.representation(TargetAtomicRepresentation::U64).operations().any()
     }
 
     /// Returns whether atomic `u128` operations are available.
     pub const fn u128(self) -> bool {
-        self.representation(TargetAtomicRepresentation::U128)
-            .operations()
-            .any()
+        self.representation(TargetAtomicRepresentation::U128).operations().any()
     }
 
     /// Returns whether atomic pointer operations are available.
     pub const fn pointer(self) -> bool {
-        self.representation(TargetAtomicRepresentation::Pointer)
-            .operations()
-            .any()
+        self.representation(TargetAtomicRepresentation::Pointer).operations().any()
     }
 }
 
@@ -313,9 +294,7 @@ const fn unavailable(alignment: u64) -> TargetAtomicRepresentationSupport {
 mod tests {
     use std::num::NonZeroU64;
 
-    use super::{
-        TargetAtomicOperations, TargetAtomicRepresentation, TargetAtomicRepresentationSupport,
-    };
+    use super::{TargetAtomicOperations, TargetAtomicRepresentation, TargetAtomicRepresentationSupport};
 
     #[test]
     fn plain_storage_sizes_map_only_to_supported_integer_representations() {
@@ -334,13 +313,7 @@ mod tests {
         let exchange_only = TargetAtomicOperations::new(false, true, false, false, false);
 
         assert_eq!(
-            TargetAtomicRepresentationSupport::try_new(
-                exchange_only,
-                alignment,
-                false,
-                true,
-                false,
-            ),
+            TargetAtomicRepresentationSupport::try_new(exchange_only, alignment, false, true, false,),
             None
         );
     }

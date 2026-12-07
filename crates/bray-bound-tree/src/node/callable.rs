@@ -10,10 +10,7 @@ pub struct BoundCallableBody {
 impl BoundCallableBody {
     /// Creates a checked callable body with its root block.
     pub const fn block(origin: BoundNodeOrigin, block: BoundBlockId) -> Self {
-        Self {
-            origin,
-            kind: BoundCallableBodyKind::Block(block),
-        }
+        Self { origin, kind: BoundCallableBodyKind::Block(block) }
     }
 
     /// Creates a callable-body recovery node.
@@ -72,9 +69,7 @@ impl BoundErrorCallableBody {
 #[cfg(test)]
 mod tests {
     use crate::test_support::source_anchor;
-    use crate::{
-        BoundBlockId, BoundCallableBody, BoundCallableBodyKind, BoundNodeOrigin, BoundUnitId,
-    };
+    use crate::{BoundBlockId, BoundCallableBody, BoundCallableBodyKind, BoundNodeOrigin, BoundUnitId};
 
     #[test]
     fn error_callable_bodies_retain_recovered_blocks() {

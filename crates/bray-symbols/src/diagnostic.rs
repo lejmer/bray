@@ -1,23 +1,21 @@
 use std::borrow::Cow;
 
 use bray_diagnostics::{
-    DiagnosticCallableAbi, DiagnosticName, DiagnosticNameSource, DiagnosticCallableExecution, DiagnosticCallableConstness,
-    DiagnosticCallableTrust, DiagnosticCallablePosition, DiagnosticCallableParameterMode,
-    DiagnosticCallableParameter, DiagnosticType, DiagnosticInterfaceDeclarationIdentity,
-    DiagnosticInterfaceRelationshipKind, DiagnosticInterfaceSymbolIdentity,
-    DiagnosticInterfaceSymbolKind, DiagnosticInterfaceSynthesizedIdentity,
+    DiagnosticCallableAbi, DiagnosticCallableConstness, DiagnosticCallableExecution, DiagnosticCallableParameter,
+    DiagnosticCallableParameterMode, DiagnosticCallablePosition, DiagnosticCallableTrust,
+    DiagnosticInterfaceDeclarationIdentity, DiagnosticInterfaceRelationshipKind, DiagnosticInterfaceSymbolIdentity,
+    DiagnosticInterfaceSymbolKind, DiagnosticInterfaceSynthesizedIdentity, DiagnosticName, DiagnosticNameSource,
+    DiagnosticType,
 };
 
 use crate::{
-    CallableAbi, CallableExecution, ExternalDeclarationIdentity, ExternalSymbolKey,
-    ExternalSymbolKeyData, ModulePathKey, SymbolKey, SymbolKeyData, SymbolKind, SymbolOrdinal,
-    SymbolName, SymbolRelationshipKind, SymbolRootKey, SynthesizedSymbolRole,
+    CallableAbi, CallableExecution, ExternalDeclarationIdentity, ExternalSymbolKey, ExternalSymbolKeyData,
+    ModulePathKey, SymbolKey, SymbolKeyData, SymbolKind, SymbolName, SymbolOrdinal, SymbolRelationshipKind,
+    SymbolRootKey, SynthesizedSymbolRole,
 };
 
 /// Converts a semantic relationship category into its closed diagnostic category.
-pub const fn diagnostic_symbol_relationship_kind(
-    kind: SymbolRelationshipKind,
-) -> DiagnosticInterfaceRelationshipKind {
+pub const fn diagnostic_symbol_relationship_kind(kind: SymbolRelationshipKind) -> DiagnosticInterfaceRelationshipKind {
     use DiagnosticInterfaceRelationshipKind as Diagnostic;
     use SymbolRelationshipKind as Relationship;
 
@@ -49,9 +47,7 @@ pub const fn diagnostic_callable_abi(abi: CallableAbi) -> DiagnosticCallableAbi 
 }
 
 /// Converts a callable execution mode into its locale-neutral diagnostic category.
-pub const fn diagnostic_callable_execution(
-    execution: CallableExecution,
-) -> DiagnosticCallableExecution {
+pub const fn diagnostic_callable_execution(execution: CallableExecution) -> DiagnosticCallableExecution {
     match execution {
         CallableExecution::Synchronous => DiagnosticCallableExecution::Synchronous,
         CallableExecution::Asynchronous => DiagnosticCallableExecution::Asynchronous,
@@ -74,9 +70,7 @@ pub fn diagnostic_callable_parameter(
 }
 
 /// Converts constant evaluation eligibility into its diagnostic category.
-pub const fn diagnostic_callable_constness(
-    value: crate::CallableConstness,
-) -> DiagnosticCallableConstness {
+pub const fn diagnostic_callable_constness(value: crate::CallableConstness) -> DiagnosticCallableConstness {
     match value {
         crate::CallableConstness::Runtime => DiagnosticCallableConstness::Runtime,
         crate::CallableConstness::Constant => DiagnosticCallableConstness::Constant,
@@ -92,14 +86,10 @@ pub const fn diagnostic_callable_trust(value: crate::CallableTrust) -> Diagnosti
 }
 
 /// Converts positional argument permission into its diagnostic category.
-pub const fn diagnostic_callable_position(
-    value: crate::CallablePosition,
-) -> DiagnosticCallablePosition {
+pub const fn diagnostic_callable_position(value: crate::CallablePosition) -> DiagnosticCallablePosition {
     match value {
         crate::CallablePosition::NamedOnly => DiagnosticCallablePosition::NamedOnly,
-        crate::CallablePosition::PositionalOrNamed => {
-            DiagnosticCallablePosition::PositionalOrNamed
-        }
+        crate::CallablePosition::PositionalOrNamed => DiagnosticCallablePosition::PositionalOrNamed,
     }
 }
 
@@ -108,9 +98,7 @@ pub const fn diagnostic_callable_parameter_mode(
     value: crate::CallableParameterMode,
 ) -> DiagnosticCallableParameterMode {
     match value {
-        crate::CallableParameterMode::Immutable => {
-            DiagnosticCallableParameterMode::Immutable
-        }
+        crate::CallableParameterMode::Immutable => DiagnosticCallableParameterMode::Immutable,
         crate::CallableParameterMode::Mutable => DiagnosticCallableParameterMode::Mutable,
     }
 }
@@ -129,15 +117,13 @@ pub fn diagnostic_symbol_identity(key: &SymbolKey) -> DiagnosticInterfaceSymbolI
                 kind: diagnostic_symbol_kind(*kind),
             }
         }
-        SymbolKeyData::SourceDeclaration {
-            owner,
-            kind,
-            declaration,
-        } => DiagnosticInterfaceSymbolIdentity::SourceDeclaration {
-            owner: Box::new(diagnostic_symbol_identity(owner)),
-            kind: diagnostic_symbol_kind(*kind),
-            declaration: declaration.raw(),
-        },
+        SymbolKeyData::SourceDeclaration { owner, kind, declaration } => {
+            DiagnosticInterfaceSymbolIdentity::SourceDeclaration {
+                owner: Box::new(diagnostic_symbol_identity(owner)),
+                kind: diagnostic_symbol_kind(*kind),
+                declaration: declaration.raw(),
+            }
+        }
         SymbolKeyData::Synthesized(synthesized) => DiagnosticInterfaceSymbolIdentity::Synthesized {
             owner: Box::new(diagnostic_symbol_identity(synthesized.subject())),
             identity: diagnostic_synthesized_identity(synthesized.role(), synthesized.ordinal()),
@@ -210,40 +196,30 @@ pub const fn diagnostic_symbol_kind(kind: SymbolKind) -> DiagnosticInterfaceSymb
 }
 
 /// Converts an external semantic symbol key into its locale-neutral diagnostic identity.
-pub fn diagnostic_external_symbol_identity(
-    key: &ExternalSymbolKey,
-) -> DiagnosticInterfaceSymbolIdentity {
+pub fn diagnostic_external_symbol_identity(key: &ExternalSymbolKey) -> DiagnosticInterfaceSymbolIdentity {
     match key.data() {
         ExternalSymbolKeyData::Package(package) => {
             DiagnosticInterfaceSymbolIdentity::Package(DiagnosticName::of(package))
         }
-        ExternalSymbolKeyData::Module { package, path } => {
-            DiagnosticInterfaceSymbolIdentity::Module {
-                owner: Box::new(diagnostic_external_symbol_identity(package)),
-                path: diagnostic_module_path(path),
+        ExternalSymbolKeyData::Module { package, path } => DiagnosticInterfaceSymbolIdentity::Module {
+            owner: Box::new(diagnostic_external_symbol_identity(package)),
+            path: diagnostic_module_path(path),
+        },
+        ExternalSymbolKeyData::Declaration { owner, kind, identity } => {
+            DiagnosticInterfaceSymbolIdentity::Declaration {
+                owner: Box::new(diagnostic_external_symbol_identity(owner)),
+                kind: diagnostic_symbol_kind(*kind),
+                identity: match identity {
+                    ExternalDeclarationIdentity::Name(name) => {
+                        DiagnosticInterfaceDeclarationIdentity::Name(DiagnosticName::of(name))
+                    }
+                    ExternalDeclarationIdentity::Ordinal(ordinal) => {
+                        DiagnosticInterfaceDeclarationIdentity::Ordinal(ordinal.raw())
+                    }
+                },
             }
         }
-        ExternalSymbolKeyData::Declaration {
-            owner,
-            kind,
-            identity,
-        } => DiagnosticInterfaceSymbolIdentity::Declaration {
-            owner: Box::new(diagnostic_external_symbol_identity(owner)),
-            kind: diagnostic_symbol_kind(*kind),
-            identity: match identity {
-                ExternalDeclarationIdentity::Name(name) => {
-                    DiagnosticInterfaceDeclarationIdentity::Name(DiagnosticName::of(name))
-                }
-                ExternalDeclarationIdentity::Ordinal(ordinal) => {
-                    DiagnosticInterfaceDeclarationIdentity::Ordinal(ordinal.raw())
-                }
-            },
-        },
-        ExternalSymbolKeyData::Synthesized {
-            owner,
-            role,
-            ordinal,
-        } => DiagnosticInterfaceSymbolIdentity::Synthesized {
+        ExternalSymbolKeyData::Synthesized { owner, role, ordinal } => DiagnosticInterfaceSymbolIdentity::Synthesized {
             owner: Box::new(diagnostic_external_symbol_identity(owner)),
             identity: diagnostic_synthesized_identity(*role, *ordinal),
         },
@@ -252,21 +228,15 @@ pub fn diagnostic_external_symbol_identity(
 
 fn diagnostic_symbol_root_identity(root: &SymbolRootKey) -> DiagnosticInterfaceSymbolIdentity {
     match root {
-        SymbolRootKey::CompilerKnownEnvironment => {
-            DiagnosticInterfaceSymbolIdentity::CompilerKnownEnvironment
-        }
-        SymbolRootKey::Package(package) => {
-            DiagnosticInterfaceSymbolIdentity::Package(DiagnosticName::of(package))
-        }
+        SymbolRootKey::CompilerKnownEnvironment => DiagnosticInterfaceSymbolIdentity::CompilerKnownEnvironment,
+        SymbolRootKey::Package(package) => DiagnosticInterfaceSymbolIdentity::Package(DiagnosticName::of(package)),
     }
 }
 
 fn diagnostic_module_path(path: &ModulePathKey) -> Box<[DiagnosticName]> {
     path.segments()
         .map(|segment| {
-            DiagnosticName::of(
-                &SymbolName::try_new(segment).expect("module path segments are nonempty names"),
-            )
+            DiagnosticName::of(&SymbolName::try_new(segment).expect("module path segments are nonempty names"))
         })
         .collect()
 }
@@ -280,9 +250,7 @@ fn diagnostic_synthesized_identity(
 
     match (role, ordinal) {
         (Role::ReceiverParameter, None) => Diagnostic::ReceiverParameter,
-        (Role::DeclaredGenericTypeParameter, Some(ordinal)) => {
-            Diagnostic::DeclaredGenericTypeParameter(ordinal.raw())
-        }
+        (Role::DeclaredGenericTypeParameter, Some(ordinal)) => Diagnostic::DeclaredGenericTypeParameter(ordinal.raw()),
         (Role::DeclaredGenericConstParameter, Some(ordinal)) => {
             Diagnostic::DeclaredGenericConstParameter(ordinal.raw())
         }
@@ -294,9 +262,7 @@ fn diagnostic_synthesized_identity(
         (Role::InferredImplementationConstParameter, Some(ordinal)) => {
             Diagnostic::InferredImplementationConstParameter(ordinal.raw())
         }
-        (Role::CallableParameterDefaultProvider, None) => {
-            Diagnostic::CallableParameterDefaultProvider
-        }
+        (Role::CallableParameterDefaultProvider, None) => Diagnostic::CallableParameterDefaultProvider,
         (Role::StructFieldDefaultProvider, None) => Diagnostic::StructFieldDefaultProvider,
         (Role::UnionPayloadDefaultProvider, None) => Diagnostic::UnionPayloadDefaultProvider,
         _ => unreachable!("symbol keys enforce synthesized-role ordinal shape"),

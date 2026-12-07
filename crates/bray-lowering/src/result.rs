@@ -63,9 +63,7 @@ fn requires_mir_kind(kind: BoundUnitKind, owner: bray_symbols::SymbolKind) -> bo
         | BoundUnitKind::Constraint
         | BoundUnitKind::ContractClause
         | BoundUnitKind::TargetGate => false,
-        BoundUnitKind::CallableBody
-        | BoundUnitKind::AnonymousCallable
-        | BoundUnitKind::RuntimeDefault => true,
+        BoundUnitKind::CallableBody | BoundUnitKind::AnonymousCallable | BoundUnitKind::RuntimeDefault => true,
     }
 }
 
@@ -78,15 +76,9 @@ mod tests {
 
     #[test]
     fn only_static_constant_templates_join_executable_unit_kinds() {
-        assert!(requires_mir_kind(
-            BoundUnitKind::ConstantTemplate,
-            SymbolKind::Static
-        ));
+        assert!(requires_mir_kind(BoundUnitKind::ConstantTemplate, SymbolKind::Static));
 
-        assert!(!requires_mir_kind(
-            BoundUnitKind::ConstantTemplate,
-            SymbolKind::Constant
-        ));
+        assert!(!requires_mir_kind(BoundUnitKind::ConstantTemplate, SymbolKind::Constant));
 
         for kind in [
             BoundUnitKind::EmbeddedConstant,

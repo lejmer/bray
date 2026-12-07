@@ -63,13 +63,14 @@ fn alternating_checkouts_reuse_only_their_own_intermediates() -> Result<(), Box<
 
             assert_eq!(artifacts.len(), 3, "library, build script, executable");
 
-            assert!(
-                artifacts.iter().all(|record| record["fresh"] == fresh),
-                "{records:#?}"
-            );
+            assert!(artifacts.iter().all(|record| record["fresh"] == fresh), "{records:#?}");
 
             let executable = target
-                .join(if profile == "dev" { "debug" } else { profile })
+                .join(if profile == "dev" {
+                    "debug"
+                } else {
+                    profile
+                })
                 .join(format!("storage-probe{}", std::env::consts::EXE_SUFFIX));
 
             let actual = run(&mut Command::new(executable))?;
@@ -92,10 +93,7 @@ fn create_workspace(
     fs::create_dir_all(root.join("app/src"))?;
     fs::create_dir_all(root.join("dependency/src"))?;
 
-    fs::write(
-        root.join(".cargo/config.toml"),
-        include_str!("../../.cargo/config.toml"),
-    )?;
+    fs::write(root.join(".cargo/config.toml"), include_str!("../../.cargo/config.toml"))?;
 
     fs::write(
         root.join("Cargo.toml"),
@@ -112,10 +110,7 @@ fn create_workspace(
         "[package]\nname = \"probe-dependency\"\nversion = \"0.0.0\"\nedition = \"2024\"\n",
     )?;
 
-    fs::write(
-        root.join("dependency/src/lib.rs"),
-        "mod value;\npub use value::answer;\n",
-    )?;
+    fs::write(root.join("dependency/src/lib.rs"), "mod value;\npub use value::answer;\n")?;
 
     fs::write(
         root.join("dependency/src/value.rs"),

@@ -2,14 +2,16 @@ use super::support::artifacts::{
     assert_source_emits_valid_native_units, generated_artifacts, generated_artifacts_of_kind,
     generated_artifacts_of_kind_with_options, library_ir,
 };
-use super::support::compilation::{codegen_compilation, development_native_plan, source_request_with_runtime, test_product_identity};
+use super::support::compilation::{
+    codegen_compilation, development_native_plan, source_request_with_runtime, test_product_identity,
+};
 use super::support::dependencies::{GenericDependencyFixture, generic_dependency_from_fixture};
 use super::support::linker::test_linker;
 use super::support::runtime::{runtime_artifact, runtime_native_plan};
 use crate::{CompilationOptions, CompilationRequest, SelectedTarget, WorkerBudget};
 use bray_codegen::{
-    BackendArtifactKind, CodeGenerator, CodeGeneratorRegistry, CodegenConfiguration,
-    DebugInformationMode, OptimizationLevel,
+    BackendArtifactKind, CodeGenerator, CodeGeneratorRegistry, CodegenConfiguration, DebugInformationMode,
+    OptimizationLevel,
 };
 use bray_ir::{MirOperand, MirOperationKind, MirProjectionKind};
 use bray_runtime_interface::{ExecutableEntryResult, RootExecution};
@@ -53,21 +55,10 @@ fn synchronous_i32_executable_hosts_emit_native_units() {
     let request = CompilationRequest::with_options(
         crate::test_support::package_identity(),
         vec![crate::test_support::source_input(
-            concat!(
-                "module app;\n",
-                "\n",
-                "func main() -> i32\n",
-                "{\n",
-                "    return 42;\n",
-                "}\n",
-            ),
+            concat!("module app;\n", "\n", "func main() -> i32\n", "{\n", "    return 42;\n", "}\n",),
             0,
         )],
-        CompilationOptions::new(
-            WorkerBudget::serial(),
-            ProductKind::Executable,
-            SelectedTarget::baseline(),
-        ),
+        CompilationOptions::new(WorkerBudget::serial(), ProductKind::Executable, SelectedTarget::baseline()),
     );
 
     let compilation = crate::Compilation::load_with_codegen(request, codegen)
@@ -124,17 +115,11 @@ fn synchronous_i32_executable_hosts_emit_native_units() {
 
     assert_eq!(plan.options().optimization(), OptimizationLevel::Basic);
 
-    assert_eq!(
-        plan.options().debug_information(),
-        DebugInformationMode::LineTables
-    );
+    assert_eq!(plan.options().debug_information(), DebugInformationMode::LineTables);
 
     assert_eq!(release.options().optimization(), OptimizationLevel::Full);
 
-    assert_eq!(
-        release.options().debug_information(),
-        DebugInformationMode::None
-    );
+    assert_eq!(release.options().debug_information(), DebugInformationMode::None);
 
     assert!(!Arc::ptr_eq(&plan, &release));
 
@@ -145,25 +130,14 @@ fn synchronous_i32_executable_hosts_emit_native_units() {
             .any(|location| location.file().path() == "source-0" && location.line().get() > 1)
     }));
 
-    assert!(
-        release
-            .mappings()
-            .iter()
-            .all(|mappings| mappings.debug_locations().is_empty())
-    );
+    assert!(release.mappings().iter().all(|mappings| mappings.debug_locations().is_empty()));
 
-    let host = plan
-        .executable_host()
-        .unwrap_or_else(|| panic!("executable must own a host"));
+    let host = plan.executable_host().unwrap_or_else(|| panic!("executable must own a host"));
 
     assert_eq!(host.entries()[0].root(), RootExecution::Synchronous);
     assert_eq!(host.entries()[0].result(), ExecutableEntryResult::I32);
 
-    assert!(
-        generated_artifacts(&backend, &plan)
-            .iter()
-            .all(|artifact| !artifact.is_empty())
-    );
+    assert!(generated_artifacts(&backend, &plan).iter().all(|artifact| !artifact.is_empty()));
 }
 
 #[test]
@@ -183,11 +157,7 @@ fn borrowed_literal_identity_remains_reachable_for_every_representation() {
             "    return &\"shared literal\";\n",
             "}\n",
         )],
-        CompilationOptions::new(
-            WorkerBudget::serial(),
-            ProductKind::Library,
-            SelectedTarget::baseline(),
-        ),
+        CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline()),
     ));
 
     let plan = development_native_plan(&compilation)
@@ -211,9 +181,11 @@ fn borrowed_literal_identity_remains_reachable_for_every_representation() {
         .find(|mapping| mapping.semantic_type() != mapping.representation())
         .unwrap_or_else(|| panic!("borrow representation must be materialized"));
 
-    assert!(mappings.iter().any(|mapping| {
-        mapping.value() == borrowed.value() && mapping.semantic_type() == mapping.representation()
-    }));
+    assert!(
+        mappings.iter().any(|mapping| {
+            mapping.value() == borrowed.value() && mapping.semantic_type() == mapping.representation()
+        })
+    );
 }
 
 #[test]
@@ -357,10 +329,8 @@ fn imported_aggregate_static_borrows_emit_valid_native_units() {
             }
         "#;
 
-    let backend = Arc::new(
-        bray_codegen_llvm::LlvmCodeGenerator::try_new()
-            .expect("fixture llvm code generator must be valid"),
-    );
+    let backend =
+        Arc::new(bray_codegen_llvm::LlvmCodeGenerator::try_new().expect("fixture llvm code generator must be valid"));
 
     let registry = CodeGeneratorRegistry::try_new([Arc::clone(&backend) as Arc<dyn CodeGenerator>])
         .expect("fixture code generator registry must be valid");
@@ -389,14 +359,9 @@ fn imported_aggregate_static_borrows_emit_valid_native_units() {
         compilation.check_diagnostics()
     );
 
-    let plan = development_native_plan(&compilation)
-        .expect("fixture product must reach native planning");
+    let plan = development_native_plan(&compilation).expect("fixture product must reach native planning");
 
-    assert!(
-        generated_artifacts(&backend, &plan)
-            .iter()
-            .all(|artifact| !artifact.is_empty())
-    );
+    assert!(generated_artifacts(&backend, &plan).iter().all(|artifact| !artifact.is_empty()));
 }
 
 #[test]
@@ -420,22 +385,16 @@ fn aggregate_static_relocation_preserves_native_export_names() {
 
     let (backend, compilation) = codegen_compilation(source_request_with_runtime(
         &[source],
-        CompilationOptions::new(
-            WorkerBudget::serial(),
-            ProductKind::Library,
-            SelectedTarget::baseline(),
-        ),
+        CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline()),
     ));
 
-    let plan = development_native_plan(&compilation)
-        .expect("fixture product must reach native planning");
+    let plan = development_native_plan(&compilation).expect("fixture product must reach native planning");
 
     let ir = generated_artifacts_of_kind(&backend, &plan, BackendArtifactKind::BackendIr);
 
     assert!(
-        ir.iter().any(|artifact| {
-            String::from_utf8_lossy(artifact).contains("@counter.unresolved =")
-        }),
+        ir.iter()
+            .any(|artifact| { String::from_utf8_lossy(artifact).contains("@counter.unresolved =") }),
         "the explicit native export must retain its exact symbol"
     );
 }
@@ -479,10 +438,8 @@ fn imported_execution_guarantees_emit_native_units() {
         },
     );
 
-    let backend = Arc::new(
-        bray_codegen_llvm::LlvmCodeGenerator::try_new()
-            .expect("fixture llvm code generator must be valid"),
-    );
+    let backend =
+        Arc::new(bray_codegen_llvm::LlvmCodeGenerator::try_new().expect("fixture llvm code generator must be valid"));
 
     let registry = CodeGeneratorRegistry::try_new([Arc::clone(&backend) as Arc<dyn CodeGenerator>])
         .expect("fixture code generator registry must be valid");
@@ -507,8 +464,7 @@ fn imported_execution_guarantees_emit_native_units() {
         compilation.check_diagnostics()
     );
 
-    let plan = development_native_plan(&compilation)
-        .expect("fixture product must reach native planning");
+    let plan = development_native_plan(&compilation).expect("fixture product must reach native planning");
 
     let artifacts = generated_artifacts(&backend, &plan);
 
@@ -546,11 +502,7 @@ fn weakened_callable_execution_contract_emits_native_units() {
 fn explicit_generic_tuple_expectations_reach_direct_callable_elements() {
     let _ = codegen_compilation(source_request_with_runtime(
         &[DIRECT_CALLABLE_TUPLE_INFERENCE_SOURCE],
-        CompilationOptions::new(
-            WorkerBudget::serial(),
-            ProductKind::Library,
-            SelectedTarget::baseline(),
-        ),
+        CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline()),
     ));
 }
 
@@ -609,11 +561,7 @@ fn compile_only_emission_preserves_specialized_cleanup_mir() {
 
     let (_, compilation) = codegen_compilation(source_request_with_runtime(
         &[source],
-        CompilationOptions::new(
-            WorkerBudget::serial(),
-            ProductKind::Executable,
-            SelectedTarget::baseline(),
-        ),
+        CompilationOptions::new(WorkerBudget::serial(), ProductKind::Executable, SelectedTarget::baseline()),
     ));
 
     let archive = TemporaryFile::write("libbray_runtime.a", b"!<arch>\n");
@@ -632,9 +580,8 @@ fn compile_only_emission_preserves_specialized_cleanup_mir() {
 
     let profile = compilation.selected_target().target().profile().clone();
 
-    let name =
-        bray_target::TargetOutputName::try_new(bray_target::TargetOutputKind::BackendIr, "", ".ll")
-            .expect("backend IR output name must validate");
+    let name = bray_target::TargetOutputName::try_new(bray_target::TargetOutputKind::BackendIr, "", ".ll")
+        .expect("backend IR output name must validate");
 
     let outputs = bray_target::TargetOutputDescription::try_new(profile.clone(), [name])
         .expect("backend IR outputs must validate");
@@ -665,22 +612,13 @@ fn compile_only_emission_preserves_specialized_cleanup_mir() {
         .emit_product(request.clone(), composed)
         .expect_err("compile-only requests must reject explicitly supplied linking");
 
-    assert!(matches!(
-        error.kind(),
-        crate::ProductEmissionErrorKind::UnexpectedLinker
-    ));
+    assert!(matches!(error.kind(), crate::ProductEmissionErrorKind::UnexpectedLinker));
 
     let outcome = compilation
-        .emit_product(
-            request,
-            crate::ProductEmissionInputs::new(&outputs).with_native_codegen(&plan),
-        )
+        .emit_product(request, crate::ProductEmissionInputs::new(&outputs).with_native_codegen(&plan))
         .expect("compile-only emission must consume specialized cleanup MIR");
 
-    assert!(matches!(
-        outcome.status(),
-        bray_emitter::EmissionStatus::Complete
-    ));
+    assert!(matches!(outcome.status(), bray_emitter::EmissionStatus::Complete));
 
     assert_eq!(outcome.artifacts().artifacts().len(), plan.units().len());
 
@@ -705,18 +643,11 @@ fn tuple_destructuring_projects_each_initializer_field_once() {
             "    return first + second;\n",
             "}\n",
         )],
-        CompilationOptions::new(
-            WorkerBudget::serial(),
-            ProductKind::Library,
-            SelectedTarget::baseline(),
-        ),
+        CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline()),
     ));
 
     let lowered = compilation
-        .lowered_unit(crate::test_support::source_function_body_key(
-            &compilation,
-            "sum",
-        ))
+        .lowered_unit(crate::test_support::source_function_body_key(&compilation, "sum"))
         .unwrap_or_else(|error| panic!("tuple destructuring must lower: {error:?}"));
 
     let mir = lowered
@@ -729,10 +660,7 @@ fn tuple_destructuring_projects_each_initializer_field_once() {
         .operations()
         .iter()
         .filter_map(|operation| match operation.kind() {
-            MirOperationKind::Store {
-                value: MirOperand::Move(place),
-                ..
-            } => match place.projections() {
+            MirOperationKind::Store { value: MirOperand::Move(place), .. } => match place.projections() {
                 [projection] => match projection.kind() {
                     MirProjectionKind::TupleField(field) => Some(*field),
                     _ => None,
@@ -775,11 +703,7 @@ public func update(pos records: Records) -> Records
     return updated;
 }
 "#],
-        CompilationOptions::new(
-            WorkerBudget::serial(),
-            ProductKind::Library,
-            SelectedTarget::baseline(),
-        ),
+        CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline()),
     ));
 
     let plan = development_native_plan(&compilation)
@@ -787,12 +711,7 @@ public func update(pos records: Records) -> Records
 
     let options = plan.options().with_optimization(OptimizationLevel::None);
 
-    let artifacts = generated_artifacts_of_kind_with_options(
-        &backend,
-        &plan,
-        BackendArtifactKind::BackendIr,
-        &options,
-    );
+    let artifacts = generated_artifacts_of_kind_with_options(&backend, &plan, BackendArtifactKind::BackendIr, &options);
 
     let ir = artifacts
         .iter()
@@ -804,10 +723,9 @@ public func update(pos records: Records) -> Records
     assert!(ir.contains("@llvm.memmove"), "{ir}");
 
     assert!(
-        ir.lines()
-            .any(|line| line.contains("getelementptr inbounds")
-                && line.contains("<{ [8 x i8], i8 }>")
-                && line.contains("ptr %call.result,")),
+        ir.lines().any(|line| line.contains("getelementptr inbounds")
+            && line.contains("<{ [8 x i8], i8 }>")
+            && line.contains("ptr %call.result,")),
         "the records payload must be addressed after tuple padding: {ir}"
     );
 }

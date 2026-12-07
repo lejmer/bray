@@ -1,9 +1,8 @@
 use crate::node::{child_nodes, define_source_syntax_node};
 use crate::{
-    CallableDirectivesSyntax, CallableModifiersSyntax, CallableResultClauseSyntax,
-    EnsuresClauseSyntax, ExpressionSyntax, GenericArgumentListSyntax, ParameterListSyntax,
-    PathSyntax, RequiresClauseSyntax, SyntaxKind, TraitApplicationSyntax,
-    TypeFormArgumentListSyntax, UsesClauseSyntax, WithClauseSyntax,
+    CallableDirectivesSyntax, CallableModifiersSyntax, CallableResultClauseSyntax, EnsuresClauseSyntax,
+    ExpressionSyntax, GenericArgumentListSyntax, ParameterListSyntax, PathSyntax, RequiresClauseSyntax, SyntaxKind,
+    TraitApplicationSyntax, TypeFormArgumentListSyntax, UsesClauseSyntax, WithClauseSyntax,
 };
 
 define_source_syntax_node! {
@@ -295,14 +294,7 @@ impl crate::node::GreenSeparatedSyntaxNode for TypeExpressionSyntax {}
 impl TypeExpressionSyntax {
     /// Returns the direct path child when this is a path type expression.
     pub fn path(&self) -> Option<PathSyntax> {
-        child_nodes(
-            &self.source,
-            &self.node,
-            self.start,
-            SyntaxKind::Path,
-            PathSyntax::from_green,
-        )
-        .next()
+        child_nodes(&self.source, &self.node, self.start, SyntaxKind::Path, PathSyntax::from_green).next()
     }
 }
 
@@ -311,9 +303,7 @@ mod tests {
     use crate::SeparatedSyntaxNode;
     use bray_source::{TextRange, TextSize};
 
-    use crate::test_support::{
-        identifier_path, keyword, snapshot as test_snapshot, token, trait_application,
-    };
+    use crate::test_support::{identifier_path, keyword, snapshot as test_snapshot, token, trait_application};
     use crate::{PathSyntax, SyntaxKind, SyntaxText, SyntaxTrivia, TypeExpressionSyntax};
 
     #[test]
@@ -332,10 +322,7 @@ mod tests {
 
         assert_eq!(expression.full_text(), "core.Int");
 
-        assert_eq!(
-            expression.path().map(|path| path.full_text()),
-            Some(String::from("core.Int"))
-        );
+        assert_eq!(expression.path().map(|path| path.full_text()), Some(String::from("core.Int")));
     }
 
     #[test]
@@ -392,11 +379,9 @@ mod tests {
     fn type_expressions_store_callable_type_children() {
         let snapshot = test_snapshot("syntax-type-expression-test", "func() -> Value");
 
-        let mut parameters =
-            crate::ParameterListSyntax::builder(snapshot.clone(), TextSize::new(4));
+        let mut parameters = crate::ParameterListSyntax::builder(snapshot.clone(), TextSize::new(4));
 
-        let mut result =
-            crate::CallableResultClauseSyntax::builder(snapshot.clone(), TextSize::new(7));
+        let mut result = crate::CallableResultClauseSyntax::builder(snapshot.clone(), TextSize::new(7));
 
         let mut result_type = TypeExpressionSyntax::builder(snapshot.clone(), TextSize::new(10));
         let mut builder = TypeExpressionSyntax::builder(snapshot.clone(), TextSize::ZERO);
@@ -406,9 +391,12 @@ mod tests {
 
         result_type.push_path(identifier_path(snapshot, 10, 15));
 
-        result.push_arrow_token(token(SyntaxKind::ArrowToken, 7, 9).with_trailing_trivia([
-            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(9), TextSize::new(10))),
-        ]));
+        result.push_arrow_token(
+            token(SyntaxKind::ArrowToken, 7, 9).with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(
+                TextSize::new(9),
+                TextSize::new(10),
+            ))]),
+        );
 
         result.push_type_expression(result_type.build());
 

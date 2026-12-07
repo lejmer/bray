@@ -19,11 +19,7 @@ pub struct CodegenInstanceTypeMapping {
 impl CodegenInstanceTypeMapping {
     /// Creates one instance-local type substitution.
     pub const fn new(instance: CodegenInstanceKey, template: TypeId, concrete: TypeId) -> Self {
-        Self {
-            instance,
-            template,
-            concrete,
-        }
+        Self { instance, template, concrete }
     }
 
     /// Returns the concrete code generation instance.
@@ -133,10 +129,7 @@ impl CodegenParameterMapping {
     pub fn machine_value_count(&self) -> usize {
         match self {
             Self::Ignore => 0,
-            Self::Direct {
-                coercion: Some(coercion),
-                ..
-            } => coercion.pieces().len(),
+            Self::Direct { coercion: Some(coercion), .. } => coercion.pieces().len(),
             Self::Direct { coercion: None, .. } | Self::Indirect { .. } => 1,
         }
     }
@@ -310,11 +303,7 @@ pub struct CodegenFieldLayout {
 impl CodegenFieldLayout {
     /// Creates one field layout in declaration or structural order.
     pub const fn new(reference: Option<MirFieldReference>, ty: TypeId, offset_bytes: u64) -> Self {
-        Self {
-            reference,
-            ty,
-            offset_bytes,
-        }
+        Self { reference, ty, offset_bytes }
     }
 
     /// Returns the declared field identity, when the field is declaration-backed.
@@ -356,15 +345,8 @@ impl CodegenUnionVariantLayout {
     }
 
     /// Creates one untagged union payload layout.
-    pub fn untagged(
-        variant: UnionVariantSymbolId,
-        fields: impl IntoIterator<Item = CodegenFieldLayout>,
-    ) -> Self {
-        Self {
-            variant,
-            tag: None,
-            fields: shared_slice(fields),
-        }
+    pub fn untagged(variant: UnionVariantSymbolId, fields: impl IntoIterator<Item = CodegenFieldLayout>) -> Self {
+        Self { variant, tag: None, fields: shared_slice(fields) }
     }
 
     /// Returns the selected union variant.
@@ -383,20 +365,14 @@ impl CodegenUnionVariantLayout {
     }
 
     /// Returns the physical layout of one declared payload field.
-    pub fn payload_field(
-        &self,
-        field: bray_symbols::UnionPayloadFieldSymbolId,
-    ) -> Option<&CodegenFieldLayout> {
+    pub fn payload_field(&self, field: bray_symbols::UnionPayloadFieldSymbolId) -> Option<&CodegenFieldLayout> {
         self.fields
             .iter()
             .find(|layout| layout.reference() == Some(MirFieldReference::UnionPayload(field)))
     }
 
     /// Returns a represented payload member, including members hidden from source lookup.
-    pub fn payload_element(
-        &self,
-        ordinal: bray_symbols::SymbolOrdinal,
-    ) -> Option<&CodegenFieldLayout> {
+    pub fn payload_element(&self, ordinal: bray_symbols::SymbolOrdinal) -> Option<&CodegenFieldLayout> {
         self.fields.get(usize::try_from(ordinal.raw()).ok()?)
     }
 }
@@ -468,10 +444,7 @@ pub enum CodegenTypeBehavior {
 
 impl CodegenTypeKind {
     /// Returns one union variant's physical layout, or none for a different representation or variant.
-    pub fn union_variant(
-        &self,
-        variant: UnionVariantSymbolId,
-    ) -> Option<&CodegenUnionVariantLayout> {
+    pub fn union_variant(&self, variant: UnionVariantSymbolId) -> Option<&CodegenUnionVariantLayout> {
         let Self::Union { variants, .. } = self else {
             return None;
         };
@@ -498,11 +471,7 @@ impl CodegenTypeKind {
             panic!("fallible result error variant must have one payload field");
         };
 
-        assert_eq!(
-            field.ty(),
-            error,
-            "fallible result error payload must match its checked type"
-        );
+        assert_eq!(field.ty(), error, "fallible result error payload must match its checked type");
 
         (variant, field)
     }
@@ -513,22 +482,13 @@ impl CodegenTypeKind {
     }
 
     /// Creates a tagged union representation.
-    pub fn union(
-        tag: TypeId,
-        variants: impl IntoIterator<Item = CodegenUnionVariantLayout>,
-    ) -> Self {
-        Self::Union {
-            tag: Some(tag),
-            variants: shared_slice(variants),
-        }
+    pub fn union(tag: TypeId, variants: impl IntoIterator<Item = CodegenUnionVariantLayout>) -> Self {
+        Self::Union { tag: Some(tag), variants: shared_slice(variants) }
     }
 
     /// Creates an overlapping union representation without a stored tag.
     pub fn untagged_union(variants: impl IntoIterator<Item = CodegenUnionVariantLayout>) -> Self {
-        Self::Union {
-            tag: None,
-            variants: shared_slice(variants),
-        }
+        Self::Union { tag: None, variants: shared_slice(variants) }
     }
 
     /// Creates a callable representation.
@@ -538,9 +498,7 @@ impl CodegenTypeKind {
         abi: CallableAbi,
         variadic: bool,
     ) -> Self {
-        Self::Callable(Arc::new(CodegenCallableSignature::new(
-            parameters, result, abi, variadic,
-        )))
+        Self::Callable(Arc::new(CodegenCallableSignature::new(parameters, result, abi, variadic)))
     }
 }
 
@@ -638,16 +596,11 @@ mod tests {
     fn union_member_ordinals_preserve_hidden_storage_and_reject_unknown_members() {
         use super::{CodegenFieldLayout, CodegenUnionVariantLayout};
 
-        use bray_symbols::{
-            SymbolId, SymbolOrdinal, UnionPayloadFieldSymbolId, UnionVariantSymbolId,
-        };
+        use bray_symbols::{SymbolId, SymbolOrdinal, UnionPayloadFieldSymbolId, UnionVariantSymbolId};
 
-        let values =
-            SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
+        let values = SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
 
-        let ty = values
-            .intern_type(TypeData::tuple([]))
-            .expect("fixture type must be interned");
+        let ty = values.intern_type(TypeData::tuple([])).expect("fixture type must be interned");
 
         let variant = UnionVariantSymbolId::from_symbol_id(SymbolId::new(1));
         let field = UnionPayloadFieldSymbolId::from_symbol_id(SymbolId::new(2));
@@ -655,23 +608,14 @@ mod tests {
         let kind = CodegenTypeKind::untagged_union([CodegenUnionVariantLayout::untagged(
             variant,
             [
-                CodegenFieldLayout::new(
-                    Some(bray_ir::MirFieldReference::UnionPayload(field)),
-                    ty,
-                    8,
-                ),
+                CodegenFieldLayout::new(Some(bray_ir::MirFieldReference::UnionPayload(field)), ty, 8),
                 CodegenFieldLayout::new(None, ty, 24),
             ],
         )]);
 
-        let layout = kind
-            .union_variant(variant)
-            .expect("fixture `union_variant` call must succeed");
+        let layout = kind.union_variant(variant).expect("fixture `union_variant` call must succeed");
 
-        assert_eq!(
-            layout.payload_element(SymbolOrdinal::new(0)),
-            layout.payload_field(field)
-        );
+        assert_eq!(layout.payload_element(SymbolOrdinal::new(0)), layout.payload_field(field));
 
         assert_eq!(
             layout.payload_element(SymbolOrdinal::new(1)),
@@ -681,22 +625,16 @@ mod tests {
         assert_eq!(layout.payload_element(SymbolOrdinal::new(2)), None);
         assert_eq!(layout.payload_element(SymbolOrdinal::new(u32::MAX)), None);
 
-        assert_eq!(
-            kind.union_variant(UnionVariantSymbolId::from_symbol_id(SymbolId::new(3))),
-            None
-        );
+        assert_eq!(kind.union_variant(UnionVariantSymbolId::from_symbol_id(SymbolId::new(3))), None);
 
         assert_eq!(CodegenTypeKind::Boolean.union_variant(variant), None);
     }
 
     #[test]
     fn shared_representation_preserves_backend_identity_without_semantic_behavior() {
-        let values =
-            SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
+        let values = SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
 
-        let original = values
-            .intern_type(TypeData::tuple([]))
-            .expect("fixture type must be interned");
+        let original = values.intern_type(TypeData::tuple([])).expect("fixture type must be interned");
 
         let backend = values
             .intern_type(TypeData::Slice(original))
@@ -712,8 +650,7 @@ mod tests {
 
         assert_eq!(
             mapping.representation_for(alias),
-            CodegenTypeMapping::new_unsized(alias, CodegenTypeKind::UnsizedTraitView)
-                .with_backend_type(backend)
+            CodegenTypeMapping::new_unsized(alias, CodegenTypeKind::UnsizedTraitView).with_backend_type(backend)
         );
 
         assert_eq!(mapping.behavior(), Some(CodegenTypeBehavior::String));

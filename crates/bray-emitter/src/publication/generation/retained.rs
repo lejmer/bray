@@ -11,9 +11,7 @@ use super::retention::read_manifest;
 use super::transaction::PUBLISHED_REFERENCE;
 use super::validation::{artifact_path, validate_artifact_file};
 use crate::storage::StorageLease;
-use crate::{
-    ArtifactKind, ManagedFilesystemDestination, ManagedOutputDirectory, ProductGenerationIdentity,
-};
+use crate::{ArtifactKind, ManagedFilesystemDestination, ManagedOutputDirectory, ProductGenerationIdentity};
 
 /// One validated immutable generation, including every product file and companion.
 ///
@@ -94,10 +92,7 @@ pub fn retain_published_generation(
         validate_artifact_file(&path, &artifact, cancellation)
             .map_err(|error| PublishedGenerationReadError::Storage(Box::new(error)))?;
 
-        if artifacts
-            .insert((artifact.kind, artifact.ordinal), path)
-            .is_some()
-        {
+        if artifacts.insert((artifact.kind, artifact.ordinal), path).is_some() {
             return Err(PublishedGenerationReadError::ArtifactUnavailable);
         }
     }

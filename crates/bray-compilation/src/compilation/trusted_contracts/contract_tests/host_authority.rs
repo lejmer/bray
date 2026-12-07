@@ -1,6 +1,6 @@
-use bray_diagnostics::{DiagnosticKind};
-use crate::test_support::{compilation, source_function_body_key};
 use super::fixtures::production_host_compilation;
+use crate::test_support::{compilation, source_function_body_key};
+use bray_diagnostics::DiagnosticKind;
 
 #[test]
 fn implicit_receiver_reborrows_do_not_escape_local_owners() {
@@ -34,7 +34,9 @@ fn implicit_receiver_reborrows_do_not_escape_local_owners() {
     let checked = crate::test_support::source_function_lowering(&compilation, "escape");
 
     bray_testing::assert_goal_state_diagnostic_kind(
-        checked.diagnostics(), DiagnosticKind::CheckingEscapingStorageDependency);
+        checked.diagnostics(),
+        DiagnosticKind::CheckingEscapingStorageDependency,
+    );
 }
 
 #[test]
@@ -49,12 +51,7 @@ fn production_owner_transfers_do_not_run_disposal_inside_the_transfer() {
 
         assert!(!checked.diagnostics().has_errors(), "{name}: {checked:#?}");
 
-        assert!(
-            checked
-                .value()
-                .properties
-                .contains(&bray_symbols::ExecutionProperty::Total)
-        );
+        assert!(checked.value().properties.contains(&bray_symbols::ExecutionProperty::Total));
     }
 }
 
@@ -77,12 +74,7 @@ using core.target;
 
         assert!(!checked.diagnostics().has_errors(), "{name}: {checked:#?}");
 
-        assert!(
-            checked
-                .value()
-                .properties
-                .contains(&bray_symbols::ExecutionProperty::Total)
-        );
+        assert!(checked.value().properties.contains(&bray_symbols::ExecutionProperty::Total));
     }
 }
 
@@ -113,10 +105,7 @@ fn production_host_partial_lifecycle_cannot_escape_the_complete_operation() {
 
         let checked = crate::test_support::source_function_lowering(&compilation, "production_probe");
 
-        bray_testing::assert_goal_state_diagnostic_kind(
-            checked.diagnostics(),
-            DiagnosticKind::BindingUnresolvedName,
-        );
+        bray_testing::assert_goal_state_diagnostic_kind(checked.diagnostics(), DiagnosticKind::BindingUnresolvedName);
     }
 }
 
@@ -181,11 +170,7 @@ fn a_live_payload_borrow_preserves_only_its_enclosing_projection() {
 
         let checked = crate::test_support::source_function_lowering(&compilation, "production_probe");
 
-        assert_eq!(
-            !checked.diagnostics().has_errors(),
-            valid,
-            "{caller}: {checked:#?}"
-        );
+        assert_eq!(!checked.diagnostics().has_errors(), valid, "{caller}: {checked:#?}");
 
         if !valid {
             bray_testing::assert_goal_state_diagnostic_kind(

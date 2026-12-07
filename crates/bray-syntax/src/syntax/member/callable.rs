@@ -1,10 +1,8 @@
-use super::super::callable::{
-    CallableBodyBlockExpressionSyntax, CallableResultClauseSyntax, ParameterListSyntax,
-};
+use super::super::callable::{CallableBodyBlockExpressionSyntax, CallableResultClauseSyntax, ParameterListSyntax};
 use crate::node::{child_nodes, define_source_syntax_node};
 use crate::{
-    EnsuresClauseSyntax, GenericParameterListSyntax, RequiresClauseSyntax, SyntaxKind, SyntaxToken,
-    UsesClauseSyntax, WithClauseSyntax,
+    EnsuresClauseSyntax, GenericParameterListSyntax, RequiresClauseSyntax, SyntaxKind, SyntaxToken, UsesClauseSyntax,
+    WithClauseSyntax,
 };
 
 define_source_syntax_node! {
@@ -76,8 +74,7 @@ define_source_syntax_node! {
 impl TypeCallableMemberModifiersSyntax {
     /// Returns the optional visibility modifier token.
     pub fn visibility_token(&self) -> Option<SyntaxToken> {
-        self.tokens()
-            .find(|token| token.kind().is_visibility_modifier())
+        self.tokens().find(|token| token.kind().is_visibility_modifier())
     }
 }
 

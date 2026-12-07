@@ -2,9 +2,9 @@ use bray_declarations::SyntaxAnchor;
 
 use super::{
     AnonymousCallableParameterSymbol, AnonymousCallableParameterSymbolId, AnonymousCallableSymbol,
-    AnonymousCallableSymbolId, AnyLocalSymbolId, LocalBindingSymbol, LocalBindingSymbolId,
-    LocalConstantSymbol, LocalConstantSymbolId, LocalScope, LocalScopeId, LocalSymbolRegionId,
-    LocalSymbolRegionKey, PostconditionResultSymbol, PostconditionResultSymbolId,
+    AnonymousCallableSymbolId, AnyLocalSymbolId, LocalBindingSymbol, LocalBindingSymbolId, LocalConstantSymbol,
+    LocalConstantSymbolId, LocalScope, LocalScopeId, LocalSymbolRegionId, LocalSymbolRegionKey,
+    PostconditionResultSymbol, PostconditionResultSymbolId,
 };
 
 /// An immutable symbol and lexical-scope snapshot for one checked semantic region.
@@ -67,10 +67,7 @@ impl LocalSymbolSnapshot {
     }
 
     /// Returns an anonymous callable when the ID belongs to this snapshot.
-    pub fn anonymous_callable(
-        &self,
-        id: AnonymousCallableSymbolId,
-    ) -> Option<&AnonymousCallableSymbol> {
+    pub fn anonymous_callable(&self, id: AnonymousCallableSymbolId) -> Option<&AnonymousCallableSymbol> {
         self.get(id.region(), id.to_index(), &self.anonymous_callables)
     }
 
@@ -93,10 +90,7 @@ impl LocalSymbolSnapshot {
     }
 
     /// Returns a postcondition result when the ID belongs to this snapshot.
-    pub fn postcondition_result(
-        &self,
-        id: PostconditionResultSymbolId,
-    ) -> Option<&PostconditionResultSymbol> {
+    pub fn postcondition_result(&self, id: PostconditionResultSymbolId) -> Option<&PostconditionResultSymbol> {
         self.get(id.region(), id.to_index(), &self.postcondition_results)
     }
 
@@ -105,21 +99,11 @@ impl LocalSymbolSnapshot {
         match id {
             AnyLocalSymbolId::Binding(id) => self.binding(id)?.key().anchors().first().copied(),
             AnyLocalSymbolId::Constant(id) => self.constant(id)?.key().anchors().first().copied(),
-            AnyLocalSymbolId::AnonymousCallable(id) => self
-                .anonymous_callable(id)?
-                .key()
-                .anchors()
-                .first()
-                .copied(),
-            AnyLocalSymbolId::AnonymousCallableParameter(id) => self
-                .anonymous_parameter(id)?
-                .key()
-                .anchors()
-                .first()
-                .copied(),
-            AnyLocalSymbolId::PostconditionResult(id) => {
-                Some(self.postcondition_result(id)?.syntax_anchor())
+            AnyLocalSymbolId::AnonymousCallable(id) => self.anonymous_callable(id)?.key().anchors().first().copied(),
+            AnyLocalSymbolId::AnonymousCallableParameter(id) => {
+                self.anonymous_parameter(id)?.key().anchors().first().copied()
             }
+            AnyLocalSymbolId::PostconditionResult(id) => Some(self.postcondition_result(id)?.syntax_anchor()),
         }
     }
 
@@ -160,12 +144,7 @@ impl LocalSymbolSnapshot {
         symbols.next().is_none().then_some(symbol)
     }
 
-    fn get<'a, T>(
-        &self,
-        region: LocalSymbolRegionId,
-        index: Option<usize>,
-        records: &'a [T],
-    ) -> Option<&'a T> {
+    fn get<'a, T>(&self, region: LocalSymbolRegionId, index: Option<usize>, records: &'a [T]) -> Option<&'a T> {
         if region != self.region {
             return None;
         }

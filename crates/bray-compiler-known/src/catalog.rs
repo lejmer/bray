@@ -27,16 +27,15 @@ mod generation;
 mod rendering;
 
 pub use descriptor::{
-    CatalogDeclarationKind, CatalogScopeLocation, CatalogSurfaceContext,
-    CompilerKnownDeclarationDescriptor, CompilerKnownDeclarationOwner,
-    CompilerKnownScopeDescriptor, CompilerKnownValueDescriptor,
+    CatalogDeclarationKind, CatalogScopeLocation, CatalogSurfaceContext, CompilerKnownDeclarationDescriptor,
+    CompilerKnownDeclarationOwner, CompilerKnownScopeDescriptor, CompilerKnownValueDescriptor,
     RecognizedStandardLibraryDeclarationDescriptor, RecognizedStandardLibraryDeclarationIdentity,
     RecognizedStandardLibraryDeclarationOwner, RecognizedStandardLibraryScopeDescriptor,
 };
 #[cfg(any(test, feature = "generation"))]
 pub use diagnostic::{
-    CatalogDiagnostic, CatalogDiagnosticKind, CatalogDiagnostics, CatalogEntryKind,
-    CatalogExpectation, CatalogField, CatalogKeyDomain, CatalogMetadataKind, CatalogRelatedKey,
+    CatalogDiagnostic, CatalogDiagnosticKind, CatalogDiagnostics, CatalogEntryKind, CatalogExpectation, CatalogField,
+    CatalogKeyDomain, CatalogMetadataKind, CatalogRelatedKey,
 };
 pub use generated::{CATALOG_GRAMMAR_REVISION, CATALOG_SOURCE_DIGEST, COMPILER_KNOWN_CATALOG};
 pub use graph::CompilerKnownCatalog;
@@ -51,21 +50,17 @@ pub use key::{
 #[cfg(any(test, feature = "generation"))]
 pub use loader::{CatalogBuildResult, CatalogFragmentValidator, build_catalog};
 pub use role::{
-    CompilerKnownCatalogRoleRegistry, CompilerKnownImplementationBinding,
-    CompilerKnownIterationBinding, CompilerKnownOperationBinding,
-    CompilerKnownRepresentationBinding, CompilerKnownRepresentationTarget,
+    CompilerKnownCatalogRoleRegistry, CompilerKnownImplementationBinding, CompilerKnownIterationBinding,
+    CompilerKnownOperationBinding, CompilerKnownRepresentationBinding, CompilerKnownRepresentationTarget,
 };
 #[cfg(any(test, feature = "generation"))]
 pub use source::generator_input_inventory;
-pub use source::{
-    CatalogDeclarationSurface, CatalogSourceAnchor, CatalogTokenSpelling, CatalogTypeSurface,
-};
+pub use source::{CatalogDeclarationSurface, CatalogSourceAnchor, CatalogTokenSpelling, CatalogTypeSurface};
 #[cfg(any(test, feature = "generation"))]
 pub use source::{CatalogKind, CatalogSource, CatalogSourceInventory};
 pub use surface::{
-    CatalogDeclarationSignature, CatalogDeclarationSurfaceSyntax, CatalogGenericParameter,
-    CatalogGenericParameterKind, CatalogSurfaceElement, CatalogSurfaceToken,
-    CatalogTypeSurfaceSyntax,
+    CatalogDeclarationSignature, CatalogDeclarationSurfaceSyntax, CatalogGenericParameter, CatalogGenericParameterKind,
+    CatalogSurfaceElement, CatalogSurfaceToken, CatalogTypeSurfaceSyntax,
 };
 
 #[cfg(feature = "generation")]

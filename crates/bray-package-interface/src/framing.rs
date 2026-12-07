@@ -1,8 +1,7 @@
 use std::ops::Range;
 
 use crate::diagnostic::{
-    InterfaceMalformedCause, InterfaceValidationContext, InterfaceValidationError,
-    InterfaceValidationField,
+    InterfaceMalformedCause, InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField,
 };
 use crate::wire::WireDecodeError;
 
@@ -19,17 +18,12 @@ pub(crate) enum CheckedRangeError {
     },
 }
 
-pub(crate) fn checked_range(
-    offset: u64,
-    length: u64,
-    file_length: usize,
-) -> Result<Range<usize>, CheckedRangeError> {
+pub(crate) fn checked_range(offset: u64, length: u64, file_length: usize) -> Result<Range<usize>, CheckedRangeError> {
     let end = offset
         .checked_add(length)
         .ok_or(CheckedRangeError::Overflow { offset, length })?;
 
-    let start =
-        usize::try_from(offset).map_err(|_| CheckedRangeError::Overflow { offset, length })?;
+    let start = usize::try_from(offset).map_err(|_| CheckedRangeError::Overflow { offset, length })?;
 
     let end = usize::try_from(end).map_err(|_| CheckedRangeError::Overflow { offset, length })?;
 
@@ -51,13 +45,13 @@ pub(crate) fn allocate_items<T>(
 ) -> Result<Vec<T>, InterfaceValidationError> {
     let mut values = Vec::new();
 
-    values.try_reserve_exact(count).map_err(|_| {
-        InterfaceValidationError::AllocationUnavailable {
+    values
+        .try_reserve_exact(count)
+        .map_err(|_| InterfaceValidationError::AllocationUnavailable {
             context,
             field,
             requested: usize_to_u64_saturating(count.saturating_mul(std::mem::size_of::<T>())),
-        }
-    })?;
+        })?;
 
     Ok(values)
 }
@@ -72,15 +66,10 @@ pub(crate) fn range_validation_error(
     error: CheckedRangeError,
 ) -> InterfaceValidationError {
     match error {
-        CheckedRangeError::Overflow { offset, length } => malformed(
-            context,
-            InterfaceMalformedCause::RangeOverflow { offset, length },
-        ),
-        CheckedRangeError::OutOfBounds {
-            offset,
-            length,
-            available,
-        } => InterfaceValidationError::Truncated {
+        CheckedRangeError::Overflow { offset, length } => {
+            malformed(context, InterfaceMalformedCause::RangeOverflow { offset, length })
+        }
+        CheckedRangeError::OutOfBounds { offset, length, available } => InterfaceValidationError::Truncated {
             context,
             field,
             offset,
@@ -96,24 +85,18 @@ pub(crate) fn map_wire_error(
     error: WireDecodeError,
 ) -> InterfaceValidationError {
     match error {
-        WireDecodeError::Truncated {
-            offset,
-            expected_length,
-            actual_length,
-        } => InterfaceValidationError::Truncated {
+        WireDecodeError::Truncated { offset, expected_length, actual_length } => InterfaceValidationError::Truncated {
             context,
             field,
             offset: usize_to_u64_saturating(offset),
             expected_length: usize_to_u64_saturating(expected_length),
             actual_length: usize_to_u64_saturating(actual_length),
         },
-        WireDecodeError::TrailingBytes { offset, count } => {
-            InterfaceValidationError::TrailingBytes {
-                context,
-                offset: usize_to_u64_saturating(offset),
-                count: usize_to_u64_saturating(count),
-            }
-        }
+        WireDecodeError::TrailingBytes { offset, count } => InterfaceValidationError::TrailingBytes {
+            context,
+            offset: usize_to_u64_saturating(offset),
+            count: usize_to_u64_saturating(count),
+        },
     }
 }
 
@@ -140,10 +123,7 @@ pub(crate) fn invalid_index(
 }
 
 pub(crate) fn directory_entry_context(index: usize, raw_tag: u32) -> InterfaceValidationContext {
-    InterfaceValidationContext::DirectoryEntry {
-        index: usize_to_u64_saturating(index),
-        raw_tag,
-    }
+    InterfaceValidationContext::DirectoryEntry { index: usize_to_u64_saturating(index), raw_tag }
 }
 
 pub(crate) fn available_length(offset: u64, file_length: usize) -> u64 {

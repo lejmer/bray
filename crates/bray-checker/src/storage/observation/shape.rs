@@ -24,13 +24,20 @@ pub(super) struct Shape {
 impl Shape {
     pub(super) fn merge_observations(&self, observations: &mut BTreeSet<(Vec<StorageProjection>, Observation)>) {
         observations.retain(|observation| {
-            !matches!(observation.1, Observation::Value | Observation::Identity | Observation::Marker(_))
-                || self.observations.contains(observation)
+            !matches!(
+                observation.1,
+                Observation::Value | Observation::Identity | Observation::Marker(_)
+            ) || self.observations.contains(observation)
         });
 
-        observations.extend(self.observations.iter().filter(|(_, observation)| {
-            !matches!(observation, Observation::Value | Observation::Identity | Observation::Marker(_))
-        }).cloned());
+        observations.extend(
+            self.observations
+                .iter()
+                .filter(|(_, observation)| {
+                    !matches!(observation, Observation::Value | Observation::Identity | Observation::Marker(_))
+                })
+                .cloned(),
+        );
     }
 
     pub(super) fn is_reference_free(&self) -> bool {
@@ -38,15 +45,21 @@ impl Shape {
     }
 
     pub(super) fn carries_no_borrows(&self, values: &bray_symbols::SemanticValueStore) -> bool {
-        self.complete_references && !self.references.iter().any(|(_, ty)| {
-            matches!(values.type_data(*ty), TypeData::Borrow { .. })
-        })
+        self.complete_references
+            && !self
+                .references
+                .iter()
+                .any(|(_, ty)| matches!(values.type_data(*ty), TypeData::Borrow { .. }))
     }
 
     fn unknown(ty: TypeId) -> Self {
         // Opaque reachable state does not expose this value's inline storage.
         Self {
-            observations: vec![(Vec::new(), Observation::Identity), (Vec::new(), Observation::InlineBits), (Vec::new(), Observation::Mutable)],
+            observations: vec![
+                (Vec::new(), Observation::Identity),
+                (Vec::new(), Observation::InlineBits),
+                (Vec::new(), Observation::Mutable),
+            ],
             references: Vec::new(),
             whole_sources: vec![(Vec::new(), ty)],
             complete_value: false,
@@ -74,7 +87,6 @@ fn known_shape<C: CheckerRequestContext + ?Sized>(
     visiting: &mut BTreeSet<NamedTypeSymbolId>,
     complete_reference_types: &mut BTreeMap<TypeId, bool>,
 ) -> Result<Shape, CheckerQueryError<C::UpstreamError>> {
-
     if matches!(role, RepresentationRole::Unit | RepresentationRole::Never) {
         return Ok(Shape {
             observations: Vec::new(),
@@ -107,14 +119,10 @@ fn known_shape<C: CheckerRequestContext + ?Sized>(
         complete_value: (scalar || role == RepresentationRole::FunctionPointer) && !reference,
         inline_only: scalar,
         complete_references: scalar || matches!(observation, Observation::Address),
-        inline_carriers: (scalar || matches!(observation, Observation::Address))
-            .then(BTreeSet::new),
+        inline_carriers: (scalar || matches!(observation, Observation::Address)).then(BTreeSet::new),
     };
 
-    if matches!(
-        role,
-        RepresentationRole::Atomic | RepresentationRole::Uninit
-    ) {
+    if matches!(role, RepresentationRole::Atomic | RepresentationRole::Uninit) {
         let element = request
             .available_compiler_known_symbols()
             .unary_representation_argument(request.semantic_values(), role, ty)
@@ -125,13 +133,31 @@ fn known_shape<C: CheckerRequestContext + ?Sized>(
         if role == RepresentationRole::Uninit {
             shape.observations.push((Vec::new(), Observation::Initialization));
 
-            shape.references = element.references.iter().map(|(path, ty)| {
-                (std::iter::once(StorageProjection::UninitPayload).chain(path.iter().copied()).collect(), *ty)
-            }).collect();
+            shape.references = element
+                .references
+                .iter()
+                .map(|(path, ty)| {
+                    (
+                        std::iter::once(StorageProjection::UninitPayload)
+                            .chain(path.iter().copied())
+                            .collect(),
+                        *ty,
+                    )
+                })
+                .collect();
 
-            shape.whole_sources = element.whole_sources.iter().map(|(path, ty)| {
-                (std::iter::once(StorageProjection::UninitPayload).chain(path.iter().copied()).collect(), *ty)
-            }).collect();
+            shape.whole_sources = element
+                .whole_sources
+                .iter()
+                .map(|(path, ty)| {
+                    (
+                        std::iter::once(StorageProjection::UninitPayload)
+                            .chain(path.iter().copied())
+                            .collect(),
+                        *ty,
+                    )
+                })
+                .collect();
         }
 
         shape.complete_references = if role == RepresentationRole::Uninit {
@@ -142,8 +168,7 @@ fn known_shape<C: CheckerRequestContext + ?Sized>(
 
         // Protected storage exposes no ordinary payload value. A reference-free
         // slot retains its opaque snapshot while its inline bytes are unreachable.
-        shape.complete_value =
-            !reference && role == RepresentationRole::Uninit && element.is_reference_free();
+        shape.complete_value = !reference && role == RepresentationRole::Uninit && element.is_reference_free();
 
         shape.inline_carriers = element.inline_carriers;
     }
@@ -159,12 +184,9 @@ pub(super) fn cached_shape<'a, C: CheckerRequestContext + ?Sized>(
 ) -> Result<&'a Shape, CheckerQueryError<C::UpstreamError>> {
     Ok(match shapes.entry(ty) {
         std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
-        std::collections::btree_map::Entry::Vacant(entry) => entry.insert(paths(
-            request,
-            ty,
-            &mut BTreeSet::new(),
-            complete_reference_types,
-        )?),
+        std::collections::btree_map::Entry::Vacant(entry) => {
+            entry.insert(paths(request, ty, &mut BTreeSet::new(), complete_reference_types)?)
+        }
     })
 }
 
@@ -179,9 +201,7 @@ fn paths<C: CheckerRequestContext + ?Sized>(
     // Record the slot even when its referent has no observable fields. Terminal
     // ownership includes retained dependencies that the body never names.
     if crate::representation::reference_kind(request, ty).is_some() {
-        shape
-            .observations
-            .push((Vec::new(), Observation::Reference(ty)));
+        shape.observations.push((Vec::new(), Observation::Reference(ty)));
 
         shape.references.push((Vec::new(), ty));
 
@@ -227,18 +247,10 @@ fn value_paths<C: CheckerRequestContext + ?Sized>(
     if let Some(role) = role.filter(|role| {
         !matches!(
             role,
-            bray_compiler_known::RepresentationRole::Result
-                | bray_compiler_known::RepresentationRole::RunResult
+            bray_compiler_known::RepresentationRole::Result | bray_compiler_known::RepresentationRole::RunResult
         )
     }) {
-        let mut shape = known_shape(
-            request,
-            ty,
-            role,
-            reference,
-            visiting,
-            complete_reference_types,
-        )?;
+        let mut shape = known_shape(request, ty, role, reference, visiting, complete_reference_types)?;
 
         shape.inline_only &= !nested_borrow;
 
@@ -246,13 +258,8 @@ fn value_paths<C: CheckerRequestContext + ?Sized>(
     }
 
     let definition = match data {
-        TypeData::Named {
-            definition,
-            substitution,
-        } => {
-            let buffer_element = request
-                .context()
-                .raw_buffer_element(*definition, *substitution)?;
+        TypeData::Named { definition, substitution } => {
+            let buffer_element = request.context().raw_buffer_element(*definition, *substitution)?;
 
             // A recursive reference widens only that component, not its siblings.
             if !visiting.insert(*definition) {
@@ -260,7 +267,6 @@ fn value_paths<C: CheckerRequestContext + ?Sized>(
             }
 
             if let Some(element) = buffer_element {
-
                 // Inline pointer fields cover backing with no embedded references.
                 // Reference-bearing or opaque elements still require the retained-loan bound.
                 let element = paths(request, element, visiting, complete_reference_types)?;
@@ -278,23 +284,16 @@ fn value_paths<C: CheckerRequestContext + ?Sized>(
             let members: Vec<_> = match representation.value().storage() {
                 DeclaredStorageShape::Structure(members) => members
                     .iter()
-                    .map(|member| {
-                        (
-                            member.field().map(StorageProjection::ProductField),
-                            member.ty(),
-                        )
-                    })
+                    .map(|member| (member.field().map(StorageProjection::ProductField), member.ty()))
                     .collect(),
                 DeclaredStorageShape::Union(variants) => variants
                     .iter()
                     .flat_map(|variant| {
                         variant.members().iter().map(move |member| {
                             (
-                                member.field().map(|field| {
-                                    StorageProjection::ActiveUnionPayloadField {
-                                        variant: variant.variant(),
-                                        field,
-                                    }
+                                member.field().map(|field| StorageProjection::ActiveUnionPayloadField {
+                                    variant: variant.variant(),
+                                    field,
                                 }),
                                 member.ty(),
                             )
@@ -310,8 +309,7 @@ fn value_paths<C: CheckerRequestContext + ?Sized>(
                     return Ok(Shape::unknown(ty));
                 };
 
-                let checked =
-                    crate::constant::checked_substituted_type(request, template, *substitution)?;
+                let checked = crate::constant::checked_substituted_type(request, template, *substitution)?;
 
                 let Some(ty) = *checked.value() else {
                     visiting.remove(definition);
@@ -338,9 +336,7 @@ fn value_paths<C: CheckerRequestContext + ?Sized>(
             fields.extend(elements.iter().enumerate().map(|(index, ty)| {
                 (
                     StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(
-                        index
-                            .try_into()
-                            .expect("tuple ordinal fits its checked type"),
+                        index.try_into().expect("tuple ordinal fits its checked type"),
                     )),
                     *ty,
                 )
@@ -355,23 +351,19 @@ fn value_paths<C: CheckerRequestContext + ?Sized>(
     let mut references = Vec::new();
     let mut whole_sources = Vec::new();
 
-    if definition.is_some() && let Some(carriers) = &mut inline_carriers {
+    if definition.is_some()
+        && let Some(carriers) = &mut inline_carriers
+    {
         carriers.insert(ty);
     }
 
-    if matches!(definition, Some(NamedTypeSymbolId::Struct(_)))
-        && fields.is_empty()
-    {
+    if matches!(definition, Some(NamedTypeSymbolId::Struct(_))) && fields.is_empty() {
         result.push((Vec::new(), Observation::Marker(ty)));
     }
 
     if matches!(
         data,
-        TypeData::Nullable(_)
-            | TypeData::Named {
-                definition: NamedTypeSymbolId::Union(_),
-                ..
-            }
+        TypeData::Nullable(_) | TypeData::Named { definition: NamedTypeSymbolId::Union(_), .. }
     ) {
         result.push((Vec::new(), Observation::Discriminant));
     }
@@ -382,13 +374,19 @@ fn value_paths<C: CheckerRequestContext + ?Sized>(
     for (field, ty) in fields {
         let shape = paths(request, ty, visiting, complete_reference_types)?;
 
-        references.extend(shape.references.iter().map(|(path, ty)| {
-            (std::iter::once(field).chain(path.iter().copied()).collect(), *ty)
-        }));
+        references.extend(
+            shape
+                .references
+                .iter()
+                .map(|(path, ty)| (std::iter::once(field).chain(path.iter().copied()).collect(), *ty)),
+        );
 
-        whole_sources.extend(shape.whole_sources.iter().map(|(path, ty)| {
-            (std::iter::once(field).chain(path.iter().copied()).collect(), *ty)
-        }));
+        whole_sources.extend(
+            shape
+                .whole_sources
+                .iter()
+                .map(|(path, ty)| (std::iter::once(field).chain(path.iter().copied()).collect(), *ty)),
+        );
 
         complete_value &= shape.complete_value;
 
@@ -398,13 +396,14 @@ fn value_paths<C: CheckerRequestContext + ?Sized>(
         match (&mut inline_carriers, shape.inline_carriers) {
             (Some(markers), Some(field_markers)) => markers.extend(field_markers),
             (_, None) => inline_carriers = None,
-            (None, Some(_)) => {},
+            (None, Some(_)) => {}
         }
 
         result.extend(
-            shape.observations.into_iter().map(|(path, descriptor)| {
-                (std::iter::once(field).chain(path).collect(), descriptor)
-            }),
+            shape
+                .observations
+                .into_iter()
+                .map(|(path, descriptor)| (std::iter::once(field).chain(path).collect(), descriptor)),
         );
     }
 
@@ -412,8 +411,11 @@ fn value_paths<C: CheckerRequestContext + ?Sized>(
         visiting.remove(&definition);
     }
 
-    if inline_only && !result.iter().any(|(path, observation)| path.is_empty()
-        && matches!(observation, Observation::Value | Observation::Marker(_))) {
+    if inline_only
+        && !result.iter().any(|(path, observation)| {
+            path.is_empty() && matches!(observation, Observation::Value | Observation::Marker(_))
+        })
+    {
         result.push((Vec::new(), Observation::Value));
     }
 
@@ -437,9 +439,18 @@ fn array_shape<C: CheckerRequestContext + ?Sized>(
 ) -> Shape {
     let mut shape = Shape::unknown(ty);
 
-    shape.whole_sources = element.whole_sources.iter().map(|(path, ty)| {
-        (std::iter::once(StorageProjection::AnyElement).chain(path.iter().copied()).collect(), *ty)
-    }).collect();
+    shape.whole_sources = element
+        .whole_sources
+        .iter()
+        .map(|(path, ty)| {
+            (
+                std::iter::once(StorageProjection::AnyElement)
+                    .chain(path.iter().copied())
+                    .collect(),
+                *ty,
+            )
+        })
+        .collect();
 
     // Element shape proves this without enumerating the array extent.
     shape.complete_references = element.is_reference_free();
@@ -450,18 +461,31 @@ fn array_shape<C: CheckerRequestContext + ?Sized>(
     if shape.inline_only {
         shape.observations.push((Vec::new(), Observation::Value));
     } else if let Some(length) = crate::constant::known_array_length(request.semantic_values(), ty)
-        && length.checked_mul(element.observations.len().max(element.references.len())).is_some_and(|work| work <= crate::ExecutionCondition::WORK_LIMIT)
+        && length
+            .checked_mul(element.observations.len().max(element.references.len()))
+            .is_some_and(|work| work <= crate::ExecutionCondition::WORK_LIMIT)
     {
         for index in 0..length {
-            let index = bray_symbols::SymbolOrdinal::new(u32::try_from(index)
-                .expect("bounded array observation index fits an ordinal"));
+            let index = bray_symbols::SymbolOrdinal::new(
+                u32::try_from(index).expect("bounded array observation index fits an ordinal"),
+            );
 
             shape.observations.extend(element.observations.iter().map(|(path, kind)| {
-                (std::iter::once(StorageProjection::ElementFromStart(index)).chain(path.iter().copied()).collect(), *kind)
+                (
+                    std::iter::once(StorageProjection::ElementFromStart(index))
+                        .chain(path.iter().copied())
+                        .collect(),
+                    *kind,
+                )
             }));
 
             shape.references.extend(element.references.iter().map(|(path, ty)| {
-                (std::iter::once(StorageProjection::ElementFromStart(index)).chain(path.iter().copied()).collect(), *ty)
+                (
+                    std::iter::once(StorageProjection::ElementFromStart(index))
+                        .chain(path.iter().copied())
+                        .collect(),
+                    *ty,
+                )
             }));
         }
     }

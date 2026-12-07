@@ -1,11 +1,6 @@
-use bray_bound_tree::{
-    BoundExpressionId, BoundStructuredExpression, BoundStructuredExpressionKind,
-};
+use bray_bound_tree::{BoundExpressionId, BoundStructuredExpression, BoundStructuredExpressionKind};
 use bray_compiler_known::RepresentationRole;
-use bray_ir::{
-    MirBinaryOperator, MirBlockId, MirOperand, MirOperationKind, MirPlace, MirSourceAnchor,
-    MirStoreKind,
-};
+use bray_ir::{MirBinaryOperator, MirBlockId, MirOperand, MirOperationKind, MirPlace, MirSourceAnchor, MirStoreKind};
 
 use crate::lowering::LoweringError;
 use crate::lowering::block::LoweredExpression;
@@ -58,11 +53,7 @@ impl Lowerer<'_> {
 
         let lowered = lowered?;
 
-        Ok(LoweredExpression {
-            block: lowered.block,
-            value: None,
-            source,
-        })
+        Ok(LoweredExpression { block: lowered.block, value: None, source })
     }
 
     pub(in crate::lowering::expression) fn lower_generator_fold(
@@ -82,8 +73,7 @@ impl Lowerer<'_> {
             return Ok(lowered);
         };
 
-        let ordinal =
-            usize::from(expression.kind() == BoundStructuredExpressionKind::BooleanAnyFold);
+        let ordinal = usize::from(expression.kind() == BoundStructuredExpressionKind::BooleanAnyFold);
 
         let place = self
             .generator_observations

@@ -2,9 +2,9 @@ use bray_binder::BindingQueryContext;
 use std::collections::BTreeMap;
 
 use bray_bound_tree::{
-    BoundAssignmentExpression, BoundAssignmentOperator, BoundExpressionId, BoundReferenceTarget,
-    CheckedTemplateNodeId, CheckedTemplateOperation, OperatorTarget, SelectedOperation,
-    SemanticSelection, StorageBinding, StorageBindingTarget, StorageIdentityId,
+    BoundAssignmentExpression, BoundAssignmentOperator, BoundExpressionId, BoundReferenceTarget, CheckedTemplateNodeId,
+    CheckedTemplateOperation, OperatorTarget, SelectedOperation, SemanticSelection, StorageBinding,
+    StorageBindingTarget, StorageIdentityId,
 };
 use bray_symbols::TypeId;
 
@@ -24,15 +24,11 @@ pub(super) struct StateUpdates {
 
 impl SourceTemplateBuilder<'_, '_, '_> {
     pub(super) fn materialize(&mut self, value: CheckedTemplateNodeId) -> CheckedTemplateNodeId {
-        let ty =
-            self.nodes[usize::try_from(value.raw()).expect("checked initializer fits host")].ty();
+        let ty = self.nodes[usize::try_from(value.raw()).expect("checked initializer fits host")].ty();
 
-        let id = bray_bound_tree::CheckedTemplateTemporaryId::new(super::build::index(
-            self.temporaries.len(),
-        ));
+        let id = bray_bound_tree::CheckedTemplateTemporaryId::new(super::build::index(self.temporaries.len()));
 
-        self.temporaries
-            .push(bray_bound_tree::CheckedTemplateTemporary::new(value, ty));
+        self.temporaries.push(bray_bound_tree::CheckedTemplateTemporary::new(value, ty));
 
         self.push_node(CheckedTemplateOperation::Temporary(id), ty)
     }
@@ -56,10 +52,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         Ok((base, component))
     }
 
-    pub(super) fn reference_value(
-        &mut self,
-        target: BoundReferenceTarget,
-    ) -> Option<CheckedTemplateNodeId> {
+    pub(super) fn reference_value(&mut self, target: BoundReferenceTarget) -> Option<CheckedTemplateNodeId> {
         let current = StorageBindingTarget::from_reference_target(target)
             .and_then(|target| self.storage.binding(target))
             .and_then(|binding| match binding {
@@ -70,14 +63,10 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         current.or_else(|| self.bindings.get(&target).copied())
     }
 
-    pub(super) fn state_root(
-        &mut self,
-        root: StorageIdentityId,
-    ) -> Result<CheckedTemplateNodeId, FactQueryError> {
+    pub(super) fn state_root(&mut self, root: StorageIdentityId) -> Result<CheckedTemplateNodeId, FactQueryError> {
         if let Some(value) = self.current_state(root) {
             if matches!(
-                self.nodes[usize::try_from(value.raw()).expect("checked state fits host")]
-                    .operation(),
+                self.nodes[usize::try_from(value.raw()).expect("checked state fits host")].operation(),
                 CheckedTemplateOperation::Input(_)
             ) {
                 let value = self.materialize(value);
@@ -104,23 +93,17 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                     .get(&reference)
                     .expect("checked value state retains its formal input");
 
-                let ty = self.inputs
-                    [usize::try_from(input.raw()).expect("checked input fits host")]
-                .ty();
+                let ty = self.inputs[usize::try_from(input.raw()).expect("checked input fits host")].ty();
 
                 self.push_node(CheckedTemplateOperation::Input(input), ty)
             }
         } else {
-            match self
-                .storage
-                .identity(root)
-                .expect("checked state root exists")
-            {
+            match self.storage.identity(root).expect("checked state root exists") {
                 bray_bound_tree::StorageIdentity::Temporary(expression)
                 | bray_bound_tree::StorageIdentity::Evaluated(expression)
-                | bray_bound_tree::StorageIdentity::Result(
-                    bray_bound_tree::AnyBoundNodeId::Expression(expression),
-                ) => self.place_expression(expression)?,
+                | bray_bound_tree::StorageIdentity::Result(bray_bound_tree::AnyBoundNodeId::Expression(expression)) => {
+                    self.place_expression(expression)?
+                }
                 identity => {
                     panic!("state value is established at its ownership birth: {identity:?}")
                 }
@@ -140,8 +123,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         projections: &[bray_bound_tree::StorageProjection],
     ) -> Result<CheckedTemplateNodeId, FactQueryError> {
         for projection in projections {
-            let ty =
-                self.nodes[usize::try_from(value.raw()).expect("checked owner fits host")].ty();
+            let ty = self.nodes[usize::try_from(value.raw()).expect("checked owner fits host")].ty();
 
             let projected = bray_checker::projected_storage_type(self.checker, ty, *projection)?;
 
@@ -162,11 +144,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         Ok(value)
     }
 
-    pub(super) fn introduce_state(
-        &mut self,
-        root: StorageIdentityId,
-        value: CheckedTemplateNodeId,
-    ) {
+    pub(super) fn introduce_state(&mut self, root: StorageIdentityId, value: CheckedTemplateNodeId) {
         assert!(
             self.state_values.insert(root, value).is_none(),
             "source owner has one state birth"
@@ -175,10 +153,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         self.state_changes.push(StateChange::Introduced(root));
     }
 
-    pub(super) fn retained_updates(
-        &self,
-        checkpoint: usize,
-    ) -> BTreeMap<StorageIdentityId, CheckedTemplateNodeId> {
+    pub(super) fn retained_updates(&self, checkpoint: usize) -> BTreeMap<StorageIdentityId, CheckedTemplateNodeId> {
         let introduced = self.state_changes[checkpoint..]
             .iter()
             .filter_map(|change| match change {
@@ -190,9 +165,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         self.state_changes[checkpoint..]
             .iter()
             .filter_map(|change| match change {
-                StateChange::Assigned(root, _) if !introduced.contains(root) => {
-                    Some((*root, self.state_values[root]))
-                }
+                StateChange::Assigned(root, _) if !introduced.contains(root) => Some((*root, self.state_values[root])),
                 _ => None,
             })
             .collect()
@@ -204,8 +177,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             .insert(target, value)
             .expect("a mutable template binding has its entry value");
 
-        self.state_changes
-            .push(StateChange::Assigned(target, previous));
+        self.state_changes.push(StateChange::Assigned(target, previous));
     }
 
     /// Restores the enclosing state and distinguishes surviving owners from branch-local births.
@@ -213,11 +185,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         let mut updates = StateUpdates::default();
 
         while self.state_changes.len() > checkpoint {
-            match self
-                .state_changes
-                .pop()
-                .expect("state checkpoint lies within its change log")
-            {
+            match self.state_changes.pop().expect("state checkpoint lies within its change log") {
                 StateChange::Assigned(root, previous) => {
                     let value = self
                         .state_values
@@ -227,10 +195,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                     updates.outer.entry(root).or_insert(value);
                 }
                 StateChange::Introduced(root) => {
-                    let initial = self
-                        .state_values
-                        .remove(&root)
-                        .expect("introduced owner retains its state");
+                    let initial = self.state_values.remove(&root).expect("introduced owner retains its state");
 
                     let value = updates.outer.remove(&root).unwrap_or(initial);
 
@@ -271,13 +236,9 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                     self.commit_state(root, value);
                 }
             } else {
-                let value = left
-                    .or(right)
-                    .expect("changed owner exists on at least one branch");
+                let value = left.or(right).expect("changed owner exists on at least one branch");
 
-                let ty = self.nodes
-                    [usize::try_from(value.raw()).expect("checked output fits host")]
-                .ty();
+                let ty = self.nodes[usize::try_from(value.raw()).expect("checked output fits host")].ty();
 
                 committed.push((root, ty));
                 outputs.push((left, right));
@@ -378,30 +339,16 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             )
         };
 
-        let target_type = self.nodes
-            [usize::try_from(previous.raw()).expect("checked assignment node fits host")]
-        .ty();
+        let target_type = self.nodes[usize::try_from(previous.raw()).expect("checked assignment node fits host")].ty();
 
-        let value = self.push_node(
-            CheckedTemplateOperation::Convert {
-                value,
-                target: target_type,
-            },
-            target_type,
-        );
+        let value = self.push_node(CheckedTemplateOperation::Convert { value, target: target_type }, target_type);
 
         let current = self.state_values[&target];
 
-        let root_type =
-            self.nodes[usize::try_from(current.raw()).expect("current root fits host")].ty();
+        let root_type = self.nodes[usize::try_from(current.raw()).expect("current root fits host")].ty();
 
         let value = self.push_node(
-            CheckedTemplateOperation::Update {
-                subject: current,
-                base,
-                component,
-                value,
-            },
+            CheckedTemplateOperation::Update { subject: current, base, component, value },
             root_type,
         );
 
@@ -409,9 +356,6 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
         let unit = self.unit_node(ty);
 
-        Ok(CheckedTemplateOperation::Sequence {
-            before: value,
-            value: unit,
-        })
+        Ok(CheckedTemplateOperation::Sequence { before: value, value: unit })
     }
 }

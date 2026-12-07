@@ -18,12 +18,8 @@ pub(crate) fn extended_options() -> CompilationOptions {
         properties.operations(),
     );
 
-    let profile = TargetProfile::try_new(
-        profile.identity().clone(),
-        profile.machine().clone(),
-        extended,
-    )
-    .expect("the optional scalar target must support all advertised representations");
+    let profile = TargetProfile::try_new(profile.identity().clone(), profile.machine().clone(), extended)
+        .expect("the optional scalar target must support all advertised representations");
 
     CompilationOptions::new(
         WorkerBudget::serial(),

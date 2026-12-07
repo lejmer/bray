@@ -30,8 +30,7 @@ mod type_expression;
 mod typed_identifier;
 
 pub use entry::{
-    DeclarationFragmentContext, DeclarationFragmentSyntax, DeclarationFragmentSyntaxResult,
-    SourceUnitSyntaxResult, SyntaxTreeResult, TypeExpressionFragmentSyntaxResult,
-    parse_compilation_unit, parse_declaration_fragment, parse_source_unit,
-    parse_type_expression_fragment,
+    DeclarationFragmentContext, DeclarationFragmentSyntax, DeclarationFragmentSyntaxResult, SourceUnitSyntaxResult,
+    SyntaxTreeResult, TypeExpressionFragmentSyntaxResult, parse_compilation_unit, parse_declaration_fragment,
+    parse_source_unit, parse_type_expression_fragment,
 };

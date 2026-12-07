@@ -154,20 +154,12 @@ impl<Upstream: Hash> Hash for BindingError<Upstream> {
             Self::SemanticValue(error) => error.hash(state),
             Self::Upstream(error) => error.hash(state),
             Self::MissingSyntax { source } => source.hash(state),
-            Self::MissingOwner {
-                source,
-                owner,
-                symbol,
-            } => {
+            Self::MissingOwner { source, owner, symbol } => {
                 source.hash(state);
                 owner.hash(state);
                 symbol.hash(state);
             }
-            Self::MissingModule { source, owner }
-            | Self::InvalidSurfaceName {
-                source,
-                symbol: owner,
-            } => {
+            Self::MissingModule { source, owner } | Self::InvalidSurfaceName { source, symbol: owner } => {
                 source.hash(state);
                 owner.hash(state);
             }
@@ -187,31 +179,18 @@ impl<Upstream: Hash> Hash for BindingError<Upstream> {
                 source.hash(state);
                 owner.hash(state);
             }
-            Self::CallableParameterCountMismatch {
-                source,
-                callable,
-                syntax_count,
-                symbol_count,
-            } => {
+            Self::CallableParameterCountMismatch { source, callable, syntax_count, symbol_count } => {
                 source.hash(state);
                 callable.hash(state);
                 syntax_count.hash(state);
                 symbol_count.hash(state);
             }
-            Self::CallableParameterOwnerMismatch {
-                source,
-                callable,
-                parameter,
-            } => {
+            Self::CallableParameterOwnerMismatch { source, callable, parameter } => {
                 source.hash(state);
                 callable.hash(state);
                 parameter.hash(state);
             }
-            Self::ReceiverParameterOwnerMismatch {
-                source,
-                callable,
-                receiver,
-            } => {
+            Self::ReceiverParameterOwnerMismatch { source, callable, receiver } => {
                 source.hash(state);
                 callable.hash(state);
                 receiver.hash(state);
@@ -235,10 +214,7 @@ impl<Upstream: Hash> Hash for BindingError<Upstream> {
             }
             Self::CallableTypeTemplateExpected(source) => source.hash(state),
             Self::ImportedPackageUnavailable(package) => package.hash(state),
-            Self::ImportedPathUnavailable {
-                package,
-                component_count,
-            } => {
+            Self::ImportedPathUnavailable { package, component_count } => {
                 package.hash(state);
                 component_count.hash(state);
             }
@@ -256,25 +232,15 @@ impl<Upstream: Hash> Hash for BindingError<Upstream> {
     }
 }
 
-fn hash_generic_substitution_error<H: Hasher>(
-    error: bray_symbols::GenericSubstitutionShapeError,
-    state: &mut H,
-) {
+fn hash_generic_substitution_error<H: Hasher>(error: bray_symbols::GenericSubstitutionShapeError, state: &mut H) {
     std::mem::discriminant(&error).hash(state);
 
     match error {
-        bray_symbols::GenericSubstitutionShapeError::ArgumentCountMismatch {
-            parameter_count,
-            argument_count,
-        } => {
+        bray_symbols::GenericSubstitutionShapeError::ArgumentCountMismatch { parameter_count, argument_count } => {
             parameter_count.hash(state);
             argument_count.hash(state);
         }
-        bray_symbols::GenericSubstitutionShapeError::ArgumentKindMismatch {
-            ordinal,
-            expected,
-            actual,
-        } => {
+        bray_symbols::GenericSubstitutionShapeError::ArgumentKindMismatch { ordinal, expected, actual } => {
             ordinal.hash(state);
             expected.hash(state);
             actual.hash(state);
@@ -291,21 +257,9 @@ impl<Upstream> From<BindingQueryError<Upstream>> for BindingError<Upstream> {
             BindingQueryError::Upstream(error) => Self::Upstream(error),
             BindingQueryError::DependencyUnavailable => Self::DependencyUnavailable,
             BindingQueryError::MissingSyntax { source } => Self::MissingSyntax { source },
-            BindingQueryError::MissingOwner {
-                source,
-                owner,
-                symbol,
-            } => Self::MissingOwner {
-                source,
-                owner,
-                symbol,
-            },
-            BindingQueryError::MissingModule { source, owner } => {
-                Self::MissingModule { source, owner }
-            }
-            BindingQueryError::InvalidSurfaceName { source, symbol } => {
-                Self::InvalidSurfaceName { source, symbol }
-            }
+            BindingQueryError::MissingOwner { source, owner, symbol } => Self::MissingOwner { source, owner, symbol },
+            BindingQueryError::MissingModule { source, owner } => Self::MissingModule { source, owner },
+            BindingQueryError::InvalidSurfaceName { source, symbol } => Self::InvalidSurfaceName { source, symbol },
             BindingQueryError::Construction(error) => Self::Construction(error),
             BindingQueryError::Binding(error) => error,
         }
@@ -321,19 +275,9 @@ impl BindingError {
             Self::Upstream(error) => match error {},
             Self::DependencyUnavailable => BindingError::DependencyUnavailable,
             Self::MissingSyntax { source } => BindingError::MissingSyntax { source },
-            Self::MissingOwner {
-                source,
-                owner,
-                symbol,
-            } => BindingError::MissingOwner {
-                source,
-                owner,
-                symbol,
-            },
+            Self::MissingOwner { source, owner, symbol } => BindingError::MissingOwner { source, owner, symbol },
             Self::MissingModule { source, owner } => BindingError::MissingModule { source, owner },
-            Self::InvalidSurfaceName { source, symbol } => {
-                BindingError::InvalidSurfaceName { source, symbol }
-            }
+            Self::InvalidSurfaceName { source, symbol } => BindingError::InvalidSurfaceName { source, symbol },
             Self::IdentityCapacityExceeded => BindingError::IdentityCapacityExceeded,
             Self::RollbackFailed => BindingError::RollbackFailed,
             Self::TransactionContextMismatch => BindingError::TransactionContextMismatch,
@@ -345,48 +289,20 @@ impl BindingError {
                 BindingError::CompilerKnownRepresentationUnavailable(role)
             }
             Self::SymbolRecordUnavailable(symbol) => BindingError::SymbolRecordUnavailable(symbol),
-            Self::ModulePartRecordUnavailable(part) => {
-                BindingError::ModulePartRecordUnavailable(part)
-            }
-            Self::DeclarationRecordUnavailable(declaration) => {
-                BindingError::DeclarationRecordUnavailable(declaration)
-            }
-            Self::ContextualSelfUnavailable(source) => {
-                BindingError::ContextualSelfUnavailable(source)
-            }
+            Self::ModulePartRecordUnavailable(part) => BindingError::ModulePartRecordUnavailable(part),
+            Self::DeclarationRecordUnavailable(declaration) => BindingError::DeclarationRecordUnavailable(declaration),
+            Self::ContextualSelfUnavailable(source) => BindingError::ContextualSelfUnavailable(source),
             Self::UnresolvedTypeTemplate => BindingError::UnresolvedTypeTemplate,
-            Self::InvalidUnitKey { source, owner } => {
-                BindingError::InvalidUnitKey { source, owner }
+            Self::InvalidUnitKey { source, owner } => BindingError::InvalidUnitKey { source, owner },
+            Self::CallableParameterCountMismatch { source, callable, syntax_count, symbol_count } => {
+                BindingError::CallableParameterCountMismatch { source, callable, syntax_count, symbol_count }
             }
-            Self::CallableParameterCountMismatch {
-                source,
-                callable,
-                syntax_count,
-                symbol_count,
-            } => BindingError::CallableParameterCountMismatch {
-                source,
-                callable,
-                syntax_count,
-                symbol_count,
-            },
-            Self::CallableParameterOwnerMismatch {
-                source,
-                callable,
-                parameter,
-            } => BindingError::CallableParameterOwnerMismatch {
-                source,
-                callable,
-                parameter,
-            },
-            Self::ReceiverParameterOwnerMismatch {
-                source,
-                callable,
-                receiver,
-            } => BindingError::ReceiverParameterOwnerMismatch {
-                source,
-                callable,
-                receiver,
-            },
+            Self::CallableParameterOwnerMismatch { source, callable, parameter } => {
+                BindingError::CallableParameterOwnerMismatch { source, callable, parameter }
+            }
+            Self::ReceiverParameterOwnerMismatch { source, callable, receiver } => {
+                BindingError::ReceiverParameterOwnerMismatch { source, callable, receiver }
+            }
             Self::ReceiverContextMismatch {
                 source,
                 callable,
@@ -400,25 +316,13 @@ impl BindingError {
                 mode_present,
                 self_type_present,
             },
-            Self::CallableTypeExpected { source, ty } => {
-                BindingError::CallableTypeExpected { source, ty }
+            Self::CallableTypeExpected { source, ty } => BindingError::CallableTypeExpected { source, ty },
+            Self::CallableTypeTemplateExpected(source) => BindingError::CallableTypeTemplateExpected(source),
+            Self::CompilerKnownHeapStoragePolicyUnavailable => BindingError::CompilerKnownHeapStoragePolicyUnavailable,
+            Self::ImportedPackageUnavailable(package) => BindingError::ImportedPackageUnavailable(package),
+            Self::ImportedPathUnavailable { package, component_count } => {
+                BindingError::ImportedPathUnavailable { package, component_count }
             }
-            Self::CallableTypeTemplateExpected(source) => {
-                BindingError::CallableTypeTemplateExpected(source)
-            }
-            Self::CompilerKnownHeapStoragePolicyUnavailable => {
-                BindingError::CompilerKnownHeapStoragePolicyUnavailable
-            }
-            Self::ImportedPackageUnavailable(package) => {
-                BindingError::ImportedPackageUnavailable(package)
-            }
-            Self::ImportedPathUnavailable {
-                package,
-                component_count,
-            } => BindingError::ImportedPathUnavailable {
-                package,
-                component_count,
-            },
             Self::BoundWalkStopped(root) => BindingError::BoundWalkStopped(root),
             Self::Construction(error) => BindingError::Construction(error),
             Self::CallableSignature(error) => BindingError::CallableSignature(error),
@@ -439,8 +343,7 @@ impl<Upstream> From<BoundUnitConstructionError> for BindingError<Upstream> {
     }
 }
 
-pub(crate) type BindingResult<T, Upstream = std::convert::Infallible> =
-    Result<T, BindingError<Upstream>>;
+pub(crate) type BindingResult<T, Upstream = std::convert::Infallible> = Result<T, BindingError<Upstream>>;
 
 #[cfg(test)]
 mod tests {
@@ -451,26 +354,16 @@ mod tests {
 
     #[test]
     fn detailed_callable_and_import_failures_survive_upstream_widening() {
-        let callable =
-            CallableSymbolId::Function(FunctionSymbolId::from_symbol_id(SymbolId::new(17)));
+        let callable = CallableSymbolId::Function(FunctionSymbolId::from_symbol_id(SymbolId::new(17)));
 
         let source = fixture().key.source().syntax();
 
-        let callable_error = BindingError::CallableParameterCountMismatch {
-            source,
-            callable,
-            syntax_count: 2,
-            symbol_count: 3,
-        };
+        let callable_error =
+            BindingError::CallableParameterCountMismatch { source, callable, syntax_count: 2, symbol_count: 3 };
 
         assert_eq!(
             callable_error.with_upstream::<u8>(),
-            BindingError::CallableParameterCountMismatch {
-                source,
-                callable,
-                syntax_count: 2,
-                symbol_count: 3,
-            },
+            BindingError::CallableParameterCountMismatch { source, callable, syntax_count: 2, symbol_count: 3 },
         );
 
         let package = PackageIdentity::try_new("dependency.package")

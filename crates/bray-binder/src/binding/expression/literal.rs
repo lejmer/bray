@@ -1,6 +1,4 @@
-use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundLiteralExpression, BoundLiteralKind,
-};
+use bray_bound_tree::{BoundExpression, BoundExpressionId, BoundLiteralExpression, BoundLiteralKind};
 use bray_syntax::{LiteralExpressionSyntax, SyntaxKind};
 
 use super::super::BindingResult;
@@ -63,29 +61,14 @@ mod tests {
     #[test]
     fn syntax_literal_tokens_map_to_semantic_literal_categories() {
         let cases = [
-            (
-                SyntaxKind::DecimalIntegerLiteralToken,
-                BoundLiteralKind::Integer,
-            ),
-            (
-                SyntaxKind::BinaryIntegerLiteralToken,
-                BoundLiteralKind::Integer,
-            ),
-            (
-                SyntaxKind::HexadecimalIntegerLiteralToken,
-                BoundLiteralKind::Integer,
-            ),
+            (SyntaxKind::DecimalIntegerLiteralToken, BoundLiteralKind::Integer),
+            (SyntaxKind::BinaryIntegerLiteralToken, BoundLiteralKind::Integer),
+            (SyntaxKind::HexadecimalIntegerLiteralToken, BoundLiteralKind::Integer),
             (SyntaxKind::RealLiteralToken, BoundLiteralKind::Real),
-            (
-                SyntaxKind::ImaginaryLiteralToken,
-                BoundLiteralKind::Imaginary,
-            ),
+            (SyntaxKind::ImaginaryLiteralToken, BoundLiteralKind::Imaginary),
             (SyntaxKind::TrueKeyword, BoundLiteralKind::Boolean),
             (SyntaxKind::FalseKeyword, BoundLiteralKind::Boolean),
-            (
-                SyntaxKind::CharacterLiteralToken,
-                BoundLiteralKind::Character,
-            ),
+            (SyntaxKind::CharacterLiteralToken, BoundLiteralKind::Character),
             (SyntaxKind::StringLiteralToken, BoundLiteralKind::String),
         ];
 

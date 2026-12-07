@@ -2,27 +2,18 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 use bray_base::NonEmptySharedStr;
-use bray_symbols::{
-    NativeSymbolBinding, NativeSymbolContract, NativeSymbolIdentity, NativeSymbolPresence,
-};
+use bray_symbols::{NativeSymbolBinding, NativeSymbolContract, NativeSymbolIdentity, NativeSymbolPresence};
 use object::{
-    ComdatKind, Object, ObjectComdat, ObjectSection, ObjectSymbol, SectionFlags, SectionKind,
-    SymbolKind, SymbolSection,
+    ComdatKind, Object, ObjectComdat, ObjectSection, ObjectSymbol, SectionFlags, SectionKind, SymbolKind, SymbolSection,
 };
 
-use crate::{
-    NativeComdatSelection, NativeDefinition, NativeDefinitionSelection, NativeRoot,
-    NativeUnitSummary,
-};
+use crate::{NativeComdatSelection, NativeDefinition, NativeDefinitionSelection, NativeRoot, NativeUnitSummary};
 
 /// Decodes one COFF deferred fallback-provider option.
 pub fn alternate_name(option: &str) -> Option<(NonEmptySharedStr, NonEmptySharedStr)> {
     let (name, implementation) = option.strip_prefix("/alternatename:")?.split_once('=')?;
 
-    Some((
-        NonEmptySharedStr::try_new(name)?,
-        NonEmptySharedStr::try_new(implementation)?,
-    ))
+    Some((NonEmptySharedStr::try_new(name)?, NonEmptySharedStr::try_new(implementation)?))
 }
 
 fn add_fallback_definitions(
@@ -36,9 +27,7 @@ fn add_fallback_definitions(
             std::collections::btree_map::Entry::Vacant(entry) => {
                 entry.insert(implementation);
             }
-            std::collections::btree_map::Entry::Occupied(entry)
-                if entry.get() != &implementation =>
-            {
+            std::collections::btree_map::Entry::Occupied(entry) if entry.get() != &implementation => {
                 return false;
             }
             std::collections::btree_map::Entry::Occupied(_) => {}
@@ -46,9 +35,9 @@ fn add_fallback_definitions(
     }
 
     if unique.values().any(|implementation| {
-        !definitions.iter().any(|definition| {
-            definition.symbol().identity().name() == Some(implementation.as_str())
-        })
+        !definitions
+            .iter()
+            .any(|definition| definition.symbol().identity().name() == Some(implementation.as_str()))
     }) {
         // An alternate name may lead outside the unit or through another alias.
         // Preserve every reference when that foreign resolution contract is unknown.
@@ -87,17 +76,11 @@ pub fn scan_object_unit_summary(bytes: &[u8]) -> Result<NativeUnitSummary, objec
     references.retain(|reference| !provided.contains(reference.identity()));
 
     let Some(comdats) = object_comdats(&file) else {
-        return Ok(NativeUnitSummary::opaque_with_providers(
-            provided.iter().cloned(),
-            references,
-        ));
+        return Ok(NativeUnitSummary::opaque_with_providers(provided.iter().cloned(), references));
     };
 
     if file.kind() != object::ObjectKind::Relocatable {
-        return Ok(NativeUnitSummary::opaque_with_providers(
-            provided.iter().cloned(),
-            references,
-        ));
+        return Ok(NativeUnitSummary::opaque_with_providers(provided.iter().cloned(), references));
     }
 
     let mut roots = BTreeSet::new();
@@ -105,30 +88,17 @@ pub fn scan_object_unit_summary(bytes: &[u8]) -> Result<NativeUnitSummary, objec
 
     for section in file.sections() {
         let Ok(name) = section.name() else {
-            return Ok(NativeUnitSummary::opaque_with_providers(
-                provided.iter().cloned(),
-                references,
-            ));
+            return Ok(NativeUnitSummary::opaque_with_providers(provided.iter().cloned(), references));
         };
 
         if name == ".drectve" && file.format() == object::BinaryFormat::Coff {
-            let Some(options) = section
-                .data()
-                .ok()
-                .and_then(|bytes| std::str::from_utf8(bytes).ok())
-            else {
-                return Ok(NativeUnitSummary::opaque_with_providers(
-                    provided.iter().cloned(),
-                    references,
-                ));
+            let Some(options) = section.data().ok().and_then(|bytes| std::str::from_utf8(bytes).ok()) else {
+                return Ok(NativeUnitSummary::opaque_with_providers(provided.iter().cloned(), references));
             };
 
             for option in options.split_whitespace() {
                 let Some(alias) = alternate_name(option) else {
-                    return Ok(NativeUnitSummary::opaque_with_providers(
-                        provided.iter().cloned(),
-                        references,
-                    ));
+                    return Ok(NativeUnitSummary::opaque_with_providers(provided.iter().cloned(), references));
                 };
 
                 aliases.push(alias);
@@ -140,26 +110,19 @@ pub fn scan_object_unit_summary(bytes: &[u8]) -> Result<NativeUnitSummary, objec
         if matches!(section.kind(), SectionKind::Linker)
             || match section.flags() {
                 SectionFlags::Coff { characteristics } => {
-                    characteristics & object::pe::IMAGE_SCN_LNK_COMDAT != 0
-                        && !comdats.contains_key(&section.index())
+                    characteristics & object::pe::IMAGE_SCN_LNK_COMDAT != 0 && !comdats.contains_key(&section.index())
                 }
                 SectionFlags::Elf { sh_flags } => {
-                    sh_flags & u64::from(object::elf::SHF_GROUP) != 0
-                        && !comdats.contains_key(&section.index())
+                    sh_flags & u64::from(object::elf::SHF_GROUP) != 0 && !comdats.contains_key(&section.index())
                 }
                 SectionFlags::MachO { flags } => {
-                    flags
-                        & (object::macho::S_ATTR_NO_DEAD_STRIP | object::macho::S_ATTR_LIVE_SUPPORT)
-                        != 0
+                    flags & (object::macho::S_ATTR_NO_DEAD_STRIP | object::macho::S_ATTR_LIVE_SUPPORT) != 0
                 }
                 SectionFlags::None => false,
                 _ => true,
             }
         {
-            return Ok(NativeUnitSummary::opaque_with_providers(
-                provided.iter().cloned(),
-                references,
-            ));
+            return Ok(NativeUnitSummary::opaque_with_providers(provided.iter().cloned(), references));
         }
 
         let lower = name.to_ascii_lowercase();
@@ -195,30 +158,18 @@ pub fn scan_object_unit_summary(bytes: &[u8]) -> Result<NativeUnitSummary, objec
 
         if symbol.is_weak() && undefined
             || !undefined && matches!(symbol.kind(), SymbolKind::Unknown)
-            || !matches!(
-                symbol.section(),
-                SymbolSection::Undefined | SymbolSection::Section(_)
-            )
+            || !matches!(symbol.section(), SymbolSection::Undefined | SymbolSection::Section(_))
             || matches!(symbol.flags(), object::SymbolFlags::CoffSection { selection, .. } if selection != 0)
         {
-            return Ok(NativeUnitSummary::opaque_with_providers(
-                provided.iter().cloned(),
-                references,
-            ));
+            return Ok(NativeUnitSummary::opaque_with_providers(provided.iter().cloned(), references));
         }
 
         let Ok(name) = symbol.name() else {
-            return Ok(NativeUnitSummary::opaque_with_providers(
-                provided.iter().cloned(),
-                references,
-            ));
+            return Ok(NativeUnitSummary::opaque_with_providers(provided.iter().cloned(), references));
         };
 
         let Some(name) = NonEmptySharedStr::try_new(name) else {
-            return Ok(NativeUnitSummary::opaque_with_providers(
-                provided.iter().cloned(),
-                references,
-            ));
+            return Ok(NativeUnitSummary::opaque_with_providers(provided.iter().cloned(), references));
         };
 
         if !undefined {
@@ -231,10 +182,7 @@ pub fn scan_object_unit_summary(bytes: &[u8]) -> Result<NativeUnitSummary, objec
 
             if matches!(&selection, NativeDefinitionSelection::Comdat { associative_with: Some(parent), .. } if !provided.contains(parent))
             {
-                return Ok(NativeUnitSummary::opaque_with_providers(
-                    provided.iter().cloned(),
-                    references,
-                ));
+                return Ok(NativeUnitSummary::opaque_with_providers(provided.iter().cloned(), references));
             }
 
             let contract = NativeSymbolContract::new(
@@ -252,17 +200,10 @@ pub fn scan_object_unit_summary(bytes: &[u8]) -> Result<NativeUnitSummary, objec
         }
     }
 
-    Ok(summarize_native_unit(
-        definitions,
-        references,
-        roots,
-        aliases,
-    ))
+    Ok(summarize_native_unit(definitions, references, roots, aliases))
 }
 
-fn object_comdats(
-    file: &object::File<'_>,
-) -> Option<HashMap<object::SectionIndex, NativeDefinitionSelection>> {
+fn object_comdats(file: &object::File<'_>) -> Option<HashMap<object::SectionIndex, NativeDefinitionSelection>> {
     let mut sections = HashMap::new();
 
     for comdat in file.comdats() {
@@ -277,10 +218,7 @@ fn object_comdats(
 
         let group = NativeSymbolIdentity::Name(NonEmptySharedStr::try_new(comdat.name().ok()?)?);
 
-        let primary = file
-            .symbol_by_index(comdat.symbol())
-            .ok()?
-            .section_index()?;
+        let primary = file.symbol_by_index(comdat.symbol()).ok()?.section_index()?;
 
         for section in comdat.sections() {
             // Section contracts share the immutable group identity.
@@ -289,8 +227,7 @@ fn object_comdats(
                 NativeDefinitionSelection::Comdat {
                     group: group.clone(),
                     rule,
-                    associative_with: (file.format() == object::BinaryFormat::Coff
-                        && section != primary)
+                    associative_with: (file.format() == object::BinaryFormat::Coff && section != primary)
                         .then(|| group.clone()),
                 },
             );
@@ -318,15 +255,12 @@ pub fn scan_object_archive_summary(bytes: &[u8]) -> Result<NativeUnitSummary, ob
                 continue;
             };
 
-            let thunk = (import.import_type() == object::read::coff::ImportType::Code)
-                .then(|| symbol.to_owned());
+            let thunk = (import.import_type() == object::read::coff::ImportType::Code).then(|| symbol.to_owned());
 
             imports.extend(
                 std::iter::once(format!("__imp_{symbol}"))
                     .chain(thunk)
-                    .filter_map(|name| {
-                        NonEmptySharedStr::try_new(name.as_str()).map(NativeSymbolIdentity::Name)
-                    }),
+                    .filter_map(|name| NonEmptySharedStr::try_new(name.as_str()).map(NativeSymbolIdentity::Name)),
             );
 
             continue;
@@ -350,9 +284,7 @@ pub fn scan_object_archive_summary(bytes: &[u8]) -> Result<NativeUnitSummary, ob
                 .filter(|symbol| symbol.is_global() || symbol.is_weak())
                 .all(|symbol| symbol.name().is_ok_and(|name| !name.is_empty()))
             && file.sections().all(|section| {
-                if file.format() == object::BinaryFormat::Coff
-                    && section.name().ok() == Some(".drectve")
-                {
+                if file.format() == object::BinaryFormat::Coff && section.name().ok() == Some(".drectve") {
                     return lazy_member_directives(&section);
                 }
 
@@ -376,11 +308,7 @@ pub fn scan_object_archive_summary(bytes: &[u8]) -> Result<NativeUnitSummary, ob
 /// Accepts the COFF directives that act only after the linker extracts the member, so
 /// they neither select the member nor add exports beyond its symbol table.
 fn lazy_member_directives(section: &object::Section<'_, '_>) -> bool {
-    let Some(options) = section
-        .data()
-        .ok()
-        .and_then(|bytes| std::str::from_utf8(bytes).ok())
-    else {
+    let Some(options) = section.data().ok().and_then(|bytes| std::str::from_utf8(bytes).ok()) else {
         return false;
     };
 
@@ -399,19 +327,11 @@ fn lazy_member_directives(section: &object::Section<'_, '_>) -> bool {
     })
 }
 
-fn object_symbols(
-    file: &object::File<'_>,
-) -> (
-    BTreeSet<NativeSymbolIdentity>,
-    BTreeSet<NativeSymbolContract>,
-) {
+fn object_symbols(file: &object::File<'_>) -> (BTreeSet<NativeSymbolIdentity>, BTreeSet<NativeSymbolContract>) {
     let mut provided = BTreeSet::new();
     let mut references = BTreeSet::new();
 
-    for symbol in file
-        .symbols()
-        .filter(|symbol| symbol.is_global() || symbol.is_weak())
-    {
+    for symbol in file.symbols().filter(|symbol| symbol.is_global() || symbol.is_weak()) {
         let Some(name) = symbol.name().ok().and_then(NonEmptySharedStr::try_new) else {
             continue;
         };
@@ -520,9 +440,7 @@ pub fn summarize_native_unit(
 #[cfg(test)]
 mod tests {
     use object::write::{Object, StandardSection, Symbol, SymbolSection};
-    use object::{
-        Architecture, BinaryFormat, Endianness, SectionKind, SymbolFlags, SymbolKind, SymbolScope,
-    };
+    use object::{Architecture, BinaryFormat, Endianness, SectionKind, SymbolFlags, SymbolKind, SymbolScope};
 
     use super::{scan_object_archive_summary, scan_object_unit_summary};
     use crate::{NativeComdatSelection, NativeDefinitionSelection, NativeRoot, NativeUnitSummary};
@@ -531,21 +449,18 @@ mod tests {
     fn archive_export_inventory_distinguishes_readable_and_unknown_members() {
         let object = object_fixture(BinaryFormat::Elf, ".text");
 
-        let summary =
-            scan_object_archive_summary(&archive(&object)).expect("native archive inventory");
+        let summary = scan_object_archive_summary(&archive(&object)).expect("native archive inventory");
 
         assert!(
             matches!(summary, NativeUnitSummary::LazyArchive { provided, references, members, .. }
             if provided.len() == 1 && references.len() == 1 && members.len() == 1)
         );
 
-        let summary = scan_object_archive_summary(&archive(b"unsupported member"))
-            .expect("opaque archive inventory");
+        let summary = scan_object_archive_summary(&archive(b"unsupported member")).expect("opaque archive inventory");
 
         assert!(matches!(summary, NativeUnitSummary::Opaque { .. }));
 
-        let mut uncertain =
-            Object::new(BinaryFormat::Elf, Architecture::X86_64, Endianness::Little);
+        let mut uncertain = Object::new(BinaryFormat::Elf, Architecture::X86_64, Endianness::Little);
 
         for (name, section, weak) in [
             (b"absolute".as_slice(), SymbolSection::Absolute, false),
@@ -588,11 +503,7 @@ mod tests {
 
         let names = b"WakeByAddressAll\0kernel32.dll\0";
 
-        import.extend_from_slice(
-            &u32::try_from(names.len())
-                .expect("short import size")
-                .to_le_bytes(),
-        );
+        import.extend_from_slice(&u32::try_from(names.len()).expect("short import size").to_le_bytes());
 
         import.extend_from_slice(&0_u16.to_le_bytes());
 
@@ -600,16 +511,9 @@ mod tests {
         import.extend_from_slice(&(1_u16 << 2).to_le_bytes());
         import.extend_from_slice(names);
 
-        let summary =
-            scan_object_archive_summary(&archive(&import)).expect("import archive inventory");
+        let summary = scan_object_archive_summary(&archive(&import)).expect("import archive inventory");
 
-        let NativeUnitSummary::LazyArchive {
-            members,
-            imports,
-            provided,
-            references,
-        } = &summary
-        else {
+        let NativeUnitSummary::LazyArchive { members, imports, provided, references } = &summary else {
             panic!("an import archive must be lazy, found {summary:?}");
         };
 
@@ -683,20 +587,16 @@ mod tests {
         ] {
             let bytes = object_fixture(format, section);
 
-            let summary = scan_object_unit_summary(&bytes)
-                .expect("fixture object unit must have a native summary");
+            let summary = scan_object_unit_summary(&bytes).expect("fixture object unit must have a native summary");
 
-            assert!(
-                matches!(summary, NativeUnitSummary::Exact { definitions, references, roots }
+            assert!(matches!(summary, NativeUnitSummary::Exact { definitions, references, roots }
                 if definitions.len() == 1 && references.len() == 1
-                && roots.as_ref() == [NativeRoot::Initialization])
-            );
+                && roots.as_ref() == [NativeRoot::Initialization]));
         }
 
         let opaque = object_fixture(BinaryFormat::Coff, ".drectve");
 
-        let summary = scan_object_unit_summary(&opaque)
-            .expect("fixture object unit must have a native summary");
+        let summary = scan_object_unit_summary(&opaque).expect("fixture object unit must have a native summary");
 
         assert!(matches!(summary, NativeUnitSummary::Opaque { .. }));
         assert_eq!(summary.references().len(), 1);
@@ -705,9 +605,8 @@ mod tests {
 
     #[test]
     fn archive_symbols_keep_only_external_dependencies_and_optional_presence() {
-        let references = super::scan_symbol_references(
-            "one.o:\nlocal U\nrequired U\noptional w\ntwo.o:\nlocal T 0 4\n",
-        );
+        let references =
+            super::scan_symbol_references("one.o:\nlocal U\nrequired U\noptional w\ntwo.o:\nlocal T 0 4\n");
 
         assert_eq!(references.len(), 2);
 
@@ -730,22 +629,12 @@ mod tests {
     fn object_comdat_rules_and_associated_definitions_use_the_shared_selection_contract() {
         for (kind, rule) in [
             (object::ComdatKind::Any, NativeComdatSelection::Any),
-            (
-                object::ComdatKind::SameSize,
-                NativeComdatSelection::SameSize,
-            ),
-            (
-                object::ComdatKind::ExactMatch,
-                NativeComdatSelection::ExactMatch,
-            ),
+            (object::ComdatKind::SameSize, NativeComdatSelection::SameSize),
+            (object::ComdatKind::ExactMatch, NativeComdatSelection::ExactMatch),
             (object::ComdatKind::Largest, NativeComdatSelection::Largest),
-            (
-                object::ComdatKind::NoDuplicates,
-                NativeComdatSelection::NoDuplicates,
-            ),
+            (object::ComdatKind::NoDuplicates, NativeComdatSelection::NoDuplicates),
         ] {
-            let mut object =
-                Object::new(BinaryFormat::Coff, Architecture::X86_64, Endianness::Little);
+            let mut object = Object::new(BinaryFormat::Coff, Architecture::X86_64, Endianness::Little);
 
             let text = object.section_id(StandardSection::Text);
 
@@ -779,21 +668,12 @@ mod tests {
                 flags: SymbolFlags::None,
             });
 
-            object.add_comdat(object::write::Comdat {
-                kind,
-                symbol: entry,
-                sections: vec![text, data],
-            });
+            object.add_comdat(object::write::Comdat { kind, symbol: entry, sections: vec![text, data] });
 
-            let summary = scan_object_unit_summary(
-                &object.write().expect("fixture contents must be written"),
-            )
-            .expect("fixture object unit must have a native summary");
+            let summary = scan_object_unit_summary(&object.write().expect("fixture contents must be written"))
+                .expect("fixture object unit must have a native summary");
 
-            let NativeUnitSummary::Exact {
-                definitions, roots, ..
-            } = summary
-            else {
+            let NativeUnitSummary::Exact { definitions, roots, .. } = summary else {
                 panic!("supported object COMDAT must be exact")
             };
 
@@ -801,11 +681,7 @@ mod tests {
             assert_eq!(definitions.len(), 2);
 
             for definition in definitions.iter() {
-                let NativeDefinitionSelection::Comdat {
-                    rule: actual,
-                    associative_with,
-                    ..
-                } = definition.selection()
+                let NativeDefinitionSelection::Comdat { rule: actual, associative_with, .. } = definition.selection()
                 else {
                     panic!("COMDAT selection must survive object inspection")
                 };
@@ -814,8 +690,7 @@ mod tests {
 
                 assert_eq!(
                     associative_with.as_ref().and_then(|symbol| symbol.name()),
-                    (definition.symbol().identity().name() == Some("associated"))
-                        .then_some("entry")
+                    (definition.symbol().identity().name() == Some("associated")).then_some("entry")
                 );
             }
         }
@@ -840,15 +715,10 @@ mod tests {
                 flags: SymbolFlags::None,
             });
 
-            let summary = scan_object_unit_summary(
-                &object.write().expect("fixture contents must be written"),
-            )
-            .expect("fixture object unit must have a native summary");
+            let summary = scan_object_unit_summary(&object.write().expect("fixture contents must be written"))
+                .expect("fixture object unit must have a native summary");
 
-            let NativeUnitSummary::Exact {
-                definitions, roots, ..
-            } = summary
-            else {
+            let NativeUnitSummary::Exact { definitions, roots, .. } = summary else {
                 panic!("ordinary TLS storage must be exact")
             };
 
@@ -910,15 +780,10 @@ mod tests {
             flags: SymbolFlags::None,
         });
 
-        let lifecycle = object.add_section(
-            Vec::new(),
-            lifecycle_section.as_bytes().to_vec(),
-            SectionKind::Data,
-        );
+        let lifecycle = object.add_section(Vec::new(), lifecycle_section.as_bytes().to_vec(), SectionKind::Data);
 
         object.append_section_data(lifecycle, &[0; 8], 8);
 
         object.write().expect("fixture contents must be written")
     }
 }
-

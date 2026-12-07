@@ -1,19 +1,15 @@
 use std::sync::Arc;
 
 use bray_compiler_known::CompilerKnownDeclarationKey;
-use bray_package_interface::{
-    InterfaceConstantValueKind, InterfaceSymbolReference, encode_package_interface,
-};
+use bray_package_interface::{InterfaceConstantValueKind, InterfaceSymbolReference, encode_package_interface};
 use bray_symbols::{
-    ExternalSymbolKey, IntegerConstant, ModulePathKey, PackageIdentity, ProductKind, SymbolKey,
-    SymbolKind, SymbolName,
+    ExternalSymbolKey, IntegerConstant, ModulePathKey, PackageIdentity, ProductKind, SymbolKey, SymbolKind, SymbolName,
 };
 
 use crate::{Compilation, CompilationProfileConfiguration, CompilationProfileMode, WorkerBudget};
 
 use super::fixtures::{
-    DISABLED_TARGET_GATED_MODULE, compilation, compilation_from_sources,
-    compilation_from_sources_for_product,
+    DISABLED_TARGET_GATED_MODULE, compilation, compilation_from_sources, compilation_from_sources_for_product,
     compilation_from_sources_for_product_with_platform_services_and_worker_budget, export,
 };
 
@@ -141,13 +137,7 @@ fn module_only_library_exports_are_cached_on_demand() {
         "#,
     );
 
-    assert!(
-        compilation
-            .state
-            .package_interface_export_bundle
-            .get()
-            .is_none()
-    );
+    assert!(compilation.state.package_interface_export_bundle.get().is_none());
 
     let first = export(&compilation);
     let second = export(&compilation);
@@ -155,13 +145,7 @@ fn module_only_library_exports_are_cached_on_demand() {
     assert!(std::ptr::eq(first, second));
     assert_eq!(first.surface().symbols().symbols().len(), 2);
 
-    assert!(
-        compilation
-            .state
-            .package_interface_export_bundle
-            .get()
-            .is_some()
-    );
+    assert!(compilation.state.package_interface_export_bundle.get().is_some());
 }
 
 #[test]
@@ -188,45 +172,31 @@ fn library_interfaces_exclude_test_only_block_module_suffixes() {
     let bundle = export(&compilation);
 
     let package = ExternalSymbolKey::package(
-        PackageIdentity::try_new("example.package")
-            .unwrap_or_else(|| panic!("test package identity must be valid")),
+        PackageIdentity::try_new("example.package").unwrap_or_else(|| panic!("test package identity must be valid")),
     );
 
     let production_module = ExternalSymbolKey::module(
         package.clone(),
-        ModulePathKey::try_new(["net"])
-            .unwrap_or_else(|| panic!("production module path must be valid")),
+        ModulePathKey::try_new(["net"]).unwrap_or_else(|| panic!("production module path must be valid")),
     )
     .unwrap_or_else(|| panic!("production module key must be valid"));
 
     let production_function = ExternalSymbolKey::named(
         production_module,
         SymbolKind::Function,
-        SymbolName::try_new("parse_packet")
-            .unwrap_or_else(|| panic!("production function name must be valid")),
+        SymbolName::try_new("parse_packet").unwrap_or_else(|| panic!("production function name must be valid")),
     )
     .unwrap_or_else(|| panic!("production function key must be valid"));
 
     let test_module = ExternalSymbolKey::module(
         package,
-        ModulePathKey::try_new(["net", "tests"])
-            .unwrap_or_else(|| panic!("test module path must be valid")),
+        ModulePathKey::try_new(["net", "tests"]).unwrap_or_else(|| panic!("test module path must be valid")),
     )
     .unwrap_or_else(|| panic!("test module key must be valid"));
 
-    assert!(
-        bundle
-            .surface()
-            .symbol_by_external_key(&production_function)
-            .is_some()
-    );
+    assert!(bundle.surface().symbol_by_external_key(&production_function).is_some());
 
-    assert!(
-        bundle
-            .surface()
-            .symbol_by_external_key(&test_module)
-            .is_none()
-    );
+    assert!(bundle.surface().symbol_by_external_key(&test_module).is_none());
 }
 
 #[test]
@@ -249,11 +219,8 @@ fn internal_owner_chains_retain_identity_and_declared_visibility() {
     let surface = bundle.surface();
     let package = ExternalSymbolKey::package(surface.symbols().package().clone());
 
-    let module = ExternalSymbolKey::module(
-        package,
-        ModulePathKey::try_new(["app"]).expect("valid app module path"),
-    )
-    .expect("module belongs to the fixture package");
+    let module = ExternalSymbolKey::module(package, ModulePathKey::try_new(["app"]).expect("valid app module path"))
+        .expect("module belongs to the fixture package");
 
     let hidden = ExternalSymbolKey::named(
         module.clone(),
@@ -273,17 +240,15 @@ fn internal_owner_chains_retain_identity_and_declared_visibility() {
     let hidden = surface.symbol_by_external_key(&hidden).expect("retained internal struct");
     let method = surface.symbol_by_external_key(&method).expect("retained internal method");
 
-    assert_eq!(surface.symbols().symbol(method).and_then(|symbol| symbol.container()), Some(hidden));
-
-    assert!(
-        surface
-            .exports()
-            .iter()
-            .any(|edge| edge.owner() == module
-                && edge.name().as_str() == "Hidden"
-                && edge.target() == &InterfaceSymbolReference::Local(hidden)
-                && edge.visibility() == bray_symbols::MemberVisibility::Internal)
+    assert_eq!(
+        surface.symbols().symbol(method).and_then(|symbol| symbol.container()),
+        Some(hidden)
     );
+
+    assert!(surface.exports().iter().any(|edge| edge.owner() == module
+        && edge.name().as_str() == "Hidden"
+        && edge.target() == &InterfaceSymbolReference::Local(hidden)
+        && edge.visibility() == bray_symbols::MemberVisibility::Internal));
 }
 
 #[test]
@@ -317,20 +282,14 @@ fn public_module_re_exports_enter_the_interface_lookup_surface() {
     });
 
     let [edge] = surface.exports() else {
-        panic!(
-            "expected one module re-export: {:?}",
-            surface.exports()
-        );
+        panic!("expected one module re-export: {:?}", surface.exports());
     };
 
     assert_eq!(edge.owner(), owner);
     assert_eq!(edge.target(), &InterfaceSymbolReference::Local(target));
     assert_eq!(edge.name().as_str(), "a");
 
-    assert_eq!(
-        edge.kind(),
-        bray_package_interface::ExportedLookupKind::ReExport
-    );
+    assert_eq!(edge.kind(), bray_package_interface::ExportedLookupKind::ReExport);
 }
 
 #[test]
@@ -390,8 +349,8 @@ fn parallel_interface_discovery_preserves_encoded_identity() {
 
     let serial = compilation_from_sources_with_worker_budget(sources, WorkerBudget::serial());
 
-    let parallel_budget = WorkerBudget::new(4)
-        .unwrap_or_else(|error| panic!("parallel worker budget must be valid: {error:?}"));
+    let parallel_budget =
+        WorkerBudget::new(4).unwrap_or_else(|error| panic!("parallel worker budget must be valid: {error:?}"));
 
     let parallel = profiled_compilation_from_sources_with_worker_budget(sources, parallel_budget);
 
@@ -410,9 +369,7 @@ fn parallel_interface_discovery_preserves_encoded_identity() {
             // Hold the first fragment span open until another scheduled worker enters one.
             let (arrivals, ready) = &rendezvous;
 
-            let mut arrivals = arrivals
-                .lock()
-                .expect("fragment rendezvous must remain available");
+            let mut arrivals = arrivals.lock().expect("fragment rendezvous must remain available");
 
             if *arrivals >= 2 {
                 return;
@@ -425,10 +382,7 @@ fn parallel_interface_discovery_preserves_encoded_identity() {
                 .wait_timeout_while(arrivals, Duration::from_secs(10), |arrivals| *arrivals < 2)
                 .expect("fragment rendezvous must remain available");
 
-            assert_eq!(
-                *arrivals, 2,
-                "two fragment workers must reach the rendezvous"
-            );
+            assert_eq!(*arrivals, 2, "two fragment workers must reach the rendezvous");
         });
 
     let serial_artifact = encode_package_interface(export(&serial))
@@ -437,10 +391,7 @@ fn parallel_interface_discovery_preserves_encoded_identity() {
     let parallel_artifact = encode_package_interface(export(&parallel))
         .unwrap_or_else(|error| panic!("parallel interface must encode: {error:?}"));
 
-    assert_eq!(
-        serial_artifact.shared_bytes(),
-        parallel_artifact.shared_bytes()
-    );
+    assert_eq!(serial_artifact.shared_bytes(), parallel_artifact.shared_bytes());
 
     let profile = parallel
         .profile_report()
@@ -451,12 +402,7 @@ fn parallel_interface_discovery_preserves_encoded_identity() {
         .operations
         .iter()
         .find(|operation| operation.name == "compiler.interface.fragment")
-        .and_then(|descriptor| {
-            profile
-                .operations
-                .iter()
-                .find(|operation| operation.id == descriptor.id)
-        })
+        .and_then(|descriptor| profile.operations.iter().find(|operation| operation.id == descriptor.id))
         .unwrap_or_else(|| panic!("parallel fragment discovery must be profiled"));
 
     assert!(fragment.maximum_active_workers > 1);
@@ -468,20 +414,19 @@ fn non_library_products_cannot_export_package_interfaces() {
         (ProductKind::Executable, "module app; func main() {}"),
         (ProductKind::Test, "module app; @test func probe() {}"),
     ] {
-        let compilation = compilation_from_sources_for_product(
-            [source],
-            product_kind,
-        );
+        let compilation = compilation_from_sources_for_product([source], product_kind);
 
-        assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
+        assert!(
+            !compilation.check_diagnostics().has_errors(),
+            "{:?}",
+            compilation.check_diagnostics()
+        );
 
         assert_eq!(
             compilation.package_interface_export_bundle(),
-            Some(&Err(
-                super::super::super::PackageInterfaceExportError::InvalidCompilationCause(
-                    crate::PackageInterfaceInvalidCompilationCause::ExportRequestMismatch,
-                )
-            ))
+            Some(&Err(super::super::super::PackageInterfaceExportError::InvalidCompilationCause(
+                crate::PackageInterfaceInvalidCompilationCause::ExportRequestMismatch,
+            )))
         );
     }
 }
@@ -509,8 +454,7 @@ fn target_gated_contributions_do_not_invalidate_package_interface_export() {
     };
 
     let package = ExternalSymbolKey::package(
-        PackageIdentity::try_new("example.package")
-            .unwrap_or_else(|| panic!("test package identity must be valid")),
+        PackageIdentity::try_new("example.package").unwrap_or_else(|| panic!("test package identity must be valid")),
     );
 
     let module = ExternalSymbolKey::module(
@@ -522,8 +466,7 @@ fn target_gated_contributions_do_not_invalidate_package_interface_export() {
     let enabled = ExternalSymbolKey::named(
         module,
         SymbolKind::Function,
-        SymbolName::try_new("enabled")
-            .unwrap_or_else(|| panic!("test function name must be valid")),
+        SymbolName::try_new("enabled").unwrap_or_else(|| panic!("test function name must be valid")),
     )
     .unwrap_or_else(|| panic!("test function key must be valid"));
 
@@ -588,9 +531,7 @@ fn profiled_compilation_from_sources_with_worker_budget<const N: usize>(
         ProductKind::Library,
         std::iter::empty(),
         worker_budget,
-        Some(CompilationProfileConfiguration::new(
-            CompilationProfileMode::Summary,
-        )),
+        Some(CompilationProfileConfiguration::new(CompilationProfileMode::Summary)),
         [],
     )
 }

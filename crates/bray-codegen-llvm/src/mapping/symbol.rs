@@ -1,7 +1,7 @@
 use bray_codegen::{
-    CodegenCallableSignature, CodegenFailure, CodegenIndirectParameterKind, CodegenInstance,
-    CodegenIntegerExtension, CodegenLinkage, CodegenMappings, CodegenParameterMapping,
-    CodegenResultMapping, CodegenSymbolMapping, CodegenTarget, CodegenValueAttribute,
+    CodegenCallableSignature, CodegenFailure, CodegenIndirectParameterKind, CodegenInstance, CodegenIntegerExtension,
+    CodegenLinkage, CodegenMappings, CodegenParameterMapping, CodegenResultMapping, CodegenSymbolMapping,
+    CodegenTarget, CodegenValueAttribute,
 };
 use bray_ir::MirUnitKey;
 use bray_symbols::SymbolKind;
@@ -27,9 +27,7 @@ pub(crate) fn declare_symbols<'context, 'mappings>(
             bray_codegen::CodegenSymbolKey::CleanupStorage(_) => {
                 Some(super::cleanup::descriptor_type(types.context(), target))
             }
-            bray_codegen::CodegenSymbolKey::FrameFactory(_) => {
-                Some(super::frame::factory_type(types.context()))
-            }
+            bray_codegen::CodegenSymbolKey::FrameFactory(_) => Some(super::frame::factory_type(types.context())),
             _ => None,
         };
 
@@ -71,12 +69,7 @@ fn declare_constant<'context>(
 
         global.set_linkage(Linkage::WeakODR);
 
-        crate::comdat::attach_any(
-            module,
-            global,
-            mapping.name().as_str(),
-            target.machine().object_format(),
-        );
+        crate::comdat::attach_any(module, global, mapping.name().as_str(), target.machine().object_format());
     }
 }
 
@@ -140,12 +133,8 @@ pub(crate) fn apply_instance_optimization_attributes(
 
 fn is_static_trait_fulfillment(template: &MirUnitKey) -> bool {
     match template {
-        MirUnitKey::Bound(key) => {
-            key.declared_owner().kind() == SymbolKind::TraitCallableFulfillment
-        }
-        MirUnitKey::ImportedExecutable(key) => {
-            key.owner().kind() == SymbolKind::TraitCallableFulfillment
-        }
+        MirUnitKey::Bound(key) => key.declared_owner().kind() == SymbolKind::TraitCallableFulfillment,
+        MirUnitKey::ImportedExecutable(key) => key.owner().kind() == SymbolKind::TraitCallableFulfillment,
         MirUnitKey::ExecutableHost(_)
         | MirUnitKey::GeneratedLifecycle(_)
         | MirUnitKey::CompilerProvidedCallable(_)
@@ -170,14 +159,12 @@ pub(crate) fn project_fallbacks<'context>(
             continue;
         }
 
-        let function = module
-            .get_function(mapping.name().as_str())
-            .unwrap_or_else(|| {
-                panic!(
-                    "translated fallback {} must have its declared function",
-                    mapping.name().as_str()
-                )
-            });
+        let function = module.get_function(mapping.name().as_str()).unwrap_or_else(|| {
+            panic!(
+                "translated fallback {} must have its declared function",
+                mapping.name().as_str()
+            )
+        });
 
         let implementation = format!("__bray_fallback.{}", mapping.name().as_str());
 
@@ -223,9 +210,7 @@ fn apply_native_attributes(
     types: &LlvmTypeMappings<'_, '_>,
 ) -> Result<(), CodegenFailure> {
     if let bray_codegen::CodegenSymbolKey::Runtime(reference) = mapping.key() {
-        for (location, attribute) in
-            crate::native::runtime_attributes(types.context(), target, reference.role())?
-        {
+        for (location, attribute) in crate::native::runtime_attributes(types.context(), target, reference.role())? {
             function.add_attribute(location, attribute);
         }
 
@@ -243,14 +228,10 @@ fn apply_linkage(
     defines_symbol: bool,
 ) -> Result<(), CodegenFailure> {
     let linkage = match (mapping.linkage(), defines_symbol) {
-        (CodegenLinkage::Weak | CodegenLinkage::Fallback | CodegenLinkage::LinkOnce, false) => {
-            Linkage::External
-        }
+        (CodegenLinkage::Weak | CodegenLinkage::Fallback | CodegenLinkage::LinkOnce, false) => Linkage::External,
         (CodegenLinkage::Private, _) => Linkage::Private,
         (CodegenLinkage::Internal, _) => Linkage::External,
-        (CodegenLinkage::External | CodegenLinkage::Import | CodegenLinkage::Export, _) => {
-            Linkage::External
-        }
+        (CodegenLinkage::External | CodegenLinkage::Import | CodegenLinkage::Export, _) => Linkage::External,
         (CodegenLinkage::Weak | CodegenLinkage::Fallback, true) => Linkage::WeakAny,
         (CodegenLinkage::LinkOnce, true) => Linkage::WeakODR,
         (CodegenLinkage::Common, _) => return Err(CodegenFailure::UnsupportedTarget),
@@ -276,13 +257,8 @@ fn apply_linkage(
         _ => {}
     }
 
-    if matches!(
-        mapping.linkage(),
-        CodegenLinkage::Internal | CodegenLinkage::LinkOnce
-    ) {
-        function
-            .as_global_value()
-            .set_visibility(GlobalVisibility::Hidden);
+    if matches!(mapping.linkage(), CodegenLinkage::Internal | CodegenLinkage::LinkOnce) {
+        function.as_global_value().set_visibility(GlobalVisibility::Hidden);
     }
 
     Ok(())
@@ -298,20 +274,11 @@ fn apply_signature_attributes(
 
     match signature.result() {
         CodegenResultMapping::Void => {}
-        CodegenResultMapping::Direct {
-            extension,
-            attributes,
-            ..
-        } => {
+        CodegenResultMapping::Direct { extension, attributes, .. } => {
             apply_extension(function, AttributeLoc::Return, *extension, types)?;
             apply_value_attributes(function, AttributeLoc::Return, attributes, types)?;
         }
-        CodegenResultMapping::Indirect {
-            pointee,
-            alignment,
-            attributes,
-            ..
-        } => {
+        CodegenResultMapping::Indirect { pointee, alignment, attributes, .. } => {
             apply_type_attribute(function, AttributeLoc::Param(0), "sret", *pointee, types)?;
             apply_alignment(function, AttributeLoc::Param(0), alignment.get(), types)?;
             apply_value_attributes(function, AttributeLoc::Param(0), attributes, types)?;
@@ -325,21 +292,11 @@ fn apply_signature_attributes(
 
         match parameter {
             CodegenParameterMapping::Ignore => continue,
-            CodegenParameterMapping::Direct {
-                extension,
-                attributes,
-                ..
-            } => {
+            CodegenParameterMapping::Direct { extension, attributes, .. } => {
                 apply_extension(function, location, *extension, types)?;
                 apply_value_attributes(function, location, attributes, types)?;
             }
-            CodegenParameterMapping::Indirect {
-                pointee,
-                kind,
-                alignment,
-                attributes,
-                ..
-            } => {
+            CodegenParameterMapping::Indirect { pointee, kind, alignment, attributes, .. } => {
                 if *kind == CodegenIndirectParameterKind::ByValue {
                     apply_type_attribute(function, location, "byval", *pointee, types)?;
                 }
@@ -359,13 +316,7 @@ fn apply_signature_attributes(
 
     if signature.has_panic_report_context() {
         // The caller owns this hidden destination independently of semantic arguments/results.
-        apply_enum_attribute(
-            function,
-            AttributeLoc::Param(parameter_index),
-            "noalias",
-            0,
-            types,
-        )?;
+        apply_enum_attribute(function, AttributeLoc::Param(parameter_index), "noalias", 0, types)?;
     }
 
     Ok(())
@@ -380,20 +331,11 @@ pub(crate) fn apply_signature_call_attributes(
 
     match signature.result() {
         CodegenResultMapping::Void => {}
-        CodegenResultMapping::Direct {
-            extension,
-            attributes,
-            ..
-        } => {
+        CodegenResultMapping::Direct { extension, attributes, .. } => {
             apply_call_extension(call, AttributeLoc::Return, *extension, types)?;
             apply_call_value_attributes(call, AttributeLoc::Return, attributes, types)?;
         }
-        CodegenResultMapping::Indirect {
-            pointee,
-            alignment,
-            attributes,
-            ..
-        } => {
+        CodegenResultMapping::Indirect { pointee, alignment, attributes, .. } => {
             apply_call_type_attribute(call, AttributeLoc::Param(0), "sret", *pointee, types)?;
             apply_call_alignment(call, AttributeLoc::Param(0), alignment.get(), types)?;
             apply_call_value_attributes(call, AttributeLoc::Param(0), attributes, types)?;
@@ -407,21 +349,11 @@ pub(crate) fn apply_signature_call_attributes(
 
         match parameter {
             CodegenParameterMapping::Ignore => continue,
-            CodegenParameterMapping::Direct {
-                extension,
-                attributes,
-                ..
-            } => {
+            CodegenParameterMapping::Direct { extension, attributes, .. } => {
                 apply_call_extension(call, location, *extension, types)?;
                 apply_call_value_attributes(call, location, attributes, types)?;
             }
-            CodegenParameterMapping::Indirect {
-                pointee,
-                kind,
-                alignment,
-                attributes,
-                ..
-            } => {
+            CodegenParameterMapping::Indirect { pointee, kind, alignment, attributes, .. } => {
                 if *kind == CodegenIndirectParameterKind::ByValue {
                     apply_call_type_attribute(call, location, "byval", *pointee, types)?;
                 }
@@ -440,13 +372,7 @@ pub(crate) fn apply_signature_call_attributes(
     }
 
     if signature.has_panic_report_context() {
-        apply_call_enum_attribute(
-            call,
-            AttributeLoc::Param(parameter_index),
-            "noalias",
-            0,
-            types,
-        )?;
+        apply_call_enum_attribute(call, AttributeLoc::Param(parameter_index), "noalias", 0, types)?;
     }
 
     Ok(())
@@ -535,13 +461,7 @@ fn apply_value_attributes(
     types: &LlvmTypeMappings<'_, '_>,
 ) -> Result<(), CodegenFailure> {
     for attribute in attributes {
-        apply_enum_attribute(
-            function,
-            location,
-            value_attribute_name(*attribute),
-            0,
-            types,
-        )?;
+        apply_enum_attribute(function, location, value_attribute_name(*attribute), 0, types)?;
     }
 
     Ok(())
@@ -628,23 +548,22 @@ mod tests {
     use bray_bound_tree::BoundUnitKey;
     use bray_codegen::test_support::codegen_request;
     use bray_codegen::{
-        CodegenCallableSignature, CodegenIndirectParameterKind, CodegenInstance,
-        CodegenIntegerExtension, CodegenLinkage, CodegenMappings, CodegenNativeEntryMapping,
-        CodegenParameterMapping, CodegenResultMapping, CodegenSymbolMapping, CodegenTarget,
-        CodegenTypeKind, CodegenTypeMapping, CodegenValueAttribute, TargetAddressSpaceKind,
+        CodegenCallableSignature, CodegenIndirectParameterKind, CodegenInstance, CodegenIntegerExtension,
+        CodegenLinkage, CodegenMappings, CodegenNativeEntryMapping, CodegenParameterMapping, CodegenResultMapping,
+        CodegenSymbolMapping, CodegenTarget, CodegenTypeKind, CodegenTypeMapping, CodegenValueAttribute,
+        TargetAddressSpaceKind,
     };
     use bray_ir::{
         MirBlockKind, MirExecutableTemplateId, MirFrameDescriptor, MirFrameState, MirFrameStateId,
-        MirImportedExecutableKey, MirSourceAnchor, MirTerminatorKind, MirUnitBuilder, MirUnitId,
-        MirUnitKey, MirUnitKind,
+        MirImportedExecutableKey, MirSourceAnchor, MirTerminatorKind, MirUnitBuilder, MirUnitId, MirUnitKey,
+        MirUnitKind,
     };
     use bray_runtime_interface::{
         BinarySymbolName, ProtectedAsyncFrameId, ProtectedFrameAbiVersions, RuntimeAbiVersion,
     };
     use bray_symbols::testing::{intern_type, source_function_key};
     use bray_symbols::{
-        CallableAbi, SemanticValueStore, SymbolId, SymbolKey, SymbolKind,
-        TraitCallableFulfillmentSymbolId, TypeData,
+        CallableAbi, SemanticValueStore, SymbolId, SymbolKey, SymbolKind, TraitCallableFulfillmentSymbolId, TypeData,
     };
     use bray_target::{NativeTarget, TargetLayoutContract, TargetValueLayout};
     use inkwell::DLLStorageClass;
@@ -653,8 +572,8 @@ mod tests {
     use inkwell::module::Linkage;
 
     use super::{
-        apply_instance_optimization_attributes, apply_linkage, declare_native_entry,
-        declare_symbols, is_static_trait_fulfillment,
+        apply_instance_optimization_attributes, apply_linkage, declare_native_entry, declare_symbols,
+        is_static_trait_fulfillment,
     };
     use crate::machine::LlvmTargetMachine;
     use crate::mapping::LlvmTypeMappings;
@@ -667,8 +586,8 @@ mod tests {
         let module = context.create_module("mapped.runtime");
         let target = CodegenTarget::for_native(NativeTarget::X86_64LinuxGnu);
 
-        let machine = LlvmTargetMachine::create(&target)
-            .expect("fixture `LlvmTargetMachine::create` call must succeed");
+        let machine =
+            LlvmTargetMachine::create(&target).expect("fixture `LlvmTargetMachine::create` call must succeed");
 
         let target_data = machine.target_data();
         let mut types = LlvmTypeMappings::new(&context, request.mappings(), &target, &target_data);
@@ -679,11 +598,8 @@ mod tests {
                 role,
                 RuntimeAbiVersion::new(1, 0),
             )),
-            BinarySymbolName::try_new(
-                role.native_symbol()
-                    .expect("fixture runtime role must have a native symbol"),
-            )
-            .expect("fixture binary symbol name must be valid"),
+            BinarySymbolName::try_new(role.native_symbol().expect("fixture runtime role must have a native symbol"))
+                .expect("fixture binary symbol name must be valid"),
             CodegenLinkage::Import,
             request.mappings().symbols()[0].signature().clone(),
         );
@@ -693,11 +609,7 @@ mod tests {
 
         let zero_extend = inkwell::attributes::Attribute::get_named_enum_kind_id("zeroext");
 
-        assert!(
-            function
-                .get_enum_attribute(AttributeLoc::Return, zero_extend)
-                .is_some()
-        );
+        assert!(function.get_enum_attribute(AttributeLoc::Return, zero_extend).is_some());
 
         module.verify().expect("fixture `verify` call must succeed");
     }
@@ -718,31 +630,18 @@ mod tests {
         let context = Context::create();
         let module = context.create_module("weak");
 
-        let function = module.add_function(
-            weak.name().as_str(),
-            context.void_type().fn_type(&[], false),
-            None,
-        );
+        let function = module.add_function(weak.name().as_str(), context.void_type().fn_type(&[], false), None);
 
-        assert_eq!(
-            apply_linkage(&module, function, &weak, request.target(), true),
-            Ok(())
-        );
+        assert_eq!(apply_linkage(&module, function, &weak, request.target(), true), Ok(()));
 
         assert_eq!(function.get_linkage(), Linkage::WeakAny);
 
-        assert_eq!(
-            function.as_global_value().get_dll_storage_class(),
-            DLLStorageClass::Default
-        );
+        assert_eq!(function.as_global_value().get_dll_storage_class(), DLLStorageClass::Default);
 
         let reference_module = context.create_module("weak-reference");
 
-        let reference = reference_module.add_function(
-            weak.name().as_str(),
-            context.void_type().fn_type(&[], false),
-            None,
-        );
+        let reference =
+            reference_module.add_function(weak.name().as_str(), context.void_type().fn_type(&[], false), None);
 
         assert_eq!(
             apply_linkage(&reference_module, reference, &weak, request.target(), false,),
@@ -770,20 +669,10 @@ mod tests {
         let selection = |target: NativeTarget, defines: bool| {
             let module = context.create_module("internal");
 
-            let function = module.add_function(
-                internal.name().as_str(),
-                context.void_type().fn_type(&[], false),
-                None,
-            );
+            let function = module.add_function(internal.name().as_str(), context.void_type().fn_type(&[], false), None);
 
             assert_eq!(
-                apply_linkage(
-                    &module,
-                    function,
-                    &internal,
-                    &CodegenTarget::for_native(target),
-                    defines,
-                ),
+                apply_linkage(&module, function, &internal, &CodegenTarget::for_native(target), defines,),
                 Ok(())
             );
 
@@ -817,10 +706,7 @@ mod tests {
             CodegenLinkage::LinkOnce,
             mapping.signature().clone(),
         )
-        .with_native_entry(CodegenNativeEntryMapping::new(
-            entry.clone(),
-            CodegenLinkage::Export,
-        ));
+        .with_native_entry(CodegenNativeEntryMapping::new(entry.clone(), CodegenLinkage::Export));
 
         let Ok(machine) = LlvmTargetMachine::create(request.target()) else {
             panic!("test target must construct an LLVM machine");
@@ -830,13 +716,11 @@ mod tests {
         let context = Context::create();
         let module = context.create_module("callback-reference");
 
-        let mut types =
-            LlvmTypeMappings::new(&context, request.mappings(), request.target(), &target_data);
+        let mut types = LlvmTypeMappings::new(&context, request.mappings(), request.target(), &target_data);
 
-        let declaration =
-            declare_native_entry(&module, &callback, request.target(), false, &mut types)
-                .unwrap_or_else(|error| panic!("callback entry must declare: {error:?}"))
-                .unwrap_or_else(|| panic!("callback entry must exist"));
+        let declaration = declare_native_entry(&module, &callback, request.target(), false, &mut types)
+            .unwrap_or_else(|error| panic!("callback entry must declare: {error:?}"))
+            .unwrap_or_else(|| panic!("callback entry must exist"));
 
         assert_eq!(declaration.get_name().to_str(), Ok(entry.as_str()));
         assert_eq!(declaration.get_linkage(), Linkage::External);
@@ -859,16 +743,9 @@ mod tests {
         let context = Context::create();
         let module = context.create_module("coff-fallback");
 
-        let function = module.add_function(
-            fallback.name().as_str(),
-            context.void_type().fn_type(&[], false),
-            None,
-        );
+        let function = module.add_function(fallback.name().as_str(), context.void_type().fn_type(&[], false), None);
 
-        assert_eq!(
-            apply_linkage(&module, function, &fallback, &target, true),
-            Ok(())
-        );
+        assert_eq!(apply_linkage(&module, function, &fallback, &target, true), Ok(()));
 
         assert_eq!(function.get_linkage(), Linkage::WeakAny);
         assert!(!module.print_to_string().to_string().contains("comdat"));
@@ -916,8 +793,7 @@ mod tests {
 
             let target_data = machine.target_data();
 
-            let mut types =
-                LlvmTypeMappings::new(&context, &mappings, request.target(), &target_data);
+            let mut types = LlvmTypeMappings::new(&context, &mappings, request.target(), &target_data);
 
             let function_type = context.void_type().fn_type(&[], false);
             let function = module.add_function(original.name().as_str(), function_type, None);
@@ -926,20 +802,12 @@ mod tests {
             let caller_body = context.append_basic_block(caller, "caller.body");
             let builder = context.create_builder();
 
-            super::apply_linkage(
-                &module,
-                function,
-                &mappings.symbols()[0],
-                request.target(),
-                true,
-            )
-            .expect("fixture `apply_linkage` call must succeed");
+            super::apply_linkage(&module, function, &mappings.symbols()[0], request.target(), true)
+                .expect("fixture `apply_linkage` call must succeed");
 
             builder.position_at_end(body);
 
-            builder
-                .build_return(None)
-                .expect("fixture `build_return` call must succeed");
+            builder.build_return(None).expect("fixture `build_return` call must succeed");
 
             builder.position_at_end(caller_body);
 
@@ -947,15 +815,9 @@ mod tests {
                 .build_call(function, &[], "")
                 .expect("fixture `build_call` call must succeed");
 
-            builder
-                .build_return(None)
-                .expect("fixture `build_return` call must succeed");
+            builder.build_return(None).expect("fixture `build_return` call must succeed");
 
-            let address = module.add_global(
-                function.as_global_value().as_pointer_value().get_type(),
-                None,
-                "address",
-            );
+            let address = module.add_global(function.as_global_value().as_pointer_value().get_type(), None, "address");
 
             address.set_initializer(&function.as_global_value().as_pointer_value());
 
@@ -1011,16 +873,10 @@ mod tests {
             let context = Context::create();
             let module = context.create_module("link-once");
 
-            let function = module.add_function(
-                link_once.name().as_str(),
-                context.void_type().fn_type(&[], false),
-                None,
-            );
+            let function =
+                module.add_function(link_once.name().as_str(), context.void_type().fn_type(&[], false), None);
 
-            assert_eq!(
-                apply_linkage(&module, function, &link_once, &target, true),
-                Ok(())
-            );
+            assert_eq!(apply_linkage(&module, function, &link_once, &target, true), Ok(()));
 
             assert_eq!(function.get_linkage(), Linkage::WeakODR);
 
@@ -1050,23 +906,13 @@ mod tests {
         let context = Context::create();
         let module = context.create_module("link-once");
 
-        let function = module.add_function(
-            link_once.name().as_str(),
-            context.void_type().fn_type(&[], false),
-            None,
-        );
+        let function = module.add_function(link_once.name().as_str(), context.void_type().fn_type(&[], false), None);
 
-        assert_eq!(
-            apply_linkage(&module, function, &link_once, request.target(), true),
-            Ok(())
-        );
+        assert_eq!(apply_linkage(&module, function, &link_once, request.target(), true), Ok(()));
 
         assert_eq!(function.get_linkage(), Linkage::WeakODR);
 
-        assert_eq!(
-            function.as_global_value().get_visibility(),
-            inkwell::GlobalVisibility::Hidden
-        );
+        assert_eq!(function.as_global_value().get_visibility(), inkwell::GlobalVisibility::Hidden);
     }
 
     #[test]
@@ -1084,23 +930,15 @@ mod tests {
         let context = Context::create();
         let module = context.create_module("coff-library-export");
 
-        let function = module.add_function(
-            exported.name().as_str(),
-            context.void_type().fn_type(&[], false),
-            None,
-        );
+        let function = module.add_function(exported.name().as_str(), context.void_type().fn_type(&[], false), None);
 
         let target = CodegenTarget::for_native(NativeTarget::X86_64WindowsMsvc);
 
-        apply_linkage(&module, function, &exported, &target, true)
-            .expect("fixture `apply_linkage` call must succeed");
+        apply_linkage(&module, function, &exported, &target, true).expect("fixture `apply_linkage` call must succeed");
 
         assert_eq!(function.get_linkage(), Linkage::External);
 
-        assert_eq!(
-            function.as_global_value().get_dll_storage_class(),
-            DLLStorageClass::Default
-        );
+        assert_eq!(function.as_global_value().get_dll_storage_class(), DLLStorageClass::Default);
     }
 
     #[test]
@@ -1118,23 +956,13 @@ mod tests {
         let context = Context::create();
         let module = context.create_module("coff-import");
 
-        let function = module.add_function(
-            imported.name().as_str(),
-            context.void_type().fn_type(&[], false),
-            None,
-        );
+        let function = module.add_function(imported.name().as_str(), context.void_type().fn_type(&[], false), None);
 
         let target = CodegenTarget::for_native(NativeTarget::X86_64WindowsMsvc);
 
-        assert_eq!(
-            apply_linkage(&module, function, &imported, &target, false),
-            Ok(())
-        );
+        assert_eq!(apply_linkage(&module, function, &imported, &target, false), Ok(()));
 
-        assert_eq!(
-            function.as_global_value().get_dll_storage_class(),
-            DLLStorageClass::Default
-        );
+        assert_eq!(function.as_global_value().get_dll_storage_class(), DLLStorageClass::Default);
     }
 
     #[test]
@@ -1148,10 +976,8 @@ mod tests {
     fn imported_trait_fulfillments_are_inlining_candidates() {
         let owner = TraitCallableFulfillmentSymbolId::from_symbol_id(SymbolId::new(7));
 
-        let template = MirUnitKey::ImportedExecutable(MirImportedExecutableKey::new(
-            owner.into(),
-            MirExecutableTemplateId::ROOT,
-        ));
+        let template =
+            MirUnitKey::ImportedExecutable(MirImportedExecutableKey::new(owner.into(), MirExecutableTemplateId::ROOT));
 
         assert!(is_static_trait_fulfillment(&template));
     }
@@ -1176,16 +1002,12 @@ mod tests {
         let context = Context::create();
         let module = context.create_module("instance-attributes");
 
-        let types =
-            LlvmTypeMappings::new(&context, request.mappings(), request.target(), &target_data);
+        let types = LlvmTypeMappings::new(&context, request.mappings(), request.target(), &target_data);
 
         let fulfillment = protected_trait_fulfillment_instance();
 
-        let fulfillment_function = module.add_function(
-            "trait_fulfillment",
-            context.void_type().fn_type(&[], false),
-            None,
-        );
+        let fulfillment_function =
+            module.add_function("trait_fulfillment", context.void_type().fn_type(&[], false), None);
 
         assert_eq!(
             apply_instance_optimization_attributes(fulfillment_function, &fulfillment, &types),
@@ -1194,8 +1016,7 @@ mod tests {
 
         let ordinary = CodegenInstance::non_generic(bray_testing::test_mir_unit(8));
 
-        let ordinary_function =
-            module.add_function("ordinary", context.void_type().fn_type(&[], false), None);
+        let ordinary_function = module.add_function("ordinary", context.void_type().fn_type(&[], false), None);
 
         assert_eq!(
             apply_instance_optimization_attributes(ordinary_function, &ordinary, &types),
@@ -1234,11 +1055,7 @@ mod tests {
         let width = NonZeroU16::new(32).unwrap_or(NonZeroU16::MIN);
 
         let types = [
-            CodegenTypeMapping::new(
-                scalar,
-                layout(4, four),
-                CodegenTypeKind::SignedInteger(width),
-            ),
+            CodegenTypeMapping::new(scalar, layout(4, four), CodegenTypeKind::SignedInteger(width)),
             CodegenTypeMapping::new(
                 pointer,
                 layout(8, eight),
@@ -1304,10 +1121,7 @@ mod tests {
         let module = context.create_module("attributes");
         let mut types = LlvmTypeMappings::new(&context, &mappings, request.target(), &target_data);
 
-        assert_eq!(
-            declare_symbols(&module, &mappings, request.target(), &mut types),
-            Ok(())
-        );
+        assert_eq!(declare_symbols(&module, &mappings, request.target(), &mut types), Ok(()));
 
         let declaration = module.print_to_string().to_string();
 
@@ -1325,25 +1139,16 @@ mod tests {
             signature.with_panic_report_context(),
         );
 
-        let function =
-            super::declare_symbol(&module, &protected, request.target(), false, &mut types)
-                .expect("fixture `super::declare_symbol` call must succeed");
+        let function = super::declare_symbol(&module, &protected, request.target(), false, &mut types)
+            .expect("fixture `super::declare_symbol` call must succeed");
 
         let noalias = inkwell::attributes::Attribute::get_named_enum_kind_id("noalias");
 
         assert_eq!(function.count_params(), 4);
 
-        assert!(
-            function
-                .get_enum_attribute(AttributeLoc::Param(3), noalias)
-                .is_some()
-        );
+        assert!(function.get_enum_attribute(AttributeLoc::Param(3), noalias).is_some());
 
-        assert!(
-            function
-                .get_enum_attribute(AttributeLoc::Param(2), noalias)
-                .is_none()
-        );
+        assert!(function.get_enum_attribute(AttributeLoc::Param(2), noalias).is_none());
 
         let caller = module.add_function("caller", function.get_type(), None);
         let builder = context.create_builder();
@@ -1359,14 +1164,9 @@ mod tests {
         super::apply_signature_call_attributes(call, protected.signature(), &mut types)
             .expect("fixture `super::apply_signature_call_attributes` call must succeed");
 
-        assert!(
-            call.get_enum_attribute(AttributeLoc::Param(3), noalias)
-                .is_some()
-        );
+        assert!(call.get_enum_attribute(AttributeLoc::Param(3), noalias).is_some());
 
-        builder
-            .build_return(None)
-            .expect("fixture `build_return` call must succeed");
+        builder.build_return(None).expect("fixture `build_return` call must succeed");
 
         module.verify().expect("fixture `verify` call must succeed");
     }
@@ -1414,20 +1214,9 @@ mod tests {
             panic!("test protected-frame block must validate");
         };
 
-        builder.set_terminator(
-            entry,
-            source,
-            MirTerminatorKind::Return {
-                value: None,
-                report: None,
-            },
-        );
+        builder.set_terminator(entry, source, MirTerminatorKind::Return { value: None, report: None });
 
-        let state = MirFrameState::new(
-            MirFrameStateId::new(0),
-            entry,
-            bray_ir::MirFrameRetention::new(entry, [], []),
-        );
+        let state = MirFrameState::new(MirFrameStateId::new(0), entry, bray_ir::MirFrameRetention::new(entry, [], []));
 
         let version = RuntimeAbiVersion::new(1, 0);
 

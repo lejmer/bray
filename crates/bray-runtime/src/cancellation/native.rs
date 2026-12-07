@@ -35,10 +35,7 @@ impl NativeCancellation {
     // and wake again without end.
     pub(super) fn wake(&self, cause: TaskWakeCause) -> u32 {
         crate::context::with_independent_execution_context(|| {
-            report_provider::bray_runtime_execution_task_wake(
-                &self.reference,
-                crate::scheduler::native::cause(cause),
-            )
+            report_provider::bray_runtime_execution_task_wake(&self.reference, crate::scheduler::native::cause(cause))
         })
     }
 }

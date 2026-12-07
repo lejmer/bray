@@ -4,9 +4,8 @@ use std::sync::Arc;
 
 use bray_compilation::{BuildConfiguration, Compilation, ProductEmissionInputs, SelectedTarget};
 use bray_emitter::{
-    ArtifactKind, ArtifactRequirement, EmissionRequest, EmissionStatus,
-    ManagedFilesystemDestination, ManagedOutputDirectory, ReplacementPolicy, RequestedArtifact,
-    RequestedArtifactDestination,
+    ArtifactKind, ArtifactRequirement, EmissionRequest, EmissionStatus, ManagedFilesystemDestination,
+    ManagedOutputDirectory, ReplacementPolicy, RequestedArtifact, RequestedArtifactDestination,
 };
 use bray_linker::{ExternalToolHost, LinkSearchPath, NativeExternalToolHost};
 use bray_symbols::{ProductIdentity, ProductKind};
@@ -23,11 +22,7 @@ pub(crate) fn compile_c_fixture(
 
     command.args(["-std=c11", "-O2", "-c"]);
 
-    command.args(
-        definitions
-            .iter()
-            .map(|definition| format!("-D{definition}")),
-    );
+    command.args(definitions.iter().map(|definition| format!("-D{definition}")));
 
     if !cfg!(windows) {
         command.args(["-fPIC", "-pthread"]);
@@ -168,19 +163,11 @@ fn emit_with_configuration(
     let selected = SelectedTarget::for_native(target);
     let destination = managed_destination(output)?;
 
-    let linker = native_linker(target, map_output, destination.root(), host).map_err(|error| {
-        format!(
-            "native linker is unavailable for {}: {error:?}",
-            target.as_str()
-        )
-    })?;
+    let linker = native_linker(target, map_output, destination.root(), host)
+        .map_err(|error| format!("native linker is unavailable for {}: {error:?}", target.as_str()))?;
 
-    let runtime = load_runtime_artifact(
-        runtime,
-        selected.profile().identity(),
-        selected.runtime_abi(),
-    )
-    .map_err(|error| format!("native runtime artifact is invalid: {error:?}"))?;
+    let runtime = load_runtime_artifact(runtime, selected.profile().identity(), selected.runtime_abi())
+        .map_err(|error| format!("native runtime artifact is invalid: {error:?}"))?;
 
     let native = compilation
         .native_product_plan(
@@ -205,8 +192,8 @@ fn emit_with_configuration(
         .clone()
         .with_additional_link_search_paths(additional_search_paths);
 
-    let debug_companion = kind == ProductKind::Executable
-        && configuration.requires_linked_debug_companion(target.object_format());
+    let debug_companion =
+        kind == ProductKind::Executable && configuration.requires_linked_debug_companion(target.object_format());
 
     let outputs = TargetOutputDescription::for_native(
         target,
@@ -223,10 +210,7 @@ fn emit_with_configuration(
         RequestedArtifactDestination::FilesystemDirectory(destination),
         [
             RequestedArtifact::new(artifact, ArtifactRequirement::Required),
-            RequestedArtifact::new(
-                ArtifactKind::RelocatableObject,
-                ArtifactRequirement::Optional,
-            ),
+            RequestedArtifact::new(ArtifactKind::RelocatableObject, ArtifactRequirement::Optional),
         ]
         .into_iter()
         .chain(debug_companion.then_some(RequestedArtifact::new(
@@ -253,10 +237,7 @@ fn emit_with_configuration(
     }
 
     Err(crate::diagnostic_output::failure_detail(
-        format!(
-            "native fixture emission did not complete: {:?}",
-            outcome.status()
-        ),
+        format!("native fixture emission did not complete: {:?}", outcome.status()),
         [outcome.diagnostics()],
         compilation.sources(),
     ))
@@ -266,12 +247,7 @@ pub(crate) fn managed_destination(output: &Path) -> Result<ManagedFilesystemDest
     let root = output
         .parent()
         .filter(|root| !root.as_os_str().is_empty())
-        .ok_or_else(|| {
-            format!(
-                "native output directory has no storage root: {}",
-                output.display()
-            )
-        })?;
+        .ok_or_else(|| format!("native output directory has no storage root: {}", output.display()))?;
 
     let directory = output
         .file_name()

@@ -2,9 +2,7 @@ use super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue};
 
 impl DiagnosticArg {
     /// Creates an exact standard library manifest contract problem argument.
-    pub const fn standard_library_manifest_problem(
-        problem: DiagnosticStandardLibraryManifestProblem,
-    ) -> Self {
+    pub const fn standard_library_manifest_problem(problem: DiagnosticStandardLibraryManifestProblem) -> Self {
         Self::new(
             DiagnosticArgName::StandardLibraryManifestProblem,
             DiagnosticArgValue::StandardLibraryManifestProblem(problem),

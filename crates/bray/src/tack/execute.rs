@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use bray_diagnostics::{
-    DiagnosticBag, DiagnosticDocumentParseKind, DiagnosticIoErrorKind,
-    DiagnosticProjectCommandFailure, DiagnosticProjectOperation, DiagnosticProjectSelectionProblem,
+    DiagnosticBag, DiagnosticDocumentParseKind, DiagnosticIoErrorKind, DiagnosticProjectCommandFailure,
+    DiagnosticProjectOperation, DiagnosticProjectSelectionProblem,
 };
 use bray_project::ProjectGraph;
 use bray_test_protocol::{MAXIMUM_TEST_BATCH_REQUEST_BYTES, TestBatchRequest};
@@ -18,17 +18,12 @@ use crate::tack::error::{operation_diagnostics, selection_diagnostics, tool_exec
 use crate::tack::init::initialize_project;
 use crate::tack::inspection::render_project_inspection;
 use crate::tack::install::{install_git_repository, run_project_process};
-use crate::tack::model::{
-    TackCommand, TackInspection, TackInvocation, TackProfileConfiguration, TackSelection,
-};
-use crate::tack::output::{
-    failure, result_from_operation, result_from_output, result_from_outputs, test_build_result,
-};
+use crate::tack::model::{TackCommand, TackInspection, TackInvocation, TackProfileConfiguration, TackSelection};
+use crate::tack::output::{failure, result_from_operation, result_from_output, result_from_outputs, test_build_result};
 use crate::tack::profile::run_profile_command;
 use crate::tack::progress::WorkflowProgress;
 use crate::tack::project::{
-    PlannedProduct, ProductSelectionKind, load_graph, root_source_files, select_products,
-    select_target,
+    PlannedProduct, ProductSelectionKind, load_graph, root_source_files, select_products, select_target,
 };
 use crate::tack::result::TackRunResult;
 use crate::tack::testing::{BuiltTestHost, TestBuildProvenance};
@@ -90,12 +85,8 @@ pub fn run_tack(arguments: impl IntoIterator<Item = OsString>) -> ExitCode {
     }
 
     if !result.diagnostics().is_empty()
-        && let Err(error) = write_diagnostic_groups(
-            result.diagnostic_groups(),
-            result.output_format(),
-            &mut stdout,
-            &mut stderr,
-        )
+        && let Err(error) =
+            write_diagnostic_groups(result.diagnostic_groups(), result.output_format(), &mut stdout, &mut stderr)
     {
         let failed_stream = match result.output_format() {
             OutputFormat::Text => FailedTackStream::StandardError,
@@ -138,20 +129,12 @@ fn write_tack_output_failure(
     let diagnostics = DiagnosticBag::single(diagnostic);
 
     let _ = match failed_stream {
-        FailedTackStream::StandardOutput => write_diagnostics(
-            &diagnostics,
-            None,
-            OutputFormat::Text,
-            &mut io::sink(),
-            stderr,
-        ),
-        FailedTackStream::StandardError => write_diagnostics(
-            &diagnostics,
-            None,
-            OutputFormat::Text,
-            &mut io::sink(),
-            stdout,
-        ),
+        FailedTackStream::StandardOutput => {
+            write_diagnostics(&diagnostics, None, OutputFormat::Text, &mut io::sink(), stderr)
+        }
+        FailedTackStream::StandardError => {
+            write_diagnostics(&diagnostics, None, OutputFormat::Text, &mut io::sink(), stdout)
+        }
     };
 }
 
@@ -167,13 +150,8 @@ fn run_tack_result_with_input(
 ) -> TackRunResult {
     let mut protocol_output = Vec::new();
 
-    let mut result = run_tack_result_with_input_and_output(
-        arguments,
-        executor,
-        Box::new(stdin),
-        &mut protocol_output,
-        false,
-    );
+    let mut result =
+        run_tack_result_with_input_and_output(arguments, executor, Box::new(stdin), &mut protocol_output, false);
 
     let protocol_output = match String::from_utf8(protocol_output) {
         Ok(output) => output,
@@ -208,13 +186,7 @@ fn run_tack_result_with_input_and_output(
 
             let (diagnostics, stdout, stderr) = error.into_output();
 
-            return TackRunResult::with_output(
-                exit_code,
-                diagnostics,
-                output_format,
-                stdout,
-                stderr,
-            );
+            return TackRunResult::with_output(exit_code, diagnostics, output_format, stdout, stderr);
         }
     };
 
@@ -233,8 +205,7 @@ fn execute_invocation(
         invocation.verbose(),
     );
 
-    let mut result =
-        execute_invocation_with_progress(invocation, executor, stdin, protocol_output, &progress);
+    let mut result = execute_invocation_with_progress(invocation, executor, stdin, protocol_output, &progress);
 
     if let Err(problem) = progress.write_to_result(&mut result) {
         return failure(
@@ -258,15 +229,8 @@ fn execute_invocation_with_progress(
     protocol_output: &mut dyn Write,
     progress: &WorkflowProgress,
 ) -> TackRunResult {
-    let (
-        workspace_root,
-        toolchain_root,
-        standard_library_source,
-        worker_count,
-        output_format,
-        profile,
-        command,
-    ) = invocation.into_parts();
+    let (workspace_root, toolchain_root, standard_library_source, worker_count, output_format, profile, command) =
+        invocation.into_parts();
 
     let workspace_root = match std::path::absolute(&workspace_root) {
         Ok(workspace_root) => workspace_root,
@@ -289,13 +253,7 @@ fn execute_invocation_with_progress(
                 Err(diagnostics) => return failure(diagnostics, output_format),
             };
 
-            return crate::tack::storage::run_storage_command(
-                &workspace_root,
-                &graph,
-                options,
-                action,
-                output_format,
-            );
+            return crate::tack::storage::run_storage_command(&workspace_root, &graph, options, action, output_format);
         }
         TackCommand::Init { directory, package } => {
             let directory = directory.unwrap_or(workspace_root);
@@ -314,22 +272,12 @@ fn execute_invocation_with_progress(
                 }
             };
 
-            return result_from_operation(
-                initialize_project(&directory, package.as_ref()),
-                output_format,
-            );
+            return result_from_operation(initialize_project(&directory, package.as_ref()), output_format);
         }
         TackCommand::VendorInstall { name, repository } => {
-            return result_from_operation(
-                install_git_repository(&workspace_root, &name, &repository),
-                output_format,
-            );
+            return result_from_operation(install_git_repository(&workspace_root, &name, &repository), output_format);
         }
-        TackCommand::Format {
-            check,
-            configuration,
-            files,
-        } => {
+        TackCommand::Format { check, configuration, files } => {
             return run_format(
                 &workspace_root,
                 worker_count,
@@ -371,12 +319,7 @@ fn execute_invocation_with_progress(
             output_format,
             executor,
         ),
-        TackCommand::Build {
-            selection,
-            configuration,
-            linker_map,
-            inspections,
-        } => run_build(
+        TackCommand::Build { selection, configuration, linker_map, inspections } => run_build(
             linker_map,
             inspections,
             &workspace_root,
@@ -390,11 +333,7 @@ fn execute_invocation_with_progress(
             executor,
             progress,
         ),
-        TackCommand::Run {
-            selection,
-            configuration,
-            arguments,
-        } => run_one(
+        TackCommand::Run { selection, configuration, arguments } => run_one(
             &workspace_root,
             &graph,
             &toolchain,
@@ -433,29 +372,23 @@ fn execute_invocation_with_progress(
             );
 
             run_tests(
-            &workspace_root,
-            &graph,
-            &toolchain,
-            worker_count,
-            &selection,
-            configuration,
-            no_build,
-            batch_request.as_deref(),
-            native_link_inputs,
-            options,
-            profile.as_ref(),
-            output_format,
-            executor,
-            progress,
-        )
+                &workspace_root,
+                &graph,
+                &toolchain,
+                worker_count,
+                &selection,
+                configuration,
+                no_build,
+                batch_request.as_deref(),
+                native_link_inputs,
+                options,
+                profile.as_ref(),
+                output_format,
+                executor,
+                progress,
+            )
         }
-        TackCommand::Inspect {
-            selection,
-            inspection,
-            source_id,
-            position,
-            source,
-        } => run_inspect(
+        TackCommand::Inspect { selection, inspection, source_id, position, source } => run_inspect(
             &workspace_root,
             &graph,
             &toolchain,
@@ -484,10 +417,12 @@ fn execute_invocation_with_progress(
         | TackCommand::Format { .. }
         | TackCommand::ProfileShow { .. }
         | TackCommand::ProfileCompare { .. }
-        | TackCommand::VendorInstall { .. } => panic!(
-            "validated project Invariant contract failed: {:?}",
-            DiagnosticProjectOperation::CommandRouting
-        ),
+        | TackCommand::VendorInstall { .. } => {
+            panic!(
+                "validated project Invariant contract failed: {:?}",
+                DiagnosticProjectOperation::CommandRouting
+            )
+        }
     }
 }
 
@@ -510,15 +445,8 @@ fn run_check(
         Err(diagnostics) => return failure(diagnostics, output_format),
     };
 
-    let mut compiler = ProjectCompiler::new(
-        workspace_root,
-        graph,
-        toolchain,
-        worker_count,
-        output_format,
-        profile,
-        executor,
-    );
+    let mut compiler =
+        ProjectCompiler::new(workspace_root, graph, toolchain, worker_count, output_format, profile, executor);
 
     match compiler.check(&products) {
         Ok(outputs) => result_from_outputs(outputs, output_format),
@@ -549,17 +477,10 @@ fn run_build(
         Err(diagnostics) => return failure(diagnostics, output_format),
     };
 
-    let mut compiler = ProjectCompiler::new(
-        workspace_root,
-        graph,
-        toolchain,
-        worker_count,
-        output_format,
-        profile,
-        executor,
-    )
-    .with_linker_map(linker_map)
-    .with_inspections(inspections);
+    let mut compiler =
+        ProjectCompiler::new(workspace_root, graph, toolchain, worker_count, output_format, profile, executor)
+            .with_linker_map(linker_map)
+            .with_inspections(inspections);
 
     let mut outputs = Vec::new();
 
@@ -620,15 +541,8 @@ fn run_one(
         );
     };
 
-    let mut compiler = ProjectCompiler::new(
-        workspace_root,
-        graph,
-        toolchain,
-        worker_count,
-        output_format,
-        profile,
-        executor,
-    );
+    let mut compiler =
+        ProjectCompiler::new(workspace_root, graph, toolchain, worker_count, output_format, profile, executor);
 
     let plan = match compiler.build_progress_plan(product, configuration) {
         Ok(plan) => plan,
@@ -679,9 +593,7 @@ fn run_one(
 }
 
 /// Converts command-line test filters into selection filters.
-fn test_filters(
-    filters: &[CommandLineText],
-) -> Result<Vec<bray_test_protocol::TestFilter>, DiagnosticBag> {
+fn test_filters(filters: &[CommandLineText]) -> Result<Vec<bray_test_protocol::TestFilter>, DiagnosticBag> {
     filters
         .iter()
         .map(|filter| {
@@ -724,16 +636,9 @@ fn run_tests(
         Err(diagnostics) => return failure(diagnostics, output_format),
     };
 
-    let mut compiler = ProjectCompiler::new(
-        workspace_root,
-        graph,
-        toolchain,
-        worker_count,
-        output_format,
-        profile,
-        executor,
-    )
-    .with_native_link_inputs(native_link_inputs);
+    let mut compiler =
+        ProjectCompiler::new(workspace_root, graph, toolchain, worker_count, output_format, profile, executor)
+            .with_native_link_inputs(native_link_inputs);
 
     let mut outputs = Vec::new();
     let mut hosts = Vec::new();
@@ -747,11 +652,10 @@ fn run_tests(
                 Err(diagnostics) => return failure(diagnostics, output_format),
             };
 
-            let retained =
-                match retain_matching_test_product(&compiler, &product, configuration, &expected) {
-                    Ok(retained) => retained,
-                    Err(diagnostics) => return failure(diagnostics, output_format),
-                };
+            let retained = match retain_matching_test_product(&compiler, &product, configuration, &expected) {
+                Ok(retained) => retained,
+                Err(diagnostics) => return failure(diagnostics, output_format),
+            };
 
             let host = match test_host_from_generation(&compiler, &product, &retained) {
                 Ok(host) => host,
@@ -774,15 +678,14 @@ fn run_tests(
 
         let session = progress.begin(plan);
 
-        let (build, expected) =
-            match compiler.build_test(&product, configuration, Some(&session), &evidence) {
-                Ok(result) => result,
-                Err(diagnostics) => {
-                    session.finish(false);
+        let (build, expected) = match compiler.build_test(&product, configuration, Some(&session), &evidence) {
+            Ok(result) => result,
+            Err(diagnostics) => {
+                session.finish(false);
 
-                    return failure(diagnostics, output_format);
-                }
-            };
+                return failure(diagnostics, output_format);
+            }
+        };
 
         let (product_outputs, _) = build.into_parts();
 
@@ -796,11 +699,10 @@ fn run_tests(
             continue;
         }
 
-        let retained =
-            match retain_matching_test_product(&compiler, &product, configuration, &expected) {
-                Ok(retained) => retained,
-                Err(diagnostics) => return failure(diagnostics, output_format),
-            };
+        let retained = match retain_matching_test_product(&compiler, &product, configuration, &expected) {
+            Ok(retained) => retained,
+            Err(diagnostics) => return failure(diagnostics, output_format),
+        };
 
         let host = match test_host_from_generation(&compiler, &product, &retained) {
             Ok(host) => host,
@@ -879,14 +781,14 @@ fn retain_matching_test_product(
 
     let Some(actual) = retained.build_identity() else {
         return Err(selection_diagnostics(
-            DiagnosticProjectSelectionProblem::MissingReusableBuildIdentity(bray_diagnostics::DiagnosticName::of(identity)),
+            DiagnosticProjectSelectionProblem::MissingReusableBuildIdentity(bray_diagnostics::DiagnosticName::of(
+                identity,
+            )),
         ));
     };
 
     if let Some(part) = actual.mismatch(expected) {
-        return Err(bray_tooling::reusable_build_identity_mismatch_diagnostics(
-            identity, part,
-        ));
+        return Err(bray_tooling::reusable_build_identity_mismatch_diagnostics(identity, part));
     }
 
     Ok(retained)
@@ -899,20 +801,15 @@ fn test_host_from_generation(
 ) -> Result<BuiltTestHost, DiagnosticBag> {
     let executable = retained
         .artifact_path(bray_emitter::ArtifactKind::Executable, 0)
-        .ok_or_else(|| {
-            selection_diagnostics(DiagnosticProjectSelectionProblem::MissingTestExecutableOutput)
-        })?;
+        .ok_or_else(|| selection_diagnostics(DiagnosticProjectSelectionProblem::MissingTestExecutableOutput))?;
 
     let test_catalog = retained
         .artifact_path(bray_emitter::ArtifactKind::TestCatalog, 0)
-        .ok_or_else(|| {
-            selection_diagnostics(DiagnosticProjectSelectionProblem::MissingTestCatalogOutput)
-        })?;
+        .ok_or_else(|| selection_diagnostics(DiagnosticProjectSelectionProblem::MissingTestCatalogOutput))?;
 
     let scratch = compiler.test_host_scratch(product)?;
 
-    BuiltTestHost::try_new(executable.to_path_buf(), test_catalog.to_path_buf(), scratch)
-        .map_err(operation_diagnostics)
+    BuiltTestHost::try_new(executable.to_path_buf(), test_catalog.to_path_buf(), scratch).map_err(operation_diagnostics)
 }
 
 fn load_test_batch_request(path: &Path) -> Result<TestBatchRequest, DiagnosticBag> {
@@ -955,19 +852,13 @@ fn read_test_batch_request(path: &Path) -> Result<Vec<u8>, DiagnosticBag> {
     })?;
 
     if bytes.len() > MAXIMUM_TEST_BATCH_REQUEST_BYTES {
-        return Err(test_batch_document_diagnostics(
-            path,
-            DiagnosticDocumentParseKind::Schema,
-        ));
+        return Err(test_batch_document_diagnostics(path, DiagnosticDocumentParseKind::Schema));
     }
 
     Ok(bytes)
 }
 
-fn test_batch_document_diagnostics(
-    path: &Path,
-    problem: DiagnosticDocumentParseKind,
-) -> DiagnosticBag {
+fn test_batch_document_diagnostics(path: &Path, problem: DiagnosticDocumentParseKind) -> DiagnosticBag {
     operation_diagnostics(DiagnosticProjectCommandFailure::Document {
         operation: DiagnosticProjectOperation::TestBatchRequest,
         path: Some(path.to_path_buf()),
@@ -1012,19 +903,10 @@ fn run_inspect(
         Err(diagnostics) => return failure(diagnostics, output_format),
     };
 
-    let product = products
-        .first()
-        .expect("inspection selection requires exactly one product");
+    let product = products.first().expect("inspection selection requires exactly one product");
 
-    let mut compiler = ProjectCompiler::new(
-        workspace_root,
-        graph,
-        toolchain,
-        worker_count,
-        output_format,
-        profile,
-        executor,
-    );
+    let mut compiler =
+        ProjectCompiler::new(workspace_root, graph, toolchain, worker_count, output_format, profile, executor);
 
     let outputs = match compiler.inspect(product, inspection, source_id, position, source) {
         Ok(outputs) => outputs,
@@ -1090,10 +972,7 @@ fn run_language_server(
     match executor.serve(request, input, protocol_output) {
         Ok(output) => result_from_output(output, output_format),
         Err(error) => failure(
-            operation_diagnostics(tool_execution_failure(
-                DiagnosticProjectOperation::LanguageServerProcess,
-                error,
-            )),
+            operation_diagnostics(tool_execution_failure(DiagnosticProjectOperation::LanguageServerProcess, error)),
             output_format,
         ),
     }
@@ -1131,9 +1010,7 @@ fn run_format(
     };
 
     let needs_invocation_directory = explicit_files && files.as_slice() != [PathBuf::from("-")]
-        || configuration
-            .as_ref()
-            .is_some_and(|path| path.is_relative());
+        || configuration.as_ref().is_some_and(|path| path.is_relative());
 
     let invocation_directory = if needs_invocation_directory {
         match std::env::current_dir() {
@@ -1221,10 +1098,7 @@ fn run_format(
     match executor.capture(request) {
         Ok(output) => result_from_output(output, output_format),
         Err(error) => failure(
-            operation_diagnostics(tool_execution_failure(
-                DiagnosticProjectOperation::FormatterProcess,
-                error,
-            )),
+            operation_diagnostics(tool_execution_failure(DiagnosticProjectOperation::FormatterProcess, error)),
             output_format,
         ),
     }
@@ -1243,9 +1117,7 @@ mod tests {
     use bray_testing::assert_goal_state_diagnostic_kind;
 
     use super::{load_test_batch_request, run_tack_result_with_input};
-    use crate::tack::tool::{
-        Tool, ToolExecutionError, ToolExecutor, ToolOutput, ToolRequest, ToolStream,
-    };
+    use crate::tack::tool::{Tool, ToolExecutionError, ToolExecutor, ToolOutput, ToolRequest, ToolStream};
     use crate::test_support::ProjectWorkspace;
 
     #[derive(Debug)]
@@ -1304,12 +1176,10 @@ mod tests {
             _input: Box<dyn Read + Send>,
             output: &mut dyn Write,
         ) -> Result<ToolOutput, ToolExecutionError> {
-            output
-                .write_all(&[0xff])
-                .map_err(|error| ToolExecutionError::StreamIo {
-                    stream: ToolStream::StandardOutput,
-                    error: error.kind(),
-                })?;
+            output.write_all(&[0xff]).map_err(|error| ToolExecutionError::StreamIo {
+                stream: ToolStream::StandardOutput,
+                error: error.kind(),
+            })?;
 
             Ok(ToolOutput::new(true, String::new(), String::new()))
         }
@@ -1325,16 +1195,13 @@ mod tests {
         }
 
         fn publish_compiler_outputs(&self, request: &ToolRequest) -> Result<(), ()> {
-            if request.tool() != Tool::Compiler
-                || !has_argument_pair(request.arguments(), "--artifact", "executable")
-            {
+            if request.tool() != Tool::Compiler || !has_argument_pair(request.arguments(), "--artifact", "executable") {
                 return Ok(());
             }
 
             let output_root = argument_value(request.arguments(), "--output").ok_or(())?;
 
-            let output_directory =
-                argument_value(request.arguments(), "--managed-output-directory").ok_or(())?;
+            let output_directory = argument_value(request.arguments(), "--managed-output-directory").ok_or(())?;
 
             let product = argument_value(request.arguments(), "--product").ok_or(())?;
             let output = Path::new(output_root).join(output_directory);
@@ -1371,10 +1238,7 @@ mod tests {
 
             self.record(&request);
 
-            let json = request
-                .arguments()
-                .windows(2)
-                .any(|pair| pair == ["--format", "json"]);
+            let json = request.arguments().windows(2).any(|pair| pair == ["--format", "json"]);
 
             Ok(ToolOutput::new(
                 true,
@@ -1406,25 +1270,21 @@ mod tests {
 
     impl ToolExecutor for MutatingDependencyExecutor {
         fn capture(&self, request: ToolRequest) -> Result<ToolOutput, ToolExecutionError> {
-            let is_test_product = request.tool() == Tool::Compiler
-                && has_argument_pair(request.arguments(), "--artifact", "executable");
+            let is_test_product =
+                request.tool() == Tool::Compiler && has_argument_pair(request.arguments(), "--artifact", "executable");
 
             self.record(&request);
 
             if is_test_product && !self.mutated.swap(true, Ordering::SeqCst) {
-                std::fs::write(&self.source, b"module math;\n\nfunc changed() {}\n").map_err(
-                    |error| ToolExecutionError::StreamIo {
+                std::fs::write(&self.source, b"module math;\n\nfunc changed() {}\n").map_err(|error| {
+                    ToolExecutionError::StreamIo {
                         stream: ToolStream::StandardOutput,
                         error: error.kind(),
-                    },
-                )?;
+                    }
+                })?;
             }
 
-            Ok(ToolOutput::new(
-                !is_test_product,
-                String::new(),
-                String::new(),
-            ))
+            Ok(ToolOutput::new(!is_test_product, String::new(), String::new()))
         }
 
         fn serve(
@@ -1468,10 +1328,8 @@ mod tests {
 
             Ok(ToolOutput::new(
                 result.exit_code() == ExitCode::SUCCESS,
-                String::from_utf8(stdout)
-                    .map_err(|_| ToolExecutionError::InvalidUtf8(ToolStream::StandardOutput))?,
-                String::from_utf8(stderr)
-                    .map_err(|_| ToolExecutionError::InvalidUtf8(ToolStream::StandardError))?,
+                String::from_utf8(stdout).map_err(|_| ToolExecutionError::InvalidUtf8(ToolStream::StandardOutput))?,
+                String::from_utf8(stderr).map_err(|_| ToolExecutionError::InvalidUtf8(ToolStream::StandardError))?,
             ))
         }
 
@@ -1485,10 +1343,7 @@ mod tests {
         }
     }
 
-    fn argument_value<'arguments>(
-        arguments: &'arguments [OsString],
-        name: &str,
-    ) -> Option<&'arguments OsStr> {
+    fn argument_value<'arguments>(arguments: &'arguments [OsString], name: &str) -> Option<&'arguments OsStr> {
         arguments
             .windows(2)
             .find(|pair| pair[0] == name)
@@ -1533,11 +1388,7 @@ mod tests {
             panic!("check should invoke exactly one compiler: {requests:#?}");
         };
 
-        assert!(has_argument_pair(
-            &request.arguments,
-            "--package",
-            "sample-project"
-        ));
+        assert!(has_argument_pair(&request.arguments, "--package", "sample-project"));
 
         let _ = std::fs::remove_dir_all(parent);
     }
@@ -1587,9 +1438,19 @@ mod tests {
             .diagnostics()
             .by_kind(DiagnosticKind::RetainedBuildStateUnavailable)
             .next()
-            .unwrap_or_else(|| panic!("the request must diagnose the missing retained build: {:?}", result.diagnostics()));
+            .unwrap_or_else(|| {
+                panic!(
+                    "the request must diagnose the missing retained build: {:?}",
+                    result.diagnostics()
+                )
+            });
 
-        assert!(diagnostic.notes().iter().any(|note| note.kind() == DiagnosticNoteKind::RebuildRetainedProduct));
+        assert!(
+            diagnostic
+                .notes()
+                .iter()
+                .any(|note| note.kind() == DiagnosticNoteKind::RebuildRetainedProduct)
+        );
 
         assert!(executor.requests().is_empty());
     }
@@ -1641,8 +1502,7 @@ mod tests {
 
             assert_eq!(result.exit_code(), ExitCode::SUCCESS, "{result:#?}");
 
-            let report: serde_json::Value =
-                serde_json::from_str(result.stdout()).expect("fixture data must parse");
+            let report: serde_json::Value = serde_json::from_str(result.stdout()).expect("fixture data must parse");
 
             assert_eq!(report["kind"], "storage_report");
             assert_eq!(report["clean"], command == "clean");
@@ -1687,23 +1547,11 @@ mod tests {
         assert_eq!(request.tool, Tool::Compiler);
         assert_eq!(request.working_directory, workspace.path());
 
-        assert!(has_argument_pair(
-            &request.arguments,
-            "--package",
-            "example.application"
-        ));
+        assert!(has_argument_pair(&request.arguments, "--package", "example.application"));
 
-        assert!(has_argument_pair(
-            &request.arguments,
-            "--package-version",
-            "0.1.0"
-        ));
+        assert!(has_argument_pair(&request.arguments, "--package-version", "0.1.0"));
 
-        assert!(has_argument_pair(
-            &request.arguments,
-            "--product",
-            "application"
-        ));
+        assert!(has_argument_pair(&request.arguments, "--product", "application"));
 
         assert!(request.arguments.iter().any(|argument| argument == "check"));
 
@@ -1752,10 +1600,7 @@ mod tests {
             .map(|pair| PathBuf::from(&pair[1]))
             .unwrap_or_else(|| panic!("compiler request must retain a profile output"));
 
-        assert_eq!(
-            profile_output.parent(),
-            Some(workspace.path().join("profiles").as_path())
-        );
+        assert_eq!(profile_output.parent(), Some(workspace.path().join("profiles").as_path()));
 
         assert!(
             profile_output
@@ -1788,12 +1633,7 @@ mod tests {
             panic!("dependency and root compiler requests should be recorded: {requests:#?}");
         };
 
-        assert!(
-            dependency
-                .arguments
-                .iter()
-                .any(|argument| argument == "--emit-interface")
-        );
+        assert!(dependency.arguments.iter().any(|argument| argument == "--emit-interface"));
 
         assert!(has_argument_pair(
             &product.arguments,
@@ -1801,12 +1641,7 @@ mod tests {
             "example.math/math"
         ));
 
-        assert!(
-            product
-                .arguments
-                .iter()
-                .any(|argument| argument == "--dependency-interface")
-        );
+        assert!(product.arguments.iter().any(|argument| argument == "--dependency-interface"));
     }
 
     #[test]
@@ -1907,30 +1742,14 @@ mod tests {
         let requests = executor.requests();
 
         let [library, api] = requests.as_slice() else {
-            panic!(
-                "standard library source check must compile its library before API: {requests:#?}"
-            );
+            panic!("standard library source check must compile its library before API: {requests:#?}");
         };
 
-        assert!(has_argument_pair(
-            &library.arguments,
-            "--product",
-            "library"
-        ));
+        assert!(has_argument_pair(&library.arguments, "--product", "library"));
 
-        assert!(
-            library
-                .arguments
-                .iter()
-                .any(|argument| argument == "--emit-interface")
-        );
+        assert!(library.arguments.iter().any(|argument| argument == "--emit-interface"));
 
-        assert!(
-            library
-                .arguments
-                .iter()
-                .any(|argument| argument == "--standard-library-source")
-        );
+        assert!(library.arguments.iter().any(|argument| argument == "--standard-library-source"));
 
         assert!(has_argument_pair(
             &library.arguments,
@@ -1940,29 +1759,13 @@ mod tests {
 
         assert!(has_argument_pair(&api.arguments, "--product", "api"));
 
-        assert!(has_argument_pair(
-            &api.arguments,
-            "--dependency-product",
-            "std/library"
-        ));
+        assert!(has_argument_pair(&api.arguments, "--dependency-product", "std/library"));
 
-        assert!(
-            api.arguments
-                .iter()
-                .any(|argument| argument == "--dependency-interface")
-        );
+        assert!(api.arguments.iter().any(|argument| argument == "--dependency-interface"));
 
-        assert!(
-            api.arguments
-                .iter()
-                .any(|argument| argument == "--standard-library-source")
-        );
+        assert!(api.arguments.iter().any(|argument| argument == "--standard-library-source"));
 
-        assert!(
-            !api.arguments
-                .iter()
-                .any(|argument| argument == "--standard-library-root")
-        );
+        assert!(!api.arguments.iter().any(|argument| argument == "--standard-library-root"));
     }
 
     #[test]
@@ -1997,17 +1800,10 @@ mod tests {
         let requests = executor.requests();
 
         let [library, api] = requests.as_slice() else {
-            panic!(
-                "standard library source build must compile its library before API: {requests:#?}"
-            );
+            panic!("standard library source build must compile its library before API: {requests:#?}");
         };
 
-        assert!(
-            !library
-                .arguments
-                .iter()
-                .any(|argument| argument == "--standard-library-root")
-        );
+        assert!(!library.arguments.iter().any(|argument| argument == "--standard-library-root"));
 
         let standard_library = std::path::absolute(&toolchain)
             .unwrap_or_else(|error| panic!("test toolchain path should resolve: {error:?}"))
@@ -2016,24 +1812,16 @@ mod tests {
             .join("standard-library");
 
         assert!(
-            api.arguments.windows(2).any(|pair| {
-                pair[0] == "--standard-library-root" && pair[1] == standard_library.as_os_str()
-            }),
+            api.arguments
+                .windows(2)
+                .any(|pair| { pair[0] == "--standard-library-root" && pair[1] == standard_library.as_os_str() }),
             "native API request must discover packages at {standard_library:?}: {:#?}",
             api.arguments
         );
 
-        assert!(has_argument_pair(
-            &api.arguments,
-            "--dependency-product",
-            "std/library"
-        ));
+        assert!(has_argument_pair(&api.arguments, "--dependency-product", "std/library"));
 
-        assert!(
-            api.arguments
-                .iter()
-                .any(|argument| argument == "--standard-library-source")
-        );
+        assert!(api.arguments.iter().any(|argument| argument == "--standard-library-source"));
     }
 
     #[test]
@@ -2046,10 +1834,9 @@ mod tests {
             let workspace = ProjectWorkspace::basic();
             let manifest_path = workspace.path().join("app/bray-package.json");
 
-            let mut manifest: serde_json::Value = serde_json::from_slice(
-                &std::fs::read(&manifest_path).expect("fixture contents must be readable"),
-            )
-            .expect("fixture data must deserialize");
+            let mut manifest: serde_json::Value =
+                serde_json::from_slice(&std::fs::read(&manifest_path).expect("fixture contents must be readable"))
+                    .expect("fixture data must deserialize");
 
             manifest["products"][0]["kind"] = kind.into();
             manifest["products"][0]["outputs"] = serde_json::json!([artifact.replace('-', "_")]);
@@ -2060,7 +1847,7 @@ mod tests {
             );
 
             let toolchain_directory = bray_testing::temporary_directory();
-        let toolchain = toolchain_directory.path().join("toolchain");
+            let toolchain = toolchain_directory.path().join("toolchain");
             let executor = RecordingExecutor::default();
 
             let result = run_tack_result_with_input(
@@ -2076,18 +1863,9 @@ mod tests {
                 Cursor::new(Vec::new()),
             );
 
-            assert_eq!(
-                result.exit_code(),
-                ExitCode::SUCCESS,
-                "{artifact}: {}",
-                result.stderr()
-            );
+            assert_eq!(result.exit_code(), ExitCode::SUCCESS, "{artifact}: {}", result.stderr());
 
-            assert!(
-                result
-                    .stderr()
-                    .contains("Building example.application/application [debug]")
-            );
+            assert!(result.stderr().contains("Building example.application/application [debug]"));
 
             assert!(result.stderr().contains("✓ Compiled example.application"));
             assert!(result.stderr().contains("✓ Finished application"));
@@ -2098,11 +1876,7 @@ mod tests {
                 panic!("build should invoke exactly one compiler: {requests:#?}");
             };
 
-            assert!(has_argument_pair(
-                &request.arguments,
-                "--artifact",
-                artifact
-            ));
+            assert!(has_argument_pair(&request.arguments, "--artifact", artifact));
 
             let standard_library = std::path::absolute(&toolchain)
                 .unwrap_or_else(|error| panic!("test toolchain path should resolve: {error:?}"))
@@ -2111,9 +1885,10 @@ mod tests {
                 .join("standard-library");
 
             assert!(
-                request.arguments.windows(2).any(|pair| {
-                    pair[0] == "--standard-library-root" && pair[1] == standard_library.as_os_str()
-                }),
+                request
+                    .arguments
+                    .windows(2)
+                    .any(|pair| { pair[0] == "--standard-library-root" && pair[1] == standard_library.as_os_str() }),
                 "compiler request should contain standard-library root {standard_library:?}: {:#?}",
                 request.arguments
             );
@@ -2142,9 +1917,10 @@ mod tests {
                 .join("bray-runtime.brayrt");
 
             assert_eq!(
-                request.arguments.windows(2).any(|pair| {
-                    pair[0] == "--runtime-artifact" && pair[1] == runtime.as_os_str()
-                }),
+                request
+                    .arguments
+                    .windows(2)
+                    .any(|pair| { pair[0] == "--runtime-artifact" && pair[1] == runtime.as_os_str() }),
                 artifact != "static-library",
                 "compiler request should contain runtime metadata {runtime:?}: {:#?}",
                 request.arguments
@@ -2189,9 +1965,8 @@ mod tests {
         let toolchain = toolchain_directory.path().join("toolchain");
         let standard_library = toolchain.join("lib/bray/standard-library");
 
-        std::fs::create_dir_all(&standard_library).unwrap_or_else(|error| {
-            panic!("synthetic standard library directory must be created: {error}")
-        });
+        std::fs::create_dir_all(&standard_library)
+            .unwrap_or_else(|error| panic!("synthetic standard library directory must be created: {error}"));
 
         let runtime = std::path::absolute(&toolchain)
             .unwrap_or_else(|error| panic!("test toolchain path must resolve: {error}"))
@@ -2217,11 +1992,7 @@ mod tests {
 
             assert_eq!(result.exit_code(), ExitCode::FAILURE, "{command}");
 
-            assert!(
-                result.stderr().contains("E1116"),
-                "{command}: {}",
-                result.stderr()
-            );
+            assert!(result.stderr().contains("E1116"), "{command}: {}", result.stderr());
 
             assert!(
                 result.stderr().contains(&runtime.display().to_string()),
@@ -2258,12 +2029,7 @@ mod tests {
             panic!("build should invoke exactly one compiler: {requests:#?}");
         };
 
-        assert!(
-            request
-                .arguments
-                .iter()
-                .any(|argument| argument == "--release")
-        );
+        assert!(request.arguments.iter().any(|argument| argument == "--release"));
 
         let output_root = request
             .arguments
@@ -2312,12 +2078,7 @@ mod tests {
 
             let result = run_tack_result_with_input(arguments, &executor, Cursor::new(Vec::new()));
 
-            assert_eq!(
-                result.exit_code(),
-                ExitCode::SUCCESS,
-                "{artifact}: {}",
-                result.stderr()
-            );
+            assert_eq!(result.exit_code(), ExitCode::SUCCESS, "{artifact}: {}", result.stderr());
 
             let requests = executor.requests();
 
@@ -2334,7 +2095,11 @@ mod tests {
             assert_eq!(map.is_some(), expected, "{artifact}/{enabled}/{release}");
 
             if let Some(map) = map {
-                let configuration = if release { "release" } else { "debug" };
+                let configuration = if release {
+                    "release"
+                } else {
+                    "debug"
+                };
 
                 assert_eq!(
                     map,
@@ -2418,17 +2183,9 @@ mod tests {
             panic!("build should invoke exactly one compiler: {requests:#?}");
         };
 
-        assert!(has_argument_pair(
-            &request.arguments,
-            "--artifact",
-            "backend-ir"
-        ));
+        assert!(has_argument_pair(&request.arguments, "--artifact", "backend-ir"));
 
-        assert!(!has_argument_pair(
-            &request.arguments,
-            "--artifact",
-            "executable"
-        ));
+        assert!(!has_argument_pair(&request.arguments, "--artifact", "executable"));
     }
 
     #[test]
@@ -2492,12 +2249,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("test invocation directory must exist: {error:?}"))
             .join("relative.bray");
 
-        assert!(
-            request
-                .arguments
-                .iter()
-                .any(|argument| argument == expected.as_os_str())
-        );
+        assert!(request.arguments.iter().any(|argument| argument == expected.as_os_str()));
     }
 
     #[test]
@@ -2562,8 +2314,7 @@ mod tests {
         };
 
         assert!(workspace_request.arguments.windows(2).any(|pair| {
-            pair[0] == "--config"
-                && PathBuf::from(&pair[1]).ends_with("configuration/workspace.json")
+            pair[0] == "--config" && PathBuf::from(&pair[1]).ends_with("configuration/workspace.json")
         }));
 
         let override_executor = RecordingExecutor::default();
@@ -2594,11 +2345,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("test invocation directory must exist: {error:?}"))
             .join("override.json");
 
-        assert!(has_argument_pair(
-            &override_request.arguments,
-            "--config",
-            expected_override
-        ));
+        assert!(has_argument_pair(&override_request.arguments, "--config", expected_override));
     }
 
     #[test]
@@ -2649,19 +2396,9 @@ mod tests {
                 panic!("source inspection should invoke exactly one compiler");
             };
 
-            assert!(
-                !request
-                    .arguments
-                    .iter()
-                    .any(|argument| argument == "--source-id")
-            );
+            assert!(!request.arguments.iter().any(|argument| argument == "--source-id"));
 
-            assert!(
-                !request
-                    .arguments
-                    .iter()
-                    .any(|argument| argument == "--offset")
-            );
+            assert!(!request.arguments.iter().any(|argument| argument == "--offset"));
         }
     }
 
@@ -2735,10 +2472,7 @@ mod tests {
 
         assert_eq!(result.exit_code(), ExitCode::FAILURE);
 
-        assert_goal_state_diagnostic_kind(
-            result.diagnostics(),
-            DiagnosticKind::ProjectCommandFailed,
-        );
+        assert_goal_state_diagnostic_kind(result.diagnostics(), DiagnosticKind::ProjectCommandFailed);
     }
 
     #[test]
@@ -2755,8 +2489,7 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("test batch request size must be set: {error:?}"));
 
-        let diagnostics = load_test_batch_request(&path)
-            .expect_err("oversized test batch request must be rejected");
+        let diagnostics = load_test_batch_request(&path).expect_err("oversized test batch request must be rejected");
 
         assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::ProjectCommandFailed);
     }
@@ -2772,11 +2505,9 @@ mod tests {
             "{{\"plans\":[{{\"identity\":\"{identity}\",\"filters\":[],\"maximum_concurrency\":1,\"timeout_milliseconds\":null}}]}}"
         );
 
-        std::fs::write(&path, document)
-            .unwrap_or_else(|error| panic!("test batch request must be written: {error:?}"));
+        std::fs::write(&path, document).unwrap_or_else(|error| panic!("test batch request must be written: {error:?}"));
 
-        let diagnostics = load_test_batch_request(&path)
-            .expect_err("decoded oversized plan identity must be rejected");
+        let diagnostics = load_test_batch_request(&path).expect_err("decoded oversized plan identity must be rejected");
 
         assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::ProjectCommandFailed);
     }
@@ -2784,8 +2515,6 @@ mod tests {
     fn has_argument_pair(arguments: &[OsString], name: &str, value: impl AsRef<OsStr>) -> bool {
         let value = value.as_ref();
 
-        arguments
-            .windows(2)
-            .any(|pair| pair[0] == name && pair[1] == value)
+        arguments.windows(2).any(|pair| pair[0] == name && pair[1] == value)
     }
 }

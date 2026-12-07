@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundSourceAnchor, BoundUnit,
-    BoundUnitKey, ExpressionTypeResult, SelectedCall, SemanticSelection,
+    BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundSourceAnchor, BoundUnit, BoundUnitKey,
+    ExpressionTypeResult, SelectedCall, SemanticSelection,
 };
 use bray_declarations::{DeclarationId, DeclarationRecord, DeclarationTable, SyntaxAnchor};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
@@ -275,9 +275,7 @@ impl Compilation {
                 return Ok(SemanticAvailability::Unavailable);
             };
 
-            let Some((bound, expression)) =
-                self.bound_expression_for_syntax(syntax, cancellation)?
-            else {
+            let Some((bound, expression)) = self.bound_expression_for_syntax(syntax, cancellation)? else {
                 return Ok(recovery_or_unavailable(syntax.is_recovered(), None));
             };
 
@@ -289,10 +287,7 @@ impl Compilation {
                 return Ok(recovery_or_unavailable(true, None));
             };
 
-            Ok(availability(
-                syntax.is_recovered() || result.is_recovered(),
-                result,
-            ))
+            Ok(availability(syntax.is_recovered() || result.is_recovered(), result))
         })
     }
 
@@ -339,11 +334,7 @@ impl Compilation {
             keys.sort_by_key(|key| {
                 let source = key.source().syntax();
 
-                (
-                    source.full_range().start(),
-                    source.full_range().end(),
-                    key.kind(),
-                )
+                (source.full_range().start(), source.full_range().end(), key.kind())
             });
 
             let mut units = Vec::new();
@@ -369,11 +360,7 @@ impl Compilation {
             let source_diagnostics = self
                 .source_diagnostics()
                 .iter()
-                .filter(|diagnostic| {
-                    diagnostic
-                        .primary_span()
-                        .is_some_and(|span| span.source_id() == source_id)
-                })
+                .filter(|diagnostic| diagnostic.primary_span().is_some_and(|span| span.source_id() == source_id))
                 .cloned()
                 .collect::<DiagnosticBag>();
 
@@ -413,9 +400,7 @@ impl Compilation {
     ) -> Result<DiagnosticBag, FactQueryError> {
         self.run_semantic_query(cancellation, priority, || {
             // The returned bag remains owned after the package query cache is released.
-            let diagnostics = self
-                .check_diagnostics_with_cancellation(cancellation)?
-                .clone();
+            let diagnostics = self.check_diagnostics_with_cancellation(cancellation)?.clone();
 
             Ok(diagnostics)
         })
@@ -452,21 +437,17 @@ impl Compilation {
         priority: QueryPriority,
     ) -> Result<Vec<CompletionCandidate>, FactQueryError> {
         self.run_semantic_query(cancellation, priority, || {
-            let declaration =
-                match self.declaration_at(source_id, position, cancellation, priority)? {
-                    SemanticAvailability::Available(declaration)
-                    | SemanticAvailability::Recovered(Some(declaration)) => Some(declaration),
-                    SemanticAvailability::Recovered(None) | SemanticAvailability::Unavailable => {
-                        None
-                    }
-                };
+            let declaration = match self.declaration_at(source_id, position, cancellation, priority)? {
+                SemanticAvailability::Available(declaration) | SemanticAvailability::Recovered(Some(declaration)) => {
+                    Some(declaration)
+                }
+                SemanticAvailability::Recovered(None) | SemanticAvailability::Unavailable => None,
+            };
 
             let graph = self.symbol_graph()?;
             let mut owners = Vec::new();
 
-            if let Some(symbol) =
-                declaration.and_then(|declaration| graph.symbol_for_declaration(declaration))
-            {
+            if let Some(symbol) = declaration.and_then(|declaration| graph.symbol_for_declaration(declaration)) {
                 let mut current = Some(symbol);
 
                 while let Some(symbol) = current {
@@ -482,19 +463,12 @@ impl Compilation {
 
                 let origin = graph.symbol_origin(symbol);
 
-                let is_visible_member = graph
-                    .containing_symbol(symbol)
-                    .is_some_and(|owner| owners.contains(&owner))
+                let is_visible_member = graph.containing_symbol(symbol).is_some_and(|owner| owners.contains(&owner))
                     && is_accessible_completion_symbol(graph, symbol, origin);
 
                 let is_global_module = matches!(symbol, AnySymbolId::Module(_))
-                    && matches!(
-                        origin,
-                        Some(SymbolOrigin::Imported | SymbolOrigin::CompilerKnown)
-                    )
-                    && graph
-                        .symbol_visibility(symbol)
-                        .is_none_or(|visibility| visibility.is_public());
+                    && matches!(origin, Some(SymbolOrigin::Imported | SymbolOrigin::CompilerKnown))
+                    && graph.symbol_visibility(symbol).is_none_or(|visibility| visibility.is_public());
 
                 if !is_visible_member && !is_global_module {
                     continue;
@@ -504,9 +478,7 @@ impl Compilation {
                     continue;
                 };
 
-                candidates
-                    .entry(name.as_str().to_owned())
-                    .or_insert(symbol.kind());
+                candidates.entry(name.as_str().to_owned()).or_insert(symbol.kind());
             }
 
             Ok(candidates
@@ -532,34 +504,21 @@ impl Compilation {
                 return Ok(recovery_or_unavailable(syntax.is_recovered(), None));
             };
 
-            let expressions = self.expression_semantics_with_cancellation(
-                bound.value().key().clone(),
-                cancellation,
-            )?;
+            let expressions = self.expression_semantics_with_cancellation(bound.value().key().clone(), cancellation)?;
 
             let selected = bound
                 .value()
                 .tree()
                 .expressions()
-                .filter(|(_, expression)| {
-                    syntax_contains(expression.origin().source_anchor().syntax(), syntax)
-                })
+                .filter(|(_, expression)| syntax_contains(expression.origin().source_anchor().syntax(), syntax))
                 .filter_map(|(expression, node)| {
-                    let SemanticSelection::Call(call) = expressions
-                        .result()
-                        .value()
-                        .selections()
-                        .expression(expression)?
+                    let SemanticSelection::Call(call) =
+                        expressions.result().value().selections().expression(expression)?
                     else {
                         return None;
                     };
 
-                    Some((
-                        expression,
-                        node,
-                        node.origin().source_anchor().syntax(),
-                        call,
-                    ))
+                    Some((expression, node, node.origin().source_anchor().syntax(), call))
                 })
                 .min_by(|left, right| compare_syntax_ranges(left.2, right.2));
 
@@ -585,9 +544,7 @@ impl Compilation {
             for source in self.sources() {
                 cancellation.check()?;
 
-                if let Some(index) =
-                    self.source_reference_index(source.source_id(), cancellation, priority)?
-                {
+                if let Some(index) = self.source_reference_index(source.source_id(), cancellation, priority)? {
                     references.extend(index.references.get(&target).into_iter().flatten().copied());
                 }
             }
@@ -683,12 +640,7 @@ impl Compilation {
                 .bindings()
                 .iter()
                 .map(|symbol| symbol.id().into())
-                .chain(
-                    unit.local_symbols()
-                        .constants()
-                        .iter()
-                        .map(|symbol| symbol.id().into()),
-                )
+                .chain(unit.local_symbols().constants().iter().map(|symbol| symbol.id().into()))
                 .chain(
                     unit.local_symbols()
                         .anonymous_callables()
@@ -719,12 +671,15 @@ impl Compilation {
                 );
             }
 
-            let has_checked_references = unit
-                .tree()
-                .expressions()
-                .any(|(_, expression)| matches!(expression,
-                    BoundExpression::PatternReference(_) | BoundExpression::MemberAccess(_)
-                    | BoundExpression::StructConstruction(_) | BoundExpression::UnqualifiedVariant(_)));
+            let has_checked_references = unit.tree().expressions().any(|(_, expression)| {
+                matches!(
+                    expression,
+                    BoundExpression::PatternReference(_)
+                        | BoundExpression::MemberAccess(_)
+                        | BoundExpression::StructConstruction(_)
+                        | BoundExpression::UnqualifiedVariant(_)
+                )
+            });
 
             let expressions = if has_checked_references {
                 Some(self.expression_semantics_with_cancellation(unit.key().clone(), cancellation)?)
@@ -739,13 +694,7 @@ impl Compilation {
                     BoundExpression::Name(reference) => Some(reference.target()),
                     BoundExpression::PatternReference(_) => expressions
                         .as_ref()
-                        .and_then(|expressions| {
-                            expressions
-                                .result()
-                                .value()
-                                .selections()
-                                .expression(expression_id)
-                        })
+                        .and_then(|expressions| expressions.result().value().selections().expression(expression_id))
                         .and_then(|selection| match selection {
                             SemanticSelection::Reference(target) => Some(*target),
                             _ => None,
@@ -759,16 +708,22 @@ impl Compilation {
                     push_reference(&mut references, target, reference);
                 }
 
-                if let Some(selection) = expressions.as_ref().and_then(|expressions| {
-                    expressions.result().value().selections().expression(expression_id)
-                }) {
+                if let Some(selection) = expressions
+                    .as_ref()
+                    .and_then(|expressions| expressions.result().value().selections().expression(expression_id))
+                {
                     index_selection_references(&mut references, reference, selection);
                 }
             }
 
-            if unit.tree().patterns().any(|(_, pattern)| pattern.is_contextual_name()
-                || pattern.target().is_some() || matches!(pattern.kind(),
-                    bray_bound_tree::BoundPatternKind::Product | bray_bound_tree::BoundPatternKind::Variant)) {
+            if unit.tree().patterns().any(|(_, pattern)| {
+                pattern.is_contextual_name()
+                    || pattern.target().is_some()
+                    || matches!(
+                        pattern.kind(),
+                        bray_bound_tree::BoundPatternKind::Product | bray_bound_tree::BoundPatternKind::Variant
+                    )
+            }) {
                 // Pattern publication retains its Arc-backed unit key independently of this index.
                 let patterns = self.patterns_with_cancellation(unit.key().clone(), cancellation)?;
 
@@ -782,7 +737,12 @@ impl Compilation {
                 for (pattern, target) in targets.chain(checked.member_references().iter().copied()) {
                     cancellation.check()?;
 
-                    let anchor = unit.tree().pattern(pattern).expect("checked pattern belongs to bound unit").origin().source_anchor();
+                    let anchor = unit
+                        .tree()
+                        .pattern(pattern)
+                        .expect("checked pattern belongs to bound unit")
+                        .origin()
+                        .source_anchor();
 
                     push_reference(&mut references, BoundReferenceTarget::Surface(target), anchor);
                 }
@@ -813,7 +773,12 @@ impl Compilation {
 
         let node = self
             .syntax_tree()
-            .find_node(syntax.source_id(), syntax.syntax_kind(), syntax.full_range(), syntax.is_recovered())
+            .find_node(
+                syntax.source_id(),
+                syntax.syntax_kind(),
+                syntax.full_range(),
+                syntax.is_recovered(),
+            )
             .expect("a bound reference retains its source syntax");
 
         BoundSourceAnchor::new(SyntaxAnchor::from_node(&node), origin.source_version())
@@ -836,7 +801,10 @@ impl Compilation {
                 && let Some(path) = node.cast::<bray_syntax::PathSyntax>()
                 && !path.is_recovered()
                 && let Some(declaration) = declaration_for_syntax(declarations, SyntaxAnchor::from_node(&path))
-                && !matches!(declaration.kind(), bray_declarations::DeclarationKind::Module | bray_declarations::DeclarationKind::Using)
+                && !matches!(
+                    declaration.kind(),
+                    bray_declarations::DeclarationKind::Module | bray_declarations::DeclarationKind::Using
+                )
             {
                 paths.push((declaration, path));
             }
@@ -878,7 +846,8 @@ impl Compilation {
                     }
                 }
 
-                let binding = binder.bind_surface_path(module.id(), &prefix.build(), bray_binder::NameAccess::Internal)
+                let binding = binder
+                    .bind_surface_path(module.id(), &prefix.build(), bray_binder::NameAccess::Internal)
                     .map_err(super::binder::binding_query_error)?;
 
                 if let bray_symbols::MemberLookupResult::Found(target) = binding.value() {
@@ -887,7 +856,6 @@ impl Compilation {
                     break;
                 }
             }
-
         }
 
         Ok(())
@@ -965,10 +933,7 @@ impl Compilation {
         let declarations = self.product_source_graph()?.declarations();
 
         if let Some(declaration) = declaration_at_syntax(declarations, syntax) {
-            let Some(symbol) = self
-                .symbol_graph()?
-                .symbol_for_declaration(declaration.id())
-            else {
+            let Some(symbol) = self.symbol_graph()?.symbol_for_declaration(declaration.id()) else {
                 return Ok(recovery_or_unavailable(
                     syntax.is_recovered() || declaration.is_recovered(),
                     None,
@@ -1012,9 +977,7 @@ impl Compilation {
         let Some(key) = keys
             .iter()
             .filter(|key| syntax_contains(key.source().syntax(), syntax))
-            .min_by(|left, right| {
-                compare_syntax_ranges(left.source().syntax(), right.source().syntax())
-            })
+            .min_by(|left, right| compare_syntax_ranges(left.source().syntax(), right.source().syntax()))
         else {
             return Ok(None);
         };
@@ -1032,9 +995,7 @@ impl Compilation {
                 .nested_units()
                 .iter()
                 .filter(|nested| syntax_contains(nested.source().syntax(), syntax))
-                .min_by(|left, right| {
-                    compare_syntax_ranges(left.source().syntax(), right.source().syntax())
-                });
+                .min_by(|left, right| compare_syntax_ranges(left.source().syntax(), right.source().syntax()));
 
             let Some(nested) = nested else {
                 return Ok(Some((key, Arc::clone(bound.result()))));
@@ -1054,10 +1015,7 @@ impl Compilation {
     ) -> Result<SemanticAvailability<BoundReferenceTarget>, FactQueryError> {
         let Some(node) = bound.view().expression(expression) else {
             return Err(crate::compilation::SemanticQueryFailure::contract(
-                crate::compilation::SemanticQueryContext::BoundExpression {
-                    unit: bound.unit(),
-                    expression,
-                },
+                crate::compilation::SemanticQueryContext::BoundExpression { unit: bound.unit(), expression },
                 crate::compilation::SemanticQueryViolation::MissingBoundNode(expression.into()),
             )
             .into());
@@ -1071,12 +1029,7 @@ impl Compilation {
 
                 let semantics = self.expression_semantics_with_cancellation(key, cancellation)?;
 
-                match semantics
-                    .result()
-                    .value()
-                    .selections()
-                    .expression(expression)
-                {
+                match semantics.result().value().selections().expression(expression) {
                     Some(SemanticSelection::Reference(target)) => Some(*target),
                     _ => None,
                 }
@@ -1084,10 +1037,7 @@ impl Compilation {
             _ => None,
         };
 
-        Ok(recovery_or_unavailable(
-            syntax.is_recovered() || node.is_recovered(),
-            target,
-        ))
+        Ok(recovery_or_unavailable(syntax.is_recovered() || node.is_recovered(), target))
     }
 
     fn definition_for_symbol(
@@ -1110,12 +1060,7 @@ impl Compilation {
                     .value()
                     .local_symbols()
                     .syntax_anchor(symbol)
-                    .map(|syntax| {
-                        BoundSourceAnchor::new(
-                            syntax,
-                            bound.value().key().source().source_version(),
-                        )
-                    }))
+                    .map(|syntax| BoundSourceAnchor::new(syntax, bound.value().key().source().source_version())))
             }
         }
     }
@@ -1169,14 +1114,10 @@ fn is_accessible_completion_symbol(
     origin: Option<SymbolOrigin>,
 ) -> bool {
     matches!(origin, Some(SymbolOrigin::Source))
-        || graph
-            .symbol_visibility(symbol)
-            .is_none_or(|visibility| visibility.is_public())
+        || graph.symbol_visibility(symbol).is_none_or(|visibility| visibility.is_public())
 }
 
-fn reference_sort_key(
-    reference: &BoundSourceAnchor,
-) -> (SourceId, TextSize, TextSize, bray_syntax::SyntaxKind) {
+fn reference_sort_key(reference: &BoundSourceAnchor) -> (SourceId, TextSize, TextSize, bray_syntax::SyntaxKind) {
     let syntax = reference.syntax();
 
     (
@@ -1196,15 +1137,11 @@ pub(super) fn declaration_for_syntax(
         .iter()
         .filter(|declaration| syntax_contains(declaration.syntax_anchor(), syntax))
         .min_by(|left, right| {
-            compare_syntax_ranges(left.syntax_anchor(), right.syntax_anchor())
-                .then_with(|| left.id().cmp(&right.id()))
+            compare_syntax_ranges(left.syntax_anchor(), right.syntax_anchor()).then_with(|| left.id().cmp(&right.id()))
         })
 }
 
-fn declaration_at_syntax(
-    declarations: &DeclarationTable,
-    syntax: SyntaxAnchor,
-) -> Option<&DeclarationRecord> {
+fn declaration_at_syntax(declarations: &DeclarationTable, syntax: SyntaxAnchor) -> Option<&DeclarationRecord> {
     declarations
         .declarations()
         .iter()
@@ -1219,11 +1156,7 @@ fn expression_for_syntax(bound: &BoundUnit, syntax: SyntaxAnchor) -> Option<Boun
             let origin = expression.origin();
             let anchor = origin.source_anchor().syntax();
 
-            syntax_contains(anchor, syntax).then_some((
-                expression_id,
-                anchor,
-                origin.synthesized_origin().is_some(),
-            ))
+            syntax_contains(anchor, syntax).then_some((expression_id, anchor, origin.synthesized_origin().is_some()))
         })
         .min_by(|left, right| {
             compare_syntax_ranges(left.1, right.1)
@@ -1242,8 +1175,7 @@ fn compare_syntax_ranges(left: SyntaxAnchor, right: SyntaxAnchor) -> Ordering {
 }
 
 fn syntax_contains(container: SyntaxAnchor, syntax: SyntaxAnchor) -> bool {
-    container.source_id() == syntax.source_id()
-        && container.full_range().contains_range(syntax.full_range())
+    container.source_id() == syntax.source_id() && container.full_range().contains_range(syntax.full_range())
 }
 
 fn range_covers_position(range: TextRange, position: TextSize) -> bool {
@@ -1302,11 +1234,7 @@ mod tests {
         let missing = SourceId::new(99);
 
         let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            compilation.build_source_reference_index(
-                missing,
-                &CancellationToken::new(),
-                QueryPriority::Interactive,
-            )
+            compilation.build_source_reference_index(missing, &CancellationToken::new(), QueryPriority::Interactive)
         }))
         .expect_err("compiler invariant must panic");
 
@@ -1330,32 +1258,25 @@ mod tests {
             func second() {}
         "#;
 
-        let compilation =
-            compilation_with_sources_and_worker_budget(&[first, second], WorkerBudget::serial());
+        let compilation = compilation_with_sources_and_worker_budget(&[first, second], WorkerBudget::serial());
 
         let units = compilation
-            .bound_units_for_source(
-                SourceId::new(0),
-                &CancellationToken::new(),
-                QueryPriority::Interactive,
-            )
+            .bound_units_for_source(SourceId::new(0), &CancellationToken::new(), QueryPriority::Interactive)
             .unwrap_or_else(|error| panic!("source bound units must be available: {error:?}"));
 
         assert_eq!(units.len(), 1);
 
         assert!(
-            units.iter().all(|unit| {
-                unit.value().key().source().syntax().source_id() == SourceId::new(0)
-            })
+            units
+                .iter()
+                .all(|unit| { unit.value().key().source().syntax().source_id() == SourceId::new(0) })
         );
 
         let keys = compilation
             .declared_unit_keys_for_test()
             .unwrap_or_else(|error| panic!("unit keys must be available: {error:?}"));
 
-        let second_source_keys = keys
-            .iter()
-            .filter(|key| key.source().syntax().source_id() == SourceId::new(1));
+        let second_source_keys = keys.iter().filter(|key| key.source().syntax().source_id() == SourceId::new(1));
 
         assert!(second_source_keys.into_iter().all(|key| {
             compilation
@@ -1374,12 +1295,7 @@ mod tests {
         let call_position = position(SOURCE, "identity(1)");
 
         let syntax = compilation
-            .syntax_at(
-                source_id,
-                call_position,
-                &cancellation,
-                QueryPriority::Interactive,
-            )
+            .syntax_at(source_id, call_position, &cancellation, QueryPriority::Interactive)
             .unwrap_or_else(|error| panic!("syntax query must complete: {error:?}"))
             .unwrap_or_else(|| panic!("call syntax must be available"));
 
@@ -1404,12 +1320,7 @@ mod tests {
         ));
 
         let references = compilation
-            .references_at(
-                source_id,
-                call_position,
-                &cancellation,
-                QueryPriority::Interactive,
-            )
+            .references_at(source_id, call_position, &cancellation, QueryPriority::Interactive)
             .unwrap_or_else(|error| panic!("reference query must complete: {error:?}"));
 
         assert!(matches!(
@@ -1423,12 +1334,7 @@ mod tests {
             .unwrap_or_else(|| panic!("source reference index must be published"));
 
         let _ = compilation
-            .references_at(
-                source_id,
-                call_position,
-                &cancellation,
-                QueryPriority::Interactive,
-            )
+            .references_at(source_id, call_position, &cancellation, QueryPriority::Interactive)
             .unwrap_or_else(|error| panic!("repeated reference query must complete: {error:?}"));
 
         let repeated_index = compilation.state.source_reference_indexes[0]
@@ -1446,12 +1352,7 @@ mod tests {
             panic!("source call must resolve a source definition");
         };
 
-        assert!(
-            definition
-                .syntax()
-                .full_range()
-                .contains(position(SOURCE, "func identity"))
-        );
+        assert!(definition.syntax().full_range().contains(position(SOURCE, "func identity")));
 
         let expression_type = compilation
             .expression_type_for_syntax(syntax, &cancellation, QueryPriority::Interactive)
@@ -1465,12 +1366,7 @@ mod tests {
         let local_position = position_after(SOURCE, "return ");
 
         let local_symbol = compilation
-            .symbol_at(
-                source_id,
-                local_position,
-                &cancellation,
-                QueryPriority::Interactive,
-            )
+            .symbol_at(source_id, local_position, &cancellation, QueryPriority::Interactive)
             .unwrap_or_else(|error| panic!("local symbol query must complete: {error:?}"));
 
         assert!(matches!(
@@ -1479,24 +1375,14 @@ mod tests {
         ));
 
         let local_definition = compilation
-            .definition_at(
-                source_id,
-                local_position,
-                &cancellation,
-                QueryPriority::Interactive,
-            )
+            .definition_at(source_id, local_position, &cancellation, QueryPriority::Interactive)
             .unwrap_or_else(|error| panic!("local definition query must complete: {error:?}"));
 
         let SemanticAvailability::Available(local_definition) = local_definition else {
             panic!("local reference must resolve its parameter definition");
         };
 
-        assert!(
-            local_definition
-                .syntax()
-                .full_range()
-                .contains(position(SOURCE, "copy: i32"))
-        );
+        assert!(local_definition.syntax().full_range().contains(position(SOURCE, "copy: i32")));
     }
 
     #[test]
@@ -1513,12 +1399,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("runtime must accept test observation: {error:?}"));
 
         let symbol = compilation
-            .symbol_at(
-                SourceId::new(0),
-                call_position,
-                &cancellation,
-                QueryPriority::Interactive,
-            )
+            .symbol_at(SourceId::new(0), call_position, &cancellation, QueryPriority::Interactive)
             .unwrap_or_else(|error| panic!("symbol query must complete: {error:?}"));
 
         assert!(matches!(symbol, SemanticAvailability::Available(_)));
@@ -1532,12 +1413,7 @@ mod tests {
 
         let identity = keys
             .iter()
-            .find(|key| {
-                key.source()
-                    .syntax()
-                    .full_range()
-                    .contains(identity_position)
-            })
+            .find(|key| key.source().syntax().full_range().contains(identity_position))
             .unwrap_or_else(|| panic!("identity body key must be available"));
 
         let main = keys
@@ -1545,35 +1421,21 @@ mod tests {
             .find(|key| key.source().syntax().full_range().contains(call_position))
             .unwrap_or_else(|| panic!("main body key must be available"));
 
-        assert_eq!(
-            compilation.state.bound_units.is_published(identity),
-            Ok(false)
-        );
+        assert_eq!(compilation.state.bound_units.is_published(identity), Ok(false));
 
         assert_eq!(compilation.state.bound_units.is_published(main), Ok(true));
 
-        assert_eq!(
-            compilation.state.expression_semantics.is_published(main),
-            Ok(false)
-        );
+        assert_eq!(compilation.state.expression_semantics.is_published(main), Ok(false));
 
         let evaluated = evaluations.keys();
 
         assert!(evaluated.contains(&crate::fact::CompilationFactKey::BoundUnit(main.clone())));
 
-        assert!(
-            !evaluated.contains(&crate::fact::CompilationFactKey::BoundUnit(
-                identity.clone()
-            ))
-        );
+        assert!(!evaluated.contains(&crate::fact::CompilationFactKey::BoundUnit(identity.clone())));
 
         assert!(!evaluated.contains(&crate::fact::CompilationFactKey::CheckDiagnostics));
 
-        assert!(
-            !evaluated.contains(&crate::fact::CompilationFactKey::ExpressionSemantics(
-                main.clone()
-            ))
-        );
+        assert!(!evaluated.contains(&crate::fact::CompilationFactKey::ExpressionSemantics(main.clone())));
     }
 
     #[test]
@@ -1620,10 +1482,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("syntax query must complete: {error:?}"))
             .unwrap_or_else(|| panic!("call syntax must be available"));
 
-        let stale = BoundSourceAnchor::new(
-            syntax.syntax(),
-            SourceVersion::new(syntax.source_version().raw() + 1),
-        );
+        let stale = BoundSourceAnchor::new(syntax.syntax(), SourceVersion::new(syntax.source_version().raw() + 1));
 
         let symbol = compilation
             .symbol_for_syntax(stale, &cancellation, QueryPriority::Interactive)
@@ -1651,13 +1510,15 @@ mod tests {
 
     #[test]
     fn diagnostic_queries_preserve_source_unit_and_package_scope() {
-        let compilation = compilation(r#"
+        let compilation = compilation(
+            r#"
             module app
             func main()
             {
                 missing;
             }
-        "#);
+        "#,
+        );
 
         let cancellation = CancellationToken::new();
 
@@ -1724,17 +1585,13 @@ mod tests {
             .diagnostics_for_package(&CancellationToken::new(), QueryPriority::Interactive)
             .unwrap_or_else(|error| panic!("serial limited query must complete: {error:?}"));
 
-        let parallel_budget = WorkerBudget::new(2)
-            .unwrap_or_else(|error| panic!("parallel worker budget must be valid: {error:?}"));
+        let parallel_budget =
+            WorkerBudget::new(2).unwrap_or_else(|error| panic!("parallel worker budget must be valid: {error:?}"));
 
         let parallel = compilation_with_options(
             INDISTINGUISHABLE_OVERLOAD_ARMS_SOURCE,
-            CompilationOptions::new(
-                parallel_budget,
-                bray_symbols::ProductKind::Library,
-                SelectedTarget::baseline(),
-            )
-            .with_semantic_analysis_limits(limits),
+            CompilationOptions::new(parallel_budget, bray_symbols::ProductKind::Library, SelectedTarget::baseline())
+                .with_semantic_analysis_limits(limits),
         );
 
         let gate = FactTestGate::holding(FactCellTestEvent::Computing);
@@ -1750,17 +1607,13 @@ mod tests {
             let background_cancellation = CancellationToken::new();
             let interactive_cancellation = CancellationToken::new();
 
-            let background = scope.spawn(move || {
-                parallel
-                    .diagnostics_for_package(&background_cancellation, QueryPriority::Background)
-            });
+            let background = scope
+                .spawn(move || parallel.diagnostics_for_package(&background_cancellation, QueryPriority::Background));
 
             gate.wait_until_observed(FactCellTestEvent::Computing, 1);
 
-            let interactive = scope.spawn(move || {
-                parallel
-                    .diagnostics_for_package(&interactive_cancellation, QueryPriority::Interactive)
-            });
+            let interactive = scope
+                .spawn(move || parallel.diagnostics_for_package(&interactive_cancellation, QueryPriority::Interactive));
 
             gate.wait_until_observed(FactCellTestEvent::Waiting, 1);
             gate.release();
@@ -1776,9 +1629,11 @@ mod tests {
         assert_eq!(parallel_diagnostics[0], serial_diagnostics);
         assert_eq!(parallel_diagnostics[1], serial_diagnostics);
 
-        assert!(serial_diagnostics.iter().any(|diagnostic| {
-            diagnostic.kind() == DiagnosticKind::CheckingCallableOverloadLimitExceeded
-        }));
+        assert!(
+            serial_diagnostics
+                .iter()
+                .any(|diagnostic| { diagnostic.kind() == DiagnosticKind::CheckingCallableOverloadLimitExceeded })
+        );
 
         let repeated = parallel
             .diagnostics_for_package(&CancellationToken::new(), QueryPriority::Normal)
@@ -1800,9 +1655,8 @@ mod tests {
             .unwrap_or_else(|error| panic!("diagnostic result must accept an observer: {error:?}"));
 
         let result = std::thread::scope(|scope| {
-            let request = scope.spawn(|| {
-                compilation.diagnostics_for_package(&cancellation, QueryPriority::Interactive)
-            });
+            let request =
+                scope.spawn(|| compilation.diagnostics_for_package(&cancellation, QueryPriority::Interactive));
 
             gate.wait_until_observed(FactCellTestEvent::Computing, 1);
             cancellation.cancel();
@@ -1818,19 +1672,15 @@ mod tests {
     }
 
     fn position(source: &str, text: &str) -> TextSize {
-        let offset = source
-            .find(text)
-            .unwrap_or_else(|| panic!("test source must contain {text:?}"));
+        let offset = source.find(text).unwrap_or_else(|| panic!("test source must contain {text:?}"));
 
-        TextSize::try_from(offset)
-            .unwrap_or_else(|_| panic!("test source offset must fit in TextSize"))
+        TextSize::try_from(offset).unwrap_or_else(|_| panic!("test source offset must fit in TextSize"))
     }
 
     fn position_after(source: &str, text: &str) -> TextSize {
         let position = position(source, text);
 
-        let length = TextSize::try_from(text.len())
-            .unwrap_or_else(|_| panic!("test text length must fit in TextSize"));
+        let length = TextSize::try_from(text.len()).unwrap_or_else(|_| panic!("test text length must fit in TextSize"));
 
         position
             .checked_add(length)

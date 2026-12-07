@@ -3,30 +3,23 @@ use std::sync::Arc;
 
 use super::super::entry::ParsedDeclarationIdentity;
 use super::super::{
-    CatalogDeclarationKind, CatalogDiagnostic, CatalogDiagnosticKind, CatalogKeyDomain,
-    CatalogPath, CatalogRelatedKey, RecognizedStandardLibraryDeclarationIdentity,
+    CatalogDeclarationKind, CatalogDiagnostic, CatalogDiagnosticKind, CatalogKeyDomain, CatalogPath, CatalogRelatedKey,
+    RecognizedStandardLibraryDeclarationIdentity,
 };
 use super::model::{RawDeclaration, ValidatedDeclarationOwner, ValidatedScope};
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 enum ExternalIdentityComponent {
     Scope(CatalogPath),
-    Declaration(
-        CatalogDeclarationKind,
-        RecognizedStandardLibraryDeclarationIdentity,
-    ),
+    Declaration(CatalogDeclarationKind, RecognizedStandardLibraryDeclarationIdentity),
 }
 
 pub(super) fn recognized_identity(
     identity: &ParsedDeclarationIdentity,
 ) -> RecognizedStandardLibraryDeclarationIdentity {
     match identity {
-        ParsedDeclarationIdentity::Name(value) => {
-            RecognizedStandardLibraryDeclarationIdentity::owned_name(value)
-        }
-        ParsedDeclarationIdentity::Ordinal(value) => {
-            RecognizedStandardLibraryDeclarationIdentity::Ordinal(*value)
-        }
+        ParsedDeclarationIdentity::Name(value) => RecognizedStandardLibraryDeclarationIdentity::owned_name(value),
+        ParsedDeclarationIdentity::Ordinal(value) => RecognizedStandardLibraryDeclarationIdentity::Ordinal(*value),
     }
 }
 
@@ -80,15 +73,10 @@ fn external_identity(
             // catalog scopes compare as the same external owner.
             vec![ExternalIdentityComponent::Scope(path.clone())]
         }
-        ValidatedDeclarationOwner::Declaration(owner) => {
-            external_identity(owner, declarations, scopes)?
-        }
+        ValidatedDeclarationOwner::Declaration(owner) => external_identity(owner, declarations, scopes)?,
     };
 
-    identity.push(ExternalIdentityComponent::Declaration(
-        kind,
-        recognized_identity,
-    ));
+    identity.push(ExternalIdentityComponent::Declaration(kind, recognized_identity));
 
     Some(identity)
 }

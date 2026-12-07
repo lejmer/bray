@@ -5,10 +5,7 @@ use bray_symbols::DependencyContractTemplateId;
 use std::hash::Hasher;
 
 impl StructuralValueEncoder<'_, '_> {
-    pub(super) fn dependency_contract(
-        &mut self,
-        id: DependencyContractTemplateId,
-    ) -> Result<(), FactQueryError> {
+    pub(super) fn dependency_contract(&mut self, id: DependencyContractTemplateId) -> Result<(), FactQueryError> {
         self.value(self.values.dependency_contract_template_data(id))
     }
 

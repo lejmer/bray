@@ -6,29 +6,25 @@ use crate::decode::DecodeBudget;
 use crate::wire::{WireEncoder, WireReader};
 use crate::{
     InterfaceContentHash, InterfaceLimit, InterfaceProductIdentity, InterfaceValidationContext,
-    InterfaceValidationError, InterfaceValidationField, InterfaceValidationLimits,
-    PackageInterfaceIdentity,
+    InterfaceValidationError, InterfaceValidationField, InterfaceValidationLimits, PackageInterfaceIdentity,
 };
 
 use super::super::{
-    CURRENT_TEMPLATE_SCHEMA_REVISION, ImplementationExternalSymbolIdentity,
-    ImplementationSpecializationWitness, PackageImplementationIdentity,
-    PackageImplementationSpecializationKey,
+    CURRENT_TEMPLATE_SCHEMA_REVISION, ImplementationExternalSymbolIdentity, ImplementationSpecializationWitness,
+    PackageImplementationIdentity, PackageImplementationSpecializationKey,
 };
 use super::wire::{
-    checked_u32, product_kind_from_wire, product_kind_to_wire, read_arguments, read_dependency,
-    read_string, wire_error, write_arguments, write_dependency, write_string,
+    checked_u32, product_kind_from_wire, product_kind_to_wire, read_arguments, read_dependency, read_string,
+    wire_error, write_arguments, write_dependency, write_string,
 };
 use crate::external_key::{read_external_key, write_external_key};
 
 use super::configuration::{
-    read_configuration, read_runtime_requirements, runtime_requirements_identity,
-    write_configuration, write_runtime_requirements,
+    read_configuration, read_runtime_requirements, runtime_requirements_identity, write_configuration,
+    write_runtime_requirements,
 };
 
-pub(in crate::implementation) fn encode_identity(
-    identity: &PackageImplementationIdentity,
-) -> Vec<u8> {
+pub(in crate::implementation) fn encode_identity(identity: &PackageImplementationIdentity) -> Vec<u8> {
     let mut encoder = WireEncoder::new();
     let interface = identity.interface();
 
@@ -77,18 +73,12 @@ pub(in crate::implementation) fn decode_identity(
         crate::implementation::invalid_value(crate::InterfaceValidationField::ProductName),
     )?;
 
-    let kind = product_kind_from_wire(
-        reader
-            .read_u32()
-            .map_err(wire_error(InterfaceValidationField::Discriminant))?,
-    )?;
+    let kind = product_kind_from_wire(reader.read_u32().map_err(wire_error(InterfaceValidationField::Discriminant))?)?;
 
     let public_surface = read_string(&mut reader, limits)?;
 
-    let interface =
-        PackageInterfaceIdentity::try_new(package, version, product, kind, public_surface).ok_or(
-            crate::implementation::invalid_value(crate::InterfaceValidationField::Identity),
-        )?;
+    let interface = PackageInterfaceIdentity::try_new(package, version, product, kind, public_surface)
+        .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::Identity))?;
 
     let interface_content_hash = InterfaceContentHash::from_bytes(
         reader
@@ -114,22 +104,15 @@ pub(in crate::implementation) fn decode_identity(
 
     let configuration = read_configuration(&mut reader, &mut budget)?;
 
-    let expected_runtime_requirements_identity = reader
-        .read_array::<32>()
-        .map_err(wire_error(InterfaceValidationField::Hash))?;
+    let expected_runtime_requirements_identity =
+        reader.read_array::<32>().map_err(wire_error(InterfaceValidationField::Hash))?;
 
-    let runtime_requirements_count = reader
-        .read_u32()
-        .map_err(wire_error(InterfaceValidationField::RecordCount))?;
+    let runtime_requirements_count = reader.read_u32().map_err(wire_error(InterfaceValidationField::RecordCount))?;
 
-    limits.check(
-        InterfaceLimit::RecordCount,
-        u64::from(runtime_requirements_count),
-    )?;
+    limits.check(InterfaceLimit::RecordCount, u64::from(runtime_requirements_count))?;
 
-    let runtime_requirements_count = usize::try_from(runtime_requirements_count).map_err(|_| {
-        crate::implementation::invalid_value(crate::InterfaceValidationField::RecordCount)
-    })?;
+    let runtime_requirements_count = usize::try_from(runtime_requirements_count)
+        .map_err(|_| crate::implementation::invalid_value(crate::InterfaceValidationField::RecordCount))?;
 
     let mut runtime_requirements = budget.allocate_items_with_minimum(
         &reader,
@@ -143,26 +126,20 @@ pub(in crate::implementation) fn decode_identity(
         runtime_requirements.push(read_runtime_requirements(&mut reader, &mut budget)?);
     }
 
-    if runtime_requirements
-        .windows(2)
-        .any(|pair| pair[0] >= pair[1])
-        || runtime_requirements_identity(runtime_requirements.iter())
-            != expected_runtime_requirements_identity
+    if runtime_requirements.windows(2).any(|pair| pair[0] >= pair[1])
+        || runtime_requirements_identity(runtime_requirements.iter()) != expected_runtime_requirements_identity
     {
         return Err(crate::implementation::invalid_value(
             crate::InterfaceValidationField::RuntimeRequirements,
         ));
     }
 
-    let dependency_count = reader
-        .read_u32()
-        .map_err(wire_error(InterfaceValidationField::RecordCount))?;
+    let dependency_count = reader.read_u32().map_err(wire_error(InterfaceValidationField::RecordCount))?;
 
     limits.check(InterfaceLimit::RecordCount, u64::from(dependency_count))?;
 
-    let dependency_count = usize::try_from(dependency_count).map_err(|_| {
-        crate::implementation::invalid_value(crate::InterfaceValidationField::RecordCount)
-    })?;
+    let dependency_count = usize::try_from(dependency_count)
+        .map_err(|_| crate::implementation::invalid_value(crate::InterfaceValidationField::RecordCount))?;
 
     let mut dependencies = budget.allocate_items_with_minimum(
         &reader,
@@ -176,14 +153,10 @@ pub(in crate::implementation) fn decode_identity(
         dependencies.push(read_dependency(&mut reader, limits)?);
     }
 
-    reader
-        .finish()
-        .map_err(wire_error(InterfaceValidationField::Value))?;
+    reader.finish().map_err(wire_error(InterfaceValidationField::Value))?;
 
     if dependencies.windows(2).any(|pair| pair[0] >= pair[1]) {
-        return Err(crate::implementation::invalid_value(
-            crate::InterfaceValidationField::Ordering,
-        ));
+        return Err(crate::implementation::invalid_value(crate::InterfaceValidationField::Ordering));
     }
 
     Ok(PackageImplementationIdentity::new(
@@ -224,20 +197,16 @@ pub(in crate::implementation) fn decode_specialization_key(
 ) -> Result<PackageImplementationSpecializationKey, InterfaceValidationError> {
     let mut budget = DecodeBudget::new(limits);
 
-    let declaration =
-        ImplementationExternalSymbolIdentity::new(&read_external_key(reader, &mut budget)?);
+    let declaration = ImplementationExternalSymbolIdentity::new(&read_external_key(reader, &mut budget)?);
 
     let substitution = read_arguments(reader, &mut budget)?;
 
-    let witness_count = reader
-        .read_u32()
-        .map_err(wire_error(InterfaceValidationField::RecordCount))?;
+    let witness_count = reader.read_u32().map_err(wire_error(InterfaceValidationField::RecordCount))?;
 
     limits.check(InterfaceLimit::RecordCount, u64::from(witness_count))?;
 
-    let witness_count = usize::try_from(witness_count).map_err(|_| {
-        crate::implementation::invalid_value(crate::InterfaceValidationField::RecordCount)
-    })?;
+    let witness_count = usize::try_from(witness_count)
+        .map_err(|_| crate::implementation::invalid_value(crate::InterfaceValidationField::RecordCount))?;
 
     let mut witnesses = budget.allocate_items_with_minimum(
         reader,
@@ -248,8 +217,7 @@ pub(in crate::implementation) fn decode_specialization_key(
     )?;
 
     for _ in 0..witness_count {
-        let definition =
-            ImplementationExternalSymbolIdentity::new(&read_external_key(reader, &mut budget)?);
+        let definition = ImplementationExternalSymbolIdentity::new(&read_external_key(reader, &mut budget)?);
 
         witnesses.push(ImplementationSpecializationWitness::new(
             definition,
@@ -258,9 +226,7 @@ pub(in crate::implementation) fn decode_specialization_key(
     }
 
     if witnesses.windows(2).any(|pair| pair[0] >= pair[1]) {
-        return Err(crate::implementation::invalid_value(
-            crate::InterfaceValidationField::Ordering,
-        ));
+        return Err(crate::implementation::invalid_value(crate::InterfaceValidationField::Ordering));
     }
 
     let configuration = read_configuration(reader, &mut budget)?;
@@ -277,15 +243,12 @@ pub(in crate::implementation) fn decode_specialization_key(
         ));
     }
 
-    let dependency_count = reader
-        .read_u32()
-        .map_err(wire_error(InterfaceValidationField::RecordCount))?;
+    let dependency_count = reader.read_u32().map_err(wire_error(InterfaceValidationField::RecordCount))?;
 
     limits.check(InterfaceLimit::RecordCount, u64::from(dependency_count))?;
 
-    let dependency_count = usize::try_from(dependency_count).map_err(|_| {
-        crate::implementation::invalid_value(crate::InterfaceValidationField::RecordCount)
-    })?;
+    let dependency_count = usize::try_from(dependency_count)
+        .map_err(|_| crate::implementation::invalid_value(crate::InterfaceValidationField::RecordCount))?;
 
     let mut dependencies = budget.allocate_items_with_minimum(
         reader,
@@ -300,9 +263,7 @@ pub(in crate::implementation) fn decode_specialization_key(
     }
 
     if dependencies.windows(2).any(|pair| pair[0] >= pair[1]) {
-        return Err(crate::implementation::invalid_value(
-            crate::InterfaceValidationField::Ordering,
-        ));
+        return Err(crate::implementation::invalid_value(crate::InterfaceValidationField::Ordering));
     }
 
     Ok(PackageImplementationSpecializationKey::new(
@@ -315,9 +276,7 @@ pub(in crate::implementation) fn decode_specialization_key(
     ))
 }
 
-pub(in crate::implementation) fn specialization_key_identity(
-    key: &PackageImplementationSpecializationKey,
-) -> [u8; 32] {
+pub(in crate::implementation) fn specialization_key_identity(key: &PackageImplementationSpecializationKey) -> [u8; 32] {
     let mut encoder = WireEncoder::new();
 
     encode_specialization_key(key, &mut encoder);

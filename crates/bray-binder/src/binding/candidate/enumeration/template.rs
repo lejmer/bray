@@ -2,17 +2,16 @@ use bray_base::Cancellation;
 use bray_bound_tree::{CallableDeclarationTemplate, CallableParameterDefaultTemplate};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
-    AnySymbolId, CallableContractTemplateQuery, CallableDefinitionId,
-    CallableParameterDefaultTemplateQuery, CallableSignatureQuery, CallableSymbolId,
-    GenericArgumentTemplate, GenericDeclarationTemplate, GenericDeclarationTemplateQuery,
-    GenericOwnerId, GenericSubstitutionId,
+    AnySymbolId, CallableContractTemplateQuery, CallableDefinitionId, CallableParameterDefaultTemplateQuery,
+    CallableSignatureQuery, CallableSymbolId, GenericArgumentTemplate, GenericDeclarationTemplate,
+    GenericDeclarationTemplateQuery, GenericOwnerId, GenericSubstitutionId,
 };
 use bray_syntax::GenericArgumentSyntax;
 
 use super::callable::{CallGenericContext, resolve_symbol_query_value};
 use crate::{
-    BindingQueryContext, BindingQueryError, BindingQueryResult, SymbolQueryProvider,
-    TypeExpressionBinder, TypeExpressionScope,
+    BindingQueryContext, BindingQueryError, BindingQueryResult, SymbolQueryProvider, TypeExpressionBinder,
+    TypeExpressionScope,
 };
 
 struct CandidateCancellation<'context, C: ?Sized>(&'context C);
@@ -85,10 +84,7 @@ where
 
     *diagnostics = diagnostics.merged(&argument_diagnostics);
 
-    Ok(Some(BoundGenericArguments {
-        arguments,
-        has_diagnostics,
-    }))
+    Ok(Some(BoundGenericArguments { arguments, has_diagnostics }))
 }
 
 pub(super) fn callable_declaration_template<C>(
@@ -126,10 +122,8 @@ where
     let mut has_diagnostics = signature_diagnostics || contract_diagnostics;
 
     for parameter in signature.parameters() {
-        let (value, default_diagnostics) = resolve_symbol_query_value::<
-            _,
-            CallableParameterDefaultTemplateQuery,
-        >(context, *parameter)?;
+        let (value, default_diagnostics) =
+            resolve_symbol_query_value::<_, CallableParameterDefaultTemplateQuery>(context, *parameter)?;
 
         has_diagnostics |= default_diagnostics;
 
@@ -166,14 +160,10 @@ where
         return Ok(DiagnosticResult::without_diagnostics(None));
     };
 
-    let inherited = context
-        .semantic_values()
-        .generic_substitution_data(inherited);
+    let inherited = context.semantic_values().generic_substitution_data(inherited);
 
-    let (inherited_declaration, inherited_diagnostics) = resolve_symbol_query_value::<
-        _,
-        GenericDeclarationTemplateQuery,
-    >(context, inherited.owner())?;
+    let (inherited_declaration, inherited_diagnostics) =
+        resolve_symbol_query_value::<_, GenericDeclarationTemplateQuery>(context, inherited.owner())?;
 
     let (direct_declaration, direct_diagnostics) =
         resolve_symbol_query_value::<_, GenericDeclarationTemplateQuery>(context, owner)?;
@@ -201,14 +191,15 @@ where
         .map(|binding| GenericArgumentTemplate::Resolved(binding.argument()))
         .chain(direct_arguments.arguments);
 
-    let declaration = callable_declaration_template(context, symbol, generic, generic_arguments)?
-        .and_then(|(declaration, declaration_diagnostics)| {
+    let declaration = callable_declaration_template(context, symbol, generic, generic_arguments)?.and_then(
+        |(declaration, declaration_diagnostics)| {
             (!inherited_diagnostics
                 && !direct_diagnostics
                 && !direct_arguments.has_diagnostics
                 && !declaration_diagnostics)
                 .then_some(declaration)
-        });
+        },
+    );
 
     Ok(DiagnosticResult::new(declaration, diagnostics))
 }
@@ -220,15 +211,7 @@ pub(super) fn combined_generic_declaration(
 ) -> GenericDeclarationTemplate {
     GenericDeclarationTemplate::new(
         owner,
-        inherited
-            .parameters()
-            .iter()
-            .chain(direct.parameters())
-            .copied(),
-        inherited
-            .constraints()
-            .iter()
-            .chain(direct.constraints())
-            .cloned(),
+        inherited.parameters().iter().chain(direct.parameters()).copied(),
+        inherited.constraints().iter().chain(direct.constraints()).cloned(),
     )
 }

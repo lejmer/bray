@@ -1,15 +1,15 @@
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundExpression, BoundUnit, BoundUnitRoot, BoundWalkControl, BoundWalkEvent,
-    BoundWalkOutcome, walk_bound_unit_view,
+    AnyBoundNodeId, BoundExpression, BoundUnit, BoundUnitRoot, BoundWalkControl, BoundWalkEvent, BoundWalkOutcome,
+    walk_bound_unit_view,
 };
 use bray_checker::NestedCallableEvidence;
 use bray_diagnostics::DiagnosticBag;
 use bray_source::SourceSpan;
 use bray_symbols::{
     CheckedConstraintKind, GenericConstraintObligationKey, GenericConstraintsQuery, GenericOwnerId,
-    ImplementationRequirementKey, ImplementationSelection, ProofOutcome, StaticInstanceKey,
-    StaticReferenceSelection, SymbolQueryRequest,
+    ImplementationRequirementKey, ImplementationSelection, ProofOutcome, StaticInstanceKey, StaticReferenceSelection,
+    SymbolQueryRequest,
 };
 
 use super::support::{unit_contract_failure, unit_walk_failure};
@@ -28,31 +28,18 @@ impl Compilation {
     ) -> Result<(StaticReferenceSelection, DiagnosticBag), FactQueryError> {
         let target = self.requested_target().profile().identity().clone();
 
-        if !binding_context
-            .semantic_values()
-            .substitution_is_concrete(substitution)
-        {
+        if !binding_context.semantic_values().substitution_is_concrete(substitution) {
             return Ok((
                 StaticReferenceSelection::open(StaticInstanceKey::new(declaration, substitution, [], target)),
                 DiagnosticBag::new(),
             ));
         }
 
-        let (witnesses, diagnostics) = self.static_instance_witnesses(
-            declaration,
-            substitution,
-            cancellation,
-            binding_context,
-            source,
-        )?;
+        let (witnesses, diagnostics) =
+            self.static_instance_witnesses(declaration, substitution, cancellation, binding_context, source)?;
 
         Ok((
-            StaticReferenceSelection::closed(StaticInstanceKey::new(
-                declaration,
-                substitution,
-                witnesses,
-                target,
-            )),
+            StaticReferenceSelection::closed(StaticInstanceKey::new(declaration, substitution, witnesses, target)),
             diagnostics,
         ))
     }
@@ -65,8 +52,8 @@ impl Compilation {
         binding_context: &crate::compilation::binder::CompilationBindingContext<'_>,
         source: Option<SourceSpan>,
     ) -> Result<(Vec<bray_symbols::ImplementationInstanceId>, DiagnosticBag), FactQueryError> {
-        let owner = GenericOwnerId::try_new(declaration.into())
-            .expect("static declaration retains its generic owner identity");
+        let owner =
+            GenericOwnerId::try_new(declaration.into()).expect("static declaration retains its generic owner identity");
 
         let satisfaction = self.generic_constraint_satisfaction_with_cancellation(
             GenericConstraintObligationKey::new(owner, substitution),
@@ -87,11 +74,7 @@ impl Compilation {
         let mut witnesses = Vec::new();
 
         for constraint in constraints.value().constraints() {
-            let CheckedConstraintKind::TraitSatisfaction {
-                subject,
-                application,
-            } = constraint.kind()
-            else {
+            let CheckedConstraintKind::TraitSatisfaction { subject, application } = constraint.kind() else {
                 continue;
             };
 
@@ -151,20 +134,17 @@ impl Compilation {
             };
 
             // Each independently demandable nested query owns its cache key.
-            let nested_bound =
-                match self.bound_unit_with_cancellation(callable.unit().clone(), cancellation) {
-                    Ok(nested) => nested,
-                    Err(error) => {
-                        failure = Some(error);
+            let nested_bound = match self.bound_unit_with_cancellation(callable.unit().clone(), cancellation) {
+                Ok(nested) => nested,
+                Err(error) => {
+                    failure = Some(error);
 
-                        return BoundWalkControl::Stop;
-                    }
-                };
+                    return BoundWalkControl::Stop;
+                }
+            };
 
-            let BoundUnitRoot::AnonymousCallable {
-                callable: callable_symbol,
-                ..
-            } = nested_bound.result().value().root()
+            let BoundUnitRoot::AnonymousCallable { callable: callable_symbol, .. } =
+                nested_bound.result().value().root()
             else {
                 panic!(
                     "anonymous callable unit {:?} must have an anonymous root, got {:?}",
@@ -173,17 +153,15 @@ impl Compilation {
                 );
             };
 
-            let nested = match self.declared_value_type_templates_with_cancellation(
-                callable.unit().clone(),
-                cancellation,
-            ) {
-                Ok(nested) => nested,
-                Err(error) => {
-                    failure = Some(error);
+            let nested =
+                match self.declared_value_type_templates_with_cancellation(callable.unit().clone(), cancellation) {
+                    Ok(nested) => nested,
+                    Err(error) => {
+                        failure = Some(error);
 
-                    return BoundWalkControl::Stop;
-                }
-            };
+                        return BoundWalkControl::Stop;
+                    }
+                };
 
             let Some(callable_type) = nested.result().value().callable_type() else {
                 failure = Some(unit_contract_failure(
@@ -197,11 +175,7 @@ impl Compilation {
             };
 
             // The outer expression query owns this template after the nested query handle drops.
-            evidence.push(NestedCallableEvidence::new(
-                expression,
-                callable_symbol,
-                callable_type.clone(),
-            ));
+            evidence.push(NestedCallableEvidence::new(expression, callable_symbol, callable_type.clone()));
 
             BoundWalkControl::Continue
         });

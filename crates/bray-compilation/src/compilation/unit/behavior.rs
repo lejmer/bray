@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use bray_checker::semantic_unit_context;
 use bray_bound_tree::{BodyBehaviorContributions, BoundUnitKey};
+use bray_checker::semantic_unit_context;
 use bray_checker::{BodyBehaviorCollector, CheckerUnitView, DefaultBodyBehaviorCollector};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 
@@ -22,18 +22,16 @@ impl Compilation {
             |cancellation| {
                 let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
 
-                let expressions =
-                    self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
+                let expressions = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
 
                 let context = self.checker_context_for(&key, cancellation)?;
                 let semantic = semantic_unit_context(context.symbols(), bound.result().value());
                 let request = CheckerUnitView::new(bound.result().value(), &semantic, &context);
 
-                let result =
-                    checker_result(DefaultBodyBehaviorCollector.collect_selected_behavior(
-                        request,
-                        expressions.result().value().selections(),
-                    ))?;
+                let result = checker_result(
+                    DefaultBodyBehaviorCollector
+                        .collect_selected_behavior(request, expressions.result().value().selections()),
+                )?;
 
                 let (behavior, diagnostics) = result.into_parts();
 

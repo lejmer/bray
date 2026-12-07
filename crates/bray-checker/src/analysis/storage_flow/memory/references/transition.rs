@@ -1,8 +1,11 @@
-use std::sync::Arc;
-use super::super::model::{Contents, DependencyCompleteness, Origin, Place, AddressValue, ReachedAccess, Retirement, State, Target, Transfer, ValueBinding};
+use super::super::model::{
+    AddressValue, Contents, DependencyCompleteness, Origin, Place, ReachedAccess, Retirement, State, Target, Transfer,
+    ValueBinding,
+};
 use super::slots::take_subtree;
 use bray_bound_tree::{BorrowCapabilityId, BoundExpressionId, StorageIdentityId};
 use bray_symbols::TypeId;
+use std::sync::Arc;
 
 impl State {
     pub(in crate::analysis::storage_flow) fn capture_assignment_destination(
@@ -10,9 +13,7 @@ impl State {
         assignment: BoundExpressionId,
         destination: Option<ReachedAccess>,
     ) {
-        let destination = destination.unwrap_or_else(|| ReachedAccess {
-            address: AddressValue::unknown(), loan: None,
-        });
+        let destination = destination.unwrap_or_else(|| ReachedAccess { address: AddressValue::unknown(), loan: None });
 
         self.assignment_destinations.insert(assignment, destination);
     }
@@ -28,10 +29,7 @@ impl State {
         self.assignment_destinations.remove(&assignment);
     }
 
-    pub(in crate::analysis::storage_flow) fn begin_transition(
-        &mut self,
-        call: bray_bound_tree::BoundExecutionSite,
-    ) {
+    pub(in crate::analysis::storage_flow) fn begin_transition(&mut self, call: bray_bound_tree::BoundExecutionSite) {
         self.stage_transition(call, Transfer::default());
     }
 
@@ -57,11 +55,7 @@ impl State {
         source: &Place,
         destination: Place,
     ) {
-        self.stage_value(
-            call,
-            &Target::storage(source.clone()),
-            Target::storage(destination),
-        );
+        self.stage_value(call, &Target::storage(source.clone()), Target::storage(destination));
     }
 
     pub(in crate::analysis::storage_flow) fn stage_returned_references<I: IntoIterator<Item = Target>>(
@@ -81,29 +75,39 @@ impl State {
                     .get(&call)
                     .and_then(|pending| pending.values.get(&Target::storage(destination.clone())));
 
-                if binding.is_some_and(ValueBinding::is_no_payload) { return None; }
-
-                let forwarded = binding.and_then(|value| value.address.as_ref());
-
-                let bounded_allocation = binding.and_then(|value| value.address_bounds.as_ref())
-                    .is_some_and(|bounds| bounds.targets.iter().any(|target| {
-                        target.origin.is_backing_region() || matches!(target.origin, Origin::Allocation { .. })
-                    }));
-
-                if bounded_allocation || forwarded.is_some_and(|references| {
-                    let owning_region = references.is_bounded() && references.targets.iter().any(|target| {
-                        target.origin.is_backing_region() || matches!(target.origin, Origin::Allocation { .. })
-                    });
-
-                    !references.is_unknown()
-                        && (references.is_displaced()
-                            || !references.is_bounded() || owning_region)
-                }) {
+                if binding.is_some_and(ValueBinding::is_no_payload) {
                     return None;
                 }
 
-                Some((destination, ty, binding.and_then(|value| value.reference_regions()),
-                    forwarded.is_some_and(AddressValue::has_empty_alternative)))
+                let forwarded = binding.and_then(|value| value.address.as_ref());
+
+                let bounded_allocation =
+                    binding.and_then(|value| value.address_bounds.as_ref()).is_some_and(|bounds| {
+                        bounds.targets.iter().any(|target| {
+                            target.origin.is_backing_region() || matches!(target.origin, Origin::Allocation { .. })
+                        })
+                    });
+
+                if bounded_allocation
+                    || forwarded.is_some_and(|references| {
+                        let owning_region = references.is_bounded()
+                            && references.targets.iter().any(|target| {
+                                target.origin.is_backing_region() || matches!(target.origin, Origin::Allocation { .. })
+                            });
+
+                        !references.is_unknown()
+                            && (references.is_displaced() || !references.is_bounded() || owning_region)
+                    })
+                {
+                    return None;
+                }
+
+                Some((
+                    destination,
+                    ty,
+                    binding.and_then(|value| value.reference_regions()),
+                    forwarded.is_some_and(AddressValue::has_empty_alternative),
+                ))
             })
             .collect::<Vec<_>>();
 
@@ -134,15 +138,11 @@ impl State {
                 }
             }
 
-            self.stage_bounded_reference(
-                call,
-                Target::storage(destination.clone()),
-                destination.clone(),
-                ty,
-                bounds,
-            );
+            self.stage_bounded_reference(call, Target::storage(destination.clone()), destination.clone(), ty, bounds);
 
-            if nullable { self.stage_empty_reference(call, Target::storage(destination)); }
+            if nullable {
+                self.stage_empty_reference(call, Target::storage(destination));
+            }
         }
     }
 
@@ -156,7 +156,8 @@ impl State {
         for target in regions {
             match &target.origin {
                 Origin::Returned { projections, .. } => {
-                    let returned = self.route_returned_bounds(&target, staged)
+                    let returned = self
+                        .route_returned_bounds(&target, staged)
                         .expect("a reached returned target retains its producing bounds");
 
                     if returned.has_values() {
@@ -191,9 +192,7 @@ impl State {
         let exposed = self.contents.iter().filter_map(|(target, contents)| {
             (!target.previous
                 && contents.escaped
-                && target
-                    .storage_path()
-                    .is_some_and(|path| self.is_owned_inline_storage(path)))
+                && target.storage_path().is_some_and(|path| self.is_owned_inline_storage(path)))
             .then(|| target.clone())
         });
 
@@ -220,18 +219,23 @@ impl State {
     }
 
     pub(in crate::analysis::storage_flow) fn stage_unresolved_backing_reference(
-        &mut self, call: bray_bound_tree::BoundExecutionSite, destination: Target,
+        &mut self,
+        call: bray_bound_tree::BoundExecutionSite,
+        destination: Target,
     ) {
-        let mut backing = AddressValue::one(Target {
-            previous: false,
-            origin: Origin::BackingRegion,
-        });
+        let mut backing = AddressValue::one(Target { previous: false, origin: Origin::BackingRegion });
 
         // The route identifies the backing domain. There is no reached cell.
         backing.bound();
 
-        self.pending.entry(call).or_default().values.entry(destination).or_default()
-            .produced_address().merge(&backing);
+        self.pending
+            .entry(call)
+            .or_default()
+            .values
+            .entry(destination)
+            .or_default()
+            .produced_address()
+            .merge(&backing);
     }
 
     pub(in crate::analysis::storage_flow) fn stage_reference_regions(
@@ -244,17 +248,29 @@ impl State {
     ) {
         if let Some(parent) = super::slots::selector_parent(&destination) {
             let affected = super::slots::selected_subtree(&self.values, &destination)
-                .map(|(slot, _)| slot.clone()).collect::<Vec<_>>();
+                .map(|(slot, _)| slot.clone())
+                .collect::<Vec<_>>();
 
             let affected_payloads = super::slots::selected_subtree(&self.contents, &destination)
-                .map(|(slot, _)| slot.clone()).collect::<Vec<_>>();
+                .map(|(slot, _)| slot.clone())
+                .collect::<Vec<_>>();
 
-            let exact = self.pending.get(&call).into_iter().flat_map(|pending| pending.values.iter())
+            let exact = self
+                .pending
+                .get(&call)
+                .into_iter()
+                .flat_map(|pending| pending.values.iter())
                 .filter(|(_, value)| value.reference().is_some_and(AddressValue::is_exact))
-                .map(|(slot, _)| slot.clone()).collect::<std::collections::BTreeSet<_>>();
+                .map(|(slot, _)| slot.clone())
+                .collect::<std::collections::BTreeSet<_>>();
 
-            let established_payloads = self.pending.get(&call).into_iter().flat_map(|pending| pending.payloads.keys())
-                .cloned().collect::<std::collections::BTreeSet<_>>();
+            let established_payloads = self
+                .pending
+                .get(&call)
+                .into_iter()
+                .flat_map(|pending| pending.payloads.keys())
+                .cloned()
+                .collect::<std::collections::BTreeSet<_>>();
 
             self.stage_preserved_subtree(call, &parent);
 
@@ -282,8 +298,14 @@ impl State {
         if let Some(reference) = reference {
             self.stage_bounded_reference(call, destination, reference.clone(), ty, bounds);
         } else {
-            self.pending.entry(call).or_default().values.entry(destination).or_default()
-                .produced_address().merge(&bounds);
+            self.pending
+                .entry(call)
+                .or_default()
+                .values
+                .entry(destination)
+                .or_default()
+                .produced_address()
+                .merge(&bounds);
         }
     }
 
@@ -294,10 +316,15 @@ impl State {
         ty: TypeId,
         inputs: impl IntoIterator<Item = Target>,
     ) {
-        if self.values.get(&destination).is_some_and(ValueBinding::is_no_payload) { return; }
+        if self.values.get(&destination).is_some_and(ValueBinding::is_no_payload) {
+            return;
+        }
 
         if let Some(contents) = self.forwarded_reference_contents(&destination, None) {
-            *Arc::make_mut(&mut self.values).entry(destination).or_default().produced_address() = contents;
+            *Arc::make_mut(&mut self.values)
+                .entry(destination)
+                .or_default()
+                .produced_address() = contents;
 
             return;
         }
@@ -309,22 +336,18 @@ impl State {
         self.retire_region(&target, Retirement::Producer);
         self.returned_inputs.insert(reference, bounds);
 
-        self.contents
-            .entry(target.clone())
-            .or_default()
-            .storage_type = Some(ty);
+        self.contents.entry(target.clone()).or_default().storage_type = Some(ty);
 
-        *Arc::make_mut(&mut self.values).entry(destination).or_default().produced_address() = AddressValue::one(target);
+        *Arc::make_mut(&mut self.values)
+            .entry(destination)
+            .or_default()
+            .produced_address() = AddressValue::one(target);
     }
 
     fn returned_reference(reference: Place, staged: bool) -> Target {
         Target {
             previous: false,
-            origin: Origin::Returned {
-                reference,
-                projections: Arc::from([]),
-                staged,
-            },
+            origin: Origin::Returned { reference, projections: Arc::from([]), staged },
         }
     }
 
@@ -349,8 +372,11 @@ impl State {
     }
 
     fn stage_returned_origin(
-        &mut self, call: bray_bound_tree::BoundExecutionSite, reference: Place,
-        ty: TypeId, bounds: AddressValue,
+        &mut self,
+        call: bray_bound_tree::BoundExecutionSite,
+        reference: Place,
+        ty: TypeId,
+        bounds: AddressValue,
     ) -> Target {
         let target = Self::returned_reference(reference.clone(), true);
 
@@ -416,7 +442,9 @@ impl State {
         // Empty alternatives contribute no target and cannot erase another origin.
         let binding = self.pending.entry(call).or_default().values.entry(destination).or_default();
 
-        if binding.address.is_none() && let Some(bounds) = &mut binding.address_bounds {
+        if binding.address.is_none()
+            && let Some(bounds) = &mut binding.address_bounds
+        {
             bounds.nullable = true;
         } else {
             binding.produced_address().nullable = true;
@@ -432,10 +460,21 @@ impl State {
     ) {
         // Unknown replacement carries no previous contents or reference bounds.
         // Incomplete generic layouts retain whole-value uncertainty separately.
-        let root = self.pending.entry(call).or_default().values.entry(destination.clone()).or_default();
+        let root = self
+            .pending
+            .entry(call)
+            .or_default()
+            .values
+            .entry(destination.clone())
+            .or_default();
 
         root.make_present();
-        root.completeness = if complete { DependencyCompleteness::Untracked } else { DependencyCompleteness::Partial };
+
+        root.completeness = if complete {
+            DependencyCompleteness::Untracked
+        } else {
+            DependencyCompleteness::Partial
+        };
 
         for path in references {
             self.stage_unknown(call, destination.project(path));
@@ -453,7 +492,8 @@ impl State {
             .values
             .entry(destination.clone())
             .or_default()
-            .produced_address().forget_value();
+            .produced_address()
+            .forget_value();
 
         for (_, contents) in pending
             .payloads
@@ -492,7 +532,10 @@ impl State {
         reference: &bray_bound_tree::BoundCallReference,
     ) {
         let relation = reference.relation();
-        let ty = reference.addressed_type().expect("address formation retains its checked target type");
+
+        let ty = reference
+            .addressed_type()
+            .expect("address formation retains its checked target type");
 
         if relation.kind() == bray_symbols::DependencyReferenceKind::Borrow
             && relation.provenance() == bray_symbols::DependencyReferenceProvenance::Alternatives
@@ -517,7 +560,9 @@ impl State {
             AddressValue::one(source)
         };
 
-        if !relation.is_exact() { references.bound(); }
+        if !relation.is_exact() {
+            references.bound();
+        }
 
         self.pending
             .entry(call)
@@ -530,8 +575,11 @@ impl State {
     }
 
     pub(in crate::analysis::storage_flow) fn stage_forwarded_reference(
-        &mut self, call: bray_bound_tree::BoundExecutionSite, destination: Target,
-        source: &super::Source, borrow_target: Option<TypeId>,
+        &mut self,
+        call: bray_bound_tree::BoundExecutionSite,
+        destination: Target,
+        source: &super::Source,
+        borrow_target: Option<TypeId>,
     ) {
         let mut captured = self.capture_source(source, &destination);
 
@@ -539,7 +587,11 @@ impl State {
             let borrow = (|| {
                 let ty = borrow_target?;
                 let logical = destination.storage_path().filter(|path| path.is_inline())?;
-                let address = binding.address.as_ref().filter(|address| address.has_values() && !address.targets.is_empty())?;
+
+                let address = binding
+                    .address
+                    .as_ref()
+                    .filter(|address| address.has_values() && !address.targets.is_empty())?;
 
                 let choices = address.targets.iter().try_fold(Vec::new(), |mut choices, candidate| {
                     choices.extend(self.actual_borrow_choices(candidate, None)?);
@@ -584,7 +636,8 @@ impl State {
     ) {
         let reached = match source {
             super::Source::Value(slot) => self.reached_route_binding(&slot, None).map(|value| value.exposed_address()),
-            super::Source::Borrow(loan) => self.borrow_address(loan)
+            super::Source::Borrow(loan) => self
+                .borrow_address(loan)
                 .map(|address| ValueBinding::from(address.clone()).exposed_address()),
             super::Source::Captured(value) => value.binding().map(ValueBinding::exposed_address),
         };
@@ -600,7 +653,13 @@ impl State {
             }
         }
 
-        self.pending.entry(call).or_default().values.entry(destination).or_default().include_value(&reached);
+        self.pending
+            .entry(call)
+            .or_default()
+            .values
+            .entry(destination)
+            .or_default()
+            .include_value(&reached);
     }
 
     pub(in crate::analysis::storage_flow) fn capture_failure_effects(
@@ -628,7 +687,8 @@ impl State {
             return effects.remove(&outcome);
         }
 
-        let mut prefixes = effects.into_iter()
+        let mut prefixes = effects
+            .into_iter()
             .filter_map(|((kind, _), effects)| (kind == outcome.0).then_some(effects));
 
         let mut possible = prefixes.next()?;
@@ -643,13 +703,13 @@ impl State {
     }
 
     pub(in crate::analysis::storage_flow) fn weaken_transition(&mut self, call: bray_bound_tree::BoundExecutionSite) {
-        self.pending.get_mut(&call).expect("a weak assignment retains its captured transition").weak_outputs = true;
+        self.pending
+            .get_mut(&call)
+            .expect("a weak assignment retains its captured transition")
+            .weak_outputs = true;
     }
 
-    pub(in crate::analysis::storage_flow) fn produce_transition(
-        &mut self,
-        call: bray_bound_tree::BoundExecutionSite,
-    ) {
+    pub(in crate::analysis::storage_flow) fn produce_transition(&mut self, call: bray_bound_tree::BoundExecutionSite) {
         if let Some(transfer) = self.pending.get_mut(&call).map(Transfer::take_outputs) {
             if transfer.weak_outputs {
                 self.commit_weak_value(transfer);
@@ -678,27 +738,25 @@ impl State {
     ) -> Vec<(Target, bray_symbols::DependencyMutationKind)> {
         let cells = effects.iter().filter_map(super::super::Effect::cell_change).collect::<Vec<_>>();
 
-        cells.iter().copied().filter(|(target, kind)| {
-            cells.iter().all(|(other, other_kind)| {
-                (other == target && other_kind == kind)
-                    || self.target_relationship(target, other) == bray_bound_tree::StorageRelationship::Disjoint
+        cells
+            .iter()
+            .copied()
+            .filter(|(target, kind)| {
+                cells.iter().all(|(other, other_kind)| {
+                    (other == target && other_kind == kind)
+                        || self.target_relationship(target, other) == bray_bound_tree::StorageRelationship::Disjoint
+                })
             })
-        }).map(|(target, kind)| (target.clone(), kind)).collect()
+            .map(|(target, kind)| (target.clone(), kind))
+            .collect()
     }
 
-    pub(in crate::analysis::storage_flow) fn complete_transition(
-        &mut self,
-        call: bray_bound_tree::BoundExecutionSite,
-    ) {
+    pub(in crate::analysis::storage_flow) fn complete_transition(&mut self, call: bray_bound_tree::BoundExecutionSite) {
         self.produce_transition(call);
         self.pending.remove(&call);
     }
 
-    pub(in crate::analysis::storage_flow) fn fresh(
-        &mut self,
-        slot: Place,
-        allocation: BoundExpressionId,
-    ) -> Target {
+    pub(in crate::analysis::storage_flow) fn fresh(&mut self, slot: Place, allocation: BoundExpressionId) -> Target {
         let current = self.allocate_current(&slot, allocation);
 
         Arc::make_mut(&mut self.values).insert(Target::storage(slot), AddressValue::one(current.clone()).into());
@@ -706,14 +764,23 @@ impl State {
         current
     }
 
-    pub(in crate::analysis::storage_flow) fn acquire_owned_backing(&mut self, owner: Place, producer: BoundExpressionId) {
+    pub(in crate::analysis::storage_flow) fn acquire_owned_backing(
+        &mut self,
+        owner: Place,
+        producer: BoundExpressionId,
+    ) {
         let backing = self.allocate_current(&owner, producer);
 
-        Arc::make_mut(&mut self.values).entry(Target::storage(owner)).or_default().attach_owned_backing(AddressValue::one(backing));
+        Arc::make_mut(&mut self.values)
+            .entry(Target::storage(owner))
+            .or_default()
+            .attach_owned_backing(AddressValue::one(backing));
     }
 
     pub(in crate::analysis::storage_flow) fn declare_entry_backing(&mut self, owner: Target, ty: TypeId) {
-        if self.values.get(&owner).is_some_and(|value| value.owned_backing().is_some()) { return; }
+        if self.values.get(&owner).is_some_and(|value| value.owned_backing().is_some()) {
+            return;
+        }
 
         let backing = owner.project(&[bray_bound_tree::StorageProjection::OwnedTarget]);
 
@@ -724,7 +791,10 @@ impl State {
             contents.observe_initialized(ty);
         }
 
-        Arc::make_mut(&mut self.values).entry(owner).or_default().attach_owned_backing(AddressValue::one(backing));
+        Arc::make_mut(&mut self.values)
+            .entry(owner)
+            .or_default()
+            .attach_owned_backing(AddressValue::one(backing));
     }
 
     pub(in crate::analysis::storage_flow) fn owned_backing(&self, owner: &Target) -> Option<&Target> {
@@ -744,21 +814,34 @@ impl State {
         let backing = Target {
             previous: false,
             origin: if allocated {
-                Origin::Allocation { allocation: produced, projections: [].into(), staged: true }
+                Origin::Allocation {
+                    allocation: produced,
+                    projections: [].into(),
+                    staged: true,
+                }
             } else {
-                Origin::Returned { reference: produced, projections: [].into(), staged: true }
+                Origin::Returned {
+                    reference: produced,
+                    projections: [].into(),
+                    staged: true,
+                }
             },
         };
 
         let pending = self.pending.entry(call).or_default();
         let value = pending.values.entry(owner).or_default();
 
-        if value.is_no_payload() || value.owned_backing().is_some() { return None; }
+        if value.is_no_payload() || value.owned_backing().is_some() {
+            return None;
+        }
 
         value.attach_owned_backing(AddressValue::one(backing.clone()));
 
         if let Origin::Returned { reference, .. } = &backing.origin {
-            pending.returned_inputs.entry(reference.clone()).or_insert_with(AddressValue::unknown);
+            pending
+                .returned_inputs
+                .entry(reference.clone())
+                .or_insert_with(AddressValue::unknown);
         }
 
         let contents = pending.payloads.entry(backing.clone()).or_default();
@@ -773,10 +856,18 @@ impl State {
         Some(backing)
     }
 
-    pub(in crate::analysis::storage_flow) fn allocate_current(&mut self, slot: &Place, allocation: BoundExpressionId) -> Target {
+    pub(in crate::analysis::storage_flow) fn allocate_current(
+        &mut self,
+        slot: &Place,
+        allocation: BoundExpressionId,
+    ) -> Target {
         // A new execution cannot equate old aliases with this incarnation.
         let current = Target {
-            origin: Origin::Allocation { allocation: slot.clone(), projections: [].into(), staged: false },
+            origin: Origin::Allocation {
+                allocation: slot.clone(),
+                projections: [].into(),
+                staged: false,
+            },
             previous: false,
         };
 
@@ -799,12 +890,19 @@ impl State {
         projections: &[bray_bound_tree::StorageProjection],
         provenance: bray_symbols::DependencyReferenceProvenance,
     ) {
-        let target = Target { previous: false,
-            origin: Origin::Allocation { allocation, projections: [].into(), staged: true } };
+        let target = Target {
+            previous: false,
+            origin: Origin::Allocation { allocation, projections: [].into(), staged: true },
+        };
 
         let pending = self.pending.entry(call).or_default();
 
-        pending.payloads.entry(target.clone()).or_default().allocations.extend(call.expression());
+        pending
+            .payloads
+            .entry(target.clone())
+            .or_default()
+            .allocations
+            .extend(call.expression());
 
         let mut address = AddressValue::one(target.project(projections));
         let binding = pending.values.entry(destination).or_default();
@@ -850,7 +948,10 @@ impl State {
         pointer: Target,
         element: TypeId,
     ) {
-        if [&owner, &pointer].into_iter().any(|slot| self.values.get(slot).is_some_and(ValueBinding::is_no_payload)) {
+        if [&owner, &pointer]
+            .into_iter()
+            .any(|slot| self.values.get(slot).is_some_and(ValueBinding::is_no_payload))
+        {
             return;
         }
 
@@ -862,10 +963,12 @@ impl State {
         // Later moves retain this pointer record without deriving another origin.
         let backing = owner.project(&[bray_bound_tree::StorageProjection::OwnedTarget]);
 
-        let declared = self.contents
+        let declared = self
+            .contents
             .entry(backing.clone())
             .or_default()
-            .storage_type.get_or_insert(element);
+            .storage_type
+            .get_or_insert(element);
 
         assert_eq!(*declared, element, "an owned buffer keeps its declared backing element type");
 
@@ -879,7 +982,11 @@ impl State {
     ) -> Option<Vec<Target>> {
         let value = self.owned_value(owner, pointer)?;
 
-        if value.is_no_payload() { Some(Vec::new()) } else { value.reference()?.regions() }
+        if value.is_no_payload() {
+            Some(Vec::new())
+        } else {
+            value.reference()?.regions()
+        }
     }
 
     pub(in crate::analysis::storage_flow) fn owned_mutation_targets(
@@ -889,14 +996,19 @@ impl State {
     ) -> Option<Vec<super::super::MutationTarget>> {
         let value = match &owner.address {
             Some(address) => self.owned_value(address, pointer),
-            None => self.values.get(&owner.footprint().project(&[pointer]))
-                .filter(|value| value.reference().is_some()).map(std::borrow::Cow::Borrowed),
+            None => self
+                .values
+                .get(&owner.footprint().project(&[pointer]))
+                .filter(|value| value.reference().is_some())
+                .map(std::borrow::Cow::Borrowed),
         }?;
 
         let mut targets = value.mutation_targets()?;
 
         if owner.address.is_none() {
-            for target in &mut targets { target.address = None; }
+            for target in &mut targets {
+                target.address = None;
+            }
         }
 
         Some(targets)
@@ -912,13 +1024,17 @@ impl State {
     ) {
         let mut references = AddressValue::default();
 
-        if inexact { references.bound(); }
+        if inexact {
+            references.bound();
+        }
 
         for owner in owners {
             let value = self.owned_value(owner, pointer);
             let value = value.as_deref();
 
-            if value.is_some_and(ValueBinding::is_no_payload) { continue; }
+            if value.is_some_and(ValueBinding::is_no_payload) {
+                continue;
+            }
 
             if let Some(owned) = value.and_then(ValueBinding::reference) {
                 references.merge(owned);
@@ -928,11 +1044,7 @@ impl State {
         }
 
         for target in &references.targets {
-            self.contents
-                .entry(target.clone())
-                .or_default()
-                .storage_type
-                .get_or_insert(ty);
+            self.contents.entry(target.clone()).or_default().storage_type.get_or_insert(ty);
         }
 
         Arc::make_mut(&mut self.values).insert(destination, references.into());
@@ -973,7 +1085,9 @@ impl State {
         current: &Target,
         retirement: Retirement,
     ) {
-        if current.previous || current.is_staged() { return; }
+        if current.previous || current.is_staged() {
+            return;
+        }
 
         // A projected view can survive as a historical alias while other parts
         // of the returned region still belong to the current incarnation.
@@ -985,14 +1099,23 @@ impl State {
             };
 
             // First publication has no prior evaluation for retained captures to retire.
-            let Some(bounds) = bounds else { return; };
+            let Some(bounds) = bounds else {
+                return;
+            };
 
-            self.retired_returned_inputs.entry(reference.clone()).or_default().merge(&bounds);
+            self.retired_returned_inputs
+                .entry(reference.clone())
+                .or_default()
+                .merge(&bounds);
 
             true
         } else {
             // Returned bounds are flattened to their original input regions at publication.
-            for bounds in self.returned_inputs.values_mut().chain(self.retired_returned_inputs.values_mut()) {
+            for bounds in self
+                .returned_inputs
+                .values_mut()
+                .chain(self.retired_returned_inputs.values_mut())
+            {
                 bounds.retire(current, retirement);
             }
 
@@ -1005,15 +1128,22 @@ impl State {
             destination.retire(current, retirement);
         }
 
-        if !has_returned_region && !self
-            .contents
-            .range(current.clone()..)
-            .take_while(|(target, _)| current.contains(target))
-            .any(|(target, _)| retirement.contains(current, target))
-            && !self.values.range(current.clone()..).take_while(|(target, _)| current.contains(target))
-                .any(|(target, value)| retirement.contains(current, target)
-                    && (value.whole_sources().is_some() || value.report_dependencies().is_some()
-                        || value.dependency_support().is_some()))
+        if !has_returned_region
+            && !self
+                .contents
+                .range(current.clone()..)
+                .take_while(|(target, _)| current.contains(target))
+                .any(|(target, _)| retirement.contains(current, target))
+            && !self
+                .values
+                .range(current.clone()..)
+                .take_while(|(target, _)| current.contains(target))
+                .any(|(target, value)| {
+                    retirement.contains(current, target)
+                        && (value.whole_sources().is_some()
+                            || value.report_dependencies().is_some()
+                            || value.dependency_support().is_some())
+                })
         {
             return;
         }

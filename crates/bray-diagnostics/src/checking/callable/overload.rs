@@ -27,10 +27,7 @@ impl DiagnosticImplementationFamily {
         subject: DiagnosticImplementationFamilySubject,
         trait_definition: DiagnosticInterfaceSymbolIdentity,
     ) -> Self {
-        Self {
-            subject,
-            trait_definition,
-        }
+        Self { subject, trait_definition }
     }
 
     /// Returns the family subject.

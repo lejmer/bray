@@ -10,6 +10,6 @@ mod types;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use facts::{Facts, FactGroups};
+pub(crate) use facts::{FactGroups, Facts};
 pub(crate) use range::Range;
 pub(crate) use types::ValueTypes;

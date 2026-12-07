@@ -1,25 +1,22 @@
 use crate::{
-    CompilationOptions, CompilationRequest, DependencyInterfaceInput,
-    PackageInterfaceExportRequest, SelectedTarget, WorkerBudget,
+    CompilationOptions, CompilationRequest, DependencyInterfaceInput, PackageInterfaceExportRequest, SelectedTarget,
+    WorkerBudget,
 };
 use bray_base::NonEmptySharedStr;
 use bray_codegen::{CodegenConfiguration, CodegenOptions};
 use bray_native_artifact::{
-    NativeArtifactIndex, NativeContentDigest, NativeDefinition, NativeDefinitionSelection,
-    NativeUnit, NativeUnitKind, NativeUnitSummary,
+    NativeArtifactIndex, NativeContentDigest, NativeDefinition, NativeDefinitionSelection, NativeUnit, NativeUnitKind,
+    NativeUnitSummary,
 };
 use bray_package_interface::{
-    CURRENT_TEMPLATE_SCHEMA_REVISION, ImplementationExternalSymbolIdentity,
-    InterfaceExecutableTemplate, InterfaceLanguageRevision, InterfaceNativeBinding,
-    InterfaceProductIdentity, InterfaceProductKind, InterfaceValidationLimits,
-    InterfaceValidationPolicy, PackageImplementationArtifact,
+    CURRENT_TEMPLATE_SCHEMA_REVISION, ImplementationExternalSymbolIdentity, InterfaceExecutableTemplate,
+    InterfaceLanguageRevision, InterfaceNativeBinding, InterfaceProductIdentity, InterfaceProductKind,
+    InterfaceValidationLimits, InterfaceValidationPolicy, PackageImplementationArtifact,
     PackageImplementationSpecializationKey, PackageInterfaceIdentity, ValidatedPackageInterface,
     encode_package_interface,
 };
 use bray_runtime_interface::{PlatformServiceBinding, PlatformServiceRole};
-use bray_symbols::{
-    NativeLinkKind, NativeLinkRequirement, NativeSymbolContract, PackageIdentity, ProductKind,
-};
+use bray_symbols::{NativeLinkKind, NativeLinkRequirement, NativeSymbolContract, PackageIdentity, ProductKind};
 use bray_target::NativeTarget;
 use std::sync::Arc;
 
@@ -43,11 +40,7 @@ pub(in super::super) fn native_fixture_compilation(
     let request = CompilationRequest::with_options(
         crate::test_support::package_identity(),
         vec![crate::test_support::source_input(source, 0)],
-        CompilationOptions::new(
-            WorkerBudget::serial(),
-            product_kind,
-            SelectedTarget::baseline(),
-        ),
+        CompilationOptions::new(WorkerBudget::serial(), product_kind, SelectedTarget::baseline()),
     )
     .with_dependency_interfaces([dependency]);
 
@@ -96,8 +89,7 @@ pub(in super::super) fn generic_consumer_for_target_with_source(
     )
     .with_dependency_interfaces([dependency]);
 
-    crate::Compilation::load(request)
-        .unwrap_or_else(|error| panic!("consumer compilation must load: {error:?}"))
+    crate::Compilation::load(request).unwrap_or_else(|error| panic!("consumer compilation must load: {error:?}"))
 }
 
 pub(in super::super) fn generic_dependency_from_fixture(
@@ -158,8 +150,8 @@ pub(in super::super) fn dependency_from_fixture_for_target(
             .unwrap_or_else(|| panic!("fixture platform binding must validate"))
     }));
 
-    let compilation = crate::Compilation::load(request)
-        .unwrap_or_else(|error| panic!("dependency compilation must load: {error:?}"));
+    let compilation =
+        crate::Compilation::load(request).unwrap_or_else(|error| panic!("dependency compilation must load: {error:?}"));
 
     assert!(
         compilation.check_diagnostics().is_empty(),
@@ -182,8 +174,8 @@ pub(in super::super) fn dependency_from_fixture_for_target(
         assert!(runtime.requirements().capabilities().is_empty());
     }
 
-    let interface = encode_package_interface(bundle)
-        .unwrap_or_else(|error| panic!("dependency interface must encode: {error:?}"));
+    let interface =
+        encode_package_interface(bundle).unwrap_or_else(|error| panic!("dependency interface must encode: {error:?}"));
 
     let policy = InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0));
 
@@ -195,13 +187,8 @@ pub(in super::super) fn dependency_from_fixture_for_target(
         .iter()
         .map(|template| {
             if malformed_templates {
-                InterfaceExecutableTemplate::new(
-                    template.owner(),
-                    template.identity(),
-                    template.family_size(),
-                    [0_u8],
-                )
-                .unwrap_or_else(|| panic!("malformed test payload must remain nonempty"))
+                InterfaceExecutableTemplate::new(template.owner(), template.identity(), template.family_size(), [0_u8])
+                    .unwrap_or_else(|| panic!("malformed test payload must remain nonempty"))
             } else {
                 template.clone()
             }
@@ -221,14 +208,12 @@ pub(in super::super) fn dependency_from_fixture_for_target(
             .symbol(owner)
             .expect("native fixture owner must be exported");
 
-        let symbol = NonEmptySharedStr::try_new("bray_test_precompiled")
-            .expect("test native symbol must be valid");
+        let symbol = NonEmptySharedStr::try_new("bray_test_precompiled").expect("test native symbol must be valid");
 
         let bytes: Arc<[u8]> = Arc::from(b"test object bytes".as_slice());
 
-        let digest = NativeContentDigest::new(
-            bray_base::sha256_reader(bytes.as_ref()).expect("in-memory hash cannot fail"),
-        );
+        let digest =
+            NativeContentDigest::new(bray_base::sha256_reader(bytes.as_ref()).expect("in-memory hash cannot fail"));
 
         let unit = NativeUnit::new(
             digest,
@@ -269,8 +254,7 @@ pub(in super::super) fn dependency_from_fixture_for_target(
             let dependency_bytes: Arc<[u8]> = Arc::from(b"test dependency object".as_slice());
 
             let dependency_digest = NativeContentDigest::new(
-                bray_base::sha256_reader(dependency_bytes.as_ref())
-                    .expect("in-memory dependency hash cannot fail"),
+                bray_base::sha256_reader(dependency_bytes.as_ref()).expect("in-memory dependency hash cannot fail"),
             );
 
             units.push(NativeUnit::new(
@@ -288,8 +272,7 @@ pub(in super::super) fn dependency_from_fixture_for_target(
                     roots: Arc::from([]),
                 },
                 [NativeLinkRequirement::new(
-                    NonEmptySharedStr::try_new("native_support")
-                        .expect("test native library name must validate"),
+                    NonEmptySharedStr::try_new("native_support").expect("test native library name must validate"),
                     NativeLinkKind::System,
                 )],
             ));
@@ -299,8 +282,7 @@ pub(in super::super) fn dependency_from_fixture_for_target(
             let unused_bytes: Arc<[u8]> = Arc::from(b"disconnected object".as_slice());
 
             let unused_digest = NativeContentDigest::new(
-                bray_base::sha256_reader(unused_bytes.as_ref())
-                    .expect("in-memory unused hash cannot fail"),
+                bray_base::sha256_reader(unused_bytes.as_ref()).expect("in-memory unused hash cannot fail"),
             );
 
             units.push(NativeUnit::new(
@@ -327,23 +309,16 @@ pub(in super::super) fn dependency_from_fixture_for_target(
             let opaque_bytes: Arc<[u8]> = Arc::from(b"opaque package bitcode".as_slice());
 
             let opaque_digest = NativeContentDigest::new(
-                bray_base::sha256_reader(opaque_bytes.as_ref())
-                    .expect("in-memory opaque hash cannot fail"),
+                bray_base::sha256_reader(opaque_bytes.as_ref()).expect("in-memory opaque hash cannot fail"),
             );
 
-            units.push(NativeUnit::new(
-                opaque_digest,
-                kind,
-                NativeUnitSummary::opaque([]),
-                [],
-            ));
+            units.push(NativeUnit::new(opaque_digest, kind, NativeUnitSummary::opaque([]), []));
 
             payloads.push((opaque_digest.bytes(), opaque_bytes));
         }
 
-        let index =
-            NativeArtifactIndex::try_new(target, NativeContentDigest::new([1; 32]), units, [])
-                .expect("test native index must validate");
+        let index = NativeArtifactIndex::try_new(target, NativeContentDigest::new([1; 32]), units, [])
+            .expect("test native index must validate");
 
         let index_bytes = index.encode().expect("test native index must encode");
 
@@ -389,18 +364,10 @@ pub(in super::super) fn dependency_from_fixture_for_target(
         .expect("dependency implementation must encode")
     };
 
-    assert_eq!(
-        bundle.executable_templates().len(),
-        fixture.executable_templates
-    );
+    assert_eq!(bundle.executable_templates().len(), fixture.executable_templates);
 
-    let dependency = DependencyInterfaceInput::new(
-        package,
-        product,
-        "dependency.brayi",
-        interface.shared_bytes(),
-        policy,
-    );
+    let dependency =
+        DependencyInterfaceInput::new(package, product, "dependency.brayi", interface.shared_bytes(), policy);
 
     if include_implementation {
         dependency.with_implementation_artifact("dependency.brayimpl", Arc::new(implementation))

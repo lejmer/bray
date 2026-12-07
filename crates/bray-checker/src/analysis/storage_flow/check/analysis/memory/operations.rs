@@ -4,9 +4,9 @@ use crate::analysis::guarantee::ExecutionState;
 use crate::analysis::storage_flow::memory::{Effect, Target};
 use crate::analysis::storage_flow::model::StorageFlowState;
 use bray_bound_tree::{
-    AnyBoundNodeId, CheckedMemoryOperationKind, MemoryOperationDecision, MemoryOperationStatus,
-    Refinement, RefinementKind, StorageAccessPurpose, StorageAddressValue, StorageOutcomeRows,
-    StorageValueDestination, StorageValueInput, StorageValueTransition,
+    AnyBoundNodeId, CheckedMemoryOperationKind, MemoryOperationDecision, MemoryOperationStatus, Refinement,
+    RefinementKind, StorageAccessPurpose, StorageAddressValue, StorageOutcomeRows, StorageValueDestination,
+    StorageValueInput, StorageValueTransition,
 };
 use bray_symbols::CapturedValueTemplate;
 use std::sync::Arc;
@@ -45,7 +45,8 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             return self.resolve_buffer_values(execution, operation, effects);
         }
 
-        let address = self.captured_memory_operand(execution, operation, operation.arguments()[0])
+        let address = self
+            .captured_memory_operand(execution, operation, operation.arguments()[0])
             .and_then(bray_bound_tree::StorageCapturedValue::binding)
             .and_then(|binding| binding.address.as_ref());
 
@@ -53,19 +54,31 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             return Arc::new([]);
         }
 
-        let ty = self.execution.semantics.types().expression(operation.expression())
-            .expect("checked null observation retains its Boolean result type").ty();
+        let ty = self
+            .execution
+            .semantics
+            .types()
+            .expression(operation.expression())
+            .expect("checked null observation retains its Boolean result type")
+            .ty();
 
         let value = crate::execution_condition_term(
             self.request.semantic_values(),
             &crate::ExecutionCondition::boolean(true),
             &[],
             ty,
-        ).expect("checked null observation belongs to its semantic store")
-            .expect("Boolean literals have a portable value");
+        )
+        .expect("checked null observation belongs to its semantic store")
+        .expect("Boolean literals have a portable value");
 
-        [StorageValueTransition::new(None, [(StorageValueDestination::Result,
-            CapturedValueTemplate::Data(StorageValueInput::Term(value)))])].into()
+        [StorageValueTransition::new(
+            None,
+            [(
+                StorageValueDestination::Result,
+                CapturedValueTemplate::Data(StorageValueInput::Term(value)),
+            )],
+        )]
+        .into()
     }
 
     pub(in crate::analysis::storage_flow::check::analysis) fn protected_input_initialized(
@@ -104,12 +117,17 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             return;
         };
 
-        let target = self.captured_memory_read(execution, expression)
+        let target = self
+            .captured_memory_read(execution, expression)
             .and_then(|read| state.memory.captured_value_target(read.binding()?, pointee));
 
         if self.execution.observe_memory_read(execution, expression, target.as_ref())
-            && !matches!(self.request.semantic_values().type_data(pointee), bray_symbols::TypeData::Borrow { .. })
-            && let Some(invalidation) = invalidation {
+            && !matches!(
+                self.request.semantic_values().type_data(pointee),
+                bray_symbols::TypeData::Borrow { .. }
+            )
+            && let Some(invalidation) = invalidation
+        {
             let snapshots = match invalidation {
                 bray_bound_tree::StorageInvalidation::All { normal_snapshots, .. }
                 | bray_bound_tree::StorageInvalidation::Observed { normal_snapshots, .. } => normal_snapshots,
@@ -117,15 +135,24 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             };
 
             for (path, kind) in self.input.footprint.typed_observations(pointee) {
-                if kind.is_immutable_inline() || matches!(kind,
-                    bray_bound_tree::StorageObservationKind::Discriminant | bray_bound_tree::StorageObservationKind::Initialization) {
+                if kind.is_immutable_inline()
+                    || matches!(
+                        kind,
+                        bray_bound_tree::StorageObservationKind::Discriminant
+                            | bray_bound_tree::StorageObservationKind::Initialization
+                    )
+                {
                     snapshots.insert((bray_bound_tree::StorageSnapshotRoot::PendingResult, path.into()), kind);
                 }
             }
         }
 
         if self.publish {
-            self.record_state_target((point.id(), rows), bray_bound_tree::StorageStateTarget::MemoryRead(expression), target);
+            self.record_state_target(
+                (point.id(), rows),
+                bray_bound_tree::StorageStateTarget::MemoryRead(expression),
+                target,
+            );
         }
     }
 
@@ -136,12 +163,11 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     ) -> Option<bray_bound_tree::StorageCapturedValue> {
         let operation = self.memory.operation(expression)?;
 
-        self.captured_memory_operand(execution, operation, operation.arguments()[0]).cloned()
+        self.captured_memory_operand(execution, operation, operation.arguments()[0])
+            .cloned()
     }
 
-    pub(in crate::analysis::storage_flow::check::analysis) fn apply_memory_operation<
-        'refinements,
-    >(
+    pub(in crate::analysis::storage_flow::check::analysis) fn apply_memory_operation<'refinements>(
         &mut self,
         state: &mut StorageFlowState,
         point: &crate::analysis::model::AnalysisOperation,
@@ -156,24 +182,36 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         let operation = memory.operation(expression)?;
 
-        let proven = state.execution.as_ref().and_then(|execution| execution.admitted_call(expression.into()))
+        let proven = state
+            .execution
+            .as_ref()
+            .and_then(|execution| execution.admitted_call(expression.into()))
             .and_then(|entry| entry.memory_access)
             .map(|proof| proof == crate::execution_guarantees::MemoryAccessProof::EmptyCopy);
 
         let pointer = match operation.kind() {
-            CheckedMemoryOperationKind::Read { .. } | CheckedMemoryOperationKind::VolatileRead { .. } => {
-                self.captured_memory_read(state.execution.as_ref()
-                    .expect("completed read retains its admitted execution"), expression)
-            }
+            CheckedMemoryOperationKind::Read { .. } | CheckedMemoryOperationKind::VolatileRead { .. } => self
+                .captured_memory_read(
+                    state.execution.as_ref().expect("completed read retains its admitted execution"),
+                    expression,
+                ),
             CheckedMemoryOperationKind::Write { .. } | CheckedMemoryOperationKind::VolatileWrite { .. } => {
-                let execution = state.execution.as_ref().expect("completed write retains its admitted execution");
+                let execution = state
+                    .execution
+                    .as_ref()
+                    .expect("completed write retains its admitted execution");
 
-                self.captured_memory_operand(execution, operation, operation.arguments()[0]).cloned()
+                self.captured_memory_operand(execution, operation, operation.arguments()[0])
+                    .cloned()
             }
-            CheckedMemoryOperationKind::RawDeallocate | CheckedMemoryOperationKind::Deallocate => {
-                self.captured_deallocation_pointer(state.execution.as_ref()
-                    .expect("completed deallocation retains its admitted execution"), operation)
-            }
+            CheckedMemoryOperationKind::RawDeallocate | CheckedMemoryOperationKind::Deallocate => self
+                .captured_deallocation_pointer(
+                    state
+                        .execution
+                        .as_ref()
+                        .expect("completed deallocation retains its admitted execution"),
+                    operation,
+                ),
             _ => None,
         };
 
@@ -193,32 +231,30 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         {
             MemoryOperationStatus::MissingTrustedEvidence
         } else {
-            let targets =
-                self.memory_mutation(operation)
-                    .and_then(|(argument, element, purpose)| {
-                        if matches!(
-                            operation.kind(),
-                            CheckedMemoryOperationKind::UninitWrite { .. }
-                                | CheckedMemoryOperationKind::UninitMove { .. }
-                                | CheckedMemoryOperationKind::UninitAssumeInitialized { .. }
-                        ) {
-                            // These operations change protected contents, not the validity
-                            // of their Uninit owner. The memory state owns that transition.
-                            return None;
-                        }
+            let targets = self.memory_mutation(operation).and_then(|(argument, element, purpose)| {
+                if matches!(
+                    operation.kind(),
+                    CheckedMemoryOperationKind::UninitWrite { .. }
+                        | CheckedMemoryOperationKind::UninitMove { .. }
+                        | CheckedMemoryOperationKind::UninitAssumeInitialized { .. }
+                ) {
+                    // These operations change protected contents, not the validity
+                    // of their Uninit owner. The memory state owns that transition.
+                    return None;
+                }
 
-                        let binding = pointer.or_else(|| {
-                            let execution = state.execution.as_ref().expect("memory mutation retains admitted inputs");
+                let binding = pointer.or_else(|| {
+                    let execution = state.execution.as_ref().expect("memory mutation retains admitted inputs");
 
-                            self.captured_memory_operand(execution, operation, argument)?.binding()
-                        })?;
+                    self.captured_memory_operand(execution, operation, argument)?.binding()
+                })?;
 
-                        if matches!(operation.kind(), CheckedMemoryOperationKind::Write { .. }) {
-                            write_target = state.memory.captured_value_target(binding, element);
-                        }
+                if matches!(operation.kind(), CheckedMemoryOperationKind::Write { .. }) {
+                    write_target = state.memory.captured_value_target(binding, element);
+                }
 
-                        Some((state.memory.reached_captured_storage(binding), element, purpose))
-                    });
+                Some((state.memory.reached_captured_storage(binding), element, purpose))
+            });
 
             let status = self.apply_valid_memory_operation(state, operation, proven, pointer);
 
@@ -284,8 +320,11 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let result = || self.expression_result_storage(operation.expression());
         let execution = state.execution.as_ref().expect("memory operation retains its evaluated inputs");
 
-        let operand = |index| self.captured_memory_operand(execution, operation, arguments[index])
-            .cloned().map(crate::analysis::storage_flow::memory::Source::Captured);
+        let operand = |index| {
+            self.captured_memory_operand(execution, operation, arguments[index])
+                .cloned()
+                .map(crate::analysis::storage_flow::memory::Source::Captured)
+        };
 
         match *operation.kind() {
             CheckedMemoryOperationKind::UninitNew { .. }
@@ -301,10 +340,13 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     return MemoryOperationStatus::Recovered;
                 };
 
-                if let Some(value) = self.captured_memory_operand(execution, operation, arguments[0])
+                if let Some(value) = self
+                    .captured_memory_operand(execution, operation, arguments[0])
                     .and_then(bray_bound_tree::StorageCapturedValue::binding)
                 {
-                    state.memory.publish_exposed_address(&result, pointee, operation.expression(), value);
+                    state
+                        .memory
+                        .publish_exposed_address(&result, pointee, operation.expression(), value);
                 } else {
                     state.memory.clear(&result);
                 }
@@ -314,8 +356,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     state.memory.null(result);
                 }
             }
-            CheckedMemoryOperationKind::IsNull { .. }
-            | CheckedMemoryOperationKind::LayoutQuery { .. } => {}
+            CheckedMemoryOperationKind::IsNull { .. } | CheckedMemoryOperationKind::LayoutQuery { .. } => {}
             CheckedMemoryOperationKind::Offset { .. } => {
                 if let (Some(source), Some(result)) = (operand(0), result()) {
                     source.transfer(&mut state.memory, result.clone());
@@ -327,18 +368,13 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             | CheckedMemoryOperationKind::Reinterpret { .. }
             | CheckedMemoryOperationKind::CallableFromPointer { .. }
             | CheckedMemoryOperationKind::PointerFromCallable { .. } => {
-                let pointer = usize::from(matches!(
-                    operation.kind(),
-                    CheckedMemoryOperationKind::BorrowFrom { .. }
-                ));
+                let pointer = usize::from(matches!(operation.kind(), CheckedMemoryOperationKind::BorrowFrom { .. }));
 
                 if let Some(result) = result() {
                     // Unknown physical provenance remains unknown after a checked conversion.
                     // It is not syntax recovery and does not erase the body's other facts.
                     if let Some(source) = operand(pointer) {
-                        if let CheckedMemoryOperationKind::BorrowFrom { pointee, .. } =
-                            operation.kind()
-                        {
+                        if let CheckedMemoryOperationKind::BorrowFrom { pointee, .. } = operation.kind() {
                             source.transfer(&mut state.memory, result.clone());
                             state.memory.borrow_view(&result, *pointee);
                         } else {
@@ -370,19 +406,17 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     return MemoryOperationStatus::Recovered;
                 };
 
-                let source = self.captured_memory_operand(execution, operation, *source)
+                let source = self
+                    .captured_memory_operand(execution, operation, *source)
                     .and_then(bray_bound_tree::StorageCapturedValue::binding);
 
-                let destination = self.captured_memory_operand(execution, operation, *destination)
+                let destination = self
+                    .captured_memory_operand(execution, operation, *destination)
                     .and_then(bray_bound_tree::StorageCapturedValue::binding);
 
-                return state.memory.copy_captured(
-                    source,
-                    destination,
-                    pointee,
-                    operation.expression(),
-                    proven,
-                );
+                return state
+                    .memory
+                    .copy_captured(source, destination, pointee, operation.expression(), proven);
             }
             CheckedMemoryOperationKind::RawBufferAllocate => {
                 let Some(result) = result() else {
@@ -403,8 +437,12 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
                     let mut pointer = result.clone();
 
-                    pointer.projections = result.projections.iter().copied()
-                        .chain([bray_bound_tree::StorageProjection::ProductField(field)]).collect();
+                    pointer.projections = result
+                        .projections
+                        .iter()
+                        .copied()
+                        .chain([bray_bound_tree::StorageProjection::ProductField(field)])
+                        .collect();
 
                     pointer
                 } else {
@@ -464,17 +502,23 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     ) -> MemoryOperationStatus {
         let arguments = operation.arguments();
         let result = || self.expression_result_storage(operation.expression());
-        let execution = state.execution.as_ref().expect("protected storage operation retains its evaluated inputs");
 
-        let operand = |index| self.captured_memory_operand(execution, operation, arguments[index])
-            .cloned().map(crate::analysis::storage_flow::memory::Source::Captured);
+        let execution = state
+            .execution
+            .as_ref()
+            .expect("protected storage operation retains its evaluated inputs");
+
+        let operand = |index| {
+            self.captured_memory_operand(execution, operation, arguments[index])
+                .cloned()
+                .map(crate::analysis::storage_flow::memory::Source::Captured)
+        };
 
         match *operation.kind() {
             CheckedMemoryOperationKind::UninitNew { element } => {
                 if let Some(result) = result() {
                     state.memory.uninit(
-                        Target::storage(result)
-                            .project(&[bray_bound_tree::StorageProjection::UninitPayload]),
+                        Target::storage(result).project(&[bray_bound_tree::StorageProjection::UninitPayload]),
                         element,
                     );
                 }
@@ -484,14 +528,11 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     return MemoryOperationStatus::Recovered;
                 };
 
-                let payload = Target::storage(result)
-                    .project(&[bray_bound_tree::StorageProjection::UninitPayload]);
+                let payload = Target::storage(result).project(&[bray_bound_tree::StorageProjection::UninitPayload]);
 
                 state.memory.uninit(payload.clone(), element);
 
-                return state
-                    .memory
-                    .write_value(payload, element, operation.expression(), operand(0));
+                return state.memory.write_value(payload, element, operation.expression(), operand(0));
             }
             CheckedMemoryOperationKind::UninitPointer { element, .. } => {
                 let Some(payload) = self.memory_uninit_address(execution, operation, arguments[0]) else {
@@ -514,12 +555,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
                 let payload = bray_bound_tree::StorageValueBinding::from(payload);
 
-                let status = state.memory.write_captured(
-                    Some(&payload),
-                    element,
-                    operation.expression(),
-                    operand(1),
-                );
+                let status = state
+                    .memory
+                    .write_captured(Some(&payload), element, operation.expression(), operand(1));
 
                 if status == MemoryOperationStatus::Valid
                     && let Some(result) = result()

@@ -6,12 +6,11 @@ mod modifiers;
 
 pub use body::{ModuleBodySyntax, ModuleBodySyntaxBuilder};
 pub use declaration::{
-    BlockModuleDeclarationSyntax, BlockModuleDeclarationSyntaxBuilder,
-    SourceUnitModuleDeclarationSyntax, SourceUnitModuleDeclarationSyntaxBuilder,
+    BlockModuleDeclarationSyntax, BlockModuleDeclarationSyntaxBuilder, SourceUnitModuleDeclarationSyntax,
+    SourceUnitModuleDeclarationSyntaxBuilder,
 };
 pub use directives::{ModuleDirectivesSyntax, ModuleDirectivesSyntaxBuilder};
 pub use item::{
-    ExportDeclarationSyntax, ExportDeclarationSyntaxBuilder, UsingDeclarationSyntax,
-    UsingDeclarationSyntaxBuilder,
+    ExportDeclarationSyntax, ExportDeclarationSyntaxBuilder, UsingDeclarationSyntax, UsingDeclarationSyntaxBuilder,
 };
 pub use modifiers::{ModuleModifiersSyntax, ModuleModifiersSyntaxBuilder};

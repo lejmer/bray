@@ -1,15 +1,11 @@
 use std::sync::Arc;
 
-use bray_symbols::{
-    CallablePosition, ExternalSymbolKey, InterfaceSymbolId, MemberVisibility, SymbolKind,
-    SymbolName,
-};
+use bray_symbols::{CallablePosition, ExternalSymbolKey, InterfaceSymbolId, MemberVisibility, SymbolKind, SymbolName};
 
 use crate::{
     DependencyInterfaceId, ExportedLookupKind, InterfaceLanguageRevision, InterfaceSemanticRecord,
-    InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceSymbolReference,
-    InterfaceValidationError, PackageInterfaceSurface, PackageInterfaceSurfaceBuildError,
-    SymbolRelationshipKind,
+    InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceSymbolReference, InterfaceValidationError,
+    PackageInterfaceSurface, PackageInterfaceSurfaceBuildError, SymbolRelationshipKind,
 };
 
 /// One symbol selected for a library product's public identity surface.
@@ -27,11 +23,7 @@ impl ExportSymbolInput {
         containing_symbol: Option<ExternalSymbolKey>,
         visibility: MemberVisibility,
     ) -> Self {
-        Self {
-            key,
-            containing_symbol,
-            visibility,
-        }
+        Self { key, containing_symbol, visibility }
     }
 
     /// Returns the selected symbol's stable external identity.
@@ -151,13 +143,7 @@ impl ExportLookupInput {
         target: ExportSymbolReferenceInput,
         visibility: MemberVisibility,
     ) -> Self {
-        Self {
-            owner,
-            name,
-            kind,
-            target,
-            visibility,
-        }
+        Self { owner, name, kind, target, visibility }
     }
 
     pub(super) const fn owner(&self) -> &ExternalSymbolKey {
@@ -264,11 +250,7 @@ impl PackageInterfaceExportBundle {
 
         for pair in bodies.windows(2) {
             if pair[0].owner() == pair[1].owner() {
-                return Err(
-                    PackageInterfaceExportBuildError::DuplicateConstantCallableBody(
-                        pair[0].owner(),
-                    ),
-                );
+                return Err(PackageInterfaceExportBuildError::DuplicateConstantCallableBody(pair[0].owner()));
             }
         }
 
@@ -288,9 +270,7 @@ impl PackageInterfaceExportBundle {
 
         for pair in templates.windows(2) {
             if (pair[0].owner(), pair[0].identity()) == (pair[1].owner(), pair[1].identity()) {
-                return Err(
-                    PackageInterfaceExportBuildError::DuplicateExecutableTemplate(pair[0].owner()),
-                );
+                return Err(PackageInterfaceExportBuildError::DuplicateExecutableTemplate(pair[0].owner()));
             }
         }
 
@@ -339,9 +319,7 @@ impl PackageInterfaceExportBundle {
 
         for pair in boundaries.windows(2) {
             if pair[0].owner() == pair[1].owner() {
-                return Err(PackageInterfaceExportBuildError::DuplicateNativeBoundary(
-                    pair[0].owner(),
-                ));
+                return Err(PackageInterfaceExportBuildError::DuplicateNativeBoundary(pair[0].owner()));
             }
         }
 
@@ -400,9 +378,7 @@ fn validate_semantic_coverage(
 
         if matches!(
             symbol.kind(),
-            SymbolKind::Predicate
-                | SymbolKind::TraitPredicateMember
-                | SymbolKind::TraitPredicateFulfillment
+            SymbolKind::Predicate | SymbolKind::TraitPredicateMember | SymbolKind::TraitPredicateFulfillment
         ) {
             require_owned_semantic_record(
                 &semantic_directory,
@@ -432,9 +408,7 @@ fn validate_semantic_coverage(
             .is_err()
         {
             // External keys are Arc-backed and make the failure independent of local table IDs.
-            return Err(PackageInterfaceExportBuildError::MissingSemantics(
-                symbol.key().clone(),
-            ));
+            return Err(PackageInterfaceExportBuildError::MissingSemantics(symbol.key().clone()));
         }
     }
 
@@ -456,9 +430,7 @@ fn require_owned_semantic_record(
     if present {
         Ok(())
     } else {
-        Err(PackageInterfaceExportBuildError::MissingSemantics(
-            key.clone(),
-        ))
+        Err(PackageInterfaceExportBuildError::MissingSemantics(key.clone()))
     }
 }
 
@@ -510,10 +482,10 @@ mod tests {
 
     use crate::test_support::package_interface_export_bundle;
     use crate::{
-        InterfaceAbiDependency, InterfaceLanguageRevision, InterfaceMalformedCause,
-        InterfaceSectionTag, InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceSymbolReference,
-        InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField,
-        PackageInterfaceExportBuildError, PackageInterfaceExportBundle, encode_package_interface,
+        InterfaceAbiDependency, InterfaceLanguageRevision, InterfaceMalformedCause, InterfaceSectionTag,
+        InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceSymbolReference, InterfaceValidationContext,
+        InterfaceValidationError, InterfaceValidationField, PackageInterfaceExportBuildError,
+        PackageInterfaceExportBundle, encode_package_interface,
     };
 
     #[test]
@@ -524,26 +496,20 @@ mod tests {
         records.extend(records.clone());
         records.sort();
 
-        let mut kinds = records
-            .iter()
-            .map(|record| record.kind())
-            .collect::<BTreeSet<_>>();
+        let mut kinds = records.iter().map(|record| record.kind()).collect::<BTreeSet<_>>();
 
         kinds.insert(InterfaceSemanticRecordKind::PredicateDefinition);
 
         for symbol in bundle.surface().symbols().symbols() {
             for kind in kinds.iter().copied() {
                 let present = records.iter().any(|record| {
-                    record.owner() == &InterfaceSymbolReference::Local(symbol.id())
-                        && record.kind() == kind
+                    record.owner() == &InterfaceSymbolReference::Local(symbol.id()) && record.kind() == kind
                 });
 
                 let expected = if present {
                     Ok(())
                 } else {
-                    Err(PackageInterfaceExportBuildError::MissingSemantics(
-                        symbol.key().clone(),
-                    ))
+                    Err(PackageInterfaceExportBuildError::MissingSemantics(symbol.key().clone()))
                 };
 
                 assert_eq!(
@@ -556,24 +522,16 @@ mod tests {
 
     fn malformed_template_validation_error() -> PackageInterfaceExportBuildError {
         PackageInterfaceExportBuildError::Validation(InterfaceValidationError::Malformed {
-            context: InterfaceValidationContext::Section(
-                InterfaceSectionTag::SemanticRecordDirectory,
-            ),
-            cause: InterfaceMalformedCause::InvalidValue {
-                field: InterfaceValidationField::Template,
-            },
+            context: InterfaceValidationContext::Section(InterfaceSectionTag::SemanticRecordDirectory),
+            cause: InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::Template },
         })
     }
 
     #[test]
     fn overload_sets_are_fully_described_by_surface_relationships() {
-        assert!(!super::requires_owned_semantic_record(
-            SymbolKind::CallableOverload
-        ));
+        assert!(!super::requires_owned_semantic_record(SymbolKind::CallableOverload));
 
-        assert!(!super::requires_owned_semantic_record(
-            SymbolKind::ImplementationOverload
-        ));
+        assert!(!super::requires_owned_semantic_record(SymbolKind::ImplementationOverload));
     }
 
     #[test]
@@ -620,9 +578,7 @@ mod tests {
                 InterfaceLanguageRevision::new(0),
                 crate::test_support::implementation_configuration(),
             ),
-            Err(PackageInterfaceExportBuildError::MissingSemantics(
-                first_declaration
-            ))
+            Err(PackageInterfaceExportBuildError::MissingSemantics(first_declaration))
         );
     }
 
@@ -648,9 +604,7 @@ mod tests {
                 InterfaceLanguageRevision::new(0),
                 crate::test_support::implementation_configuration(),
             ),
-            Err(PackageInterfaceExportBuildError::MissingSemantics(
-                implementation
-            ))
+            Err(PackageInterfaceExportBuildError::MissingSemantics(implementation))
         );
     }
 
@@ -691,9 +645,7 @@ mod tests {
             );
 
             let owner_kind = match missing {
-                InterfaceSemanticRecordKind::CallableParameterDefault => {
-                    SymbolKind::CallableParameter
-                }
+                InterfaceSemanticRecordKind::CallableParameterDefault => SymbolKind::CallableParameter,
                 InterfaceSemanticRecordKind::PredicateDefinition => SymbolKind::Predicate,
                 _ => SymbolKind::Function,
             };
@@ -726,12 +678,7 @@ mod tests {
 
         let [first_owner, second_owner] = symbols
             .iter()
-            .filter(|symbol| {
-                matches!(
-                    symbol.kind(),
-                    SymbolKind::Function | SymbolKind::GenericTypeParameter
-                )
-            })
+            .filter(|symbol| matches!(symbol.kind(), SymbolKind::Function | SymbolKind::GenericTypeParameter))
             .map(|symbol| InterfaceSymbolReference::Local(symbol.id()))
             .collect::<Vec<_>>()
             .try_into()
@@ -771,8 +718,8 @@ mod tests {
 
         assert_eq!(first, second);
 
-        let first = encode_package_interface(&first)
-            .unwrap_or_else(|error| panic!("forward semantics must encode: {error:?}"));
+        let first =
+            encode_package_interface(&first).unwrap_or_else(|error| panic!("forward semantics must encode: {error:?}"));
 
         let second = encode_package_interface(&second)
             .unwrap_or_else(|error| panic!("reversed semantics must encode: {error:?}"));

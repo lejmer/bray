@@ -5,13 +5,11 @@ use bray_compiler_known::ImplementationHook;
 use bray_diagnostics::{DiagnosticResult, DiagnosticSnippet};
 use bray_source::{SourceSnapshot, SourceSpan, TextRange};
 use bray_symbols::{
-    AnySymbolId, AvailableCompilerKnownSymbols, DeclaredTypeRepresentation,
-    GenericConstraintObligationKey, ImplementationRequirementKey, ImplementationSelection,
-    MemberLookupResult, NamedTypeSymbolId, ProofOutcome, SemanticValueStore, StructSymbol,
-    StructSymbolId, SymbolGraph, SymbolKey, SymbolName, SymbolQueryContract, SymbolQueryRequest,
-    TraitApplicationId, TraitTypeMemberSymbolId, TypeId, UnionPayloadFieldSymbol,
-    UnionPayloadFieldSymbolId, UnionSymbol, UnionSymbolId, UnionVariantSymbol,
-    UnionVariantSymbolId,
+    AnySymbolId, AvailableCompilerKnownSymbols, DeclaredTypeRepresentation, GenericConstraintObligationKey,
+    ImplementationRequirementKey, ImplementationSelection, MemberLookupResult, NamedTypeSymbolId, ProofOutcome,
+    SemanticValueStore, StructSymbol, StructSymbolId, SymbolGraph, SymbolKey, SymbolName, SymbolQueryContract,
+    SymbolQueryRequest, TraitApplicationId, TraitTypeMemberSymbolId, TypeId, UnionPayloadFieldSymbol,
+    UnionPayloadFieldSymbolId, UnionSymbol, UnionSymbolId, UnionVariantSymbol, UnionVariantSymbolId,
 };
 use bray_target::TargetProfile;
 use std::sync::Arc;
@@ -142,10 +140,7 @@ pub trait CheckerRequestContext: Sync {
     fn inherited_callable_substitution(
         &self,
         instance: bray_symbols::CallableInstanceData,
-    ) -> CheckerQueryResult<
-        DiagnosticResult<Option<bray_symbols::GenericSubstitutionId>>,
-        Self::UpstreamError,
-    >;
+    ) -> CheckerQueryResult<DiagnosticResult<Option<bray_symbols::GenericSubstitutionId>>, Self::UpstreamError>;
 
     /// Returns the declaring Self context of a source or imported declaration.
     fn enclosing_self_type_context(
@@ -231,10 +226,7 @@ pub trait CheckerRequestContext: Sync {
     fn symbols(&self) -> &SymbolGraph;
 
     /// Returns the stable semantic key of a source or imported declaration.
-    fn symbol_key(
-        &self,
-        symbol: AnySymbolId,
-    ) -> CheckerQueryResult<Option<&SymbolKey>, Self::UpstreamError> {
+    fn symbol_key(&self, symbol: AnySymbolId) -> CheckerQueryResult<Option<&SymbolKey>, Self::UpstreamError> {
         Ok(self.symbols().symbol_key(symbol))
     }
 
@@ -257,10 +249,7 @@ pub trait CheckerRequestContext: Sync {
     ) -> CheckerQueryResult<DiagnosticResult<bool>, Self::UpstreamError>;
 
     /// Returns the ordinary name of a source or imported declaration member.
-    fn member_name(
-        &self,
-        member: AnySymbolId,
-    ) -> CheckerQueryResult<Option<&SymbolName>, Self::UpstreamError> {
+    fn member_name(&self, member: AnySymbolId) -> CheckerQueryResult<Option<&SymbolName>, Self::UpstreamError> {
         Ok(self.symbols().member_name(member))
     }
 
@@ -273,18 +262,12 @@ pub trait CheckerRequestContext: Sync {
     }
 
     /// Returns a source or imported structure declaration.
-    fn structure(
-        &self,
-        id: StructSymbolId,
-    ) -> CheckerQueryResult<Option<&StructSymbol>, Self::UpstreamError> {
+    fn structure(&self, id: StructSymbolId) -> CheckerQueryResult<Option<&StructSymbol>, Self::UpstreamError> {
         Ok(self.symbols().structure(id))
     }
 
     /// Returns a named type with the open arguments of its source or imported declaration.
-    fn open_named_type(
-        &self,
-        definition: NamedTypeSymbolId,
-    ) -> CheckerQueryResult<TypeId, Self::UpstreamError> {
+    fn open_named_type(&self, definition: NamedTypeSymbolId) -> CheckerQueryResult<TypeId, Self::UpstreamError> {
         Ok(self
             .semantic_values()
             .intern_open_named_type(self.symbols(), definition)
@@ -301,10 +284,7 @@ pub trait CheckerRequestContext: Sync {
     }
 
     /// Returns a source or imported union declaration.
-    fn union(
-        &self,
-        id: UnionSymbolId,
-    ) -> CheckerQueryResult<Option<&UnionSymbol>, Self::UpstreamError> {
+    fn union(&self, id: UnionSymbolId) -> CheckerQueryResult<Option<&UnionSymbol>, Self::UpstreamError> {
         Ok(self.symbols().union(id))
     }
 
@@ -328,10 +308,7 @@ pub trait CheckerRequestContext: Sync {
     fn storage_declaration_type(
         &self,
         member: AnySymbolId,
-    ) -> CheckerQueryResult<
-        Arc<DiagnosticResult<bray_symbols::TypeExpressionTemplate>>,
-        Self::UpstreamError,
-    >;
+    ) -> CheckerQueryResult<Arc<DiagnosticResult<bray_symbols::TypeExpressionTemplate>>, Self::UpstreamError>;
 
     /// Returns compiler-known symbols available for the current target.
     fn available_compiler_known_symbols(&self) -> &AvailableCompilerKnownSymbols;
@@ -343,11 +320,7 @@ pub trait CheckerRequestContext: Sync {
     ) -> CheckerQueryResult<Option<ImplementationHookResolution>, Self::UpstreamError> {
         let available = self.available_compiler_known_symbols();
 
-        if let Some(hook) = available
-            .provider()
-            .role_registry()
-            .symbol_implementation(symbol)
-        {
+        if let Some(hook) = available.provider().role_registry().symbol_implementation(symbol) {
             return Ok(Some(ImplementationHookResolution::new(
                 hook,
                 available.symbol_implementation(symbol).is_some(),
@@ -414,9 +387,7 @@ pub trait CheckerRequestContext: Sync {
         _requirement: ImplementationRequirementKey,
         _witnesses: &[bray_symbols::ImplementationInstanceId],
     ) -> CheckerQueryResult<DiagnosticResult<ImplementationSelection>, Self::UpstreamError> {
-        Ok(DiagnosticResult::without_diagnostics(
-            ImplementationSelection::Unavailable,
-        ))
+        Ok(DiagnosticResult::without_diagnostics(ImplementationSelection::Unavailable))
     }
 
     /// Selects an implementation using exact trait constraints established by the active source context.
@@ -461,8 +432,7 @@ pub trait CheckerRequestContext: Sync {
     fn plain_storage_atomic_representation(
         &self,
         _ty: TypeId,
-    ) -> CheckerQueryResult<Option<bray_target::TargetAtomicRepresentation>, Self::UpstreamError>
-    {
+    ) -> CheckerQueryResult<Option<bray_target::TargetAtomicRepresentation>, Self::UpstreamError> {
         Ok(None)
     }
 
@@ -473,12 +443,7 @@ pub trait CheckerRequestContext: Sync {
         _target: TypeId,
         _member: &bray_compiler_known::CompilerKnownDeclarationKey,
     ) -> CheckerQueryResult<
-        DiagnosticResult<
-            Option<(
-                bray_symbols::CallableInstanceData,
-                bray_symbols::CallableSignature,
-            )>,
-        >,
+        DiagnosticResult<Option<(bray_symbols::CallableInstanceData, bray_symbols::CallableSignature)>>,
         Self::UpstreamError,
     > {
         Ok(DiagnosticResult::without_diagnostics(None))
@@ -511,12 +476,7 @@ pub trait CheckerRequestContext: Sync {
         ty: TypeId,
         slot: bray_symbols::TypeAssociatedLifecycleSlot,
     ) -> CheckerQueryResult<
-        DiagnosticResult<
-            Option<(
-                bray_symbols::CallableInstanceData,
-                bray_symbols::CallableSignature,
-            )>,
-        >,
+        DiagnosticResult<Option<(bray_symbols::CallableInstanceData, bray_symbols::CallableSignature)>>,
         Self::UpstreamError,
     >;
 
@@ -575,12 +535,8 @@ mod tests {
 
         assert_sync::<dyn CheckerRequestContext<UpstreamError = std::convert::Infallible>>();
 
-        assert_sync::<
-            dyn CheckerSemanticQueryProvider<
-                    CallableSignatureQuery,
-                    UpstreamError = std::convert::Infallible,
-                >,
-        >();
+        assert_sync::<dyn CheckerSemanticQueryProvider<CallableSignatureQuery, UpstreamError = std::convert::Infallible>>(
+        );
     }
 
     #[test]
@@ -594,24 +550,15 @@ mod tests {
         )
         .expect("test source fits the source range representation");
 
-        let source = CheckerSource::new(
-            &snapshot,
-            TextRange::new(TextSize::new(4), TextSize::new(9)),
-        );
+        let source = CheckerSource::new(&snapshot, TextRange::new(TextSize::new(4), TextSize::new(9)));
 
         assert_eq!(
             source.text_for_range(TextRange::new(TextSize::new(5), TextSize::new(8))),
             Some("éb")
         );
 
-        assert_eq!(
-            source.text_for_range(TextRange::new(TextSize::new(3), TextSize::new(5))),
-            None
-        );
+        assert_eq!(source.text_for_range(TextRange::new(TextSize::new(3), TextSize::new(5))), None);
 
-        assert_eq!(
-            source.text_for_range(TextRange::new(TextSize::new(6), TextSize::new(8))),
-            None
-        );
+        assert_eq!(source.text_for_range(TextRange::new(TextSize::new(6), TextSize::new(8))), None);
     }
 }

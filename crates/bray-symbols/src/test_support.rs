@@ -1,6 +1,5 @@
 use bray_declarations::{
-    DeclarationChunkResult, DeclarationTable, discover_source_unit_declarations,
-    merge_declaration_chunks,
+    DeclarationChunkResult, DeclarationTable, discover_source_unit_declarations, merge_declaration_chunks,
 };
 use bray_syntax::SyntaxTree;
 use bray_testing::{test_source_at, test_source_store};
@@ -26,16 +25,12 @@ pub(crate) fn declarations_and_syntax(source_texts: &[&str]) -> (DeclarationTabl
 
     let (table, _diagnostics) = result.into_parts();
 
-    let syntax =
-        SyntaxTree::compilation_unit(parsed.iter().map(|result| result.source_unit().clone()));
+    let syntax = SyntaxTree::compilation_unit(parsed.iter().map(|result| result.source_unit().clone()));
 
     (table, syntax)
 }
 
-pub(crate) fn declaration_chunk(
-    sources: &bray_source::SourceStore,
-    index: u32,
-) -> DeclarationChunkResult {
+pub(crate) fn declaration_chunk(sources: &bray_source::SourceStore, index: u32) -> DeclarationChunkResult {
     let parsed = bray_parser::parse_source_unit(test_source_at(sources, index));
 
     discover_source_unit_declarations(parsed.source_unit())

@@ -18,9 +18,7 @@ pub struct TargetAbiScalars {
 impl TargetAbiScalars {
     /// Creates the required portable scalar ABI surface.
     pub const fn required() -> Self {
-        Self {
-            bits: REQUIRED_SCALARS,
-        }
+        Self { bits: REQUIRED_SCALARS }
     }
 
     /// Creates a scalar ABI surface containing every language scalar.
@@ -131,10 +129,7 @@ pub struct TargetAbiSupport {
 
 impl TargetAbiSupport {
     /// Creates the available foreign callable ABI contracts.
-    pub const fn new(
-        c: Option<TargetForeignAbiContract>,
-        system: Option<TargetForeignAbiContract>,
-    ) -> Self {
+    pub const fn new(c: Option<TargetForeignAbiContract>, system: Option<TargetForeignAbiContract>) -> Self {
         Self { c, system }
     }
 

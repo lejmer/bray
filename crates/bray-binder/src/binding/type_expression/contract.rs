@@ -1,6 +1,6 @@
 use bray_symbols::{
-    AnySymbolId, CallableAbi, CallableConstness, CallableExecution, CallableTrust,
-    GenericTypeParameterSymbolId, ModuleSymbolId, ReceiverMode, SelfTypeContext, SymbolName,
+    AnySymbolId, CallableAbi, CallableConstness, CallableExecution, CallableTrust, GenericTypeParameterSymbolId,
+    ModuleSymbolId, ReceiverMode, SelfTypeContext, SymbolName,
 };
 
 /// The lexical semantic scope used while binding a declaration's type expressions.

@@ -42,25 +42,18 @@ pub(crate) enum DeclarationSurfaceKind {
     PredicateParameter,
 }
 
-pub(crate) fn declaration_symbol_kind(
-    declaration: DeclarationSurfaceKind,
-    owner: SymbolKind,
-) -> SymbolKind {
+pub(crate) fn declaration_symbol_kind(declaration: DeclarationSurfaceKind, owner: SymbolKind) -> SymbolKind {
     let trait_implementation = matches!(
         owner,
         SymbolKind::UnnamedTraitImplementation | SymbolKind::NamedTraitImplementation
     );
 
     match declaration {
-        DeclarationSurfaceKind::Constant if trait_implementation => {
-            SymbolKind::TraitConstantFulfillment
-        }
+        DeclarationSurfaceKind::Constant if trait_implementation => SymbolKind::TraitConstantFulfillment,
         DeclarationSurfaceKind::Constant => SymbolKind::Constant,
         DeclarationSurfaceKind::Static => SymbolKind::Static,
         DeclarationSurfaceKind::Function => SymbolKind::Function,
-        DeclarationSurfaceKind::Predicate if trait_implementation => {
-            SymbolKind::TraitPredicateFulfillment
-        }
+        DeclarationSurfaceKind::Predicate if trait_implementation => SymbolKind::TraitPredicateFulfillment,
         DeclarationSurfaceKind::Predicate => SymbolKind::Predicate,
         DeclarationSurfaceKind::CallableContract => SymbolKind::CallableContract,
         DeclarationSurfaceKind::CallableOverload => SymbolKind::CallableOverload,
@@ -69,39 +62,27 @@ pub(crate) fn declaration_symbol_kind(
         DeclarationSurfaceKind::Union => SymbolKind::Union,
         DeclarationSurfaceKind::Trait => SymbolKind::Trait,
         DeclarationSurfaceKind::InherentImplementation => SymbolKind::InherentImplementation,
-        DeclarationSurfaceKind::UnnamedTraitImplementation => {
-            SymbolKind::UnnamedTraitImplementation
-        }
+        DeclarationSurfaceKind::UnnamedTraitImplementation => SymbolKind::UnnamedTraitImplementation,
         DeclarationSurfaceKind::NamedTraitImplementation => SymbolKind::NamedTraitImplementation,
         DeclarationSurfaceKind::StructField => SymbolKind::StructField,
         DeclarationSurfaceKind::UnionVariant => SymbolKind::UnionVariant,
         DeclarationSurfaceKind::UnionPayloadField => SymbolKind::UnionPayloadField,
         DeclarationSurfaceKind::TypeConstructorMember => SymbolKind::Constructor,
-        DeclarationSurfaceKind::TypeCallableMember if trait_implementation => {
-            SymbolKind::TraitCallableFulfillment
-        }
+        DeclarationSurfaceKind::TypeCallableMember if trait_implementation => SymbolKind::TraitCallableFulfillment,
         DeclarationSurfaceKind::TypeCallableMember => SymbolKind::TypeCallableMember,
         DeclarationSurfaceKind::FinalizerMember => SymbolKind::Finalizer,
         DeclarationSurfaceKind::DestructorMember => SymbolKind::Destructor,
-        DeclarationSurfaceKind::ScopeEnterMember if trait_implementation => {
-            SymbolKind::TraitScopeEnterFulfillment
-        }
+        DeclarationSurfaceKind::ScopeEnterMember if trait_implementation => SymbolKind::TraitScopeEnterFulfillment,
         DeclarationSurfaceKind::ScopeEnterMember => SymbolKind::ScopeEnter,
-        DeclarationSurfaceKind::ScopeExitMember if trait_implementation => {
-            SymbolKind::TraitScopeExitFulfillment
-        }
+        DeclarationSurfaceKind::ScopeExitMember if trait_implementation => SymbolKind::TraitScopeExitFulfillment,
         DeclarationSurfaceKind::ScopeExitMember => SymbolKind::ScopeExit,
         DeclarationSurfaceKind::TraitConstantMember => SymbolKind::TraitConstantMember,
         DeclarationSurfaceKind::TraitTypeMember => SymbolKind::TraitTypeMember,
         DeclarationSurfaceKind::TraitPredicateMember => SymbolKind::TraitPredicateMember,
         DeclarationSurfaceKind::TraitCallableMember => SymbolKind::TraitCallableMember,
         DeclarationSurfaceKind::TraitFinalizerRequirement => SymbolKind::TraitFinalizerRequirement,
-        DeclarationSurfaceKind::TraitDestructorRequirement => {
-            SymbolKind::TraitDestructorRequirement
-        }
-        DeclarationSurfaceKind::TraitScopeEnterRequirement => {
-            SymbolKind::TraitScopeEnterRequirement
-        }
+        DeclarationSurfaceKind::TraitDestructorRequirement => SymbolKind::TraitDestructorRequirement,
+        DeclarationSurfaceKind::TraitScopeEnterRequirement => SymbolKind::TraitScopeEnterRequirement,
         DeclarationSurfaceKind::TraitScopeExitRequirement => SymbolKind::TraitScopeExitRequirement,
         DeclarationSurfaceKind::ImplementationTypeMemberBinding if trait_implementation => {
             SymbolKind::TraitTypeFulfillment
@@ -115,10 +96,7 @@ pub(crate) fn declaration_symbol_kind(
 }
 
 /// Resolves the exact ordinary symbol category represented by a catalog declaration surface.
-pub fn catalog_declaration_symbol_kind(
-    declaration: CatalogDeclarationKind,
-    owner: SymbolKind,
-) -> Option<SymbolKind> {
+pub fn catalog_declaration_symbol_kind(declaration: CatalogDeclarationKind, owner: SymbolKind) -> Option<SymbolKind> {
     DeclarationSurfaceKind::try_from(declaration)
         .ok()
         .map(|declaration| declaration_symbol_kind(declaration, owner))
@@ -159,9 +137,7 @@ impl TryFrom<CatalogDeclarationKind> for DeclarationSurfaceKind {
             CatalogDeclarationKind::TraitDestructorRequirement => Self::TraitDestructorRequirement,
             CatalogDeclarationKind::TraitScopeEnterRequirement => Self::TraitScopeEnterRequirement,
             CatalogDeclarationKind::TraitScopeExitRequirement => Self::TraitScopeExitRequirement,
-            CatalogDeclarationKind::ImplementationTypeMemberBinding => {
-                Self::ImplementationTypeMemberBinding
-            }
+            CatalogDeclarationKind::ImplementationTypeMemberBinding => Self::ImplementationTypeMemberBinding,
         };
 
         Ok(surface)
@@ -206,9 +182,7 @@ impl TryFrom<DeclarationKind> for DeclarationSurfaceKind {
             DeclarationKind::TraitDestructorRequirement => Self::TraitDestructorRequirement,
             DeclarationKind::TraitScopeEnterRequirement => Self::TraitScopeEnterRequirement,
             DeclarationKind::TraitScopeExitRequirement => Self::TraitScopeExitRequirement,
-            DeclarationKind::ImplementationTypeMemberBinding => {
-                Self::ImplementationTypeMemberBinding
-            }
+            DeclarationKind::ImplementationTypeMemberBinding => Self::ImplementationTypeMemberBinding,
             DeclarationKind::GenericTypeParameter => Self::GenericTypeParameter,
             DeclarationKind::GenericConstParameter => Self::GenericConstParameter,
             DeclarationKind::CallableParameter => Self::CallableParameter,

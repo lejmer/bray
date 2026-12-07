@@ -1,5 +1,5 @@
-use bray_diagnostics::{DiagnosticKind};
 use crate::test_support::{compilation, source_function_body_key};
+use bray_diagnostics::DiagnosticKind;
 
 #[test]
 fn borrowed_heap_fields_preserve_the_anchor_without_projecting_onto_it() {
@@ -253,7 +253,15 @@ fn nested_buffer_views_preserve_checked_storage_effects() {
 
     let mut failures = Vec::new();
 
-    for name in ["inspect_buffer", "inspect_directory", "inspect_forwarded", "inspect_issued", "inspect_shared", "inspect_indirect", "inspect_replaced"] {
+    for name in [
+        "inspect_buffer",
+        "inspect_directory",
+        "inspect_forwarded",
+        "inspect_issued",
+        "inspect_shared",
+        "inspect_indirect",
+        "inspect_replaced",
+    ] {
         let key = source_function_body_key(&application, name);
         let checked = application.lowered_unit(key.clone()).unwrap();
 
@@ -265,24 +273,42 @@ fn nested_buffer_views_preserve_checked_storage_effects() {
         let flow = application.storage_flow(key).unwrap();
 
         assert!(!flow.value().is_recovered());
-        assert_eq!(flow.value().dependencies().preserves_storage_on_normal_return(), name != "inspect_replaced");
+
+        assert_eq!(
+            flow.value().dependencies().preserves_storage_on_normal_return(),
+            name != "inspect_replaced"
+        );
+
         assert!(flow.value().dependencies().normal_completion());
 
         let borrows = flow.value().dependencies().borrows();
 
-        let returned = borrows.iter().filter(|relation|
-            relation.exit().subject_root() == bray_symbols::DependencySubjectRoot::Result).collect::<Vec<_>>();
+        let returned = borrows
+            .iter()
+            .filter(|relation| relation.exit().subject_root() == bray_symbols::DependencySubjectRoot::Result)
+            .collect::<Vec<_>>();
 
         assert!(!returned.is_empty(), "{name} publishes its actual result reference");
 
-        let closed = returned.iter().all(|relation|
+        let closed = returned.iter().all(|relation| {
             relation.entry().is_some()
                 && relation.provenance() == bray_symbols::DependencyReferenceProvenance::InputRegions
-                && relation.target_projections().iter().filter(|projection| **projection == bray_symbols::DependencyProjection::OwnedTarget).count() == 2
-                && relation.target_projections().contains(&bray_symbols::DependencyProjection::AnyElement));
+                && relation
+                    .target_projections()
+                    .iter()
+                    .filter(|projection| **projection == bray_symbols::DependencyProjection::OwnedTarget)
+                    .count()
+                    == 2
+                && relation
+                    .target_projections()
+                    .contains(&bray_symbols::DependencyProjection::AnyElement)
+        });
 
         if closed != (name != "inspect_replaced") {
-            failures.push(format!("{name}: closed entry backing expected={}, replacement cannot retain entry origins: {returned:#?}", name != "inspect_replaced"));
+            failures.push(format!(
+                "{name}: closed entry backing expected={}, replacement cannot retain entry origins: {returned:#?}",
+                name != "inspect_replaced"
+            ));
         }
     }
 
@@ -294,10 +320,7 @@ fn entry_slot_authority_preserves_its_pointer_without_granting_unowned_memory_ac
     for (body, valid) in [
         ("opaque(); observe_slot(&pointer);", true),
         ("overwrite(other); observe_slot(&pointer);", true),
-        (
-            "_ = trusted publish(&pointer); opaque(); observe_slot(&pointer);",
-            false,
-        ),
+        ("_ = trusted publish(&pointer); opaque(); observe_slot(&pointer);", false),
     ] {
         let source = format!(
             r#"
@@ -333,18 +356,11 @@ fn entry_slot_authority_preserves_its_pointer_without_granting_unowned_memory_ac
 
         let application = compilation(&source);
 
-        assert!(
-            !application.syntax_tree_result().diagnostics().has_errors(),
-            "{source}"
-        );
+        assert!(!application.syntax_tree_result().diagnostics().has_errors(), "{source}");
 
         let checked = crate::test_support::source_function_lowering(&application, "caller");
 
-        assert_eq!(
-            !checked.diagnostics().has_errors(),
-            valid,
-            "{source}: {checked:#?}"
-        );
+        assert_eq!(!checked.diagnostics().has_errors(), valid, "{source}: {checked:#?}");
     }
 
     let source = r#"
@@ -369,10 +385,7 @@ fn entry_slot_authority_preserves_its_pointer_without_granting_unowned_memory_ac
 
     let application = compilation(source);
 
-    assert!(
-        !application.syntax_tree_result().diagnostics().has_errors(),
-        "{source}"
-    );
+    assert!(!application.syntax_tree_result().diagnostics().has_errors(), "{source}");
 
     let checked = crate::test_support::source_function_lowering(&application, "caller");
 
@@ -380,8 +393,7 @@ fn entry_slot_authority_preserves_its_pointer_without_granting_unowned_memory_ac
         checked
             .diagnostics()
             .iter()
-            .any(|diagnostic| diagnostic.kind()
-                == DiagnosticKind::CheckingTrustedObligationNotProven),
+            .any(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingTrustedObligationNotProven),
         "{checked:#?}"
     );
 }

@@ -57,13 +57,7 @@ pub struct NativeRuntimeConfiguration {
     task_capacity: usize,
     timer_capacity: usize,
     capabilities: u32,
-    invoke: Option<
-        extern "C" fn(
-            &mut crate::NativeActivationInvocation<'_>,
-            usize,
-            crate::NativeSchedulerLane,
-        ),
-    >,
+    invoke: Option<extern "C" fn(&mut crate::NativeActivationInvocation<'_>, usize, crate::NativeSchedulerLane)>,
     admit_context: Option<extern "C" fn(crate::NativeTaskReference, u32) -> u32>,
     release_context: Option<extern "C" fn(usize)>,
     scope_enter: usize,
@@ -88,11 +82,7 @@ impl NativeRuntimeConfiguration {
     /// Retains these native code hooks through execution and terminal cleanup.
     pub fn with_native_callbacks<Scope>(
         mut self,
-        invoke: extern "C" fn(
-            &mut crate::NativeActivationInvocation<'_>,
-            usize,
-            crate::NativeSchedulerLane,
-        ),
+        invoke: extern "C" fn(&mut crate::NativeActivationInvocation<'_>, usize, crate::NativeSchedulerLane),
         admit_context: extern "C" fn(crate::NativeTaskReference, u32) -> u32,
         release_context: extern "C" fn(usize),
         scope_enter: extern "C" fn(&mut std::mem::MaybeUninit<Scope>, usize, usize) -> u32,
@@ -185,16 +175,12 @@ impl NativeStringView {
 /// Entry returns SUCCESS on clean retirement, PANICKED when a terminal report was already
 /// transferred into the outcome or consumed, and another status for an unrepresented failure.
 /// Terminal status never revokes a completed result transferred to the caller.
-pub type NativeSynchronousRootCallback = extern "C" fn(
-    context: usize,
-    outcome: &mut NativeRunOutcome,
-    records: &mut crate::NativeReportRecords,
-);
+pub type NativeSynchronousRootCallback =
+    extern "C" fn(context: usize, outcome: &mut NativeRunOutcome, records: &mut crate::NativeReportRecords);
 
 /// Callback invoking one synchronous Bray operation with an initially completed outcome.
 /// Successful source calls may leave this caller-owned failure header untouched.
-pub type NativeThreadOperationCallback =
-    extern "C-unwind" fn(context: usize, outcome: &mut NativeRunOutcome);
+pub type NativeThreadOperationCallback = extern "C-unwind" fn(context: usize, outcome: &mut NativeRunOutcome);
 
 /// Callback observing cancellation for one Bray-owned native thread.
 pub type NativeThreadCancellationCallback = extern "C" fn(context: usize) -> u32;
@@ -393,14 +379,8 @@ pub struct NativeFrameState {
 
 impl NativeFrameState {
     /// Creates one state contract.
-    pub const fn new(
-        affinity: NativeFrameAffinity,
-        lane_requirements: NativeLaneRequirements,
-    ) -> Self {
-        Self {
-            affinity,
-            lane_requirements,
-        }
+    pub const fn new(affinity: NativeFrameAffinity, lane_requirements: NativeLaneRequirements) -> Self {
+        Self { affinity, lane_requirements }
     }
 
     /// Returns the state affinity.
@@ -556,31 +536,24 @@ pub type NativeFrameStateCallback =
     extern "C" fn(context: usize, state: u32, operation: u32, argument: usize) -> NativeFrameState;
 
 /// Callback entering or resuming one compiler-generated frame.
-pub type NativeFrameResumeCallback =
-    extern "C-unwind" fn(destination: &mut NativeFrameProgress, context: usize);
+pub type NativeFrameResumeCallback = extern "C-unwind" fn(destination: &mut NativeFrameProgress, context: usize);
 
 /// Callback entering generated cancellation cleanup for one frame.
-pub type NativeFrameCancellationCallback =
-    extern "C-unwind" fn(destination: &mut NativeFrameProgress, context: usize);
+pub type NativeFrameCancellationCallback = extern "C-unwind" fn(destination: &mut NativeFrameProgress, context: usize);
 
 /// Callback performing one infallible generated frame action.
 pub type NativeFrameActionCallback = extern "C-unwind" fn(context: usize);
 
 /// Callback resolving a value into a caller-initialized successful outcome.
 /// A later native unwind must preserve any report already written to that outcome.
-pub type NativeValueCleanupCallback =
-    extern "C-unwind" fn(payload: *mut u8, outcome: &mut NativeRunOutcome);
+pub type NativeValueCleanupCallback = extern "C-unwind" fn(payload: *mut u8, outcome: &mut NativeRunOutcome);
 
 /// Callback moving a generated completion value into runtime-owned storage.
-pub type NativeFrameCompletionMoveCallback =
-    extern "C-unwind" fn(context: usize, destination: usize);
+pub type NativeFrameCompletionMoveCallback = extern "C-unwind" fn(context: usize, destination: usize);
 
 /// Callback resolving generated frame lifecycle state for one terminal exit.
-pub type NativeFrameResolveCallback = extern "C-unwind" fn(
-    destination: &mut NativeFrameProgress,
-    context: usize,
-    exit: NativeFrameExit,
-);
+pub type NativeFrameResolveCallback =
+    extern "C-unwind" fn(destination: &mut NativeFrameProgress, context: usize, exit: NativeFrameExit);
 
 /// Address of an inactive token retained by the caller through admission.
 /// Success transfers its owner to the runtime. Failure leaves it with the caller.
@@ -621,10 +594,7 @@ impl NativeInactiveFrame {
 
     /// Transfers the published lease while its producer retains this descriptor
     /// and all callback code until the frame's consuming destruction returns.
-    pub fn new(
-        lease: crate::NativeCleanupStorageLease,
-        descriptor: &crate::NativeActivationDescriptor,
-    ) -> Self {
+    pub fn new(lease: crate::NativeCleanupStorageLease, descriptor: &crate::NativeActivationDescriptor) -> Self {
         Self {
             lease,
             descriptor: descriptor as *const crate::NativeActivationDescriptor as usize,
@@ -646,11 +616,10 @@ pub type NativeRuntimeEventCallback = extern "C" fn(context: usize) -> NativeRun
 #[cfg(test)]
 mod tests {
     use super::{
-        NativeFrameAffinity, NativeFrameExit, NativeFrameProgress, NativeFrameProgressKind,
-        NativeFrameState, NativeInactiveFrame, NativeInactiveFrameTransfer, NativeLaneRequirements,
-        NativeRootHandle, NativeRootStart, NativeRunOutcome, NativeRunState,
-        NativeRuntimeConfiguration, NativeRuntimeStatus, NativeStringView, NativeTaskAllocation,
-        NativeTaskHandle,
+        NativeFrameAffinity, NativeFrameExit, NativeFrameProgress, NativeFrameProgressKind, NativeFrameState,
+        NativeInactiveFrame, NativeInactiveFrameTransfer, NativeLaneRequirements, NativeRootHandle, NativeRootStart,
+        NativeRunOutcome, NativeRunState, NativeRuntimeConfiguration, NativeRuntimeStatus, NativeStringView,
+        NativeTaskAllocation, NativeTaskHandle,
     };
     use crate::NativePanicCause;
 

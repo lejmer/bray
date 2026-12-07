@@ -49,10 +49,7 @@ fn patterns_report_non_exhaustive_matches() {
         [DiagnosticKind::CheckingNonExhaustiveMatch]
     );
 
-    assert_goal_state_diagnostic_kind(
-        analysis.diagnostics(),
-        DiagnosticKind::CheckingNonExhaustiveMatch,
-    );
+    assert_goal_state_diagnostic_kind(analysis.diagnostics(), DiagnosticKind::CheckingNonExhaustiveMatch);
 
     let missing = analysis
         .diagnostics()
@@ -95,10 +92,7 @@ fn patterns_report_nullable_union_and_open_domain_missing_cases() {
         })
         .unwrap_or_else(|| panic!("nullable match must retain its missing case"));
 
-    assert_eq!(
-        nullable_missing,
-        &[DiagnosticPatternMissingCase::NullableAbsent]
-    );
+    assert_eq!(nullable_missing, &[DiagnosticPatternMissingCase::NullableAbsent]);
 
     let union = compilation(concat!(
         "module app;\n",
@@ -132,10 +126,7 @@ fn patterns_report_nullable_union_and_open_domain_missing_cases() {
         )]
     );
 
-    let open = pattern_compilation(concat!(
-        "    let value: i32 = 1;\n",
-        "    match value { case 1 {} }\n",
-    ));
+    let open = pattern_compilation(concat!("    let value: i32 = 1;\n", "    match value { case 1 {} }\n",));
 
     let open_analysis = open
         .patterns(source_callable_body_key(&open))
@@ -153,10 +144,7 @@ fn patterns_report_nullable_union_and_open_domain_missing_cases() {
         })
         .unwrap_or_else(|| panic!("open match must retain catch-all context"));
 
-    assert_eq!(
-        open_missing,
-        &[DiagnosticPatternMissingCase::RemainingValues]
-    );
+    assert_eq!(open_missing, &[DiagnosticPatternMissingCase::RemainingValues]);
 }
 
 #[test]
@@ -266,10 +254,7 @@ fn patterns_report_unreachable_match_arms() {
         1
     );
 
-    assert_goal_state_diagnostic_kind(
-        analysis.diagnostics(),
-        DiagnosticKind::CheckingUnreachableMatchArm,
-    );
+    assert_goal_state_diagnostic_kind(analysis.diagnostics(), DiagnosticKind::CheckingUnreachableMatchArm);
 }
 
 #[test]
@@ -291,10 +276,7 @@ fn patterns_report_patterns_incompatible_with_the_subject() {
         [DiagnosticKind::CheckingIncompatiblePattern]
     );
 
-    assert_goal_state_diagnostic_kind(
-        analysis.diagnostics(),
-        DiagnosticKind::CheckingIncompatiblePattern,
-    );
+    assert_goal_state_diagnostic_kind(analysis.diagnostics(), DiagnosticKind::CheckingIncompatiblePattern);
 }
 
 #[test]
@@ -341,8 +323,5 @@ fn patterns_reject_refutable_declaration_patterns() {
         [DiagnosticKind::CheckingRefutablePattern]
     );
 
-    assert_goal_state_diagnostic_kind(
-        analysis.diagnostics(),
-        DiagnosticKind::CheckingRefutablePattern,
-    );
+    assert_goal_state_diagnostic_kind(analysis.diagnostics(), DiagnosticKind::CheckingRefutablePattern);
 }

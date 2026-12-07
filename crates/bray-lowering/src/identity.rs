@@ -11,8 +11,9 @@ const ASYNC_FRAME_IDENTITY_REVISION: u32 = 1;
 /// Selects the MIR representation category for one executable bound unit.
 pub fn executable_unit_kind(unit: &BoundUnit, target: &MirTargetContract) -> MirUnitKind {
     let execution = match unit.root() {
-        BoundUnitRoot::CallableBody { execution, .. }
-        | BoundUnitRoot::AnonymousCallable { execution, .. } => Some(execution),
+        BoundUnitRoot::CallableBody { execution, .. } | BoundUnitRoot::AnonymousCallable { execution, .. } => {
+            Some(execution)
+        }
         BoundUnitRoot::Expression(_) | BoundUnitRoot::ExpressionSequence(_) => None,
     };
 
@@ -24,10 +25,7 @@ pub fn executable_unit_kind(unit: &BoundUnit, target: &MirTargetContract) -> Mir
     }
 }
 
-fn protected_frame_identity(
-    key: &BoundUnitKey,
-    target: &MirTargetContract,
-) -> ProtectedAsyncFrameId {
+fn protected_frame_identity(key: &BoundUnitKey, target: &MirTargetContract) -> ProtectedAsyncFrameId {
     // This is the target-specific template identity. The concrete codegen instance
     // adds its specialization arguments and selected implementation witnesses.
     let mut hasher = StableDigestHasher::new();
@@ -66,10 +64,7 @@ mod tests {
 
         let alternate_abi = bray_ir::MirTargetContract::new(
             target.profile().clone(),
-            RuntimeAbiVersion::new(
-                target.runtime_abi().major(),
-                target.runtime_abi().minor().saturating_add(1),
-            ),
+            RuntimeAbiVersion::new(target.runtime_abi().major(), target.runtime_abi().minor().saturating_add(1)),
         );
 
         let alternate_target = bray_ir::MirTargetContract::new(
@@ -93,9 +88,6 @@ mod tests {
         let unit = test_bound_unit(8);
         let target = bray_testing::test_mir_target();
 
-        assert_eq!(
-            executable_unit_kind(&unit, &target),
-            bray_ir::MirUnitKind::Synchronous
-        );
+        assert_eq!(executable_unit_kind(&unit, &target), bray_ir::MirUnitKind::Synchronous);
     }
 }

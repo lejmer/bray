@@ -1,9 +1,8 @@
 use std::sync::Arc;
 
 use bray_bound_tree::{
-    CheckedAsync, CheckedBodySemantics, CheckedDependencyContracts, CheckedExpressionSemantics,
-    CheckedExpressionTypes, CheckedLiteralValues, CheckedRefinements, CheckedSemanticSelections,
-    Liveness, StorageFlow,
+    CheckedAsync, CheckedBodySemantics, CheckedDependencyContracts, CheckedExpressionSemantics, CheckedExpressionTypes,
+    CheckedLiteralValues, CheckedRefinements, CheckedSemanticSelections, Liveness, StorageFlow,
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 
@@ -16,9 +15,7 @@ macro_rules! semantic_view {
         }
 
         impl $name {
-            pub(in crate::compilation) const fn new(
-                owner: Arc<DiagnosticResult<$owner>>,
-            ) -> Self {
+            pub(in crate::compilation) const fn new(owner: Arc<DiagnosticResult<$owner>>) -> Self {
                 Self { owner }
             }
 
@@ -40,19 +37,9 @@ macro_rules! semantic_view {
     };
 }
 
-semantic_view!(
-    ExpressionTypesView,
-    CheckedExpressionSemantics,
-    CheckedExpressionTypes,
-    types
-);
+semantic_view!(ExpressionTypesView, CheckedExpressionSemantics, CheckedExpressionTypes, types);
 
-semantic_view!(
-    LiteralValuesView,
-    CheckedExpressionSemantics,
-    CheckedLiteralValues,
-    literals
-);
+semantic_view!(LiteralValuesView, CheckedExpressionSemantics, CheckedLiteralValues, literals);
 
 semantic_view!(
     SemanticSelectionsView,
@@ -63,19 +50,9 @@ semantic_view!(
 
 semantic_view!(LivenessView, Arc<CheckedBodySemantics>, Liveness, liveness);
 
-semantic_view!(
-    RefinementsView,
-    Arc<CheckedBodySemantics>,
-    CheckedRefinements,
-    refinements
-);
+semantic_view!(RefinementsView, Arc<CheckedBodySemantics>, CheckedRefinements, refinements);
 
-semantic_view!(
-    StorageFlowView,
-    Arc<CheckedBodySemantics>,
-    StorageFlow,
-    storage_flow
-);
+semantic_view!(StorageFlowView, Arc<CheckedBodySemantics>, StorageFlow, storage_flow);
 
 semantic_view!(
     DependencyContractsView,
@@ -84,9 +61,4 @@ semantic_view!(
     dependencies
 );
 
-semantic_view!(
-    AsyncAnalysisView,
-    Arc<CheckedBodySemantics>,
-    CheckedAsync,
-    asynchronous
-);
+semantic_view!(AsyncAnalysisView, Arc<CheckedBodySemantics>, CheckedAsync, asynchronous);

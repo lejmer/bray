@@ -1,6 +1,6 @@
 use crate::test_support::{
-    compilation, compilation_with_sources_and_worker_budget, only_call_selection,
-    source_callable_body_key, source_function_body_key,
+    compilation, compilation_with_sources_and_worker_budget, only_call_selection, source_callable_body_key,
+    source_function_body_key,
 };
 use bray_bound_tree::{BoundCallableTarget, SemanticSelection};
 use bray_diagnostics::{DiagnosticArg, DiagnosticKind, DiagnosticType};
@@ -25,16 +25,10 @@ fn panic_arguments_require_one_message_before_lowering() {
 
                 let diagnostic = diagnostics
                     .iter()
-                    .find(|diagnostic| {
-                        diagnostic.kind() == DiagnosticKind::BindingPanicArgumentCountMismatch
-                    })
+                    .find(|diagnostic| diagnostic.kind() == DiagnosticKind::BindingPanicArgumentCountMismatch)
                     .expect("panic argument count retains its specific cause");
 
-                assert!(
-                    diagnostic
-                        .args()
-                        .contains(&DiagnosticArg::actual_count(count))
-                );
+                assert!(diagnostic.args().contains(&DiagnosticArg::actual_count(count)));
 
                 let lowered = compilation
                     .lowered_unit(source_callable_body_key(&compilation))
@@ -53,28 +47,19 @@ fn panic_arguments_reject_names_before_the_mapping_is_erased() {
         let compilation = compilation(&source);
         let diagnostics = compilation.check_diagnostics();
 
-        bray_testing::assert_goal_state_diagnostic_kind(
-            diagnostics,
-            DiagnosticKind::BindingNamedPanicArgument,
-        );
+        bray_testing::assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::BindingNamedPanicArgument);
 
         let diagnostic = diagnostics
             .iter()
             .find(|diagnostic| diagnostic.kind() == DiagnosticKind::BindingNamedPanicArgument)
             .expect("panic argument name retains its specific cause");
 
-        assert!(
-            diagnostic
-                .args()
-                .contains(&DiagnosticArg::spelling(
-                    bray_diagnostics::DiagnosticArgName::ReferencedName,
-                    bray_testing::diagnostic_snippet(name),
-                ))
-        );
+        assert!(diagnostic.args().contains(&DiagnosticArg::spelling(
+            bray_diagnostics::DiagnosticArgName::ReferencedName,
+            bray_testing::diagnostic_snippet(name),
+        )));
 
-        let span = diagnostic
-            .primary_span()
-            .expect("argument name retains its source");
+        let span = diagnostic.primary_span().expect("argument name retains its source");
 
         assert_eq!(
             compilation
@@ -210,28 +195,17 @@ trusted internal func handle_read(
 
     bray_testing::assert_goal_state_diagnostic(diagnostic);
 
-    assert!(
-        diagnostic
-            .args()
-            .contains(&DiagnosticArg::expected_type(DiagnosticType::U64))
-    );
+    assert!(diagnostic.args().contains(&DiagnosticArg::expected_type(DiagnosticType::U64)));
 
-    let span = diagnostic
-        .primary_span()
-        .expect("type error must retain its argument span");
+    let span = diagnostic.primary_span().expect("type error must retain its argument span");
 
     let source = compilation
         .source(span.source_id())
         .expect("fixture `source` call must succeed");
 
-    assert_eq!(
-        source.text_slice(span.range()).map(str::trim),
-        Some("handle")
-    );
+    assert_eq!(source.text_slice(span.range()).map(str::trim), Some("handle"));
 
-    let lowered = compilation
-        .lowered_unit(key)
-        .expect("fixture callable must lower successfully");
+    let lowered = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
 
     assert!(lowered.value().is_none());
     assert!(lowered.diagnostics().has_errors());
@@ -258,29 +232,13 @@ trusted func choose(pos choice: bool) -> usize {{ return {expression}; }}"#
             .semantic_selections(key.clone())
             .expect("diverging call must retain its selected signature");
 
-        assert!(
-            selections.diagnostics().is_empty(),
-            "{:?}",
-            selections.diagnostics()
-        );
+        assert!(selections.diagnostics().is_empty(), "{:?}", selections.diagnostics());
 
-        let lowered = compilation
-            .lowered_unit(key)
-            .expect("diverging join must lower");
+        let lowered = compilation.lowered_unit(key).expect("diverging join must lower");
 
-        assert!(
-            lowered.diagnostics().is_empty(),
-            "{:?}",
-            lowered.diagnostics()
-        );
+        assert!(lowered.diagnostics().is_empty(), "{:?}", lowered.diagnostics());
 
-        assert!(
-            lowered
-                .value()
-                .as_ref()
-                .and_then(|unit| unit.mir())
-                .is_some()
-        );
+        assert!(lowered.value().as_ref().and_then(|unit| unit.mir()).is_some());
     }
 }
 
@@ -544,17 +502,11 @@ fn byte_extents_report_incorrect_argument_counts() {
 
     bray_testing::assert_goal_state_diagnostic(diagnostic);
 
-    assert!(
-        diagnostic
-            .args()
-            .contains(&DiagnosticArg::expected_count(1))
-    );
+    assert!(diagnostic.args().contains(&DiagnosticArg::expected_count(1)));
 
     assert!(diagnostic.args().contains(&DiagnosticArg::actual_count(2)));
 
-    let lowered = compilation
-        .lowered_unit(key)
-        .expect("fixture callable must lower successfully");
+    let lowered = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
 
     assert!(lowered.value().is_none());
 
@@ -695,10 +647,7 @@ fn inherited_trait_premises_follow_scoped_type_equalities() {
                     .is_some()
             );
         } else {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::CheckingNoApplicableCandidate,
-            );
+            bray_testing::assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingNoApplicableCandidate);
         }
     }
 }

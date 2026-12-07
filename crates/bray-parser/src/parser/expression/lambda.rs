@@ -18,15 +18,11 @@ const LAMBDA_CONTRACT_BOUNDARY_KINDS: [SyntaxKind; 4] = [
 ];
 
 impl Parser {
-    pub(in crate::parser::expression) fn parse_lambda_expression(
-        &mut self,
-    ) -> LambdaExpressionSyntax {
+    pub(in crate::parser::expression) fn parse_lambda_expression(&mut self) -> LambdaExpressionSyntax {
         let start = self.peek().full_range().start();
         let mut builder = LambdaExpressionSyntax::builder(self.syntax_source(), start);
 
-        builder.push_callable_directives(
-            self.parse_callable_directives_until(&LAMBDA_EXPRESSION_START_KINDS),
-        );
+        builder.push_callable_directives(self.parse_callable_directives_until(&LAMBDA_EXPRESSION_START_KINDS));
 
         builder.push_callable_modifiers(self.parse_callable_modifiers());
         builder.push_lambda_keyword(self.expect(SyntaxKind::LambdaKeyword));
@@ -36,10 +32,7 @@ impl Parser {
             builder.push_callable_result_clause(self.parse_callable_result_clause());
         }
 
-        self.parse_callable_contract_clauses(
-            &mut builder,
-            Parser::at_lambda_callable_contract_boundary,
-        );
+        self.parse_callable_contract_clauses(&mut builder, Parser::at_lambda_callable_contract_boundary);
 
         builder.push_callable_body_block_expression(
             self.parse_callable_body_block_expression_until(Parser::at_flow_block_missing_boundary),
@@ -106,11 +99,7 @@ mod tests {
         assert_eq!(lambda.uses_clauses().count(), 1);
 
         assert_eq!(
-            lambda
-                .callable_body_block_expression()
-                .block_expression()
-                .block_items()
-                .count(),
+            lambda.callable_body_block_expression().block_expression().block_items().count(),
             1
         );
 
@@ -128,10 +117,7 @@ mod tests {
         for source_text in cases {
             let (expression, diagnostics) = parse_expression_until_semicolon_for_test(source_text);
 
-            assert!(
-                first_lambda_expression(&expression).is_some(),
-                "{source_text}"
-            );
+            assert!(first_lambda_expression(&expression).is_some(), "{source_text}");
 
             assert!(diagnostics.is_empty(), "{source_text}: {diagnostics:?}");
         }
@@ -139,8 +125,7 @@ mod tests {
 
     #[test]
     fn parser_reports_missing_lambda_body_without_consuming_semicolon() {
-        let (expression, diagnostics) =
-            parse_expression_until_semicolon_for_test("lambda() -> Bool;");
+        let (expression, diagnostics) = parse_expression_until_semicolon_for_test("lambda() -> Bool;");
 
         let lambda = match first_lambda_expression(&expression) {
             Some(lambda) => lambda,
@@ -166,9 +151,7 @@ mod tests {
         );
     }
 
-    fn first_lambda_expression(
-        expression: &ExpressionSyntax,
-    ) -> Option<bray_syntax::LambdaExpressionSyntax> {
+    fn first_lambda_expression(expression: &ExpressionSyntax) -> Option<bray_syntax::LambdaExpressionSyntax> {
         if let Some(lambda) = expression
             .primary_expression()
             .and_then(|primary| primary.lambda_expressions().next())
@@ -176,8 +159,6 @@ mod tests {
             return Some(lambda);
         }
 
-        expression
-            .expressions()
-            .find_map(|child| first_lambda_expression(&child))
+        expression.expressions().find_map(|child| first_lambda_expression(&child))
     }
 }

@@ -7,10 +7,7 @@ use bray_compilation::CompilationProfileReport;
 use super::super::compilation::external_invocation;
 use super::super::model::ToolInvocationReport;
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the arguments record the exact application compiler inputs"
-)]
+#[expect(clippy::too_many_arguments, reason = "the arguments record the exact application compiler inputs")]
 pub(super) fn application_arguments(
     package: &str,
     product: &str,
@@ -172,9 +169,8 @@ pub(super) fn run_profiled(
     command.args(arguments);
     xtask::command::require_success(command, description)?;
 
-    let profile_bytes = std::fs::read(profile)
-        .map_err(|error| format!("could not read {}: {error}", profile.display()))?;
+    let profile_bytes =
+        std::fs::read(profile).map_err(|error| format!("could not read {}: {error}", profile.display()))?;
 
-    serde_json::from_slice(&profile_bytes)
-        .map_err(|error| format!("could not decode compiler profile: {error}"))
+    serde_json::from_slice(&profile_bytes).map_err(|error| format!("could not decode compiler profile: {error}"))
 }

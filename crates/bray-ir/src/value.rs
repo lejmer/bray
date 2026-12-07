@@ -86,19 +86,14 @@ pub enum MirOperand {
 }
 
 impl MirOperand {
-    pub(crate) fn remap_local_ids(
-        &mut self,
-        mappings: &impl crate::unit::local_id_remap::MirLocalIdMapping,
-    ) {
+    pub(crate) fn remap_local_ids(&mut self, mappings: &impl crate::unit::local_id_remap::MirLocalIdMapping) {
         mappings.remap_operand(self);
     }
 
     /// Returns the operand's known type when it is carried directly by the operand.
     pub const fn explicit_type(&self) -> Option<TypeId> {
         match self {
-            Self::Constant { ty, .. }
-            | Self::ConstantTerm { ty, .. }
-            | Self::Immediate { ty, .. } => Some(*ty),
+            Self::Constant { ty, .. } | Self::ConstantTerm { ty, .. } | Self::Immediate { ty, .. } => Some(*ty),
             Self::Copy(place) | Self::Move(place) => Some(place.ty()),
             Self::Value(_) => None,
         }
@@ -120,10 +115,7 @@ mod tests {
     fn immediate_values_carry_types_without_semantic_value_ids() {
         let ty = test_type();
 
-        let operand = MirOperand::Immediate {
-            value: MirImmediateValue::Unit,
-            ty,
-        };
+        let operand = MirOperand::Immediate { value: MirImmediateValue::Unit, ty };
 
         assert_eq!(operand.explicit_type(), Some(ty));
     }

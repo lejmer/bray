@@ -4,8 +4,11 @@ use std::sync::Arc;
 /// Checked result origins of symbolic calls, keyed by the complete selected instance.
 /// The Boolean records receiver-first input ordering.
 pub type ConditionCallReferences = BTreeMap<
-    (bray_symbols::CallableInstanceData, Option<bray_symbols::ImplementationInstanceData>,
-        Arc<[bray_symbols::ImplementationInstanceData]>),
+    (
+        bray_symbols::CallableInstanceData,
+        Option<bray_symbols::ImplementationInstanceData>,
+        Arc<[bray_symbols::ImplementationInstanceData]>,
+    ),
     (bool, Arc<[bray_symbols::DependencyBorrowRelation]>),
 >;
 
@@ -14,8 +17,7 @@ use super::BoundCallDependencyContracts;
 use super::BoundCallReference;
 
 use crate::{
-    BorrowCapabilityId, BoundDependencyContract, BoundDependencyContractId,
-    BoundUnit, BoundUnitId, BoundUnitKind,
+    BorrowCapabilityId, BoundDependencyContract, BoundDependencyContractId, BoundUnit, BoundUnitId, BoundUnitKind,
     StorageAccessId, StoragePlan,
 };
 
@@ -27,10 +29,7 @@ struct ContractEntry<I> {
 
 impl<I> ContractEntry<I> {
     const fn new(occurrence: I, contract: BoundDependencyContractId) -> Self {
-        Self {
-            occurrence,
-            contract,
-        }
+        Self { occurrence, contract }
     }
 
     const fn occurrence(&self) -> &I {
@@ -63,10 +62,7 @@ pub enum DependencyContractsBuildError {
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct CheckedDependencyContracts {
     condition_references: Arc<ConditionCallReferences>,
-    static_carriers: BTreeMap<
-        bray_symbols::StaticReferenceSelection,
-        Arc<[bray_symbols::DependencyWitnessCarrier]>,
-    >,
+    static_carriers: BTreeMap<bray_symbols::StaticReferenceSelection, Arc<[bray_symbols::DependencyWitnessCarrier]>>,
     unit: BoundUnitId,
     kind: BoundUnitKind,
     contracts: Arc<[BoundDependencyContract]>,
@@ -75,12 +71,10 @@ pub struct CheckedDependencyContracts {
     deferred_expressions: Arc<[ContractEntry<crate::BoundExecutionSite>]>,
     accesses: Arc<[ContractEntry<StorageAccessId>]>,
     borrows: Arc<[ContractEntry<BorrowCapabilityId>]>,
-    pub(crate) lifecycle_consumers:
-        Arc<BTreeMap<crate::StorageIdentityId, BTreeSet<crate::StorageIdentityId>>>,
+    pub(crate) lifecycle_consumers: Arc<BTreeMap<crate::StorageIdentityId, BTreeSet<crate::StorageIdentityId>>>,
     frame_callees: Arc<BTreeMap<bray_symbols::CapturedCallable, crate::BoundDeferredCallable>>,
-    lifecycle_dependencies: Arc<
-        BTreeMap<bray_symbols::CallableInstanceData, bray_symbols::DependencyContractTemplateData>,
-    >,
+    lifecycle_dependencies:
+        Arc<BTreeMap<bray_symbols::CallableInstanceData, bray_symbols::DependencyContractTemplateData>>,
     is_recovered: bool,
 }
 
@@ -99,10 +93,7 @@ impl CheckedDependencyContracts {
     /// Retains the initializer authority instantiated for referenced static storage.
     pub fn with_static_carriers(
         mut self,
-        carriers: BTreeMap<
-            bray_symbols::StaticReferenceSelection,
-            Arc<[bray_symbols::DependencyWitnessCarrier]>,
-        >,
+        carriers: BTreeMap<bray_symbols::StaticReferenceSelection, Arc<[bray_symbols::DependencyWitnessCarrier]>>,
     ) -> Self {
         self.static_carriers = carriers;
 
@@ -112,10 +103,7 @@ impl CheckedDependencyContracts {
     /// Returns the checked initializer authority for each referenced instance.
     pub fn static_carriers(
         &self,
-    ) -> &BTreeMap<
-        bray_symbols::StaticReferenceSelection,
-        Arc<[bray_symbols::DependencyWitnessCarrier]>,
-    > {
+    ) -> &BTreeMap<bray_symbols::StaticReferenceSelection, Arc<[bray_symbols::DependencyWitnessCarrier]>> {
         &self.static_carriers
     }
 
@@ -124,9 +112,7 @@ impl CheckedDependencyContracts {
         unit: &BoundUnit,
         storage: &StoragePlan,
         expressions: impl IntoIterator<Item = (crate::BoundExecutionSite, BoundDependencyContract)>,
-        deferred_expressions: impl IntoIterator<
-            Item = (crate::BoundExecutionSite, BoundDependencyContract),
-        >,
+        deferred_expressions: impl IntoIterator<Item = (crate::BoundExecutionSite, BoundDependencyContract)>,
         accesses: impl IntoIterator<Item = (StorageAccessId, BoundDependencyContract)>,
         borrows: impl IntoIterator<Item = (BorrowCapabilityId, BoundDependencyContract)>,
         is_recovered: bool,
@@ -235,7 +221,10 @@ impl CheckedDependencyContracts {
     }
 
     /// Stores the selected bodies of frames exposed by this unit's call contracts.
-    pub fn with_frame_callees(mut self, callees: BTreeMap<bray_symbols::CapturedCallable, crate::BoundDeferredCallable>) -> Self {
+    pub fn with_frame_callees(
+        mut self,
+        callees: BTreeMap<bray_symbols::CapturedCallable, crate::BoundDeferredCallable>,
+    ) -> Self {
         self.frame_callees = Arc::new(callees);
 
         self
@@ -249,10 +238,7 @@ impl CheckedDependencyContracts {
     /// Attaches the checked dependency and mutation summaries for selected cleanup callees.
     pub fn with_lifecycle_dependencies(
         mut self,
-        references: BTreeMap<
-            bray_symbols::CallableInstanceData,
-            bray_symbols::DependencyContractTemplateData,
-        >,
+        references: BTreeMap<bray_symbols::CallableInstanceData, bray_symbols::DependencyContractTemplateData>,
     ) -> Self {
         self.lifecycle_dependencies = Arc::new(references);
 
@@ -262,8 +248,7 @@ impl CheckedDependencyContracts {
     /// Returns instantiated cleanup summaries shared by flow and execution-property checking.
     pub fn lifecycle_dependencies(
         &self,
-    ) -> &BTreeMap<bray_symbols::CallableInstanceData, bray_symbols::DependencyContractTemplateData>
-    {
+    ) -> &BTreeMap<bray_symbols::CallableInstanceData, bray_symbols::DependencyContractTemplateData> {
         &self.lifecycle_dependencies
     }
 
@@ -289,10 +274,7 @@ impl CheckedDependencyContracts {
     }
 
     /// Returns the contract carried by one source or implicit invocation occurrence.
-    pub fn expression(
-        &self,
-        occurrence: impl Into<crate::BoundExecutionSite>,
-    ) -> Option<BoundDependencyContractId> {
+    pub fn expression(&self, occurrence: impl Into<crate::BoundExecutionSite>) -> Option<BoundDependencyContractId> {
         find_contract(&self.expressions, occurrence.into())
     }
 
@@ -328,9 +310,7 @@ impl CheckedDependencyContracts {
             .expressions
             .iter()
             .filter_map(|entry| match entry.occurrence() {
-                crate::BoundExecutionSite::Node(crate::AnyBoundNodeId::Expression(expression)) => {
-                    Some(*expression)
-                }
+                crate::BoundExecutionSite::Node(crate::AnyBoundNodeId::Expression(expression)) => Some(*expression),
                 _ => None,
             })
             .eq(unit.tree().expressions().map(|(expression, _)| expression));
@@ -345,9 +325,7 @@ impl CheckedDependencyContracts {
             .borrows
             .iter()
             .map(|entry| *entry.occurrence())
-            .eq(storage
-                .borrow_capability_entries()
-                .map(|(borrow, _)| borrow));
+            .eq(storage.borrow_capability_entries().map(|(borrow, _)| borrow));
 
         expressions_match
             && accesses_match
@@ -355,11 +333,7 @@ impl CheckedDependencyContracts {
             && self
                 .contracts
                 .iter()
-                .chain(
-                    self.calls
-                        .values()
-                        .flat_map(BoundCallDependencyContracts::phase_contracts),
-                )
+                .chain(self.calls.values().flat_map(BoundCallDependencyContracts::phase_contracts))
                 .all(|contract| contract.exists_in(storage))
     }
 
@@ -413,20 +387,14 @@ where
         output.push(ContractEntry::new(occurrence, contract));
     }
 
-    if output
-        .windows(2)
-        .any(|pair| pair[0].occurrence() == pair[1].occurrence())
-    {
+    if output.windows(2).any(|pair| pair[0].occurrence() == pair[1].occurrence()) {
         return Err(invalid);
     }
 
     Ok(output)
 }
 
-fn find_contract<I>(
-    entries: &[ContractEntry<I>],
-    occurrence: I,
-) -> Option<BoundDependencyContractId>
+fn find_contract<I>(entries: &[ContractEntry<I>], occurrence: I) -> Option<BoundDependencyContractId>
 where
     I: Copy + Ord,
 {
@@ -441,9 +409,9 @@ where
 mod tests {
     use super::{CheckedDependencyContracts, DependencyContractsBuildError};
     use crate::{
-        BoundDependencyContract, BoundDependencyRequirement, BoundDependencyRequirementKind,
-        BoundDependencySubject, BoundExpressionId, BoundUnit, BoundUnitId, StorageAccess,
-        StorageAccessId, StorageAccessRoot, StorageIdentity, StoragePlan, StoragePlanBuilder,
+        BoundDependencyContract, BoundDependencyRequirement, BoundDependencyRequirementKind, BoundDependencySubject,
+        BoundExpressionId, BoundUnit, BoundUnitId, StorageAccess, StorageAccessId, StorageAccessRoot, StorageIdentity,
+        StoragePlan, StoragePlanBuilder,
     };
 
     #[test]
@@ -484,9 +452,7 @@ mod tests {
             .unwrap_or_else(|| panic!("deferred expression contract must exist"));
 
         assert_eq!(
-            table
-                .contract(expression_contract)
-                .map(BoundDependencyContract::requirements),
+            table.contract(expression_contract).map(BoundDependencyContract::requirements),
             Some(
                 [BoundDependencyRequirement::direct(
                     BoundDependencySubject::StorageAccess(access),
@@ -497,9 +463,7 @@ mod tests {
         );
 
         assert_eq!(
-            table
-                .contract(deferred_contract)
-                .map(BoundDependencyContract::requirements),
+            table.contract(deferred_contract).map(BoundDependencyContract::requirements),
             Some(
                 [BoundDependencyRequirement::direct(
                     BoundDependencySubject::StorageAccess(access),
@@ -525,10 +489,7 @@ mod tests {
                     BoundDependencyContract::new([]),
                 )],
                 [],
-                [(
-                    StorageAccessId::from_slot(unit, 0),
-                    BoundDependencyContract::new([]),
-                )],
+                [(StorageAccessId::from_slot(unit, 0), BoundDependencyContract::new([]),)],
                 [],
                 false,
             ),
@@ -561,9 +522,8 @@ mod tests {
 
         assert!(!complete.is_complete_for(&bound, &alternate_storage));
 
-        let incomplete =
-            CheckedDependencyContracts::try_new(&bound, &storage, [], [], [], [], false)
-                .unwrap_or_else(|error| panic!("partial dependency table must build: {error:?}"));
+        let incomplete = CheckedDependencyContracts::try_new(&bound, &storage, [], [], [], [], false)
+            .unwrap_or_else(|error| panic!("partial dependency table must build: {error:?}"));
 
         assert!(!incomplete.is_complete_for(&bound, &storage));
     }
@@ -599,11 +559,9 @@ mod tests {
         let deferred = contract(access, BoundDependencyRequirementKind::StorageInitialized);
         let deferred_result = contract(access, BoundDependencyRequirementKind::ExclusiveMutationAuthority);
 
-        let phases = super::BoundCallDependencyContracts::new(
-            invocation.clone(),
-            result.clone(),
-            Some(deferred.clone()),
-        ).with_deferred_result(deferred_result.clone());
+        let phases =
+            super::BoundCallDependencyContracts::new(invocation.clone(), result.clone(), Some(deferred.clone()))
+                .with_deferred_result(deferred_result.clone());
 
         let relation = bray_symbols::DependencyBorrowRelation::new(
             Some(bray_symbols::DependencySubject::root(
@@ -613,18 +571,21 @@ mod tests {
             bray_symbols::DependencyReferenceKind::Borrow,
         );
 
-        let outcome = bray_symbols::CapturedValueOutcome::new(None, [])
-            .with_storage([relation.clone()], []);
+        let outcome = bray_symbols::CapturedValueOutcome::new(None, []).with_storage([relation.clone()], []);
 
-        let template = bray_symbols::DependencyContractTemplateData::new([])
-            .with_captured_values([outcome]);
+        let template = bray_symbols::DependencyContractTemplateData::new([]).with_captured_values([outcome]);
 
         let phases = phases.with_captured_outcomes(&template);
         let references = vec![super::BoundCallReference::new(relation, true, None)];
 
         let retained = Some(std::collections::BTreeSet::from([expression.into()]));
 
-        let phases = phases.with_storage(super::super::BoundCallStorage::new(Default::default(), references.clone(), Default::default()))
+        let phases = phases
+            .with_storage(super::super::BoundCallStorage::new(
+                Default::default(),
+                references.clone(),
+                Default::default(),
+            ))
             .with_retained_inputs(retained.clone());
 
         let published = table()
@@ -647,9 +608,9 @@ mod tests {
             table().try_with_calls(
                 [(
                     expression.into(),
-                    phases.clone().with_retained_inputs(
-                        Some(std::collections::BTreeSet::from([missing.into()]))
-                    )
+                    phases
+                        .clone()
+                        .with_retained_inputs(Some(std::collections::BTreeSet::from([missing.into()])))
                 )]
                 .into()
             ),
@@ -671,16 +632,8 @@ mod tests {
         let foreign = contract(foreign, BoundDependencyRequirementKind::StorageAlive);
 
         for phases in [
-            super::BoundCallDependencyContracts::new(
-                foreign.clone(),
-                result.clone(),
-                Some(deferred.clone()),
-            ),
-            super::BoundCallDependencyContracts::new(
-                invocation.clone(),
-                foreign.clone(),
-                Some(deferred.clone()),
-            ),
+            super::BoundCallDependencyContracts::new(foreign.clone(), result.clone(), Some(deferred.clone())),
+            super::BoundCallDependencyContracts::new(invocation.clone(), foreign.clone(), Some(deferred.clone())),
             phases.clone().with_deferred_result(foreign.clone()),
             super::BoundCallDependencyContracts::new(invocation, result, Some(foreign)),
         ] {
@@ -691,9 +644,7 @@ mod tests {
         }
     }
 
-    fn expression_unit_with_storage(
-        unit: BoundUnitId,
-    ) -> (BoundUnit, BoundExpressionId, StoragePlan, StorageAccessId) {
+    fn expression_unit_with_storage(unit: BoundUnitId) -> (BoundUnit, BoundExpressionId, StoragePlan, StorageAccessId) {
         let (bound, expressions) = crate::test_support::expression_unit(unit, |tree, _| {
             vec![crate::test_support::push_expression(
                 tree,

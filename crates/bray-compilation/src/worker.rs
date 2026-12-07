@@ -1,8 +1,8 @@
 use std::num::NonZeroUsize;
 
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticNote,
-    DiagnosticNoteKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticNote, DiagnosticNoteKind,
+    SeverityKind,
 };
 
 /// Positive CPU worker budget for compiler-owned work.
@@ -27,9 +27,7 @@ impl WorkerBudget {
 
     /// Returns the serial worker budget.
     pub const fn serial() -> Self {
-        Self {
-            workers: NonZeroUsize::MIN,
-        }
+        Self { workers: NonZeroUsize::MIN }
     }
 
     /// Returns a worker budget based on host parallelism, falling back to serial.
@@ -82,15 +80,9 @@ impl WorkerBudgetError {
     /// Converts this user-facing worker-budget error into a diagnostic.
     pub fn into_diagnostic(self, id: DiagnosticId) -> Diagnostic {
         match self {
-            Self::Zero => Diagnostic::new(
-                id,
-                DiagnosticKind::RequestInvalidWorkerBudget,
-                SeverityKind::Error,
-            )
-            .with_arg(DiagnosticArg::worker_count(0))
-            .with_note(DiagnosticNote::new(
-                DiagnosticNoteKind::WorkerBudgetMustBePositive,
-            )),
+            Self::Zero => Diagnostic::new(id, DiagnosticKind::RequestInvalidWorkerBudget, SeverityKind::Error)
+                .with_arg(DiagnosticArg::worker_count(0))
+                .with_note(DiagnosticNote::new(DiagnosticNoteKind::WorkerBudgetMustBePositive)),
         }
     }
 
@@ -103,8 +95,8 @@ impl WorkerBudgetError {
 #[cfg(test)]
 mod tests {
     use bray_diagnostics::{
-        DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticId, DiagnosticKind,
-        DiagnosticNote, DiagnosticNoteKind,
+        DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticId, DiagnosticKind, DiagnosticNote,
+        DiagnosticNoteKind,
     };
 
     use super::{WorkerBudget, WorkerBudgetError};
@@ -130,10 +122,7 @@ mod tests {
 
         assert_eq!(diagnostic.id(), DiagnosticId::new(2));
 
-        assert_eq!(
-            diagnostic.kind(),
-            DiagnosticKind::RequestInvalidWorkerBudget
-        );
+        assert_eq!(diagnostic.kind(), DiagnosticKind::RequestInvalidWorkerBudget);
 
         assert_eq!(
             diagnostic.args(),

@@ -1,8 +1,7 @@
 use bray_bound_tree::BoundCallResult;
 use bray_ir::{
-    MirAsyncOperation, MirCall, MirCallTarget, MirCallableReference, MirCapacityError,
-    MirFrameInitializer, MirFrameReference, MirOperand, MirOperationCommit, MirOperationKind,
-    MirPlace, MirValueId,
+    MirAsyncOperation, MirCall, MirCallTarget, MirCallableReference, MirCapacityError, MirFrameInitializer,
+    MirFrameReference, MirOperand, MirOperationCommit, MirOperationKind, MirPlace, MirValueId,
 };
 use bray_symbols::{BorrowKind, TypeId};
 
@@ -21,23 +20,13 @@ pub(crate) fn lower_lifecycle_call(
     cleanup: bool,
     destruction: Option<MirOperand>,
     phase_behaviors: std::sync::Arc<bray_symbols::CallablePhaseBehaviors>,
-    mut emit: impl FnMut(
-        MirOperationKind,
-        Option<TypeId>,
-    ) -> Result<MirOperationCommit, MirCapacityError>,
+    mut emit: impl FnMut(MirOperationKind, Option<TypeId>) -> Result<MirOperationCommit, MirCapacityError>,
 ) -> Result<MirValueId, MirCapacityError> {
     let receiver = match borrow {
         Some(kind) => {
-            let commit = emit(
-                MirOperationKind::Borrow { kind, place },
-                Some(receiver_type),
-            )?;
+            let commit = emit(MirOperationKind::Borrow { kind, place }, Some(receiver_type))?;
 
-            MirOperand::Value(
-                commit
-                    .result()
-                    .expect("value-producing MIR operation must publish a result"),
-            )
+            MirOperand::Value(commit.result().expect("value-producing MIR operation must publish a result"))
         }
         None => MirOperand::Move(place),
     };
@@ -62,7 +51,5 @@ pub(crate) fn lower_lifecycle_call(
 
     let commit = emit(operation, Some(result.ty()))?;
 
-    Ok(commit
-        .result()
-        .expect("value-producing MIR operation must publish a result"))
+    Ok(commit.result().expect("value-producing MIR operation must publish a result"))
 }

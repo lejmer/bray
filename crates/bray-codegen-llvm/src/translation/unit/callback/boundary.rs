@@ -7,9 +7,7 @@ use inkwell::context::Context;
 use inkwell::module::Module;
 use inkwell::values::{BasicMetadataValueEnum, BasicValueEnum, FunctionValue, PointerValue};
 
-use super::super::support::{
-    llvm, native_run_outcome, native_run_outcome_value, native_run_state_is, pointer_value,
-};
+use super::super::support::{llvm, native_run_outcome, native_run_outcome_value, native_run_state_is, pointer_value};
 use crate::mapping::{LlvmTypeMappings, apply_signature_call_attributes};
 
 pub(super) fn translate_runtime_boundary<'context>(
@@ -32,11 +30,8 @@ pub(super) fn translate_runtime_boundary<'context>(
 
     llvm(builder.build_store(outcome, outcome_type.const_zero()))?;
 
-    let mut arguments: Vec<BasicMetadataValueEnum<'context>> = trampoline
-        .get_params()
-        .into_iter()
-        .map(Into::into)
-        .collect();
+    let mut arguments: Vec<BasicMetadataValueEnum<'context>> =
+        trampoline.get_params().into_iter().map(Into::into).collect();
 
     arguments.push(outcome.into());
 
@@ -47,15 +42,10 @@ pub(super) fn translate_runtime_boundary<'context>(
 
     let result = llvm(builder.build_load(outcome_type, outcome, "runtime.outcome.result"))?;
 
-    let kind = symbol
-        .native_entry()
-        .expect("native boundary has an entry mapping")
-        .kind();
+    let kind = symbol.native_entry().expect("native boundary has an entry mapping").kind();
 
     if kind == bray_runtime_interface::NativeEntryKind::EntryStatus {
-        merge_entry_cleanup(
-            context, module, request, &builder, trampoline, outcome, result,
-        )?;
+        merge_entry_cleanup(context, module, request, &builder, trampoline, outcome, result)?;
     } else {
         resolve_callback_outcome(context, module, request, &builder, trampoline, result)?;
     }
@@ -82,8 +72,7 @@ pub(super) fn translate_runtime_boundary<'context>(
             // actual value also supports owned aggregate results without a
             // speculative aggregate select or a fabricated zero value.
             match symbol.signature().result() {
-                bray_codegen::CodegenResultMapping::Void
-                | bray_codegen::CodegenResultMapping::Indirect { .. } => {
+                bray_codegen::CodegenResultMapping::Void | bray_codegen::CodegenResultMapping::Indirect { .. } => {
                     llvm(builder.build_return(None))?;
                 }
                 bray_codegen::CodegenResultMapping::Direct { .. } => {
@@ -99,12 +88,7 @@ pub(super) fn translate_runtime_boundary<'context>(
             return Ok(());
         }
 
-        let completed = native_run_state_is(
-            &builder,
-            state,
-            NativeRunState::COMPLETED,
-            "runtime.completed",
-        )?;
+        let completed = native_run_state_is(&builder, state, NativeRunState::COMPLETED, "runtime.completed")?;
 
         let status = call
             .try_as_basic_value()
@@ -113,34 +97,26 @@ pub(super) fn translate_runtime_boundary<'context>(
 
         let failure = if kind == bray_runtime_interface::NativeEntryKind::EntryStatus {
             // The adapter has already transferred or consumed this terminal report.
-            let panicked = native_run_state_is(
-                &builder,
-                state,
-                NativeRunState::PANICKED,
-                "entry.cleanup.panicked",
-            )?;
+            let panicked = native_run_state_is(&builder, state, NativeRunState::PANICKED, "entry.cleanup.panicked")?;
 
-            llvm(builder.build_select(
-                panicked,
-                context.i32_type().const_int(
-                    u64::from(bray_runtime_abi::NativeRuntimeStatus::PANICKED.code()),
-                    false,
+            llvm(
+                builder.build_select(
+                    panicked,
+                    context
+                        .i32_type()
+                        .const_int(u64::from(bray_runtime_abi::NativeRuntimeStatus::PANICKED.code()), false),
+                    context
+                        .i32_type()
+                        .const_int(u64::from(bray_runtime_abi::NativeRuntimeStatus::RUNTIME_FAILURE.code()), false),
+                    "entry.cleanup.status",
                 ),
-                context.i32_type().const_int(
-                    u64::from(bray_runtime_abi::NativeRuntimeStatus::RUNTIME_FAILURE.code()),
-                    false,
-                ),
-                "entry.cleanup.status",
-            ))?
+            )?
         } else if kind == bray_runtime_interface::NativeEntryKind::RuntimeIdentity {
             context.i64_type().const_zero().into()
         } else {
             context
                 .i32_type()
-                .const_int(
-                    u64::from(bray_runtime_abi::NativeRuntimeStatus::RUNTIME_FAILURE.code()),
-                    false,
-                )
+                .const_int(u64::from(bray_runtime_abi::NativeRuntimeStatus::RUNTIME_FAILURE.code()), false)
                 .into()
         };
 
@@ -173,12 +149,7 @@ fn merge_entry_cleanup<'context>(
 
     let (state, _) = native_run_outcome(builder, body)?;
 
-    let completed = native_run_state_is(
-        builder,
-        state,
-        NativeRunState::COMPLETED,
-        "entry.body.completed",
-    )?;
+    let completed = native_run_state_is(builder, state, NativeRunState::COMPLETED, "entry.body.completed")?;
 
     let report = context.append_basic_block(trampoline, "entry.report.cleanup");
     let merge = context.append_basic_block(trampoline, "entry.merge.cleanup");
@@ -239,10 +210,7 @@ pub(in crate::translation::unit) fn consume_owned_report<'context>(
     llvm(builder.build_conditional_branch(owns_report, report, complete))?;
     builder.position_at_end(report);
 
-    let panic = MirRuntimeReference::new(
-        RuntimeAbiRole::PanicReporting,
-        request.unit().target().runtime_abi(),
-    );
+    let panic = MirRuntimeReference::new(RuntimeAbiRole::PanicReporting, request.unit().target().runtime_abi());
 
     let key = CodegenSymbolKey::Runtime(panic);
 
@@ -286,15 +254,16 @@ pub(in crate::translation::unit) fn resolve_terminal_status<'context>(
         "entry.failed",
     ))?;
 
-    let unreported = llvm(builder.build_int_compare(
-        inkwell::IntPredicate::NE,
-        status,
-        status.get_type().const_int(
-            u64::from(bray_runtime_abi::NativeRuntimeStatus::PANICKED.code()),
-            false,
+    let unreported = llvm(
+        builder.build_int_compare(
+            inkwell::IntPredicate::NE,
+            status,
+            status
+                .get_type()
+                .const_int(u64::from(bray_runtime_abi::NativeRuntimeStatus::PANICKED.code()), false),
+            "entry.unreported",
         ),
-        "entry.unreported",
-    ))?;
+    )?;
 
     let failed = llvm(builder.build_and(failed, unreported, "entry.unreported_failure"))?;
     let report = context.append_basic_block(trampoline, "entry.report.failure");
@@ -310,10 +279,7 @@ pub(in crate::translation::unit) fn resolve_terminal_status<'context>(
         report.into(),
         context
             .i32_type()
-            .const_int(
-                u64::from(bray_runtime_abi::NativePanicCause::ENTRY_FAILURE.code()),
-                false,
-            )
+            .const_int(u64::from(bray_runtime_abi::NativePanicCause::ENTRY_FAILURE.code()), false)
             .into(),
         bray_runtime_interface::NATIVE_PANIC_REPORT_CAUSE as usize,
     )?;
@@ -325,12 +291,8 @@ pub(in crate::translation::unit) fn resolve_terminal_status<'context>(
         bray_runtime_interface::NATIVE_PANIC_REPORT_PRIMARY_PRESENT as usize,
     )?;
 
-    let consumer = crate::native::declare_runtime_function(
-        module,
-        context,
-        request.target(),
-        RuntimeAbiRole::ReportConsumer,
-    )?;
+    let consumer =
+        crate::native::declare_runtime_function(module, context, request.target(), RuntimeAbiRole::ReportConsumer)?;
 
     let report = super::super::support::insert_value(
         builder,
@@ -339,14 +301,8 @@ pub(in crate::translation::unit) fn resolve_terminal_status<'context>(
         bray_runtime_interface::NATIVE_PANIC_REPORT_CONSUME as usize,
     )?;
 
-    let outcome = native_run_outcome_value(
-        context,
-        builder,
-        request.target(),
-        NativeRunState::PANICKED,
-        None,
-        Some(report),
-    )?;
+    let outcome =
+        native_run_outcome_value(context, builder, request.target(), NativeRunState::PANICKED, None, Some(report))?;
 
     resolve_callback_outcome(context, module, request, builder, trampoline, outcome)?;
     llvm(builder.build_unconditional_branch(finished))?;

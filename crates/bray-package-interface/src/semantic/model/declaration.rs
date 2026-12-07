@@ -3,11 +3,10 @@ use std::sync::Arc;
 use bray_base::shared_slice;
 use bray_bound_tree::{CheckedTemplate, CheckedTemplateKind};
 use bray_symbols::{
-    AnySymbolId, CallableAbi, CallableContractSet, CallableParameterSymbolId,
-    CallableSignatureTemplate, CallableSymbolId, CheckedConstraint, DeclaredTypeRepresentation,
-    GenericOwnerId, GenericParameterSymbolId, ImplementationSymbolId, PredicateDefinitionState,
-    PredicateSignatureTemplate, SemanticIds, SemanticValue, SymbolIds, SymbolOrdinal,
-    TargetDependency, UnevaluatedDefaultTemplate,
+    AnySymbolId, CallableAbi, CallableContractSet, CallableParameterSymbolId, CallableSignatureTemplate,
+    CallableSymbolId, CheckedConstraint, DeclaredTypeRepresentation, GenericOwnerId, GenericParameterSymbolId,
+    ImplementationSymbolId, PredicateDefinitionState, PredicateSignatureTemplate, SemanticIds, SemanticValue,
+    SymbolIds, SymbolOrdinal, TargetDependency, UnevaluatedDefaultTemplate,
 };
 
 use super::InterfaceIds;
@@ -63,7 +62,11 @@ pub type ImportedCallableSignature = CallableSignatureRecord;
 
 impl<I: SemanticIds> CallableSignatureRecord<I> {
     /// Creates the record.
-    pub const fn new(owner: I::Symbol<CallableSymbolId>, signature: CallableSignatureTemplate<I>, result_dependencies: I::DependencyContract) -> Self {
+    pub const fn new(
+        owner: I::Symbol<CallableSymbolId>,
+        signature: CallableSignatureTemplate<I>,
+        result_dependencies: I::DependencyContract,
+    ) -> Self {
         Self { owner, signature, result_dependencies }
     }
 
@@ -101,7 +104,10 @@ pub type InterfaceGenericDeclaration = GenericDeclarationRecord<InterfaceIds>;
 
 impl<I: SemanticIds> GenericDeclarationRecord<I> {
     /// Creates the record.
-    pub fn new(owner: I::Symbol<GenericOwnerId>, parameters: impl IntoIterator<Item = I::Symbol<GenericParameterSymbolId>>) -> Self {
+    pub fn new(
+        owner: I::Symbol<GenericOwnerId>,
+        parameters: impl IntoIterator<Item = I::Symbol<GenericParameterSymbolId>>,
+    ) -> Self {
         Self { owner, parameters: shared_slice(parameters) }
     }
 
@@ -148,7 +154,11 @@ impl<I: SemanticIds> CallableParameterDefaultRecord<I> {
 
     /// Returns the source-independent default template.
     pub const fn default(&self) -> UnevaluatedDefaultTemplate {
-        if self.is_present { UnevaluatedDefaultTemplate::Resolved } else { UnevaluatedDefaultTemplate::Absent }
+        if self.is_present {
+            UnevaluatedDefaultTemplate::Resolved
+        } else {
+            UnevaluatedDefaultTemplate::Absent
+        }
     }
 }
 
@@ -307,7 +317,11 @@ pub type InterfaceImplementationRecord = ImplementationRecord<InterfaceIds>;
 
 impl<I: SemanticIds> ImplementationRecord<I> {
     /// Creates the record.
-    pub const fn new(implementation: I::Symbol<ImplementationSymbolId>, subject: I::Ty, trait_application: Option<I::TraitApplication>) -> Self {
+    pub const fn new(
+        implementation: I::Symbol<ImplementationSymbolId>,
+        subject: I::Ty,
+        trait_application: Option<I::TraitApplication>,
+    ) -> Self {
         Self { implementation, subject, trait_application }
     }
 }
@@ -325,8 +339,16 @@ pub type InterfaceCoherenceRecord = CoherenceRecord<InterfaceIds>;
 
 impl<I: SemanticIds> CoherenceRecord<I> {
     /// Creates the record.
-    pub fn new(subject: I::Ty, trait_application: I::TraitApplication, implementations: impl IntoIterator<Item = I::Symbol<ImplementationSymbolId>>) -> Self {
-        Self { subject, trait_application, implementations: shared_slice(implementations) }
+    pub fn new(
+        subject: I::Ty,
+        trait_application: I::TraitApplication,
+        implementations: impl IntoIterator<Item = I::Symbol<ImplementationSymbolId>>,
+    ) -> Self {
+        Self {
+            subject,
+            trait_application,
+            implementations: shared_slice(implementations),
+        }
     }
 }
 
@@ -390,4 +412,3 @@ impl<I: SemanticIds> AbiDependencyRecord<I> {
         self.abi
     }
 }
-

@@ -1,15 +1,10 @@
 use crate::CompilerKnownOperationRole;
-use crate::catalog::operation::{
-    CompilerKnownOperationComponentError, CompilerKnownOperationComponents,
-};
+use crate::catalog::operation::{CompilerKnownOperationComponentError, CompilerKnownOperationComponents};
 
 use super::super::{CatalogDiagnostic, CatalogDiagnosticKind};
 use super::model::{RawDeclaration, ValidatedDeclarationOwner};
 
-pub(super) fn validate_operation_contracts(
-    declarations: &[RawDeclaration],
-    diagnostics: &mut Vec<CatalogDiagnostic>,
-) {
+pub(super) fn validate_operation_contracts(declarations: &[RawDeclaration], diagnostics: &mut Vec<CatalogDiagnostic>) {
     for role in CompilerKnownOperationRole::ALL.iter().copied() {
         let components = declarations
             .iter()
@@ -33,10 +28,7 @@ pub(super) fn validate_operation_contracts(
                 Err(CompilerKnownOperationComponentError::Incompatible) => {
                     diagnostics.push(CatalogDiagnostic::new(
                         declaration.anchor,
-                        CatalogDiagnosticKind::IncompatibleOperationRole {
-                            role,
-                            declaration: kind,
-                        },
+                        CatalogDiagnosticKind::IncompatibleOperationRole { role, declaration: kind },
                     ));
                 }
                 Err(CompilerKnownOperationComponentError::Duplicate) => {
@@ -61,13 +53,8 @@ pub(super) fn validate_operation_contracts(
             continue;
         };
 
-        for member in [collected.associated_result_type(), collected.callable()]
-            .into_iter()
-            .flatten()
-        {
-            if declarations[member].owner
-                != Some(ValidatedDeclarationOwner::Declaration(trait_definition))
-            {
+        for member in [collected.associated_result_type(), collected.callable()].into_iter().flatten() {
+            if declarations[member].owner != Some(ValidatedDeclarationOwner::Declaration(trait_definition)) {
                 diagnostics.push(CatalogDiagnostic::new(
                     declarations[member].anchor,
                     CatalogDiagnosticKind::InvalidOperationComponentOwner { role },

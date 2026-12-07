@@ -3,13 +3,10 @@ use super::support::{llvm, physical_aggregate_element, pointer_value};
 use crate::mapping::{LlvmDebugInfo, LlvmTypeMappings, apply_instance_optimization_attributes};
 use crate::translation::frame::frame_storage_field_index;
 use bray_codegen::{
-    CodegenFailure, CodegenFieldLayout, CodegenInstance, CodegenLinkage, CodegenParameterMapping,
-    CodegenRequest, CodegenResultMapping, CodegenSymbolMapping, CodegenTypeKind,
-    CodegenTypeMapping,
+    CodegenFailure, CodegenFieldLayout, CodegenInstance, CodegenLinkage, CodegenParameterMapping, CodegenRequest,
+    CodegenResultMapping, CodegenSymbolMapping, CodegenTypeKind, CodegenTypeMapping,
 };
-use bray_ir::{
-    MirBlockId, MirOperationId, MirPlace, MirStorageId, MirStorageKind, MirUnit, MirValueId,
-};
+use bray_ir::{MirBlockId, MirOperationId, MirPlace, MirStorageId, MirStorageKind, MirUnit, MirValueId};
 use inkwell::basic_block::BasicBlock;
 use inkwell::builder::Builder;
 use inkwell::context::Context;
@@ -58,18 +55,12 @@ pub(crate) fn translate_instances<'context, 'request>(
         let translate = symbol.linkage() != CodegenLinkage::Import;
 
         let (function, trampoline) = if translate {
-            super::callback::prepare(module, request, symbol, function, types)
-                .map_err(TranslationError::Failed)?
+            super::callback::prepare(module, request, symbol, function, types).map_err(TranslationError::Failed)?
         } else {
             (function, None)
         };
 
-        prepared.push(Some(PreparedInstance {
-            symbol,
-            function,
-            trampoline,
-            translate,
-        }));
+        prepared.push(Some(PreparedInstance { symbol, function, trampoline, translate }));
     }
 
     for (instance, prepared) in request.unit().instances().iter().zip(prepared) {
@@ -82,23 +73,15 @@ pub(crate) fn translate_instances<'context, 'request>(
         if instance.protected_frame_identity().is_some() {
             let (_, function) = instance_function(module, request, instance);
 
-            apply_instance_optimization_attributes(function, instance, types)
-                .map_err(TranslationError::Failed)?;
+            apply_instance_optimization_attributes(function, instance, types).map_err(TranslationError::Failed)?;
 
-            super::super::frame::translate_protected_instance(
-                context, module, request, instance, types, debug,
-            )
-            .map_err(TranslationError::Failed)?;
+            super::super::frame::translate_protected_instance(context, module, request, instance, types, debug)
+                .map_err(TranslationError::Failed)?;
 
             continue;
         }
 
-        let PreparedInstance {
-            symbol,
-            function,
-            trampoline,
-            translate,
-        } = prepared.unwrap_or_else(|| {
+        let PreparedInstance { symbol, function, trampoline, translate } = prepared.unwrap_or_else(|| {
             panic!(
                 "non-frame instance must have prepared LLVM translation state: {:?}",
                 instance.key()
@@ -109,13 +92,10 @@ pub(crate) fn translate_instances<'context, 'request>(
             continue;
         }
 
-        apply_instance_optimization_attributes(function, instance, types)
-            .map_err(TranslationError::Failed)?;
+        apply_instance_optimization_attributes(function, instance, types).map_err(TranslationError::Failed)?;
 
-        translate_instance(
-            context, module, request, instance, symbol, function, trampoline, types, debug,
-        )
-        .map_err(TranslationError::Failed)?;
+        translate_instance(context, module, request, instance, symbol, function, trampoline, types, debug)
+            .map_err(TranslationError::Failed)?;
     }
 
     Ok(())
@@ -129,22 +109,15 @@ fn instance_function<'context, 'request>(
     let symbol = request
         .mappings()
         .instance_symbol(instance.key())
-        .unwrap_or_else(|| {
-            panic!(
-                "codegen instance {:?} has no symbol mapping",
-                instance.key()
-            )
-        });
+        .unwrap_or_else(|| panic!("codegen instance {:?} has no symbol mapping", instance.key()));
 
-    let function = module
-        .get_function(symbol.name().as_str())
-        .unwrap_or_else(|| {
-            panic!(
-                "codegen instance {:?} maps to undeclared LLVM function {}",
-                instance.key(),
-                symbol.name().as_str()
-            )
-        });
+    let function = module.get_function(symbol.name().as_str()).unwrap_or_else(|| {
+        panic!(
+            "codegen instance {:?} maps to undeclared LLVM function {}",
+            instance.key(),
+            symbol.name().as_str()
+        )
+    });
 
     (symbol, function)
 }
@@ -171,14 +144,8 @@ fn translate_instance<'context, 'request>(
         .map(bray_ir::MirBlock::source)
         .expect("checked MIR translation requires an established mapping or value");
 
-    let debug_scope = debug.and_then(|debug| {
-        debug.attach_function(
-            function,
-            symbol.name().as_str(),
-            symbol.name().as_str(),
-            source,
-        )
-    });
+    let debug_scope =
+        debug.and_then(|debug| debug.attach_function(function, symbol.name().as_str(), symbol.name().as_str(), source));
 
     UnitTranslator::new(
         context,
@@ -194,9 +161,7 @@ fn translate_instance<'context, 'request>(
     .translate()?;
 
     if let Some(trampoline) = trampoline {
-        super::callback::translate(
-            context, module, request, symbol, function, trampoline, types,
-        )?;
+        super::callback::translate(context, module, request, symbol, function, trampoline, types)?;
     }
 
     Ok(())
@@ -235,8 +200,7 @@ pub(crate) struct UnitTranslator<'context, 'module, 'request, 'types> {
     pub(super) host_status: Option<inkwell::values::IntValue<'context>>,
     pub(super) host_selection_continuation: Option<BasicBlock<'context>>,
     pub(super) host_selection_shutdown: Option<BasicBlock<'context>>,
-    pub(super) host_selection_statuses:
-        Vec<(inkwell::values::IntValue<'context>, BasicBlock<'context>)>,
+    pub(super) host_selection_statuses: Vec<(inkwell::values::IntValue<'context>, BasicBlock<'context>)>,
     pub(super) frame_broadcast: bool,
     pub(super) frame_context: Option<StructType<'context>>,
     pub(super) frame_dispatch: Option<BasicBlock<'context>>,
@@ -261,11 +225,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     }
 
     /// Returns whether a report taken from `context` into `destination` already rests there.
-    pub(super) fn rests_in_outcome(
-        &self,
-        context: PointerValue<'context>,
-        destination: &bray_ir::MirPlace,
-    ) -> bool {
+    pub(super) fn rests_in_outcome(&self, context: PointerValue<'context>, destination: &bray_ir::MirPlace) -> bool {
         destination.projections().is_empty()
             && ((self.panic_report_context == Some(context) && self.is_resident_report(destination))
                 || (self.local_call_outcome == Some(context)
@@ -281,10 +241,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 .is_some_and(|resident| resident.storage() == place.storage())
     }
 
-    pub(super) fn type_mapping(
-        &self,
-        ty: bray_symbols::TypeId,
-    ) -> Option<&'request CodegenTypeMapping> {
+    pub(super) fn type_mapping(&self, ty: bray_symbols::TypeId) -> Option<&'request CodegenTypeMapping> {
         self.request.mappings().instance_ty(self.instance.key(), ty)
     }
 
@@ -304,9 +261,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         fields: &[CodegenFieldLayout],
         semantic_index: usize,
     ) -> Result<u32, CodegenFailure> {
-        physical_aggregate_element(fields, semantic_index, |field| {
-            Ok(self.mapped_type_size(field.ty()))
-        })
+        physical_aggregate_element(fields, semantic_index, |field| Ok(self.mapped_type_size(field.ty())))
     }
 
     pub(super) fn aggregate_value_element(
@@ -314,19 +269,15 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         fields: &[CodegenFieldLayout],
         semantic_index: usize,
     ) -> Result<usize, CodegenFailure> {
-        crate::conversion::resource_limit(
-            self.aggregate_element(fields, semantic_index)?,
-            "aggregate_element_index",
-        )
+        crate::conversion::resource_limit(self.aggregate_element(fields, semantic_index)?, "aggregate_element_index")
     }
 
     pub(super) fn pointer_field_index(&self, fields: &[CodegenFieldLayout]) -> usize {
         fields
             .iter()
             .position(|field| {
-                self.type_mapping(field.ty()).is_some_and(|mapping| {
-                    matches!(mapping.kind(), CodegenTypeKind::Pointer { .. })
-                })
+                self.type_mapping(field.ty())
+                    .is_some_and(|mapping| matches!(mapping.kind(), CodegenTypeKind::Pointer { .. }))
             })
             .expect("checked aggregate must contain its pointer field")
     }
@@ -367,9 +318,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             unit,
             |block| {
                 signature.has_panic_report_context()
-                    && !resident_report
-                        .as_ref()
-                        .is_some_and(|resident| resident.may_be_live(block))
+                    && !resident_report.as_ref().is_some_and(|resident| resident.may_be_live(block))
             },
             [unit.entry()],
         );
@@ -386,15 +335,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         };
 
         let unobservable_shields = super::shield::unobservable_shields(unit, |operation| {
-            request
-                .mappings()
-                .operation(instance.key(), operation)
-                .is_some_and(|mapping| {
-                    mapping
-                        .helpers()
-                        .iter()
-                        .all(|helper| helper.symbol().is_none() || helper.cancellation_free())
-                })
+            request.mappings().operation(instance.key(), operation).is_some_and(|mapping| {
+                mapping
+                    .helpers()
+                    .iter()
+                    .all(|helper| helper.symbol().is_none() || helper.cancellation_free())
+            })
         });
 
         let panic_report_context = super::panic::incoming_panic_report_context(function, signature);
@@ -580,8 +526,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     }
 
     fn translate_frame_dispatch(&mut self) -> Result<(), CodegenFailure> {
-        let (Some(frame_context), Some(dispatch)) = (self.frame_context, self.frame_dispatch)
-        else {
+        let (Some(frame_context), Some(dispatch)) = (self.frame_context, self.frame_dispatch) else {
             return Ok(());
         };
 
@@ -594,17 +539,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let pointer = self.frame_context_pointer()?;
 
-        let state_pointer =
-            llvm(
-                self.builder
-                    .build_struct_gep(frame_context, pointer, 0, "frame.state.pointer"),
-            )?;
+        let state_pointer = llvm(self.builder.build_struct_gep(frame_context, pointer, 0, "frame.state.pointer"))?;
 
-        let state = llvm(self.builder.build_load(
-            self.types.context().i32_type(),
-            state_pointer,
-            "frame.state",
-        ))?
+        let state = llvm(
+            self.builder
+                .build_load(self.types.context().i32_type(), state_pointer, "frame.state"),
+        )?
         .into_int_value();
 
         let mut cases = Vec::with_capacity(descriptor.states().len());
@@ -617,10 +557,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             });
 
             cases.push((
-                self.types
-                    .context()
-                    .i32_type()
-                    .const_int(u64::from(state.state().raw()), false),
+                self.types.context().i32_type().const_int(u64::from(state.state().raw()), false),
                 entry,
             ));
         }
@@ -640,10 +577,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             )?;
         }
 
-        let fallback = self
-            .types
-            .context()
-            .append_basic_block(self.function, "frame.invalid-state");
+        let fallback = self.types.context().append_basic_block(self.function, "frame.invalid-state");
 
         self.builder.position_at_end(dispatch);
 
@@ -651,15 +585,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         self.builder.position_at_end(fallback);
 
-        let failure =
-            crate::native::frame_progress_type(self.types.context()).const_named_struct(&[
-                self.types.context().i32_type().const_int(4, false).into(),
-                self.types.context().i32_type().const_zero().into(),
-                self.types.context().i64_type().const_zero().into(),
-                crate::native::panic_report_type(self.types.context())
-                    .const_zero()
-                    .into(),
-            ]);
+        let failure = crate::native::frame_progress_type(self.types.context()).const_named_struct(&[
+            self.types.context().i32_type().const_int(4, false).into(),
+            self.types.context().i32_type().const_zero().into(),
+            self.types.context().i64_type().const_zero().into(),
+            crate::native::panic_report_type(self.types.context()).const_zero().into(),
+        ]);
 
         self.return_frame_progress(failure.into())?;
 
@@ -678,25 +609,17 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     }
 
     pub(super) fn frame_context_pointer(&self) -> Result<PointerValue<'context>, CodegenFailure> {
-        llvm(
-            self.builder.build_int_to_ptr(
-                self.frame_context_argument(),
-                self.types
-                    .context()
-                    .ptr_type(inkwell::AddressSpace::default()),
-                "frame.context",
-            ),
-        )
+        llvm(self.builder.build_int_to_ptr(
+            self.frame_context_argument(),
+            self.types.context().ptr_type(inkwell::AddressSpace::default()),
+            "frame.context",
+        ))
     }
 
-    pub(super) fn terminal_frame_state(
-        &self,
-    ) -> Result<inkwell::values::IntValue<'context>, CodegenFailure> {
+    pub(super) fn terminal_frame_state(&self) -> Result<inkwell::values::IntValue<'context>, CodegenFailure> {
         crate::translation::frame::terminal_state(
             self.types.context(),
-            self.unit
-                .frame_descriptor()
-                .expect("protected frame has its descriptor"),
+            self.unit.frame_descriptor().expect("protected frame has its descriptor"),
         )
     }
 
@@ -711,30 +634,24 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             let pointer = self.frame_context_pointer()?;
 
             for (id, storage) in self.unit.storages_with_ids() {
-                if matches!(
-                    storage.kind(),
-                    MirStorageKind::Static(_) | MirStorageKind::BorrowedParameter(_)
-                ) {
+                if matches!(storage.kind(), MirStorageKind::Static(_) | MirStorageKind::BorrowedParameter(_)) {
                     continue;
                 }
 
-                if !self.frame_broadcast && matches!(storage.kind(), MirStorageKind::BroadcastLocal)
-                {
+                if !self.frame_broadcast && matches!(storage.kind(), MirStorageKind::BroadcastLocal) {
                     continue;
                 }
 
                 let storage = if matches!(storage.kind(), MirStorageKind::FrameCompletion) {
-                    llvm(self.builder.build_struct_gep(
-                        frame_context,
-                        pointer,
-                        1,
-                        "frame.completed.result",
-                    ))?
+                    llvm(
+                        self.builder
+                            .build_struct_gep(frame_context, pointer, 1, "frame.completed.result"),
+                    )?
                 } else if matches!(storage.kind(), MirStorageKind::BroadcastLocal) {
-                    llvm(self.builder.build_alloca(
-                        self.types.map(storage.ty())?,
-                        &format!("storage.{}", id.slot()),
-                    ))?
+                    llvm(
+                        self.builder
+                            .build_alloca(self.types.map(storage.ty())?, &format!("storage.{}", id.slot())),
+                    )?
                 } else {
                     llvm(self.builder.build_struct_gep(
                         frame_context,
@@ -762,10 +679,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         self.builder.position_at_end(entry);
 
         for (id, storage) in self.unit.storages_with_ids() {
-            if matches!(
-                storage.kind(),
-                MirStorageKind::Static(_) | MirStorageKind::BorrowedParameter(_)
-            ) {
+            if matches!(storage.kind(), MirStorageKind::Static(_) | MirStorageKind::BorrowedParameter(_)) {
                 continue;
             }
 
@@ -779,20 +693,14 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             };
 
             let pointer = if let Some(outcome) = outcome {
-                let outcome_type =
-                    crate::native::run_outcome_type(self.types.context(), self.request.target());
+                let outcome_type = crate::native::run_outcome_type(self.types.context(), self.request.target());
 
-                llvm(self.builder.build_struct_gep(
-                    outcome_type,
-                    outcome,
-                    2,
-                    &format!("storage.{}", id.slot()),
-                ))?
-            } else {
                 llvm(
                     self.builder
-                        .build_alloca(ty, &format!("storage.{}", id.slot())),
+                        .build_struct_gep(outcome_type, outcome, 2, &format!("storage.{}", id.slot())),
                 )?
+            } else {
+                llvm(self.builder.build_alloca(ty, &format!("storage.{}", id.slot())))?
             };
 
             self.storages.insert(id, pointer);
@@ -810,17 +718,15 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             return Ok(());
         }
 
-        let mut llvm_index = usize::from(matches!(
-            self.signature.result(),
-            CodegenResultMapping::Indirect { .. }
-        ));
+        let mut llvm_index = usize::from(matches!(self.signature.result(), CodegenResultMapping::Indirect { .. }));
 
         let parameter_storages = self
             .unit
             .storages_with_ids()
             .filter_map(|(id, storage)| match storage.kind() {
-                MirStorageKind::Parameter(position)
-                | MirStorageKind::BorrowedParameter(position) => Some((position, id)),
+                MirStorageKind::Parameter(position) | MirStorageKind::BorrowedParameter(position) => {
+                    Some((position, id))
+                }
                 _ => None,
             })
             .collect::<BTreeMap<_, _>>();
@@ -835,10 +741,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 CodegenParameterMapping::Direct { ty, coercion, .. } => {
                     let value = self
                         .function
-                        .get_nth_param(crate::conversion::resource_limit(
-                            llvm_index,
-                            "aggregate_element_index",
-                        )?)
+                        .get_nth_param(crate::conversion::resource_limit(llvm_index, "aggregate_element_index")?)
                         .expect("checked MIR translation requires an established mapping or value");
 
                     if let Some(storage) = storage {
@@ -864,9 +767,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                             self.unit.storage(storage).map(bray_ir::MirStorage::kind),
                             Some(MirStorageKind::BorrowedParameter(_))
                         ) {
-                            let pointer = pointer_value(value).expect(
-                                "checked MIR translation requires an established mapping or value",
-                            );
+                            let pointer = pointer_value(value)
+                                .expect("checked MIR translation requires an established mapping or value");
 
                             self.storages.insert(storage, pointer);
                         } else {
@@ -885,10 +787,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 CodegenParameterMapping::Indirect { pointee, .. } => {
                     let source = self
                         .function
-                        .get_nth_param(crate::conversion::resource_limit(
-                            llvm_index,
-                            "aggregate_element_index",
-                        )?)
+                        .get_nth_param(crate::conversion::resource_limit(llvm_index, "aggregate_element_index")?)
                         .and_then(pointer_value)
                         .expect("checked MIR translation requires an established mapping or value");
 

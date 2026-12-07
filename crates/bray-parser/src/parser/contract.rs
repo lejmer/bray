@@ -1,22 +1,17 @@
 use bray_syntax::{
-    CallableContractDeclarationSyntaxBuilder, DestructorMemberDeclarationSyntaxBuilder,
-    EnsuresClauseSyntax, EnsuresClauseSyntaxBuilder, ExecutesClauseSyntax,
-    ExecutesClauseSyntaxBuilder, ExecutionPropertySyntax, ExpressionSyntax,
-    FinalizerMemberDeclarationSyntaxBuilder, FunctionDeclarationSyntaxBuilder,
+    CallableContractDeclarationSyntaxBuilder, DestructorMemberDeclarationSyntaxBuilder, EnsuresClauseSyntax,
+    EnsuresClauseSyntaxBuilder, ExecutesClauseSyntax, ExecutesClauseSyntaxBuilder, ExecutionPropertySyntax,
+    ExpressionSyntax, FinalizerMemberDeclarationSyntaxBuilder, FunctionDeclarationSyntaxBuilder,
     InherentImplementationDeclarationSyntaxBuilder, LambdaExpressionSyntaxBuilder,
-    NamedTraitImplementationDeclarationSyntaxBuilder, PathSyntax, RequiresClauseSyntax,
-    RequiresClauseSyntaxBuilder, ScopeEnterMemberDeclarationSyntaxBuilder,
-    ScopeExitMemberDeclarationSyntaxBuilder, StaticDeclarationSyntaxBuilder,
-    StructDeclarationSyntaxBuilder, SyntaxKind, SyntaxToken,
-    TraitCallableMemberDeclarationSyntaxBuilder, TraitDeclarationSyntaxBuilder,
-    TraitDestructorRequirementDeclarationSyntaxBuilder,
-    TraitFinalizerRequirementDeclarationSyntaxBuilder,
-    TraitScopeEnterRequirementDeclarationSyntaxBuilder,
+    NamedTraitImplementationDeclarationSyntaxBuilder, PathSyntax, RequiresClauseSyntax, RequiresClauseSyntaxBuilder,
+    ScopeEnterMemberDeclarationSyntaxBuilder, ScopeExitMemberDeclarationSyntaxBuilder, StaticDeclarationSyntaxBuilder,
+    StructDeclarationSyntaxBuilder, SyntaxKind, SyntaxToken, TraitCallableMemberDeclarationSyntaxBuilder,
+    TraitDeclarationSyntaxBuilder, TraitDestructorRequirementDeclarationSyntaxBuilder,
+    TraitFinalizerRequirementDeclarationSyntaxBuilder, TraitScopeEnterRequirementDeclarationSyntaxBuilder,
     TraitScopeExitRequirementDeclarationSyntaxBuilder, TypeCallableMemberDeclarationSyntaxBuilder,
-    TypeConstructorMemberDeclarationSyntaxBuilder, TypeExpressionSyntaxBuilder,
-    UnionDeclarationSyntaxBuilder, UnnamedTraitImplementationDeclarationSyntaxBuilder,
-    UsesClauseSyntax, UsesClauseSyntaxBuilder, WhenClauseSyntax, WithClauseSyntax,
-    WithClauseSyntaxBuilder,
+    TypeConstructorMemberDeclarationSyntaxBuilder, TypeExpressionSyntaxBuilder, UnionDeclarationSyntaxBuilder,
+    UnnamedTraitImplementationDeclarationSyntaxBuilder, UsesClauseSyntax, UsesClauseSyntaxBuilder, WhenClauseSyntax,
+    WithClauseSyntax, WithClauseSyntaxBuilder,
 };
 
 use super::delimiter::DelimiterDepth;
@@ -170,10 +165,7 @@ impl Parser {
         builder.build()
     }
 
-    fn parse_execution_property(
-        &mut self,
-        _at_boundary: ContractBoundary,
-    ) -> ExecutionPropertySyntax {
+    fn parse_execution_property(&mut self, _at_boundary: ContractBoundary) -> ExecutionPropertySyntax {
         let start = self.peek().full_range().start();
         let mut builder = ExecutionPropertySyntax::builder(self.syntax_source(), start);
 
@@ -191,16 +183,11 @@ impl Parser {
             let mut closed = false;
 
             self.recover_current_and_until_predicate(&mut builder, |parser| {
-                if closed
-                    || parser.at_any(&MODULE_ITEM_START_KINDS)
-                    || parser.at_any(&MEMBER_KEYWORD_RECOVERY_KINDS)
-                {
+                if closed || parser.at_any(&MODULE_ITEM_START_KINDS) || parser.at_any(&MEMBER_KEYWORD_RECOVERY_KINDS) {
                     return true;
                 }
 
-                if let kind @ (SyntaxKind::OpenBraceToken | SyntaxKind::CloseBraceToken) =
-                    parser.peek().kind()
-                {
+                if let kind @ (SyntaxKind::OpenBraceToken | SyntaxKind::CloseBraceToken) = parser.peek().kind() {
                     if kind == SyntaxKind::CloseBraceToken && depth.is_at_root() {
                         return true;
                     }
@@ -218,8 +205,7 @@ impl Parser {
         builder.push_when_keyword(self.expect(SyntaxKind::WhenKeyword));
         builder.push_open_paren_token(self.expect(SyntaxKind::OpenParenToken));
 
-        builder
-            .push_condition(self.parse_contract_clause_expression(Parser::at_guarantee_boundary));
+        builder.push_condition(self.parse_contract_clause_expression(Parser::at_guarantee_boundary));
 
         builder.push_close_paren_token(self.expect(SyntaxKind::CloseParenToken));
         builder.push_open_brace_token(self.expect(SyntaxKind::OpenBraceToken));
@@ -227,14 +213,10 @@ impl Parser {
         while !self.at_guarantee_group_end() {
             match self.peek().kind() {
                 SyntaxKind::EnsuresKeyword => {
-                    builder.push_ensures_clause(
-                        self.parse_ensures_clause(Parser::at_guarantee_boundary),
-                    );
+                    builder.push_ensures_clause(self.parse_ensures_clause(Parser::at_guarantee_boundary));
                 }
                 SyntaxKind::ExecutesKeyword => {
-                    builder.push_executes_clause(
-                        self.parse_executes_clause(Parser::at_guarantee_boundary),
-                    );
+                    builder.push_executes_clause(self.parse_executes_clause(Parser::at_guarantee_boundary));
                 }
                 SyntaxKind::WhenKeyword => builder.push_when_clause(self.parse_when_clause()),
                 _ => {
@@ -346,11 +328,8 @@ impl Parser {
         item_start_kinds: &[SyntaxKind],
         mut parse_item: impl FnMut(&mut Parser, ContractBoundary) -> Item,
     ) {
-        let recovery_kinds = separated_list_recovery_kinds(
-            item_start_kinds,
-            SyntaxKind::CommaToken,
-            &CONTRACT_CLAUSE_RECOVERY_KINDS,
-        );
+        let recovery_kinds =
+            separated_list_recovery_kinds(item_start_kinds, SyntaxKind::CommaToken, &CONTRACT_CLAUSE_RECOVERY_KINDS);
 
         let spec = SeparatedListSpec {
             separator_kind: SyntaxKind::CommaToken,
@@ -375,10 +354,7 @@ impl Parser {
         builder.push_close_paren_token(self.expect(SyntaxKind::CloseParenToken));
     }
 
-    fn parse_contract_clause_expression(
-        &mut self,
-        at_boundary: ContractBoundary,
-    ) -> ExpressionSyntax {
+    fn parse_contract_clause_expression(&mut self, at_boundary: ContractBoundary) -> ExpressionSyntax {
         let mut at_expression_boundary = |parser: &mut Parser| {
             parser.at(SyntaxKind::CommaToken)
                 || parser.at_contract_clause_sequence_end(at_boundary, &EXPRESSION_START_KINDS)
@@ -387,10 +363,7 @@ impl Parser {
         self.parse_expression_until(&mut at_expression_boundary)
     }
 
-    fn parse_static_predicate_expression(
-        &mut self,
-        at_boundary: ContractBoundary,
-    ) -> ExpressionSyntax {
+    fn parse_static_predicate_expression(&mut self, at_boundary: ContractBoundary) -> ExpressionSyntax {
         if self.scan_ahead(|scan| scan.scan_explicit_type_equality(at_boundary)) {
             return self.parse_explicit_type_equality(at_boundary);
         }
@@ -610,9 +583,7 @@ impl SeparatedListSyntaxSink<ExecutionPropertySyntax> for ExecutesClauseSyntaxBu
     }
 }
 
-impl ParenthesizedContractClauseSyntaxSink<ExecutionPropertySyntax>
-    for ExecutesClauseSyntaxBuilder
-{
+impl ParenthesizedContractClauseSyntaxSink<ExecutionPropertySyntax> for ExecutesClauseSyntaxBuilder {
     fn push_open_paren_token(&mut self, token: SyntaxToken) {
         ExecutesClauseSyntaxBuilder::push_open_paren_token(self, token);
     }
@@ -726,11 +697,7 @@ mod tests {
             .next()
             .expect("fixture iterator must provide its expected item");
 
-        assert!(
-            result.diagnostics().is_empty(),
-            "{:?}",
-            result.diagnostics()
-        );
+        assert!(result.diagnostics().is_empty(), "{:?}", result.diagnostics());
 
         assert_eq!(unit.full_text(), source);
         assert_eq!(group.condition().full_text().trim(), "ready");
@@ -757,16 +724,9 @@ mod tests {
 
         let result = parse_compilation_unit(&source_store([source]));
 
-        assert!(
-            result.diagnostics().is_empty(),
-            "{:?}",
-            result.diagnostics()
-        );
+        assert!(result.diagnostics().is_empty(), "{:?}", result.diagnostics());
 
-        assert_eq!(
-            result.syntax_tree().root().source_units()[0].full_text(),
-            source
-        );
+        assert_eq!(result.syntax_tree().root().source_units()[0].full_text(), source);
     }
 
     #[test]
@@ -789,17 +749,12 @@ mod tests {
             assert!(!result.diagnostics().is_empty(), "accepted {properties}");
 
             assert_eq!(
-                result.syntax_tree().root().source_units()[0]
-                    .function_declarations()
-                    .count(),
+                result.syntax_tree().root().source_units()[0].function_declarations().count(),
                 2,
                 "{properties}"
             );
 
-            assert_eq!(
-                result.syntax_tree().root().source_units()[0].full_text(),
-                source
-            );
+            assert_eq!(result.syntax_tree().root().source_units()[0].full_text(), source);
         }
     }
 
@@ -840,9 +795,13 @@ mod tests {
 
             assert_eq!(diagnostic.kind(), DiagnosticKind::SyntaxExpectedToken);
 
-            assert!(diagnostic.args().contains(
-                &bray_diagnostics::DiagnosticArg::expected_syntax_kind(SyntaxKind::CloseBraceToken)
-            ));
+            assert!(
+                diagnostic
+                    .args()
+                    .contains(&bray_diagnostics::DiagnosticArg::expected_syntax_kind(
+                        SyntaxKind::CloseBraceToken
+                    ))
+            );
 
             assert_eq!(
                 diagnostic
@@ -851,12 +810,8 @@ mod tests {
                     .range()
                     .start()
                     .bytes(),
-                u32::try_from(
-                    source
-                        .find(contents)
-                        .expect("fixture lookup must find its expected value")
-                )
-                .expect("fixture value must fit the requested representation")
+                u32::try_from(source.find(contents).expect("fixture lookup must find its expected value"))
+                    .expect("fixture value must fit the requested representation")
             );
 
             assert_eq!(
@@ -900,9 +855,7 @@ mod tests {
         let result = parse_compilation_unit(&source_store([source.as_str()]));
         let unit = &result.syntax_tree().root().source_units()[0];
 
-        assert!(
-            parse_diagnostic_kinds(&result).contains(&DiagnosticKind::SyntaxNestingLimitExceeded)
-        );
+        assert!(parse_diagnostic_kinds(&result).contains(&DiagnosticKind::SyntaxNestingLimitExceeded));
 
         assert_eq!(unit.full_text(), source);
         assert_eq!(unit.function_declarations().count(), 2);
@@ -918,21 +871,11 @@ mod tests {
 
         let result = parse_compilation_unit(&source_store([source.as_str()]));
 
-        assert!(
-            parse_diagnostic_kinds(&result).contains(&DiagnosticKind::SyntaxNestingLimitExceeded)
-        );
+        assert!(parse_diagnostic_kinds(&result).contains(&DiagnosticKind::SyntaxNestingLimitExceeded));
 
-        assert_eq!(
-            result.syntax_tree().root().source_units()[0]
-                .function_declarations()
-                .count(),
-            2
-        );
+        assert_eq!(result.syntax_tree().root().source_units()[0].function_declarations().count(), 2);
 
-        assert_eq!(
-            result.syntax_tree().root().source_units()[0].full_text(),
-            source
-        );
+        assert_eq!(result.syntax_tree().root().source_units()[0].full_text(), source);
     }
 
     #[test]
@@ -1017,10 +960,7 @@ mod tests {
         assert_eq!(separator.kind(), SyntaxKind::CommaToken);
         assert!(separator.is_missing());
 
-        assert_eq!(
-            parse_diagnostic_kinds(&result),
-            [DiagnosticKind::SyntaxExpectedToken]
-        );
+        assert_eq!(parse_diagnostic_kinds(&result), [DiagnosticKind::SyntaxExpectedToken]);
     }
 
     #[test]
@@ -1089,11 +1029,7 @@ mod tests {
 
         assert_eq!(requires_clause.expressions().count(), 1);
 
-        assert!(
-            result.diagnostics().is_empty(),
-            "{:#?}",
-            result.diagnostics()
-        );
+        assert!(result.diagnostics().is_empty(), "{:#?}", result.diagnostics());
     }
 
     #[test]
@@ -1131,10 +1067,6 @@ mod tests {
         assert_eq!(expression.type_expressions().count(), 1);
         assert_eq!(expression.trait_applications().count(), 1);
 
-        assert!(
-            result.diagnostics().is_empty(),
-            "{:#?}",
-            result.diagnostics()
-        );
+        assert!(result.diagnostics().is_empty(), "{:#?}", result.diagnostics());
     }
 }

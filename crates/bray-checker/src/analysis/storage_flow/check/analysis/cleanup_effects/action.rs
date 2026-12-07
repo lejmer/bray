@@ -8,8 +8,8 @@ use super::super::effect_rows::EffectRows;
 use crate::CheckerRequestContext;
 use crate::analysis::guarantee::{CleanupMutation, ExecutionState};
 use crate::analysis::model::AnalysisOperationKind;
-use crate::analysis::storage_flow::model::StorageFlowState;
 use crate::analysis::storage_flow::memory::{Effect, State, Target};
+use crate::analysis::storage_flow::model::StorageFlowState;
 
 impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     pub(in crate::analysis::storage_flow::check::analysis) fn apply_cleanup_action(
@@ -36,7 +36,12 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         let receiver = operands.receiver.as_ref();
 
-        self.record_capture_retirements(execution, identity, bray_bound_tree::StorageValueBoundary::Execution, state.memory.take_retirements());
+        self.record_capture_retirements(
+            execution,
+            identity,
+            bray_bound_tree::StorageValueBoundary::Execution,
+            state.memory.take_retirements(),
+        );
 
         if let CleanupMutation::Lifecycle(call) = mutation {
             self.collect_lifecycle_reports(state, operation, call, normal, failure);
@@ -53,9 +58,8 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         };
 
         let mut publication = match mutation {
-            CleanupMutation::Lifecycle(call) => receiver.and_then(|receiver| {
-                self.bind_receiver_writes(&state.memory, execution, identity, call, receiver)
-            }),
+            CleanupMutation::Lifecycle(call) => receiver
+                .and_then(|receiver| self.bind_receiver_writes(&state.memory, execution, identity, call, receiver)),
             _ => None,
         };
 
@@ -66,22 +70,42 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         let input = self.received_input(execution, mutation, operands);
 
-        let inherited_tail =
-            self.record_cleanup_obligations(operation, execution, mutation, operands, input.as_ref(), effects.as_deref());
+        let inherited_tail = self.record_cleanup_obligations(
+            operation,
+            execution,
+            mutation,
+            operands,
+            input.as_ref(),
+            effects.as_deref(),
+        );
 
-        self.retain_cleanup_reports(state, execution, operation, mutation, operands, failure, broadcasts, input.is_some());
+        self.retain_cleanup_reports(
+            state,
+            execution,
+            operation,
+            mutation,
+            operands,
+            failure,
+            broadcasts,
+            input.is_some(),
+        );
 
-        if inherited_tail && matches!(operation, AnalysisOperationKind::ScopeExit {
-            phase: crate::analysis::model::AnalysisScopeExitPhase::TaskCancellationBroadcast, ..
-        }) {
+        if inherited_tail
+            && matches!(
+                operation,
+                AnalysisOperationKind::ScopeExit {
+                    phase: crate::analysis::model::AnalysisScopeExitPhase::TaskCancellationBroadcast,
+                    ..
+                }
+            )
+        {
             // Broadcast work can affect external state without invoking the receiver's destructor.
             effects = Some(Cow::Owned(vec![Effect::Unknown, Effect::Escape(None)]));
         }
 
         self.escape_cleanup_effects(state, operation, effects.as_deref(), receiver, inherited_tail);
 
-        let mut invalidation =
-            self.cleanup_invalidation(&state.memory, effects.as_deref(), receiver);
+        let mut invalidation = self.cleanup_invalidation(&state.memory, effects.as_deref(), receiver);
 
         preserve_cleanup_run_descriptors(
             &state.memory,
@@ -109,7 +133,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         self.check_raw_retirements(state, operation.occurrence(), performed);
         self.record_resolved_effects(&state.memory, performed, Some(&mut state.effect_prefix));
-        state.memory.apply_effects(Some(performed), &invalidation, operation.occurrence());
+
+        state
+            .memory
+            .apply_effects(Some(performed), &invalidation, operation.occurrence());
 
         if let Some((_, rows)) = &operands.lifecycle_effects {
             apply_lifecycle_cell_changes(&mut state.memory, identity, rows, lifecycle_staged);
@@ -117,7 +144,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         let retirements = state.memory.take_retirements();
 
-        if !retirements.is_empty() && let Some(writes) = &mut publication {
+        if !retirements.is_empty()
+            && let Some(writes) = &mut publication
+        {
             let mut retire = crate::ExecutionCondition::retiring_storage(&retirements);
 
             for value in writes.values.values_mut() {
@@ -125,7 +154,12 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             }
         }
 
-        self.record_capture_retirements(execution, identity, bray_bound_tree::StorageValueBoundary::Execution, retirements);
+        self.record_capture_retirements(
+            execution,
+            identity,
+            bray_bound_tree::StorageValueBoundary::Execution,
+            retirements,
+        );
 
         let mut completion = if let (Some(call), Some(effects)) = (&invocation, &effects) {
             self.cleanup_observations(state, receiver, call, &references, effects, &mut invalidation)
@@ -146,8 +180,12 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         // would leave aliases bound to the preceding contents.
         domain.refresh_storage_observations(execution, completion.references());
 
-        self.record_capture_retirements(execution, identity,
-            bray_bound_tree::StorageValueBoundary::Retirement, state.memory.take_retirements());
+        self.record_capture_retirements(
+            execution,
+            identity,
+            bray_bound_tree::StorageValueBoundary::Retirement,
+            state.memory.take_retirements(),
+        );
 
         if publish && (invocation.is_some() || completion.lifecycle_receiver().is_some()) {
             self.completions.record(self.block(), identity, completion.clone());
@@ -179,11 +217,14 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             state.retain_reports(self.report_boundary, report, pending);
         }
 
-        if let Some(frame) = operands.frame.as_deref() && !operands.inactive && !broadcasts {
-            let (output, row) = failure.map_or(
-                (bray_bound_tree::CallReportOutput::DeferredCompleted, None),
-                |(kind, row)| (bray_bound_tree::CallReportOutput::DeferredAbnormal(Some(kind)), row),
-            );
+        if let Some(frame) = operands.frame.as_deref()
+            && !operands.inactive
+            && !broadcasts
+        {
+            let (output, row) = failure
+                .map_or((bray_bound_tree::CallReportOutput::DeferredCompleted, None), |(kind, row)| {
+                    (bray_bound_tree::CallReportOutput::DeferredAbnormal(Some(kind)), row)
+                });
 
             if let Some(report) = self.execution.captured_frame_reports(execution, frame, output, row) {
                 state.retain_reports(self.report_boundary, report, failure.is_none() && operation.is_normal_cleanup());
@@ -201,9 +242,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         receiver: Option<&Target>,
         inherited_tail: bool,
     ) {
-        let roots = super::super::references::ReachedReferenceRegions::borrowed(
-            receiver.into_iter().cloned(),
-        );
+        let roots = super::super::references::ReachedReferenceRegions::borrowed(receiver.into_iter().cloned());
 
         let escaped = self.escape_effects(
             &state.memory,
@@ -216,18 +255,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         // Remaining receiver parts use the selected tail disposition. Their
         // ordinary finalizers execute after the body, while abandonment omits them.
         if !inherited_tail {
-            self.check_terminal_effects(
-                state,
-                operation,
-                effects,
-                receiver.into_iter().cloned(),
-                &escaped.reached,
-            );
+            self.check_terminal_effects(state, operation, effects, receiver.into_iter().cloned(), &escaped.reached);
         }
 
-        state
-            .memory
-            .escape_regions(escaped.published, Some(operation.occurrence()));
+        state.memory.escape_regions(escaped.published, Some(operation.occurrence()));
 
         state
             .memory
@@ -291,12 +322,7 @@ fn preserve_run_descriptor(
     inactive: bool,
     invalidation: &mut StorageInvalidation,
 ) {
-    let StorageInvalidation::All {
-        stable_descriptors,
-        stable_values,
-        ..
-    } = invalidation
-    else {
+    let StorageInvalidation::All { stable_descriptors, stable_values, .. } = invalidation else {
         return;
     };
 
@@ -308,11 +334,10 @@ fn preserve_run_descriptor(
         return;
     }
 
-    if effects
-        .iter()
-        .any(|effect| matches!(effect, Effect::Escape(None))
-            || matches!(effect, Effect::UnboundedMutation { kind, .. } if kind.cleanup_type().is_some()))
-    {
+    if effects.iter().any(|effect| {
+        matches!(effect, Effect::Escape(None))
+            || matches!(effect, Effect::UnboundedMutation { kind, .. } if kind.cleanup_type().is_some())
+    }) {
         return;
     }
 

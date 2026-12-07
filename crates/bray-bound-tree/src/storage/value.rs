@@ -60,37 +60,40 @@ impl StorageMutationTarget {
     }
 
     /// Returns the conservative mutation region without asserting an actual address.
-    pub fn footprint(&self) -> &Target { &self.footprint }
+    pub fn footprint(&self) -> &Target {
+        &self.footprint
+    }
 
     /// Captures a checked storage location as an actual mutation operand.
     pub fn location(target: Target) -> Self {
         // The address owns its descriptor while both paths share immutable projections.
         Self {
             address: target.is_exact().then(|| target.clone()),
-            footprint: target
+            footprint: target,
         }
     }
 
     /// Records a mutation region with no corresponding actual-address claim.
     pub fn bounded(footprint: Target) -> Self {
-        Self {
-            address: None,
-            footprint
-        }
+        Self { address: None, footprint }
     }
 
     /// Captures actual descriptor alternatives separately from their conservative regions.
     pub fn reference(address: Option<&StorageAddressValue>, regions: Vec<Target>) -> Vec<Self> {
-        regions.into_iter().map(|footprint| {
-            let actual = address.filter(|address| address.has_values()
-                && address.targets.contains(&footprint) && footprint.is_exact());
+        regions
+            .into_iter()
+            .map(|footprint| {
+                let actual = address.filter(|address| {
+                    address.has_values() && address.targets.contains(&footprint) && footprint.is_exact()
+                });
 
-            // A captured address owns its descriptor independently of later slot replacement.
-            Self {
-                address: actual.map(|_| footprint.clone()),
-                footprint
-            }
-        }).collect()
+                // A captured address owns its descriptor independently of later slot replacement.
+                Self {
+                    address: actual.map(|_| footprint.clone()),
+                    footprint,
+                }
+            })
+            .collect()
     }
 
     /// Selects a component of the captured operand without rereading its descriptor.
@@ -117,8 +120,10 @@ impl AddressKnowledge {
     fn join(self, incoming: Self) -> Self {
         match (self, incoming) {
             (Self::Unknown, _) | (_, Self::Unknown) => Self::Unknown,
-            (Self::DisplacedRegions, _) | (_, Self::DisplacedRegions)
-            | (Self::Regions, Self::DisplacedValues) | (Self::DisplacedValues, Self::Regions) => Self::DisplacedRegions,
+            (Self::DisplacedRegions, _)
+            | (_, Self::DisplacedRegions)
+            | (Self::Regions, Self::DisplacedValues)
+            | (Self::DisplacedValues, Self::Regions) => Self::DisplacedRegions,
             (Self::DisplacedValues, _) | (_, Self::DisplacedValues) => Self::DisplacedValues,
             (Self::Regions, _) | (_, Self::Regions) => Self::Regions,
             (Self::Values, Self::Values) => Self::Values,
@@ -152,10 +157,7 @@ impl StorageAddressValue {
 
     /// Creates an actual empty address alternative.
     pub fn empty() -> Self {
-        Self {
-            nullable: true,
-            ..Self::default()
-        }
+        Self { nullable: true, ..Self::default() }
     }
 
     /// Creates an address with unknown value and unknown region.
@@ -173,7 +175,10 @@ impl StorageAddressValue {
 
     /// Whether arithmetic has lost the addressed offset within its allocation.
     pub fn is_displaced(&self) -> bool {
-        matches!(self.knowledge, AddressKnowledge::DisplacedValues | AddressKnowledge::DisplacedRegions)
+        matches!(
+            self.knowledge,
+            AddressKnowledge::DisplacedValues | AddressKnowledge::DisplacedRegions
+        )
     }
 
     /// Whether the targets only bound the possible addressed region.
@@ -233,20 +238,18 @@ impl StorageAddressValue {
 
     /// Moves affected descriptors to the previous incarnation of the storage namespace.
     pub fn retire(&mut self, current: &Target, retirement: StorageValueRetirement) {
-        let targets = self.targets.range(current.clone()..)
+        let targets = self
+            .targets
+            .range(current.clone()..)
             .take_while(|target| current.contains(target))
             .filter(|target| retirement.contains(current, target))
-            .cloned().collect::<Vec<_>>();
+            .cloned()
+            .collect::<Vec<_>>();
 
         for target in targets {
             self.targets.remove(&target);
 
-            self.targets.insert(
-                Target {
-                    previous: true,
-                    ..target
-                }
-            );
+            self.targets.insert(Target { previous: true, ..target });
         }
     }
 
@@ -260,7 +263,10 @@ impl StorageAddressValue {
     /// Installs the new incarnation in a descriptor's reached alternatives.
     pub(super) fn commit_producers(&mut self) {
         if self.targets.iter().any(Target::is_staged) {
-            self.targets = std::mem::take(&mut self.targets).into_iter().map(Target::commit_producer).collect();
+            self.targets = std::mem::take(&mut self.targets)
+                .into_iter()
+                .map(Target::commit_producer)
+                .collect();
         }
     }
 
@@ -280,8 +286,7 @@ impl StorageAddressValue {
 
     /// Obtains the possible actual addresses of an evaluated descriptor.
     pub fn actual_targets(&self) -> Option<Vec<Target>> {
-        (self.has_values() && self.targets.iter().all(Target::is_exact))
-            .then(|| self.targets.iter().cloned().collect())
+        (self.has_values() && self.targets.iter().all(Target::is_exact)).then(|| self.targets.iter().cloned().collect())
     }
 
     /// Projects evaluated addresses without turning a region into an actual address.
@@ -299,13 +304,16 @@ impl StorageAddressValue {
             return None;
         }
 
-        self.targets.iter().map(|target| {
-            if self.is_displaced() {
-                target.allocation_region()
-            } else {
-                Some(target.clone())
-            }
-        }).collect()
+        self.targets
+            .iter()
+            .map(|target| {
+                if self.is_displaced() {
+                    target.allocation_region()
+                } else {
+                    Some(target.clone())
+                }
+            })
+            .collect()
     }
 }
 
@@ -427,7 +435,10 @@ pub struct StorageValueBinding {
 impl StorageValueBinding {
     /// A formed loan publishes its capability with the evaluated descriptor.
     pub fn borrowed(address: StorageAddressValue, capability: crate::BorrowCapabilityId) -> Self {
-        Self { borrow_capability: Some(capability), ..Self::from(address) }
+        Self {
+            borrow_capability: Some(capability),
+            ..Self::from(address)
+        }
     }
 
     /// The raw address formed from this descriptor carries no ordinary borrow authority.
@@ -442,9 +453,15 @@ impl StorageValueBinding {
 
     /// Returns a capability carried by the actual descriptor, independently of its address.
     pub fn borrow_capability(&self) -> Option<crate::BorrowCapabilityId> {
-        self.address.as_ref().is_some_and(|address| address.has_values() && !address.targets.is_empty()
-            && address.targets.iter().all(|target| !target.previous))
-            .then_some(self.borrow_capability).flatten()
+        self.address
+            .as_ref()
+            .is_some_and(|address| {
+                address.has_values()
+                    && !address.targets.is_empty()
+                    && address.targets.iter().all(|target| !target.previous)
+            })
+            .then_some(self.borrow_capability)
+            .flatten()
     }
 
     /// The access kind carried by this evaluated descriptor.
@@ -589,14 +606,19 @@ impl StorageValueBinding {
 
     /// Visits actual address knowledge and carried address bounds.
     pub fn references(&self) -> impl Iterator<Item = &StorageAddressValue> {
-        self.address.iter().chain(self.address_bounds.iter()).chain(self.owned_backing.as_deref())
+        self.address
+            .iter()
+            .chain(self.address_bounds.iter())
+            .chain(self.owned_backing.as_deref())
     }
 
     /// Visits conservative alternatives, preferring a complete actual address value.
     pub fn possible_references(&self) -> impl Iterator<Item = &StorageAddressValue> {
         let known = self.address.as_ref().is_some_and(StorageAddressValue::is_value_set);
 
-        self.address.iter().chain(self.address_bounds.iter().filter(move |_| !known))
+        self.address
+            .iter()
+            .chain(self.address_bounds.iter().filter(move |_| !known))
             .filter(|_| !self.no_payload)
     }
 
@@ -607,13 +629,20 @@ impl StorageValueBinding {
 
     /// Adds the available regions and reports whether the carried address bounds are complete.
     pub fn collect_carried_regions(&self, regions: &mut BTreeSet<Target>) -> bool {
-        if self.is_no_payload() { return true; }
+        if self.is_no_payload() {
+            return true;
+        }
 
         let mut references = self.carried_references().peekable();
 
-        let mut complete = !self.unknown_dependencies() && (references.peek().is_some()
-            || !self.observations.iter().any(|kind| matches!(kind,
-                crate::StorageObservationKind::Address | crate::StorageObservationKind::Reference(_))));
+        let mut complete = !self.unknown_dependencies()
+            && (references.peek().is_some()
+                || !self.observations.iter().any(|kind| {
+                    matches!(
+                        kind,
+                        crate::StorageObservationKind::Address | crate::StorageObservationKind::Reference(_)
+                    )
+                }));
 
         for reference in references {
             if let Some(bounds) = reference.regions() {
@@ -662,12 +691,18 @@ impl StorageValueBinding {
             return Some(Vec::new());
         }
 
-        Some(StorageMutationTarget::reference(self.address.as_ref(), self.reference_regions()?))
+        Some(StorageMutationTarget::reference(
+            self.address.as_ref(),
+            self.reference_regions()?,
+        ))
     }
 
     /// Visits address components for conservative incarnation and knowledge updates.
     pub fn references_mut(&mut self) -> impl Iterator<Item = &mut StorageAddressValue> {
-        self.address.iter_mut().chain(self.address_bounds.iter_mut()).chain(self.owned_backing.iter_mut().map(Arc::make_mut))
+        self.address
+            .iter_mut()
+            .chain(self.address_bounds.iter_mut())
+            .chain(self.owned_backing.iter_mut().map(Arc::make_mut))
     }
 
     /// Retires carried descriptors without copying an unaffected backing.
@@ -688,7 +723,9 @@ impl StorageValueBinding {
             address.commit_producers();
         }
 
-        if let Some(backing) = &mut self.owned_backing && backing.targets.iter().any(Target::is_staged) {
+        if let Some(backing) = &mut self.owned_backing
+            && backing.targets.iter().any(Target::is_staged)
+        {
             Arc::make_mut(backing).commit_producers();
         }
     }
@@ -714,7 +751,10 @@ impl StorageValueBinding {
     /// Drops value precision and completeness while retaining possible dependencies.
     pub fn lose_information(&mut self) {
         if self.no_payload {
-            *self = Self { completeness: StorageDependencyCompleteness::Partial, ..Self::default() };
+            *self = Self {
+                completeness: StorageDependencyCompleteness::Partial,
+                ..Self::default()
+            };
         }
 
         for address in self.references_mut() {
@@ -724,20 +764,23 @@ impl StorageValueBinding {
         self.completeness.lose_completeness();
         self.borrow_capability = None;
 
-        if let Some(report) = &mut self.report { report.complete = false; }
+        if let Some(report) = &mut self.report {
+            report.complete = false;
+        }
     }
 
     /// Demotes a value snapshot to possible dependency information only.
     pub fn into_dependency_bounds(mut self) -> Self {
         self.observations.clear();
         self.borrow_capability = None;
-        if let Some(report) = &mut self.report { report.complete = false; }
+
+        if let Some(report) = &mut self.report {
+            report.complete = false;
+        }
 
         // Dependency bounds describe no payload presence or absence.
         if self.no_payload {
-            self = Self {
-                completeness: self.completeness, ..Self::default()
-            };
+            self = Self { completeness: self.completeness, ..Self::default() };
         }
 
         if let Some(address) = self.address.take() {
@@ -765,7 +808,10 @@ impl StorageValueBinding {
         }
 
         self.merge_report_dependencies(incoming, true);
-        if self.borrow_capability != incoming.borrow_capability { self.borrow_capability = None; }
+
+        if self.borrow_capability != incoming.borrow_capability {
+            self.borrow_capability = None;
+        }
 
         let missing_address = self.address.is_none() || incoming.address.is_none();
         let missing_bounds = self.address_bounds.is_none() || incoming.address_bounds.is_none();
@@ -809,14 +855,20 @@ impl StorageValueBinding {
             self.include_address_bound(incoming);
         }
 
-        if incoming.owned_backing.is_some() { self.merge_backing(incoming, true); }
+        if incoming.owned_backing.is_some() {
+            self.merge_backing(incoming, true);
+        }
     }
 
     /// Join alternative evaluated values, including missing generic information.
     pub fn merge(&mut self, incoming: &Self) {
         if self.merge_presence(incoming) {
             self.merge_report_dependencies(incoming, true);
-            if self.borrow_capability != incoming.borrow_capability { self.borrow_capability = None; }
+
+            if self.borrow_capability != incoming.borrow_capability {
+                self.borrow_capability = None;
+            }
+
             self.observations.retain(|kind| incoming.observations.contains(kind));
             self.merge_backing(incoming, self.completeness.tracked() || incoming.completeness.tracked());
             self.merge_descriptor(incoming);
@@ -833,7 +885,9 @@ impl StorageValueBinding {
 
     /// Supplement a published result with another capture of the same value.
     pub fn complete_published_value(&mut self, capture: &Self) {
-        if self.no_payload || capture.no_payload { return; }
+        if self.no_payload || capture.no_payload {
+            return;
+        }
 
         self.include_present_value(capture, true);
     }
@@ -856,7 +910,10 @@ impl StorageValueBinding {
             self.merge_backing(incoming, false);
         }
 
-        if self.observations.is_empty() { self.observations.clone_from(&incoming.observations); }
+        if self.observations.is_empty() {
+            self.observations.clone_from(&incoming.observations);
+        }
+
         self.merge_contents(incoming, self.completeness.include(incoming.completeness));
     }
 
@@ -877,7 +934,9 @@ impl StorageValueBinding {
 
     fn merge_descriptor(&mut self, incoming: &Self) {
         match (&mut self.address, &incoming.address) {
-            (Some(current), Some(incoming)) => { current.merge(incoming); }
+            (Some(current), Some(incoming)) => {
+                current.merge(incoming);
+            }
             (None, Some(incoming)) => {
                 // Each captured binding owns alternatives and shares immutable target paths.
                 let mut address = incoming.clone();
@@ -888,7 +947,9 @@ impl StorageValueBinding {
 
                 self.address = Some(address);
             }
-            (Some(current), None) if incoming.completeness.tracked() || incoming.address_bounds.is_some() => current.bound(),
+            (Some(current), None) if incoming.completeness.tracked() || incoming.address_bounds.is_some() => {
+                current.bound()
+            }
             _ => {}
         }
 
@@ -916,7 +977,9 @@ impl StorageValueBinding {
             (None, Some(backing)) => {
                 let mut backing = Arc::clone(backing);
 
-                if conservative { Arc::make_mut(&mut backing).bound(); }
+                if conservative {
+                    Arc::make_mut(&mut backing).bound();
+                }
 
                 self.owned_backing = Some(backing);
             }
@@ -932,9 +995,6 @@ impl From<StorageAddressValue> for StorageValueBinding {
             address.nullable = true;
         }
 
-        Self {
-            address: Some(address),
-            ..Self::default()
-        }
+        Self { address: Some(address), ..Self::default() }
     }
 }

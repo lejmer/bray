@@ -7,10 +7,9 @@ use bray_target::TargetIdentity;
 
 use crate::role::canonical_role_bindings;
 use crate::{
-    BinarySymbolName, ExecutionLaneRequirement, PanicAbiIdentity, ProtectedAsyncFrameId,
-    RuntimeAbiRole, RuntimeAbiVersion, RuntimeArtifactId, RuntimeCapability,
-    RuntimeCompatibilityError, RuntimeContract, RuntimeIdentity, RuntimeRequirements,
-    RuntimeRoleBinding, RuntimeRoleImplementation,
+    BinarySymbolName, ExecutionLaneRequirement, PanicAbiIdentity, ProtectedAsyncFrameId, RuntimeAbiRole,
+    RuntimeAbiVersion, RuntimeArtifactId, RuntimeCapability, RuntimeCompatibilityError, RuntimeContract,
+    RuntimeIdentity, RuntimeRequirements, RuntimeRoleBinding, RuntimeRoleImplementation,
 };
 
 /// Product-wide hard execution capacity selected independently of library budgets.
@@ -22,16 +21,8 @@ pub struct ExecutionCapacityLimits {
 }
 impl ExecutionCapacityLimits {
     /// Creates hard task, native-thread, and child-process capacity limits.
-    pub const fn new(
-        tasks: Option<NonZeroU32>,
-        threads: Option<NonZeroU32>,
-        processes: Option<NonZeroU32>,
-    ) -> Self {
-        Self {
-            tasks,
-            threads,
-            processes,
-        }
+    pub const fn new(tasks: Option<NonZeroU32>, threads: Option<NonZeroU32>, processes: Option<NonZeroU32>) -> Self {
+        Self { tasks, threads, processes }
     }
 
     /// Returns the simultaneous task capacity, when constrained.
@@ -106,10 +97,7 @@ pub struct ExecutableHostEntry {
 impl ExecutableHostEntry {
     /// Creates one synchronous source entry and its checked result mapping.
     pub const fn synchronous(result: ExecutableEntryResult) -> Self {
-        Self {
-            root: RootExecution::Synchronous,
-            result,
-        }
+        Self { root: RootExecution::Synchronous, result }
     }
 
     /// Creates one asynchronous source entry with its checked frame identity.
@@ -221,9 +209,7 @@ impl ExecutableHostContractBuilder {
             .iter()
             .find(|binding| binding.implementation() == RuntimeRoleImplementation::BrayRuntime)
         {
-            return Err(ExecutableHostContractBuildError::RuntimeOwnedHostBinding(
-                binding.role(),
-            ));
+            return Err(ExecutableHostContractBuildError::RuntimeOwnedHostBinding(binding.role()));
         }
 
         if let Some(runtime) = &self.runtime {
@@ -231,37 +217,23 @@ impl ExecutableHostContractBuilder {
                 .validate(&self.requirements)
                 .map_err(ExecutableHostContractBuildError::IncompatibleRuntime)?;
 
-            if let Some(role) = host_role_bindings
-                .iter()
-                .map(RuntimeRoleBinding::role)
-                .find(|role| {
-                    self.requirements.roles().binary_search(role).is_ok()
-                        && runtime.role_binding(*role).is_some()
-                })
-            {
+            if let Some(role) = host_role_bindings.iter().map(RuntimeRoleBinding::role).find(|role| {
+                self.requirements.roles().binary_search(role).is_ok() && runtime.role_binding(*role).is_some()
+            }) {
                 return Err(ExecutableHostContractBuildError::DuplicateRole(role));
             }
         } else if self.requirements.requires_implementation() {
             return Err(ExecutableHostContractBuildError::MissingRuntime);
         }
 
-        if !has_role_binding(
-            RuntimeAbiRole::StructuredShutdown,
-            self.runtime.as_ref(),
-            &host_role_bindings,
-        ) {
+        if !has_role_binding(RuntimeAbiRole::StructuredShutdown, self.runtime.as_ref(), &host_role_bindings) {
             return Err(ExecutableHostContractBuildError::MissingRole(
                 RuntimeAbiRole::StructuredShutdown,
             ));
         }
 
         for entry in &self.entries {
-            validate_root_contract(
-                entry.root(),
-                &self.requirements,
-                self.runtime.as_ref(),
-                &host_role_bindings,
-            )?;
+            validate_root_contract(entry.root(), &self.requirements, self.runtime.as_ref(), &host_role_bindings)?;
         }
 
         Ok(ExecutableHostContract {
@@ -295,11 +267,7 @@ impl ExecutableHostContract {
             match entry.result {
                 ExecutableEntryResult::Unit => 0u8.hash(state),
                 ExecutableEntryResult::I32 => 1u8.hash(state),
-                ExecutableEntryResult::Fallible {
-                    ty,
-                    error,
-                    success_variant,
-                } => {
+                ExecutableEntryResult::Fallible { ty, error, success_variant } => {
                     2u8.hash(state);
                     type_identity(ty)?.hash(state);
                     type_identity(error)?.hash(state);
@@ -380,12 +348,7 @@ impl ExecutableHostContract {
             .binary_search_by_key(&role, RuntimeRoleBinding::role)
             .ok()
             .map(|index| &self.data.host_role_bindings[index])
-            .or_else(|| {
-                self.data
-                    .runtime
-                    .as_ref()
-                    .and_then(|runtime| runtime.role_binding(role))
-            })
+            .or_else(|| self.data.runtime.as_ref().and_then(|runtime| runtime.role_binding(role)))
     }
 
     /// Returns required runtime capabilities in canonical order.
@@ -440,9 +403,7 @@ fn validate_root_contract(
     host_role_bindings: &[RuntimeRoleBinding],
 ) -> Result<(), ExecutableHostContractBuildError> {
     let root_role = if root == RootExecution::Synchronous
-        && requirements
-            .roles()
-            .contains(&RuntimeAbiRole::SynchronousRootExecution)
+        && requirements.roles().contains(&RuntimeAbiRole::SynchronousRootExecution)
     {
         RuntimeAbiRole::SynchronousRootExecution
     } else {
@@ -492,9 +453,7 @@ fn has_role_binding(
     runtime: Option<&RuntimeContract>,
     host_role_bindings: &[RuntimeRoleBinding],
 ) -> bool {
-    host_role_bindings
-        .binary_search_by_key(&role, RuntimeRoleBinding::role)
-        .is_ok()
+    host_role_bindings.binary_search_by_key(&role, RuntimeRoleBinding::role).is_ok()
         || runtime.is_some_and(|runtime| runtime.role_binding(role).is_some())
 }
 
@@ -504,20 +463,18 @@ mod tests {
     use bray_target::TargetIdentity;
 
     use super::{
-        ExecutableEntryResult, ExecutableHostContract, ExecutableHostContractBuildError,
-        ExecutableHostContractBuilder, ExecutableHostEntry, RootExecution, RuntimeCapability,
+        ExecutableEntryResult, ExecutableHostContract, ExecutableHostContractBuildError, ExecutableHostContractBuilder,
+        ExecutableHostEntry, RootExecution, RuntimeCapability,
     };
     use crate::{
-        BinarySymbolName, PanicAbiIdentity, ProtectedAsyncFrameId, ProtectedFrameAbiVersions,
-        RuntimeAbiRole, RuntimeAbiVersion, RuntimeArtifactId, RuntimeContract, RuntimeIdentity,
-        RuntimeRequirements, RuntimeRoleBinding, RuntimeRoleImplementation,
+        BinarySymbolName, PanicAbiIdentity, ProtectedAsyncFrameId, ProtectedFrameAbiVersions, RuntimeAbiRole,
+        RuntimeAbiVersion, RuntimeArtifactId, RuntimeContract, RuntimeIdentity, RuntimeRequirements,
+        RuntimeRoleBinding, RuntimeRoleImplementation,
     };
 
     #[test]
     fn async_hosts_require_runtime_and_infer_role_capabilities() {
-        let root = RootExecution::Asynchronous {
-            frame: ProtectedAsyncFrameId::new([7; 32]),
-        };
+        let root = RootExecution::Asynchronous { frame: ProtectedAsyncFrameId::new([7; 32]) };
 
         assert_eq!(
             host(root, synchronous_requirements(), None, base_bindings()),
@@ -526,15 +483,7 @@ mod tests {
 
         let requirements = runtime_requirements([]);
 
-        assert!(
-            host(
-                root,
-                requirements,
-                Some(runtime_contract()),
-                base_bindings()
-            )
-            .is_ok()
-        );
+        assert!(host(root, requirements, Some(runtime_contract()), base_bindings()).is_ok());
     }
 
     #[test]
@@ -551,24 +500,14 @@ mod tests {
         );
 
         assert_eq!(
-            host(
-                RootExecution::Synchronous,
-                requirements,
-                None,
-                base_bindings()
-            ),
+            host(RootExecution::Synchronous, requirements, None, base_bindings()),
             Err(ExecutableHostContractBuildError::MissingRuntime)
         );
     }
 
     #[test]
     fn synchronous_hosts_report_cleanup_incidents_without_a_runtime() {
-        let Ok(host) = host(
-            RootExecution::Synchronous,
-            synchronous_requirements(),
-            None,
-            base_bindings(),
-        ) else {
+        let Ok(host) = host(RootExecution::Synchronous, synchronous_requirements(), None, base_bindings()) else {
             panic!("synchronous host contract must not require an execution runtime");
         };
 
@@ -583,18 +522,11 @@ mod tests {
 
     #[test]
     fn complete_async_hosts_resolve_runtime_and_compiler_role_bindings() {
-        let root = RootExecution::Asynchronous {
-            frame: ProtectedAsyncFrameId::new([7; 32]),
-        };
+        let root = RootExecution::Asynchronous { frame: ProtectedAsyncFrameId::new([7; 32]) };
 
         let requirements = runtime_requirements([RuntimeCapability::MainThreadLane]);
 
-        let Ok(host) = host(
-            root,
-            requirements,
-            Some(runtime_contract()),
-            base_bindings(),
-        ) else {
+        let Ok(host) = host(root, requirements, Some(runtime_contract()), base_bindings()) else {
             panic!("complete async host contract must validate");
         };
 
@@ -630,16 +562,13 @@ mod tests {
         };
 
         let host_entry = match root {
-            RootExecution::Synchronous => {
-                ExecutableHostEntry::synchronous(ExecutableEntryResult::Unit)
-            }
+            RootExecution::Synchronous => ExecutableHostEntry::synchronous(ExecutableEntryResult::Unit),
             RootExecution::Asynchronous { frame } => {
                 ExecutableHostEntry::asynchronous(frame, ExecutableEntryResult::Unit)
             }
         };
 
-        let mut builder =
-            ExecutableHostContractBuilder::new(product, entry, host_entry, requirements);
+        let mut builder = ExecutableHostContractBuilder::new(product, entry, host_entry, requirements);
 
         if let Some(runtime) = runtime {
             builder.select_runtime(runtime);
@@ -653,36 +582,21 @@ mod tests {
     }
 
     fn synchronous_requirements() -> RuntimeRequirements {
-        RuntimeRequirements::new(
-            None,
-            RuntimeAbiVersion::new(1, 0),
-            None,
-            target(),
-            panic_abi(),
-            [],
-            [],
-            [],
-        )
+        RuntimeRequirements::new(None, RuntimeAbiVersion::new(1, 0), None, target(), panic_abi(), [], [], [])
     }
 
-    fn runtime_requirements<const N: usize>(
-        additional: [RuntimeCapability; N],
-    ) -> RuntimeRequirements {
+    fn runtime_requirements<const N: usize>(additional: [RuntimeCapability; N]) -> RuntimeRequirements {
         RuntimeRequirements::new(
             Some(runtime_identity()),
             RuntimeAbiVersion::new(1, 0),
-            Some(ProtectedFrameAbiVersions::uniform(RuntimeAbiVersion::new(
-                1, 0,
-            ))),
+            Some(ProtectedFrameAbiVersions::uniform(RuntimeAbiVersion::new(1, 0))),
             target(),
             panic_abi(),
             [
                 RuntimeAbiRole::MainThreadLaneStartup,
                 RuntimeAbiRole::MainThreadLaneDrive,
             ],
-            [RuntimeCapability::CooperativeExecution]
-                .into_iter()
-                .chain(additional),
+            [RuntimeCapability::CooperativeExecution].into_iter().chain(additional),
             [],
         )
     }
@@ -690,8 +604,7 @@ mod tests {
     fn runtime_contract() -> RuntimeContract {
         RuntimeContract::try_new(
             runtime_identity(),
-            RuntimeArtifactId::try_new("runtime.test")
-                .unwrap_or_else(|| panic!("test runtime artifact must be valid")),
+            RuntimeArtifactId::try_new("runtime.test").unwrap_or_else(|| panic!("test runtime artifact must be valid")),
             RuntimeAbiVersion::new(1, 0),
             ProtectedFrameAbiVersions::uniform(RuntimeAbiVersion::new(1, 0)),
             target(),
@@ -732,10 +645,7 @@ mod tests {
         binding(role, RuntimeRoleImplementation::CompilerLowering)
     }
 
-    fn binding(
-        role: RuntimeAbiRole,
-        implementation: RuntimeRoleImplementation,
-    ) -> RuntimeRoleBinding {
+    fn binding(role: RuntimeAbiRole, implementation: RuntimeRoleImplementation) -> RuntimeRoleBinding {
         let Some(symbol_name) = BinarySymbolName::try_new(format!("role_{role:?}")) else {
             panic!("test role symbol name must be valid");
         };
@@ -744,8 +654,7 @@ mod tests {
     }
 
     fn runtime_identity() -> RuntimeIdentity {
-        RuntimeIdentity::try_new("bray.runtime.test")
-            .unwrap_or_else(|| panic!("test runtime identity must be valid"))
+        RuntimeIdentity::try_new("bray.runtime.test").unwrap_or_else(|| panic!("test runtime identity must be valid"))
     }
 
     fn target() -> TargetIdentity {
@@ -754,7 +663,6 @@ mod tests {
     }
 
     fn panic_abi() -> PanicAbiIdentity {
-        PanicAbiIdentity::try_new("bray.panic.test")
-            .unwrap_or_else(|| panic!("test panic ABI identity must be valid"))
+        PanicAbiIdentity::try_new("bray.panic.test").unwrap_or_else(|| panic!("test panic ABI identity must be valid"))
     }
 }

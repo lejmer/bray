@@ -3,10 +3,7 @@ use super::super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue};
 impl DiagnosticArg {
     /// Creates a semantic-selection category argument.
     pub const fn selection_kind(kind: DiagnosticSelectionKind) -> Self {
-        Self::new(
-            DiagnosticArgName::SelectionKind,
-            DiagnosticArgValue::SelectionKind(kind),
-        )
+        Self::new(DiagnosticArgName::SelectionKind, DiagnosticArgValue::SelectionKind(kind))
     }
 
     /// Creates an exact applicable selection-candidate set argument.

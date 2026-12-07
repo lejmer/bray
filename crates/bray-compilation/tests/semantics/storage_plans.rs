@@ -1,11 +1,7 @@
 use crate::test_support::{
-    compilation, source_callable_body_key, source_function_body_key,
-    source_trait_callable_fulfillment_body_key,
+    compilation, source_callable_body_key, source_function_body_key, source_trait_callable_fulfillment_body_key,
 };
-use bray_bound_tree::{
-    StorageAccessRoot, StorageBinding, StorageBindingTarget,
-    StorageIdentity,
-};
+use bray_bound_tree::{StorageAccessRoot, StorageBinding, StorageBindingTarget, StorageIdentity};
 
 use bray_diagnostics::DiagnosticKind;
 use bray_symbols::TypeData;
@@ -47,8 +43,7 @@ fn storage_plans_retain_exact_branch_dependent_alternative_bindings() {
         panic!("coherent alternatives must retain one logical local binding");
     };
 
-    let Some(StorageIdentity::Alternative { alternative, .. }) = plan.value().identity(*storage)
-    else {
+    let Some(StorageIdentity::Alternative { alternative, .. }) = plan.value().identity(*storage) else {
         panic!("coherent alternatives must retain an exact logical alias");
     };
 
@@ -58,16 +53,13 @@ fn storage_plans_retain_exact_branch_dependent_alternative_bindings() {
 
     assert_eq!(alternative.accesses().len(), 2);
 
-    assert!(
-        plan.value()
-            .accesses()
-            .iter()
-            .all(|access| !access.is_recovered())
-    );
+    assert!(plan.value().accesses().iter().all(|access| !access.is_recovered()));
 
-    let Some((logical_access, _)) = plan.value().access_entries().find(
-        |(_, access)| matches!(access.root(), StorageAccessRoot::Storage(root) if root == *storage),
-    ) else {
+    let Some((logical_access, _)) = plan
+        .value()
+        .access_entries()
+        .find(|(_, access)| matches!(access.root(), StorageAccessRoot::Storage(root) if root == *storage))
+    else {
         panic!("the matched region must access the logical alias");
     };
 
@@ -265,11 +257,7 @@ func main(pos value: &(Guard?, Guard?)) -> usize
 
         assert!(diagnostics.is_empty(), "{valid_source}: {diagnostics:?}");
 
-        assert!(
-            crate::test_support::source_function_lowering(&valid, "main")
-                .value()
-                .is_some()
-        );
+        assert!(crate::test_support::source_function_lowering(&valid, "main").value().is_some());
 
         let source = valid_source.replace("fresh", occupied);
         let compilation = compilation(&source);
@@ -286,24 +274,16 @@ func main(pos value: &(Guard?, Guard?)) -> usize
 
         assert_eq!(expected.len(), 1, "{source}: {:?}", bound.diagnostics());
 
-        let span = expected[0]
-            .primary_span()
-            .expect("fixture `primary_span` call must succeed");
+        let span = expected[0].primary_span().expect("fixture `primary_span` call must succeed");
 
         assert_eq!(
             span.start().bytes(),
-            u32::try_from(
-                valid_source
-                    .find("fresh")
-                    .expect("fixture lookup must find its expected value")
-            )
-            .expect("fixture value must fit the requested representation")
+            u32::try_from(valid_source.find("fresh").expect("fixture lookup must find its expected value"))
+                .expect("fixture value must fit the requested representation")
         );
 
         assert_eq!(
-            span.range()
-                .slice_str(&source)
-                .expect("fixture `slice_str` call must succeed"),
+            span.range().slice_str(&source).expect("fixture `slice_str` call must succeed"),
             occupied
         );
 
@@ -390,12 +370,7 @@ fn storage_plans_retain_recovery_without_panicking() {
         Err(error) => panic!("recovered storage planning must publish: {error:?}"),
     };
 
-    assert!(
-        plan.value()
-            .accesses()
-            .iter()
-            .any(bray_bound_tree::StorageAccess::is_recovered)
-    );
+    assert!(plan.value().accesses().iter().any(bray_bound_tree::StorageAccess::is_recovered));
 
     let liveness = match compilation.liveness(key) {
         Ok(liveness) => liveness,
@@ -446,10 +421,7 @@ fn implementation_self_parameter_storage_uses_the_checked_body_type() {
                 panic!("parameter must remain borrowed: {data:?}");
             };
 
-            assert!(matches!(
-                values.type_data(*target),
-                TypeData::Named { .. }
-            ));
+            assert!(matches!(values.type_data(*target), TypeData::Named { .. }));
 
             let lowered = compilation
                 .lowered_unit(key.clone())

@@ -61,10 +61,7 @@ impl<'symbols> ImportedPathRoot<'symbols> {
         self
     }
 
-    pub(crate) const fn name_access(
-        self,
-        requested: bray_symbols::NameAccess,
-    ) -> bray_symbols::NameAccess {
+    pub(crate) const fn name_access(self, requested: bray_symbols::NameAccess) -> bray_symbols::NameAccess {
         if matches!(requested, bray_symbols::NameAccess::Local) && self.permits_internal_access {
             bray_symbols::NameAccess::Internal
         } else {

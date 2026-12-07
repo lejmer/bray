@@ -2,7 +2,7 @@ use super::common::validate_record_count;
 use crate::semantic::codec::common::{SemanticDecodeContext, map_wire_error};
 use crate::semantic::codec::record::RecordTable;
 use crate::semantic::codec::traversal::decode_value;
-use crate::semantic::model::{InterfaceSemantics};
+use crate::semantic::model::InterfaceSemantics;
 use crate::wire::WireReader;
 use crate::{InterfaceValidationError, ValidatedInterfaceSection};
 
@@ -22,18 +22,11 @@ pub(super) fn decode_contract_tables<'bytes>(
     let constraints = RecordTable::read_from(&mut reader, context, section.tag())?;
     let callables = RecordTable::read_from(&mut reader, context, section.tag())?;
 
-    validate_record_count(
-        section,
-        [dependencies.len(), constraints.len(), callables.len()],
-    )?;
+    validate_record_count(section, [dependencies.len(), constraints.len(), callables.len()])?;
 
     reader.finish().map_err(map_wire_error)?;
 
-    Ok(ContractRecordTables {
-        dependencies,
-        constraints,
-        callables,
-    })
+    Ok(ContractRecordTables { dependencies, constraints, callables })
 }
 
 pub(super) fn decode_contracts(
@@ -58,19 +51,16 @@ pub(super) fn decode_contracts(
 
 #[cfg(test)]
 mod tests {
-    use bray_symbols::{
-        DependencyCallInput, DependencyProjection, DependencyRequirement, DependencyRequirementKind,
-        DependencySubject, DependencySubjectRoot,
-    };
     use bray_symbols::PredicateSemanticSummary;
+    use bray_symbols::{
+        DependencyCallInput, DependencyProjection, DependencyRequirement, DependencyRequirementKind, DependencySubject,
+        DependencySubjectRoot,
+    };
 
+    use super::{SemanticDecodeContext, WireReader, decode_value, map_wire_error};
     use crate::InterfaceValidationField;
     use crate::semantic::codec::{invalid_discriminant, invalid_value};
-    use super::{SemanticDecodeContext, WireReader, decode_value, map_wire_error};
-    use crate::{
-        InterfaceDependencyContract, InterfaceLimit, InterfaceValidationError,
-        InterfaceValidationLimits,
-    };
+    use crate::{InterfaceDependencyContract, InterfaceLimit, InterfaceValidationError, InterfaceValidationLimits};
     use bray_symbols::SymbolOrdinal;
 
     fn parameter(ordinal: u32) -> DependencySubject<crate::InterfaceIds> {
@@ -85,7 +75,10 @@ mod tests {
         encoder.bytes().to_vec()
     }
 
-    fn decode(bytes: &[u8], limits: InterfaceValidationLimits) -> Result<InterfaceDependencyContract, InterfaceValidationError> {
+    fn decode(
+        bytes: &[u8],
+        limits: InterfaceValidationLimits,
+    ) -> Result<InterfaceDependencyContract, InterfaceValidationError> {
         let mut reader = WireReader::new(bytes);
         let mut context = SemanticDecodeContext::new(limits);
         let contract = decode_value(&mut reader, &mut context)?;
@@ -122,8 +115,9 @@ mod tests {
             DependencyBorrowRelation::new_no_payload(result, DependencyReferenceKind::Borrow),
         ];
 
-        let contract = InterfaceDependencyContract::new([])
-            .with_captured_values([crate::InterfaceNormalOutcome::new(None, []).with_storage(references, [])]);
+        let contract =
+            InterfaceDependencyContract::new([])
+                .with_captured_values([crate::InterfaceNormalOutcome::new(None, []).with_storage(references, [])]);
 
         assert_eq!(decode(&encode(&contract), InterfaceValidationLimits::default()), Ok(contract));
     }
@@ -132,11 +126,16 @@ mod tests {
     fn reference_origins_that_break_their_invariants_are_rejected() {
         use bray_symbols::{DependencyBorrowRelation, DependencyReferenceKind};
 
-        let relation = DependencyBorrowRelation::new(None, DependencySubject::new(DependencySubjectRoot::Result, []),
-            DependencyReferenceKind::Borrow);
+        let relation = DependencyBorrowRelation::new(
+            None,
+            DependencySubject::new(DependencySubjectRoot::Result, []),
+            DependencyReferenceKind::Borrow,
+        );
 
-        let contract = InterfaceDependencyContract::new([])
-            .with_captured_values([crate::InterfaceNormalOutcome::new(None, []).with_storage([relation.clone()], [])]);
+        let contract =
+            InterfaceDependencyContract::new([]).with_captured_values([
+                crate::InterfaceNormalOutcome::new(None, []).with_storage([relation.clone()], [])
+            ]);
 
         let mut encoder = crate::wire::WireEncoder::new();
 
@@ -145,7 +144,9 @@ mod tests {
         let relation_bytes = encoder.bytes().to_vec();
         let mut bytes = encode(&contract);
 
-        let start = bytes.windows(relation_bytes.len()).position(|window| window == relation_bytes)
+        let start = bytes
+            .windows(relation_bytes.len())
+            .position(|window| window == relation_bytes)
             .expect("the outcome encodes its relation");
 
         // The provenance is the relation's last word. An independent origin cannot claim an exact input address.
@@ -155,23 +156,32 @@ mod tests {
 
         assert_eq!(
             decode(&bytes, InterfaceValidationLimits::default()),
-            Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Dependency)),
+            Err(crate::semantic::codec::invalid_value(
+                crate::InterfaceValidationField::Dependency
+            )),
         );
     }
 
     #[test]
     fn projected_implementation_requirements_are_rejected_in_every_subject() {
         let requirement = DependencySubject::new(
-            DependencySubjectRoot::ImplementationRequirement((crate::InterfaceTypeId::new(1), crate::InterfaceTraitApplicationId::new(2))),
+            DependencySubjectRoot::ImplementationRequirement((
+                crate::InterfaceTypeId::new(1),
+                crate::InterfaceTraitApplicationId::new(2),
+            )),
             [DependencyProjection::AnyElement],
         );
 
-        let contract = InterfaceDependencyContract::new([])
-            .with_captured_values([crate::InterfaceNormalOutcome::new(None, []).with_inactive_payloads([requirement])]);
+        let contract =
+            InterfaceDependencyContract::new([]).with_captured_values([
+                crate::InterfaceNormalOutcome::new(None, []).with_inactive_payloads([requirement])
+            ]);
 
         assert_eq!(
             decode(&encode(&contract), InterfaceValidationLimits::default()),
-            Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Dependency)),
+            Err(crate::semantic::codec::invalid_value(
+                crate::InterfaceValidationField::Dependency
+            )),
         );
     }
 
@@ -186,11 +196,12 @@ mod tests {
             access_type: None,
         };
 
-        let effect = crate::InterfaceStorageEffect::Invocation(std::sync::Arc::new(bray_symbols::DependencyEffectInvocation {
-            callable: crate::InterfaceCallableInstanceId::new(2),
-            requirement: (crate::InterfaceTypeId::new(3), crate::InterfaceTraitApplicationId::new(4)),
-            inputs: [(DependencySubject::new(DependencySubjectRoot::Receiver, []), [route].into())].into(),
-        }));
+        let effect =
+            crate::InterfaceStorageEffect::Invocation(std::sync::Arc::new(bray_symbols::DependencyEffectInvocation {
+                callable: crate::InterfaceCallableInstanceId::new(2),
+                requirement: (crate::InterfaceTypeId::new(3), crate::InterfaceTraitApplicationId::new(4)),
+                inputs: [(DependencySubject::new(DependencySubjectRoot::Receiver, []), [route].into())].into(),
+            }));
 
         let contract = InterfaceDependencyContract::new([]).with_possible_effects([effect]);
 
@@ -207,7 +218,11 @@ mod tests {
                 .with_effects(crate::InterfaceStorageEffect::opaque_call())
                 .with_report_payloads([bray_symbols::CapturedReportPayload {
                     destination: DependencySubject::new(DependencySubjectRoot::Result, []),
-                    requirements: [DependencyRequirement::direct(parameter(4), DependencyRequirementKind::ValueDependencies)].into(),
+                    requirements: [DependencyRequirement::direct(
+                        parameter(4),
+                        DependencyRequirementKind::ValueDependencies,
+                    )]
+                    .into(),
                     complete: true,
                 }])])
             .with_completion_reports([])
@@ -217,11 +232,23 @@ mod tests {
                 effects: None,
                 cell_changes: Some([].into()),
                 report: Some([report].into()),
-                writes: [(parameter(3), bray_symbols::CapturedValueTemplate::Input(crate::InterfaceConstantTermId::new(7)))].into(),
+                writes: [(
+                    parameter(3),
+                    bray_symbols::CapturedValueTemplate::Input(crate::InterfaceConstantTermId::new(7)),
+                )]
+                .into(),
                 references: [bray_symbols::DependencyBorrowRelation::new(
-                    Some(parameter(3)), parameter(3), bray_symbols::DependencyReferenceKind::Borrow,
-                )].into(),
-                stored_values: [bray_symbols::DependencyStoredValue::new(path.clone(), [path], true)].into(),
+                    Some(parameter(3)),
+                    parameter(3),
+                    bray_symbols::DependencyReferenceKind::Borrow,
+                )]
+                .into(),
+                stored_values: [bray_symbols::DependencyStoredValue::new(
+                    path.clone(),
+                    [path],
+                    true,
+                )]
+                .into(),
             }]));
 
         assert_eq!(decode(&encode(&contract), InterfaceValidationLimits::default()), Ok(contract));
@@ -229,9 +256,10 @@ mod tests {
 
     #[test]
     fn possible_effects_must_cover_every_outcome() {
-        let contract = InterfaceDependencyContract::new([]).with_captured_values([
-            crate::InterfaceNormalOutcome::new(None, []).with_effects(crate::InterfaceStorageEffect::opaque_call()),
-        ]);
+        let contract =
+            InterfaceDependencyContract::new([])
+                .with_captured_values([crate::InterfaceNormalOutcome::new(None, [])
+                    .with_effects(crate::InterfaceStorageEffect::opaque_call())]);
 
         let mut bytes = encode(&contract);
 
@@ -250,14 +278,22 @@ mod tests {
     fn unordered_sets_are_rejected() {
         let effects = crate::InterfaceStorageEffect::opaque_call();
 
-        let contract = InterfaceDependencyContract::new([])
-            .with_captured_values([crate::InterfaceNormalOutcome::new(None, []).with_effects(effects)]);
+        let contract =
+            InterfaceDependencyContract::new([])
+                .with_captured_values([crate::InterfaceNormalOutcome::new(None, []).with_effects(effects)]);
 
         let mut bytes = encode(&contract);
 
         // Swap the two encoded effect words of the outcome so the wire holds them out of order.
-        let words = bytes.chunks_exact(4).map(|word| u32::from_le_bytes(word.try_into().expect("word"))).collect::<Vec<_>>();
-        let first = words.windows(3).position(|window| window == [2, 5, 6]).expect("the outcome encodes its effect set");
+        let words = bytes
+            .chunks_exact(4)
+            .map(|word| u32::from_le_bytes(word.try_into().expect("word")))
+            .collect::<Vec<_>>();
+
+        let first = words
+            .windows(3)
+            .position(|window| window == [2, 5, 6])
+            .expect("the outcome encodes its effect set");
 
         bytes[first * 4 + 4..first * 4 + 12].copy_from_slice(&[6u32.to_le_bytes(), 5u32.to_le_bytes()].concat());
 
@@ -289,7 +325,11 @@ mod tests {
 
             // The last word is the absent assertion message.
             assert_eq!(decode([3, 1, 7, tag, 0]), Ok(predicate));
-            assert_eq!(decode([3, 1, 7, 4, 0]), Err(invalid_discriminant(InterfaceValidationField::Declaration, 4)));
+
+            assert_eq!(
+                decode([3, 1, 7, 4, 0]),
+                Err(invalid_discriminant(InterfaceValidationField::Declaration, 4))
+            );
         }
     }
 
@@ -297,24 +337,18 @@ mod tests {
     fn synchronous_cleanup_types_decode_with_bounded_counts() {
         let limits = InterfaceValidationLimits::default();
 
-        let decoded = decode_words(&[1, 1, 3, 1, 0, 0, 0, 2, 5, 6], limits)
-            .expect("fixture encoded words must decode");
+        let decoded = decode_words(&[1, 1, 3, 1, 0, 0, 0, 2, 5, 6], limits).expect("fixture encoded words must decode");
 
         assert_eq!(
             decoded,
-            InterfaceDependencyContract::new([]).with_synchronous_cleanup([
-                DependencyRequirement::SynchronousCleanup(
-                    crate::InterfaceTypeId::new(3)
-                )
-            ])
+            InterfaceDependencyContract::new([]).with_synchronous_cleanup([DependencyRequirement::SynchronousCleanup(
+                crate::InterfaceTypeId::new(3)
+            )])
         );
 
         assert!(matches!(
             decode_words(&[u32::MAX], limits),
-            Err(InterfaceValidationError::ResourceLimitExceeded {
-                limit: InterfaceLimit::RecordCount,
-                ..
-            })
+            Err(InterfaceValidationError::ResourceLimitExceeded { limit: InterfaceLimit::RecordCount, .. })
         ));
     }
 
@@ -333,103 +367,63 @@ mod tests {
             2, 5, 6, // Unknown effects and input escapes.
         ];
 
-        let decoded = decode_words(&words, InterfaceValidationLimits::default())
-            .expect("fixture encoded words must decode");
+        let decoded =
+            decode_words(&words, InterfaceValidationLimits::default()).expect("fixture encoded words must decode");
 
-        let expected =
-            InterfaceDependencyContract::new([DependencyRequirement::result_call(
-                crate::InterfaceCallableInstanceId::new(2),
-                Some((
-                    crate::InterfaceTypeId::new(3),
-                    crate::InterfaceTraitApplicationId::new(4),
-                )),
-                [DependencyCallInput::new(
-                    DependencySubjectRoot::Receiver,
-                    [DependencyRequirement::direct(
-                        DependencySubject::new(
-                            DependencySubjectRoot::Parameter(SymbolOrdinal::new(5)),
-                            [],
-                        ),
-                        DependencyRequirementKind::ValueDependencies,
-                    )],
-                    [DependencyRequirement::direct(
-                        DependencySubject::new(
-                            DependencySubjectRoot::EvaluationStorage,
-                            [],
-                        ),
-                        DependencyRequirementKind::StorageAlive,
-                    )],
+        let expected = InterfaceDependencyContract::new([DependencyRequirement::result_call(
+            crate::InterfaceCallableInstanceId::new(2),
+            Some((crate::InterfaceTypeId::new(3), crate::InterfaceTraitApplicationId::new(4))),
+            [DependencyCallInput::new(
+                DependencySubjectRoot::Receiver,
+                [DependencyRequirement::direct(
+                    DependencySubject::new(DependencySubjectRoot::Parameter(SymbolOrdinal::new(5)), []),
+                    DependencyRequirementKind::ValueDependencies,
                 )],
-                bray_symbols::DependencyCallOutput::Value,
-            )]);
+                [DependencyRequirement::direct(
+                    DependencySubject::new(DependencySubjectRoot::EvaluationStorage, []),
+                    DependencyRequirementKind::StorageAlive,
+                )],
+            )],
+            bray_symbols::DependencyCallOutput::Value,
+        )]);
 
         assert_eq!(decoded, expected);
 
         assert!(matches!(
-            decode_words(
-                &words,
-                InterfaceValidationLimits::default().with_semantic_type_depth(0)
-            ),
-            Err(InterfaceValidationError::ResourceLimitExceeded {
-                limit: InterfaceLimit::SemanticTypeDepth,
-                ..
-            })
+            decode_words(&words, InterfaceValidationLimits::default().with_semantic_type_depth(0)),
+            Err(InterfaceValidationError::ResourceLimitExceeded { limit: InterfaceLimit::SemanticTypeDepth, .. })
         ));
     }
 
     #[test]
     fn witness_dependencies_reject_unbounded_counts() {
         assert!(matches!(
-            decode_words(
-                &[0, 1, 1, 10, 1, 2, 1, 3, 4, u32::MAX],
-                InterfaceValidationLimits::default()
-            ),
-            Err(InterfaceValidationError::ResourceLimitExceeded {
-                limit: InterfaceLimit::RecordCount,
-                ..
-            }),
+            decode_words(&[0, 1, 1, 10, 1, 2, 1, 3, 4, u32::MAX], InterfaceValidationLimits::default()),
+            Err(InterfaceValidationError::ResourceLimitExceeded { limit: InterfaceLimit::RecordCount, .. }),
         ));
     }
 
     #[test]
     fn dependency_equations_decode_with_bounded_nesting() {
-        let words = [
-            0, 1, 1, 6, 1, 1, 7, 0, 0, 1, 7, 0, 0, 0, 0, 2, 5, 6,
-        ];
+        let words = [0, 1, 1, 6, 1, 1, 7, 0, 0, 1, 7, 0, 0, 0, 0, 2, 5, 6];
 
         let variable = DependencyRequirement::variable(0, SymbolOrdinal::new(0));
 
-        let expected =
-            InterfaceDependencyContract::new([DependencyRequirement::fixed_point(
-                [vec![variable.clone()]],
-                [variable],
-            )]);
+        let expected = InterfaceDependencyContract::new([DependencyRequirement::fixed_point(
+            [vec![variable.clone()]],
+            [variable],
+        )]);
 
-        assert_eq!(
-            decode_words(&words, InterfaceValidationLimits::default()),
-            Ok(expected)
-        );
+        assert_eq!(decode_words(&words, InterfaceValidationLimits::default()), Ok(expected));
 
         assert!(matches!(
-            decode_words(
-                &words,
-                InterfaceValidationLimits::default().with_semantic_type_depth(0)
-            ),
-            Err(InterfaceValidationError::ResourceLimitExceeded {
-                limit: InterfaceLimit::SemanticTypeDepth,
-                ..
-            })
+            decode_words(&words, InterfaceValidationLimits::default().with_semantic_type_depth(0)),
+            Err(InterfaceValidationError::ResourceLimitExceeded { limit: InterfaceLimit::SemanticTypeDepth, .. })
         ));
 
         assert!(matches!(
-            decode_words(
-                &[0, 1, 1, 6, u32::MAX],
-                InterfaceValidationLimits::default()
-            ),
-            Err(InterfaceValidationError::ResourceLimitExceeded {
-                limit: InterfaceLimit::RecordCount,
-                ..
-            })
+            decode_words(&[0, 1, 1, 6, u32::MAX], InterfaceValidationLimits::default()),
+            Err(InterfaceValidationError::ResourceLimitExceeded { limit: InterfaceLimit::RecordCount, .. })
         ));
     }
 }

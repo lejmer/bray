@@ -76,9 +76,7 @@ impl ParserCursor {
     }
 
     pub(crate) fn checkpoint(&self) -> ParserCursorCheckpoint {
-        ParserCursorCheckpoint {
-            cursor: self.clone(),
-        }
+        ParserCursorCheckpoint { cursor: self.clone() }
     }
 
     pub(crate) fn peek(&mut self) -> SyntaxToken {
@@ -155,10 +153,7 @@ impl ParserCursor {
     /// The recovery token is left unconsumed so the caller can use it for a
     /// named syntax slot. Consumed tokens are returned for attachment under a
     /// skipped-syntax node.
-    pub(crate) fn skip_current_and_until(
-        &mut self,
-        recovery_set: RecoverySet<'_>,
-    ) -> Vec<SyntaxToken> {
+    pub(crate) fn skip_current_and_until(&mut self, recovery_set: RecoverySet<'_>) -> Vec<SyntaxToken> {
         let mut skipped_tokens = Vec::new();
 
         self.consume_skipped_token_into(&mut skipped_tokens);
@@ -195,8 +190,7 @@ impl ParserCursor {
         &mut self,
         recovery_set: RecoverySet<'_>,
     ) -> Vec<SyntaxToken> {
-        let delimiters =
-            DelimiterPair::new(SyntaxKind::OpenBraceToken, SyntaxKind::CloseBraceToken);
+        let delimiters = DelimiterPair::new(SyntaxKind::OpenBraceToken, SyntaxKind::CloseBraceToken);
 
         let mut skipped_tokens = Vec::new();
         let mut depth = 0usize;
@@ -250,20 +244,15 @@ impl ParserCursor {
     }
 
     pub(crate) fn finish(self) -> DiagnosticBag {
-        self.token_source
-            .into_diagnostics()
-            .merged(&self.syntax_diagnostics)
+        self.token_source.into_diagnostics().merged(&self.syntax_diagnostics)
     }
 
     pub(crate) fn absorb_lexical_diagnostics_from(&mut self, cursor: &Self) {
-        self.token_source
-            .merge_diagnostics_from(cursor.token_source.diagnostics());
+        self.token_source.merge_diagnostics_from(cursor.token_source.diagnostics());
     }
 
     pub(crate) fn record_syntax_diagnostic(&mut self, diagnostic: bray_diagnostics::Diagnostic) {
-        self.syntax_diagnostics = self
-            .syntax_diagnostics
-            .merged(&DiagnosticBag::single(diagnostic));
+        self.syntax_diagnostics = self.syntax_diagnostics.merged(&DiagnosticBag::single(diagnostic));
 
         self.recovering = true;
     }
@@ -374,10 +363,7 @@ mod tests {
 
         let diagnostics = cursor.finish();
 
-        let diagnostic = match diagnostics
-            .by_kind(DiagnosticKind::SyntaxExpectedToken)
-            .next()
-        {
+        let diagnostic = match diagnostics.by_kind(DiagnosticKind::SyntaxExpectedToken).next() {
             Some(diagnostic) => diagnostic,
             None => panic!("expected syntax diagnostic should be present"),
         };
@@ -391,10 +377,7 @@ mod tests {
             panic!("fixed expected syntax should provide one plausible edit");
         };
 
-        assert_eq!(
-            suggestion.applicability(),
-            DiagnosticSuggestionApplicability::MaybeApplicable
-        );
+        assert_eq!(suggestion.applicability(), DiagnosticSuggestionApplicability::MaybeApplicable);
 
         assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::SyntaxExpectedToken);
     }
@@ -410,10 +393,7 @@ mod tests {
 
         let diagnostics = cursor.finish();
 
-        let diagnostic = match diagnostics
-            .by_kind(DiagnosticKind::SyntaxUnexpectedEof)
-            .next()
-        {
+        let diagnostic = match diagnostics.by_kind(DiagnosticKind::SyntaxUnexpectedEof).next() {
             Some(diagnostic) => diagnostic,
             None => panic!("unexpected EOF diagnostic should be present"),
         };
@@ -435,10 +415,7 @@ mod tests {
             panic!("fixed EOF syntax should provide one plausible edit");
         };
 
-        assert_eq!(
-            suggestion.applicability(),
-            DiagnosticSuggestionApplicability::MaybeApplicable
-        );
+        assert_eq!(suggestion.applicability(), DiagnosticSuggestionApplicability::MaybeApplicable);
 
         assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::SyntaxUnexpectedEof);
     }
@@ -507,10 +484,7 @@ mod tests {
 
         let diagnostics = cursor.finish();
 
-        assert_eq!(
-            diagnostic_kinds(&diagnostics),
-            [DiagnosticKind::LexicalInvalidCharacter]
-        );
+        assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::LexicalInvalidCharacter]);
     }
 
     #[test]
@@ -536,30 +510,22 @@ mod tests {
     fn cursor_skip_until_consumes_until_any_recovery_token() {
         let mut cursor = cursor("main }");
 
-        let skipped = cursor.skip_until(RecoverySet::new(&[
-            SyntaxKind::SemicolonToken,
-            SyntaxKind::CloseBraceToken,
-        ]));
+        let skipped = cursor.skip_until(RecoverySet::new(&[SyntaxKind::SemicolonToken, SyntaxKind::CloseBraceToken]));
 
         assert_eq!(token_kinds(&skipped), [SyntaxKind::IdentifierToken]);
         assert_eq!(cursor.peek().kind(), SyntaxKind::CloseBraceToken);
 
         let diagnostics = cursor.finish();
 
-        assert_eq!(
-            diagnostic_kinds(&diagnostics),
-            [DiagnosticKind::SyntaxUnexpectedToken]
-        );
+        assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::SyntaxUnexpectedToken]);
     }
 
     #[test]
     fn cursor_skip_until_supports_composed_recovery_sets() {
         let mut cursor = cursor("main; tail");
 
-        let skipped = cursor.skip_until(
-            RecoverySet::new(&[SyntaxKind::CommaToken])
-                .with_additional(&[SyntaxKind::SemicolonToken]),
-        );
+        let skipped = cursor
+            .skip_until(RecoverySet::new(&[SyntaxKind::CommaToken]).with_additional(&[SyntaxKind::SemicolonToken]));
 
         assert_eq!(token_kinds(&skipped), [SyntaxKind::IdentifierToken]);
         assert_eq!(cursor.peek().kind(), SyntaxKind::SemicolonToken);
@@ -630,20 +596,15 @@ mod tests {
 
         let diagnostics = cursor.finish();
 
-        assert_eq!(
-            diagnostic_kinds(&diagnostics),
-            [DiagnosticKind::SyntaxUnexpectedToken]
-        );
+        assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::SyntaxUnexpectedToken]);
     }
 
     #[test]
     fn cursor_skip_current_until_balanced_close_brace_consumes_current_item() {
         let mut cursor = cursor("construct() {} func run() {}");
 
-        let skipped =
-            cursor.skip_current_and_until_balanced_close_brace_or_recovery(RecoverySet::new(&[
-                SyntaxKind::FuncKeyword,
-            ]));
+        let skipped = cursor
+            .skip_current_and_until_balanced_close_brace_or_recovery(RecoverySet::new(&[SyntaxKind::FuncKeyword]));
 
         assert_eq!(
             token_kinds(&skipped),
@@ -660,10 +621,7 @@ mod tests {
 
         let diagnostics = cursor.finish();
 
-        assert_eq!(
-            diagnostic_kinds(&diagnostics),
-            [DiagnosticKind::SyntaxUnexpectedToken]
-        );
+        assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::SyntaxUnexpectedToken]);
     }
 
     #[test]
@@ -691,10 +649,7 @@ mod tests {
 
         let diagnostics = cursor.finish();
 
-        assert_eq!(
-            diagnostic_kinds(&diagnostics),
-            [DiagnosticKind::SyntaxUnexpectedToken]
-        );
+        assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::SyntaxUnexpectedToken]);
 
         assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::SyntaxUnexpectedToken);
     }
@@ -709,10 +664,7 @@ mod tests {
 
         let diagnostics = cursor.finish();
 
-        assert_eq!(
-            diagnostic_kinds(&diagnostics),
-            [DiagnosticKind::LexicalInvalidCharacter]
-        );
+        assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::LexicalInvalidCharacter]);
     }
 
     #[test]
@@ -744,10 +696,7 @@ mod tests {
 
         let diagnostics = cursor.finish();
 
-        assert_eq!(
-            diagnostic_kinds(&diagnostics),
-            [DiagnosticKind::SyntaxExpectedToken]
-        );
+        assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::SyntaxExpectedToken]);
     }
 
     #[test]
@@ -795,10 +744,7 @@ mod tests {
 
         let diagnostics = cursor.finish();
 
-        assert_eq!(
-            diagnostic_kinds(&diagnostics),
-            [DiagnosticKind::LexicalInvalidCharacter]
-        );
+        assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::LexicalInvalidCharacter]);
     }
 
     #[test]
@@ -817,10 +763,7 @@ mod tests {
 
         let diagnostics = cursor.finish();
 
-        assert_eq!(
-            diagnostic_kinds(&diagnostics),
-            [DiagnosticKind::LexicalInvalidCharacter]
-        );
+        assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::LexicalInvalidCharacter]);
     }
 
     fn cursor(text: &str) -> ParserCursor {

@@ -10,21 +10,19 @@ use crate::storage::plan_storage;
 use crate::target::check_target_validity;
 use crate::type_check::check_expression_types;
 use crate::{
-    CallableSelectionRequest, CandidateSelection, CheckerOutcome, CheckerRequestContext,
-    CheckerUnitView, ConstantEvaluationInput, ControlFlowCheckResult, ExpressionTypeInput,
-    IterationSourceSelectionRequest, NestedCallableEvidence, OperationSelectionRequest,
-    PatternCheckInput, TargetValidity, TargetValidityRequest,
+    CallableSelectionRequest, CandidateSelection, CheckerOutcome, CheckerRequestContext, CheckerUnitView,
+    ConstantEvaluationInput, ControlFlowCheckResult, ExpressionTypeInput, IterationSourceSelectionRequest,
+    NestedCallableEvidence, OperationSelectionRequest, PatternCheckInput, TargetValidity, TargetValidityRequest,
 };
-use bray_bound_tree::{ExpressionCandidateSet};
+use bray_bound_tree::ExpressionCandidateSet;
 use bray_bound_tree::{
-    BodyBehaviorContributions, CheckedBodySemantics, CheckedExpressionSemantics,
-    CheckedExpressionTypes, CheckedLiteralValues, CheckedMemoryOperations, CheckedPatterns,
-    CheckedSemanticSelections, DeclaredValueTypeTemplates, SelectedCall, SelectedIterationSource,
-    SelectedOperation, StoragePlan,
+    BodyBehaviorContributions, CheckedBodySemantics, CheckedExpressionSemantics, CheckedExpressionTypes,
+    CheckedLiteralValues, CheckedMemoryOperations, CheckedPatterns, CheckedSemanticSelections,
+    DeclaredValueTypeTemplates, SelectedCall, SelectedIterationSource, SelectedOperation, StoragePlan,
 };
 use bray_symbols::{
-    CallableSignatureQuery, ConstantTermId, ConstantValueId, DeclarationDirectivesQuery,
-    GenericConstraintsQuery, GenericTypeConstraintsQuery,
+    CallableSignatureQuery, ConstantTermId, ConstantValueId, DeclarationDirectivesQuery, GenericConstraintsQuery,
+    GenericTypeConstraintsQuery,
 };
 use bray_symbols::{StructFieldTypeQuery, UnionPayloadFieldTypeQuery};
 
@@ -114,10 +112,7 @@ where
     }
 }
 
-impl<C> ExpressionTypeChecker<C> for DefaultExpressionTypeChecker where
-    C: CheckerRequestContext + ?Sized
-{
-}
+impl<C> ExpressionTypeChecker<C> for DefaultExpressionTypeChecker where C: CheckerRequestContext + ?Sized {}
 
 /// Pattern compatibility, binding typing, refutability, and match coverage checking.
 pub trait PatternChecker<C>: Sync
@@ -210,10 +205,7 @@ where
     }
 }
 
-impl<C> BodyBehaviorCollector<C> for DefaultBodyBehaviorCollector where
-    C: CheckerRequestContext + ?Sized
-{
-}
+impl<C> BodyBehaviorCollector<C> for DefaultBodyBehaviorCollector where C: CheckerRequestContext + ?Sized {}
 
 /// Correlated flow, storage, dependency, async, and behavior checking over one unit.
 pub trait BodySemanticChecker<C>: Sync
@@ -235,15 +227,7 @@ where
         storage: &StoragePlan,
         memory: &CheckedMemoryOperations,
     ) -> CheckerOutcome<CheckedBodySemantics, C::UpstreamError> {
-        check_body_semantics(
-            request,
-            prepared,
-            behavior,
-            expressions,
-            patterns,
-            storage,
-            memory,
-        )
+        check_body_semantics(request, prepared, behavior, expressions, patterns, storage, memory)
     }
 }
 
@@ -272,14 +256,8 @@ where
         candidate_sets: &[ExpressionCandidateSet],
         pattern_input: &PatternCheckInput,
         operation_input: &ExpressionTypeInput,
-    ) -> CheckerOutcome<
-        (
-            CheckedExpressionTypes,
-            CheckedSemanticSelections,
-            CheckedLiteralValues,
-        ),
-        C::UpstreamError,
-    > {
+    ) -> CheckerOutcome<(CheckedExpressionTypes, CheckedSemanticSelections, CheckedLiteralValues), C::UpstreamError>
+    {
         check_expression_semantics(
             request,
             declared_types,
@@ -393,35 +371,24 @@ where
     C: crate::TargetValidityContext + ?Sized,
 {
     /// Checks one selected target requirement at its source anchor.
-    fn check_target_validity(
-        &self,
-        context: &C,
-        request: &TargetValidityRequest,
-    ) -> CheckerOutcome<TargetValidity> {
+    fn check_target_validity(&self, context: &C, request: &TargetValidityRequest) -> CheckerOutcome<TargetValidity> {
         check_target_validity(context, request)
     }
 }
 
-impl<C> TargetValidityChecker<C> for DefaultTargetValidityChecker where
-    C: crate::TargetValidityContext + ?Sized
-{
-}
+impl<C> TargetValidityChecker<C> for DefaultTargetValidityChecker where C: crate::TargetValidityContext + ?Sized {}
 
 #[cfg(test)]
 mod tests {
-    use bray_bound_tree::{
-        BoundCallableBody, BoundNodeOrigin, BoundTreeBuilder, BoundUnitId, ControlCompletionKind,
-    };
+    use bray_bound_tree::{BoundCallableBody, BoundNodeOrigin, BoundTreeBuilder, BoundUnitId, ControlCompletionKind};
     use bray_symbols::{AnySymbolId, FunctionSymbolId, SymbolId};
 
     use super::{ControlFlowChecker, DefaultControlFlowChecker};
     use crate::test_support::{
-        TestCheckerContext, available_compiler_known_symbols, callable_entry, callable_key,
-        callable_unit, normally_completing_recovered_tree, recovered_tree,
+        TestCheckerContext, available_compiler_known_symbols, callable_entry, callable_key, callable_unit,
+        normally_completing_recovered_tree, recovered_tree,
     };
-    use crate::{
-        CheckerOutcome, CheckerUnitRoot, CheckerUnitView, DeclaredUnitContext, SemanticUnitContext,
-    };
+    use crate::{CheckerOutcome, CheckerUnitRoot, CheckerUnitView, DeclaredUnitContext, SemanticUnitContext};
 
     #[test]
     fn default_checking_recovers_from_an_error_body_without_panicking() {
@@ -450,12 +417,7 @@ mod tests {
 
         assert_eq!(result.value().unit(), unit.unit());
 
-        assert!(
-            result
-                .value()
-                .completion()
-                .contains(ControlCompletionKind::Recovered)
-        );
+        assert!(result.value().completion().contains(ControlCompletionKind::Recovered));
 
         assert!(result.value().is_recovered());
         assert!(result.diagnostics().is_empty());
@@ -566,11 +528,7 @@ mod tests {
         )
         .expect("function key must form a callable unit");
 
-        let entry = SemanticUnitContext::CallableBody(DeclaredUnitContext::new(
-            foreign_key,
-            forged,
-            forged,
-        ));
+        let entry = SemanticUnitContext::CallableBody(DeclaredUnitContext::new(foreign_key, forged, forged));
 
         CheckerUnitView::new(&unit, &entry, &context);
     }

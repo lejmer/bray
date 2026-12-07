@@ -71,10 +71,7 @@ impl Recorder {
     }
 
     fn line(&mut self, line: &str, now: Instant) {
-        let Some((name, status)) = line
-            .strip_prefix("test ")
-            .and_then(|line| line.rsplit_once(" ... "))
-        else {
+        let Some((name, status)) = line.strip_prefix("test ").and_then(|line| line.rsplit_once(" ... ")) else {
             return;
         };
 
@@ -96,12 +93,7 @@ impl Recorder {
 
     pub(super) fn complete(&self) -> bool {
         self.tests.len() == self.expected.len()
-            && self
-                .tests
-                .iter()
-                .map(|test| test.name.clone())
-                .collect::<BTreeSet<_>>()
-                == self.expected
+            && self.tests.iter().map(|test| test.name.clone()).collect::<BTreeSet<_>>() == self.expected
     }
 }
 
@@ -114,7 +106,10 @@ pub(super) fn write(directory: &Path, mut report: Report) -> Result<(), String> 
     });
 
     for test in report.tests.iter().take(20) {
-        eprintln!("+{:8.3}s completion {}::{}", test.completion_gap_seconds, test.binary, test.name);
+        eprintln!(
+            "+{:8.3}s completion {}::{}",
+            test.completion_gap_seconds, test.binary, test.name
+        );
     }
 
     let mut junit = format!(

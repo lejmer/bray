@@ -13,24 +13,8 @@ pub struct NativePlatformDateTime {
 
 impl NativePlatformDateTime {
     /// Creates one fixed-layout civil date-time record.
-    pub const fn new(
-        year: i32,
-        month: u32,
-        day: u32,
-        hour: u32,
-        minute: u32,
-        second: u32,
-        nanosecond: u32,
-    ) -> Self {
-        Self {
-            year,
-            month,
-            day,
-            hour,
-            minute,
-            second,
-            nanosecond,
-        }
+    pub const fn new(year: i32, month: u32, day: u32, hour: u32, minute: u32, second: u32, nanosecond: u32) -> Self {
+        Self { year, month, day, hour, minute, second, nanosecond }
     }
 
     /// Returns the proleptic Gregorian year.
@@ -166,8 +150,8 @@ impl NativePlatformTemporalValue {
 #[cfg(test)]
 mod tests {
     use super::{
-        NativePlatformDateTime, NativePlatformTemporalObservation,
-        NativePlatformTemporalResolution, NativePlatformTemporalValue,
+        NativePlatformDateTime, NativePlatformTemporalObservation, NativePlatformTemporalResolution,
+        NativePlatformTemporalValue,
     };
 
     #[test]

@@ -1,5 +1,5 @@
-use bray_diagnostics::{DiagnosticKind};
-use crate::test_support::{compilation};
+use crate::test_support::compilation;
+use bray_diagnostics::DiagnosticKind;
 
 #[test]
 fn publishing_a_static_address_only_exposes_that_static() {
@@ -318,15 +318,11 @@ fn input_postconditions_expire_only_their_address_access() {
                 true,
             ),
             (
-                format!(
-                    "let returned = {{ let payload: u32 = 0; yield {call}; }}; observe(receipt.pointer);"
-                ),
+                format!("let returned = {{ let payload: u32 = 0; yield {call}; }}; observe(receipt.pointer);"),
                 false,
             ),
             (
-                format!(
-                    "let returned = {{ let payload: u32 = 0; yield {call}; }}; observe_marker(&receipt);"
-                ),
+                format!("let returned = {{ let payload: u32 = 0; yield {call}; }}; observe_marker(&receipt);"),
                 true,
             ),
         ] {

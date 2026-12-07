@@ -35,18 +35,12 @@ impl DiagnosticArg {
 
     /// Creates an exact terminal emission failure category.
     pub const fn emission_failure(failure: crate::DiagnosticEmissionFailure) -> Self {
-        Self::new(
-            DiagnosticArgName::EmissionFailure,
-            DiagnosticArgValue::EmissionFailure(failure),
-        )
+        Self::new(DiagnosticArgName::EmissionFailure, DiagnosticArgValue::EmissionFailure(failure))
     }
 
     /// Creates the product category found while planning emission.
     pub const fn actual_product_kind(kind: DiagnosticProductKind) -> Self {
-        Self::new(
-            DiagnosticArgName::ActualProductKind,
-            DiagnosticArgValue::ProductKind(kind),
-        )
+        Self::new(DiagnosticArgName::ActualProductKind, DiagnosticArgValue::ProductKind(kind))
     }
 }
 
@@ -67,14 +61,8 @@ pub struct DiagnosticNativeProductFailureDetail {
 
 impl DiagnosticNativeProductFailureDetail {
     /// Creates one exact failure detail from its stable leaf reason and typed context.
-    pub fn new(
-        reason: &'static str,
-        context: impl Into<Box<[crate::DiagnosticFailureField]>>,
-    ) -> Self {
-        Self {
-            reason,
-            context: context.into(),
-        }
+    pub fn new(reason: &'static str, context: impl Into<Box<[crate::DiagnosticFailureField]>>) -> Self {
+        Self { reason, context: context.into() }
     }
 
     /// Returns the stable leaf reason.
@@ -206,9 +194,7 @@ impl DiagnosticNativeProductFailureKind {
             Self::CodegenBackendResourceExhausted => "codegen_backend_resource_exhausted",
             Self::CodegenBackendResourceLimit(detail) => detail.reason(),
             Self::CodegenBackendUnavailable => "codegen_backend_unavailable",
-            Self::CodegenUnsupportedType(detail) | Self::CodegenLayoutOverflow(detail) => {
-                detail.reason()
-            }
+            Self::CodegenUnsupportedType(detail) | Self::CodegenLayoutOverflow(detail) => detail.reason(),
             Self::CodegenExactIntegerCapacity { .. } => "codegen_exact_integer_capacity",
             Self::CodegenMirCapacityExceeded => "codegen_mir_capacity_exceeded",
             Self::CodegenInvalidAbiMapping(Some(detail)) => detail.reason(),

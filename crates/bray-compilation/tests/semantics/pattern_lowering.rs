@@ -19,7 +19,10 @@ fn observed_call_result_patterns_evaluate_their_subject_once() {
             let body = body.replace("make()", subject);
 
             let (module, requirement) = if subject.contains("trusted") {
-                ("trusted module app; trusted predicate available();", "requires(trusted available())")
+                (
+                    "trusted module app; trusted predicate available();",
+                    "requires(trusted available())",
+                )
             } else {
                 ("module app;", "")
             };
@@ -43,10 +46,7 @@ fn observed_call_result_patterns_evaluate_their_subject_once() {
                 .filter(|operation| matches!(operation.kind(), bray_ir::MirOperationKind::Call(_)))
                 .count();
 
-            assert_eq!(
-                calls, 1,
-                "the subject must be evaluated only before entering the arm: {mir:?}"
-            );
+            assert_eq!(calls, 1, "the subject must be evaluated only before entering the arm: {mir:?}");
         }
     }
 }
@@ -57,10 +57,7 @@ fn singleton_member_moves_preserve_containing_lifecycle_obligations() {
         ("", false),
         ("destruct() {}", true),
         ("finalize() {}", true),
-        (
-            "consume enter() -> bool { return true; } exit(pos lease: bool) {}",
-            false,
-        ),
+        ("consume enter() -> bool { return true; } exit(pos lease: bool) {}", false),
     ] {
         for (declaration, body) in [
             (
@@ -88,11 +85,7 @@ fn singleton_member_moves_preserve_containing_lifecycle_obligations() {
                 .expect("fixture callable must complete storage-flow analysis");
 
             if !whole_value_cleanup {
-                assert!(
-                    !flow.diagnostics().has_errors(),
-                    "{source}: {:?}",
-                    flow.diagnostics()
-                );
+                assert!(!flow.diagnostics().has_errors(), "{source}: {:?}", flow.diagnostics());
             } else {
                 assert_goal_state_diagnostic_kind(
                     flow.diagnostics(),
@@ -120,10 +113,7 @@ fn singleton_member_moves_preserve_containing_lifecycle_obligations() {
 
             if !whole_value_cleanup {
                 assert!(
-                    flow.value()
-                        .exits()
-                        .iter()
-                        .all(|exit| !exit.initialization().is_live(root)),
+                    flow.value().exits().iter().all(|exit| !exit.initialization().is_live(root)),
                     "{source}"
                 );
             } else {
@@ -153,11 +143,19 @@ fn singleton_member_moves_preserve_containing_lifecycle_obligations() {
                     DiagnosticKind::CheckingIncompleteLifecycleStorage,
                 );
 
-                assert!(flow.value().exits().iter().flat_map(|exit| exit.cleanup_recoveries()).any(|decision|
-                        decision.identity() == root && decision.disposition() ==
-                            bray_bound_tree::AsyncStorageExitDisposition::Recovered(
-                                bray_bound_tree::AsyncStorageExitRecoveryCause::UnavailablePartialCleanup)),
-                        "{source}: {:?}", flow.value().exits());
+                assert!(
+                    flow.value()
+                        .exits()
+                        .iter()
+                        .flat_map(|exit| exit.cleanup_recoveries())
+                        .any(|decision| decision.identity() == root
+                            && decision.disposition()
+                                == bray_bound_tree::AsyncStorageExitDisposition::Recovered(
+                                    bray_bound_tree::AsyncStorageExitRecoveryCause::UnavailablePartialCleanup
+                                )),
+                    "{source}: {:?}",
+                    flow.value().exits()
+                );
             }
         }
     }
@@ -189,18 +187,12 @@ fn cleanup_mutation_does_not_fold_branches_using_old_contents() {
         .value()
         .operations()
         .iter()
-        .filter(|operation| {
-            operation.purpose() == bray_bound_tree::StorageAccessPurpose::Assignment
-        })
+        .filter(|operation| operation.purpose() == bray_bound_tree::StorageAccessPurpose::Assignment)
         .collect::<Vec<_>>();
 
     assert_eq!(writes.len(), 1);
 
-    assert_eq!(
-        writes[0].status(),
-        bray_bound_tree::StorageOperationStatus::Valid,
-        "{flow:?}"
-    );
+    assert_eq!(writes[0].status(), bray_bound_tree::StorageOperationStatus::Valid, "{flow:?}");
 
     assert!(
         compilation.check_diagnostics().is_empty(),
@@ -249,10 +241,7 @@ fn literal_string_cleanup_publishes_its_proven_empty_effect() {
         }
     }
 
-    assert!(
-        checked > 0,
-        "literal cleanup must publish a selected transition"
-    );
+    assert!(checked > 0, "literal cleanup must publish a selected transition");
 
     assert!(
         compilation.check_diagnostics().is_empty(),
@@ -356,10 +345,7 @@ fn replacement_cleanup_retains_the_previous_nullable_presence() {
 
         assert_eq!(decisions.len(), 1);
 
-        assert_eq!(
-            decisions[0].definitely_absent().is_empty(),
-            initializer != "none"
-        );
+        assert_eq!(decisions[0].definitely_absent().is_empty(), initializer != "none");
 
         assert!(
             compilation.check_diagnostics().is_empty(),
@@ -534,8 +520,7 @@ fn compound_assignment_retains_its_async_replacement_cleanup() {
         flow.value()
             .suspensions()
             .iter()
-            .any(|snapshot| snapshot.occurrence()
-                == bray_bound_tree::BoundExecutionSite::Cleanup(replacement.into()))
+            .any(|snapshot| snapshot.occurrence() == bray_bound_tree::BoundExecutionSite::Cleanup(replacement.into()))
     );
 
     assert!(

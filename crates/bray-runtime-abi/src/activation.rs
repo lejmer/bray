@@ -1,8 +1,7 @@
 use crate::{
     NativeCleanupStorageShape, NativeFrameActionCallback, NativeFrameCancellationCallback,
-    NativeFrameCompletionMoveCallback, NativeFrameExit, NativeFrameProgress,
-    NativeFrameResolveCallback, NativeFrameResumeCallback, NativeFrameState,
-    NativeFrameStateCallback, NativeReportRecords,
+    NativeFrameCompletionMoveCallback, NativeFrameExit, NativeFrameProgress, NativeFrameResolveCallback,
+    NativeFrameResumeCallback, NativeFrameState, NativeFrameStateCallback, NativeReportRecords,
 };
 
 /// Immutable concrete frame description retained by its generated or native provider.
@@ -137,8 +136,7 @@ pub struct NativeActivationInvocation<'a> {
 #[cfg(all(test, target_pointer_width = "64"))]
 mod tests {
     use super::{
-        NativeActivationDescriptor, NativeActivationExecution, NativeActivationInvocation,
-        NativeActivationOperation,
+        NativeActivationDescriptor, NativeActivationExecution, NativeActivationInvocation, NativeActivationOperation,
     };
 
     #[test]

@@ -36,10 +36,7 @@ const PANIC_REPORT_FIELDS: [AbiField; NATIVE_PANIC_REPORT_FIELDS.len()] = {
 const PANIC_REPORT: AbiField = AbiField::Struct(&PANIC_REPORT_FIELDS);
 const RUN_OUTCOME: AbiField = AbiField::Struct(&[U32, USIZE, PANIC_REPORT]);
 const FRAME_PROGRESS: AbiField = AbiField::Struct(&[U32, U32, USIZE, PANIC_REPORT]);
-const PRODUCT_IDENTITY_FIELDS: &[AbiField] = &[AbiField::Array {
-    element: RepresentationRole::ScalarU8,
-    length: 32,
-}];
+const PRODUCT_IDENTITY_FIELDS: &[AbiField] = &[AbiField::Array { element: RepresentationRole::ScalarU8, length: 32 }];
 const PRODUCT_OBSERVATION_FIELDS: &[AbiField] = &[
     U32,
     U32,
@@ -136,14 +133,8 @@ pub(super) fn checked_runtime_source_signature(
 
     let mut diagnostics = DiagnosticBag::new();
 
-    let matches = runtime_source_signature_matches(
-        compilation,
-        role,
-        &signature,
-        cancellation,
-        &mut diagnostics,
-    )?
-    .unwrap_or(signature == expected);
+    let matches = runtime_source_signature_matches(compilation, role, &signature, cancellation, &mut diagnostics)?
+        .unwrap_or(signature == expected);
 
     if diagnostics.has_errors() {
         return Err(CodegenPreparationError::Diagnostics(diagnostics));
@@ -199,11 +190,7 @@ pub(super) fn runtime_source_contract_matches(
 
     let declared = compilation.execution_declaration(body.source().syntax())?;
 
-    let conditions = compilation.predicate_condition_inputs(
-        body,
-        declared.value().requirements(),
-        cancellation,
-    )?;
+    let conditions = compilation.predicate_condition_inputs(body, declared.value().requirements(), cancellation)?;
 
     if declared.diagnostics().has_errors() || conditions.diagnostics().has_errors() {
         return Ok(false);
@@ -237,9 +224,10 @@ pub(super) fn runtime_source_contract_matches(
         }
     }
 
-    let mut authority = conditions.value().iter().filter(|(_, domain, _)| {
-        expected_execution.is_none() || *domain != bray_symbols::PredicateDomain::Execution
-    });
+    let mut authority = conditions
+        .value()
+        .iter()
+        .filter(|(_, domain, _)| expected_execution.is_none() || *domain != bray_symbols::PredicateDomain::Execution);
 
     let Some((condition, bray_symbols::PredicateDomain::Trusted, _)) = authority.next() else {
         return Ok(false);
@@ -273,17 +261,13 @@ pub(super) fn runtime_source_contract_matches(
         return Ok(false);
     }
 
-    let definition = compilation.predicate_definition(
-        bray_symbols::PredicateDefinitionSymbolId::Predicate(*predicate),
-    )?;
+    let definition =
+        compilation.predicate_definition(bray_symbols::PredicateDefinitionSymbolId::Predicate(*predicate))?;
 
     // The explicit runtime binding establishes this entry's opaque authority.
     // Source spelling and visibility cannot select a role or prove the condition.
     Ok(!definition.diagnostics().has_errors()
-        && matches!(
-            definition.value(),
-            bray_symbols::PredicateDefinitionState::OpaqueTrusted
-        ))
+        && matches!(definition.value(), bray_symbols::PredicateDefinitionState::OpaqueTrusted))
 }
 
 pub(super) fn runtime_source_signature_matches(
@@ -307,56 +291,32 @@ pub(super) fn runtime_source_signature_matches(
     }
 
     for (parameter, expected) in signature.parameters().iter().zip(parameters) {
-        let CodegenParameterMapping::Direct {
-            ty,
-            coercion: None,
-            extension: None,
-            attributes,
-        } = parameter
-        else {
+        let CodegenParameterMapping::Direct { ty, coercion: None, extension: None, attributes } = parameter else {
             return Ok(Some(false));
         };
 
-        if !attributes.is_empty()
-            || !abi_type_matches(compilation, *ty, expected, cancellation, diagnostics)?
-        {
+        if !attributes.is_empty() || !abi_type_matches(compilation, *ty, expected, cancellation, diagnostics)? {
             return Ok(Some(false));
         }
     }
 
     let Some(expected_result) = &result else {
-        return Ok(Some(matches!(
-            signature.result(),
-            CodegenResultMapping::Void
-        )));
+        return Ok(Some(matches!(signature.result(), CodegenResultMapping::Void)));
     };
 
-    let CodegenResultMapping::Direct {
-        ty,
-        coercion: None,
-        extension: None,
-        attributes,
-    } = signature.result()
-    else {
+    let CodegenResultMapping::Direct { ty, coercion: None, extension: None, attributes } = signature.result() else {
         return Ok(Some(false));
     };
 
     Ok(Some(
-        attributes.is_empty()
-            && abi_type_matches(compilation, *ty, expected_result, cancellation, diagnostics)?,
+        attributes.is_empty() && abi_type_matches(compilation, *ty, expected_result, cancellation, diagnostics)?,
     ))
 }
 
-pub(super) fn runtime_role_abi(
-    compilation: &Compilation,
-    role: RuntimeAbiRole,
-    declared: CallableAbi,
-) -> CallableAbi {
+pub(super) fn runtime_role_abi(compilation: &Compilation, role: RuntimeAbiRole, declared: CallableAbi) -> CallableAbi {
     if matches!(
         role,
-        RuntimeAbiRole::ThreadStorageExit
-            | RuntimeAbiRole::ContextStorageExit
-            | RuntimeAbiRole::WorkerWordEntry
+        RuntimeAbiRole::ThreadStorageExit | RuntimeAbiRole::ContextStorageExit | RuntimeAbiRole::WorkerWordEntry
     ) && compilation
         .selected_target()
         .target()
@@ -418,10 +378,8 @@ mod tests {
             "#,
         ];
 
-        let compilation = crate::test_support::compilation_with_sources_and_worker_budget(
-            &sources,
-            crate::WorkerBudget::serial(),
-        );
+        let compilation =
+            crate::test_support::compilation_with_sources_and_worker_budget(&sources, crate::WorkerBudget::serial());
 
         // The fixture omits host contributions that consume some of the shared module imports.
         assert!(
@@ -439,20 +397,11 @@ mod tests {
             (RuntimeAbiRole::SynchronousRootExecution, "root"),
             (RuntimeAbiRole::ForeignCallbackExecution, "foreign"),
             (RuntimeAbiRole::EntryContinuation, "invoke"),
-            (
-                RuntimeAbiRole::ThreadAttachmentMarkMain,
-                "thread_attachment_mark_main",
-            ),
+            (RuntimeAbiRole::ThreadAttachmentMarkMain, "thread_attachment_mark_main"),
             (RuntimeAbiRole::ThreadStorageExit, "thread_storage_exit"),
             (RuntimeAbiRole::ContextStorageExit, "context_storage_exit"),
-            (
-                RuntimeAbiRole::ThreadAttachmentLeave,
-                "thread_attachment_leave",
-            ),
-            (
-                RuntimeAbiRole::ThreadAttachmentEnter,
-                "thread_attachment_enter",
-            ),
+            (RuntimeAbiRole::ThreadAttachmentLeave, "thread_attachment_leave"),
+            (RuntimeAbiRole::ThreadAttachmentEnter, "thread_attachment_enter"),
         ] {
             for (module, requirement, expected) in [
                 (
@@ -503,14 +452,8 @@ mod tests {
 
             for (declaration, requirement) in [
                 ("predicate available() = true;", "available()"),
-                (
-                    "trusted predicate available<T>();",
-                    "trusted available<u32>()",
-                ),
-                (
-                    "trusted predicate available(value: u32);",
-                    "trusted available(value = 0)",
-                ),
+                ("trusted predicate available<T>();", "trusted available<u32>()"),
+                ("trusted predicate available(value: u32);", "trusted available(value = 0)"),
             ] {
                 let compilation = compilation(&format!(
                     r#"
@@ -541,11 +484,10 @@ mod tests {
             }
 
             for target in bray_target::NativeTarget::ALL {
-                let compilation =
-                    crate::compilation::trusted_contracts::production_host_compilation_for_target(
-                        "module app;",
-                        crate::SelectedTarget::for_native(target),
-                    );
+                let compilation = crate::compilation::trusted_contracts::production_host_compilation_for_target(
+                    "module app;",
+                    crate::SelectedTarget::for_native(target),
+                );
 
                 // Several bootstrap modules reuse short names. The role names its own declaration.
                 let declaration = role.source_declaration().expect("bootstrap role names its declaration");
@@ -579,11 +521,10 @@ mod tests {
     #[ignore = "tier:exhaustive"]
     fn report_transfer_consumes_the_production_value_and_reporting_consumes_a_slot() {
         for target in bray_target::NativeTarget::ALL {
-            let compilation =
-                crate::compilation::trusted_contracts::production_host_compilation_for_target(
-                    "module app;",
-                    crate::SelectedTarget::for_native(target),
-                );
+            let compilation = crate::compilation::trusted_contracts::production_host_compilation_for_target(
+                "module app;",
+                crate::SelectedTarget::for_native(target),
+            );
 
             let symbols = compilation
                 .symbol_graph()
@@ -741,11 +682,7 @@ mod tests {
             for (parameter, result, expected) in [
                 (pointer, CodegenResultMapping::Void, true),
                 (usize, CodegenResultMapping::Void, false),
-                (
-                    pointer,
-                    CodegenResultMapping::direct(usize, None, []),
-                    false,
-                ),
+                (pointer, CodegenResultMapping::direct(usize, None, []), false),
             ] {
                 let signature = CodegenCallableSignature::new(
                     std::iter::once(CodegenParameterMapping::direct(parameter, None, [])).chain(
@@ -782,11 +719,10 @@ mod tests {
     #[ignore = "tier:exhaustive"]
     fn production_bootstrap_operations_and_layouts_cover_every_target() {
         for target in bray_target::NativeTarget::ALL {
-            let compilation =
-                crate::compilation::trusted_contracts::production_host_compilation_for_target(
-                    "module app;",
-                    crate::SelectedTarget::for_native(target),
-                );
+            let compilation = crate::compilation::trusted_contracts::production_host_compilation_for_target(
+                "module app;",
+                crate::SelectedTarget::for_native(target),
+            );
 
             for name in [
                 "initialize_host",
@@ -825,16 +761,10 @@ mod tests {
                 "root_references",
             ] {
                 let checked = compilation
-                    .lowered_unit(crate::test_support::source_function_body_key(
-                        &compilation,
-                        name,
-                    ))
+                    .lowered_unit(crate::test_support::source_function_body_key(&compilation, name))
                     .expect("fixture callable must lower successfully");
 
-                assert!(
-                    !checked.diagnostics().has_errors(),
-                    "{target:?}, {name}: {checked:#?}"
-                );
+                assert!(!checked.diagnostics().has_errors(), "{target:?}, {name}: {checked:#?}");
             }
 
             let values = compilation
@@ -847,9 +777,9 @@ mod tests {
 
             // The numeric runtime declares its own `Product`. Host layouts live elsewhere.
             let host_structure = |symbol: bray_symbols::AnySymbolId| {
-                symbols.containing_module(symbol).is_some_and(|module| {
-                    !module.path().segments().any(|segment| segment == "numeric")
-                })
+                symbols
+                    .containing_module(symbol)
+                    .is_some_and(|module| !module.path().segments().any(|segment| segment == "numeric"))
             };
 
             let types = symbols
@@ -881,9 +811,7 @@ mod tests {
                         values,
                         bray_symbols::NamedTypeSymbolId::Struct(symbol.id()),
                     )
-                    .expect(
-                        "fixture `crate::compilation::substitution::named_type` call must succeed",
-                    )
+                    .expect("fixture `crate::compilation::substitution::named_type` call must succeed")
                 })
                 .collect::<std::collections::BTreeSet<_>>();
 
@@ -1024,10 +952,8 @@ mod tests {
 
         let function = crate::test_support::source_function(&compilation, "callback");
 
-        let substitution =
-            crate::compilation::substitution::empty_substitution(values, function.into()).expect(
-                "fixture `crate::compilation::substitution::empty_substitution` call must succeed",
-            );
+        let substitution = crate::compilation::substitution::empty_substitution(values, function.into())
+            .expect("fixture `crate::compilation::substitution::empty_substitution` call must succeed");
 
         let callable = bray_symbols::CallableInstanceData::new(
             bray_symbols::CallableDefinitionId::try_new(function.into())
@@ -1037,9 +963,7 @@ mod tests {
 
         let cancellation = CancellationToken::new();
 
-        let context = compilation
-            .checker_context(&cancellation)
-            .expect("constant signature context");
+        let context = compilation.checker_context(&cancellation).expect("constant signature context");
 
         let signature = compilation
             .constant_callable_signature(callable, &context, &cancellation)
@@ -1108,9 +1032,7 @@ mod tests {
                     &CancellationToken::new(),
                     &mut bray_diagnostics::DiagnosticBag::new()
                 )
-                .expect(
-                    "fixture `crate::compilation::foreign::abi_type_matches` call must succeed"
-                ),
+                .expect("fixture `crate::compilation::foreign::abi_type_matches` call must succeed"),
                 parameter == data
             );
         }

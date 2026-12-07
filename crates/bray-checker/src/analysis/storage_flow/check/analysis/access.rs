@@ -1,7 +1,7 @@
 use bray_bound_tree::{
-    AnyBoundNodeId, BorrowCapabilityId, Refinement, StorageAccessId, StorageAccessPlan,
-    StorageAccessPurpose, StorageAccessRoot, StorageIdentity, StorageIdentityId,
-    StorageOperationStatus, StorageProjection, StorageRelationship,
+    AnyBoundNodeId, BorrowCapabilityId, Refinement, StorageAccessId, StorageAccessPlan, StorageAccessPurpose,
+    StorageAccessRoot, StorageIdentity, StorageIdentityId, StorageOperationStatus, StorageProjection,
+    StorageRelationship,
 };
 use bray_symbols::BorrowKind;
 
@@ -40,7 +40,9 @@ pub(super) fn overlapping_borrow_conflict<'target>(
             continue;
         }
 
-        let reached = targets.clone().map(|(targets, located)| state.memory.borrow_relationship(active, targets, located));
+        let reached = targets
+            .clone()
+            .map(|(targets, located)| state.memory.borrow_relationship(active, targets, located));
 
         let overlaps = match reached {
             Some(StorageRelationship::Disjoint) => false,
@@ -75,13 +77,25 @@ where
             return None;
         }
 
-        let source = self.storage.access(capability.access()).expect("checked loan has a source").reached_type();
-        let output = self.storage.access(plan.access()).expect("checked loan has its produced type").reached_type();
+        let source = self
+            .storage
+            .access(capability.access())
+            .expect("checked loan has a source")
+            .reached_type();
+
+        let output = self
+            .storage
+            .access(plan.access())
+            .expect("checked loan has its produced type")
+            .reached_type();
+
         let values = self.request.semantic_values();
 
         let referent = match (values.type_data(source), values.type_data(output)) {
-            (bray_symbols::TypeData::Borrow { target: source, .. }, bray_symbols::TypeData::Borrow { target: output, .. })
-                if source == output => Some(*source),
+            (
+                bray_symbols::TypeData::Borrow { target: source, .. },
+                bray_symbols::TypeData::Borrow { target: output, .. },
+            ) if source == output => Some(*source),
             _ => None,
         };
 
@@ -97,7 +111,10 @@ where
             // A descriptor produced at the same site can still carry that site's
             // previous capability. Its existing parent can authorize a fresh loan.
             if access.loan == Some(loan) {
-                access.loan = state.memory.borrow_ancestors(loan).and_then(|ancestors| ancestors.first().copied());
+                access.loan = state
+                    .memory
+                    .borrow_ancestors(loan)
+                    .and_then(|ancestors| ancestors.first().copied());
             }
 
             *reached = Some(access);
@@ -115,9 +132,9 @@ where
     ) -> Option<BorrowConflict> {
         let requested = match purpose {
             StorageAccessPurpose::Borrow(kind) => Some(kind),
-            StorageAccessPurpose::Write
-            | StorageAccessPurpose::Move
-            | StorageAccessPurpose::Assignment => Some(BorrowKind::Mutable),
+            StorageAccessPurpose::Write | StorageAccessPurpose::Move | StorageAccessPurpose::Assignment => {
+                Some(BorrowKind::Mutable)
+            }
             StorageAccessPurpose::Read
             | StorageAccessPurpose::Initialize
             | StorageAccessPurpose::Copy
@@ -132,17 +149,10 @@ where
 
         let access = self.operation_access(plan, purpose);
 
-        if requested == BorrowKind::Mutable
-            && self.storage.projected_borrow_kind(access) == Some(BorrowKind::Shared)
-        {
-            let origin = self
-                .storage
-                .access(access)
-                .and_then(|access| access.root().borrow_capability());
+        if requested == BorrowKind::Mutable && self.storage.projected_borrow_kind(access) == Some(BorrowKind::Shared) {
+            let origin = self.storage.access(access).and_then(|access| access.root().borrow_capability());
 
-            return Some(origin.map_or(BorrowConflict::Unlocated, |borrow| {
-                BorrowConflict::Borrows(vec![borrow])
-            }));
+            return Some(origin.map_or(BorrowConflict::Unlocated, |borrow| BorrowConflict::Borrows(vec![borrow])));
         }
 
         let created_borrow = self.storage.borrow_for_plan(plan);
@@ -155,17 +165,16 @@ where
         let inactive_authorizing_borrows = authorizing_borrows
             .iter()
             .copied()
-            .filter(|borrow| {
-                Some(*borrow) != created_borrow && !state.active_borrows.contains(borrow)
-            })
+            .filter(|borrow| Some(*borrow) != created_borrow && !state.active_borrows.contains(borrow))
             .collect::<Vec<_>>();
 
         if !inactive_authorizing_borrows.is_empty() {
-
             return Some(BorrowConflict::Borrows(inactive_authorizing_borrows));
         }
 
-        let targets = reached.map(|access| &access.address).filter(|address| !address.is_unknown() && !address.is_displaced())
+        let targets = reached
+            .map(|access| &access.address)
+            .filter(|address| !address.is_unknown() && !address.is_displaced())
             .map(|address| (address.targets.iter(), address.has_values()));
 
         overlapping_borrow_conflict(self.storage, state, access, targets, requested, &authorizing_borrows)
@@ -186,13 +195,23 @@ where
         };
 
         let planned = self.storage.access(authority)?.root().borrow_capability();
-        let actual = reached.and_then(|access| access.loan).filter(|loan| loan.unit() == self.storage.unit());
+
+        let actual = reached
+            .and_then(|access| access.loan)
+            .filter(|loan| loan.unit() == self.storage.unit());
+
         let created_borrow = self.storage.borrow_for_plan(plan);
 
         Some(match (planned, actual) {
-            (Some(planned), Some(actual)) if created_borrow != Some(planned)
-                && state.memory.borrow_ancestors(planned).is_some_and(|ancestors| ancestors.contains(&actual)) =>
-                Some(planned),
+            (Some(planned), Some(actual))
+                if created_borrow != Some(planned)
+                    && state
+                        .memory
+                        .borrow_ancestors(planned)
+                        .is_some_and(|ancestors| ancestors.contains(&actual)) =>
+            {
+                Some(planned)
+            }
             (_, Some(actual)) => Some(actual),
             (planned, None) => planned,
         })
@@ -216,8 +235,7 @@ where
 
         match storage_access.root() {
             StorageAccessRoot::Recovery(_) => false,
-            StorageAccessRoot::Storage(storage)
-            | StorageAccessRoot::OwnedIndirection { storage, .. } => {
+            StorageAccessRoot::Storage(storage) | StorageAccessRoot::OwnedIndirection { storage, .. } => {
                 self.storage.projected_borrow_kind(access) == Some(BorrowKind::Mutable)
                     || self.owned_storage_is_mutable(storage)
             }
@@ -225,16 +243,11 @@ where
         }
     }
 
-    pub(super) fn operation_access(
-        &self,
-        plan: StorageAccessPlan,
-        purpose: StorageAccessPurpose,
-    ) -> StorageAccessId {
+    pub(super) fn operation_access(&self, plan: StorageAccessPlan, purpose: StorageAccessPurpose) -> StorageAccessId {
         match purpose {
-            StorageAccessPurpose::Borrow(_) => self
-                .input
-                .borrowed_access(plan, self.storage)
-                .unwrap_or_else(|| plan.access()),
+            StorageAccessPurpose::Borrow(_) => {
+                self.input.borrowed_access(plan, self.storage).unwrap_or_else(|| plan.access())
+            }
             StorageAccessPurpose::Read
             | StorageAccessPurpose::Write
             | StorageAccessPurpose::Initialize
@@ -256,9 +269,7 @@ where
     ) -> Option<BorrowCapabilityId> {
         let access = self.storage.access(access)?;
 
-        if !access.projections().is_empty()
-            || !self.type_is_borrow(access.reached_type())
-        {
+        if !access.projections().is_empty() || !self.type_is_borrow(access.reached_type()) {
             return None;
         }
 
@@ -275,9 +286,7 @@ where
         self.storage
             .root_identity(access)
             .and_then(|root| self.storage.identity(root))
-            .is_some_and(|identity| {
-                identity.borrows_input_storage(self.request.unit().key().kind())
-            })
+            .is_some_and(|identity| identity.borrows_input_storage(self.request.unit().key().kind()))
             || record.root().borrow_capability().is_some()
             || self.storage.projected_borrow_kind(access).is_some()
     }
@@ -300,18 +309,11 @@ where
         };
 
         for (depth, projection) in projections.iter().enumerate() {
-            if !projection_is_available(
-                self.storage,
-                access,
-                *projection,
-                depth,
-                refinements.clone(),
-            ) && !self.borrow_establishes_projection(state, access, depth)
+            if !projection_is_available(self.storage, access, *projection, depth, refinements.clone())
+                && !self.borrow_establishes_projection(state, access, depth)
             {
                 return Some(match projection {
-                    StorageProjection::ActiveUnionPayloadField { .. } => {
-                        StorageOperationStatus::InactiveUnionPayload
-                    }
+                    StorageProjection::ActiveUnionPayloadField { .. } => StorageOperationStatus::InactiveUnionPayload,
                     _ => StorageOperationStatus::InactiveProjection,
                 });
             }
@@ -320,12 +322,7 @@ where
         None
     }
 
-    fn borrow_establishes_projection(
-        &self,
-        state: &StorageFlowState,
-        access: StorageAccessId,
-        depth: usize,
-    ) -> bool {
+    fn borrow_establishes_projection(&self, state: &StorageFlowState, access: StorageAccessId, depth: usize) -> bool {
         self.borrow_chain(access).is_some_and(|chain| {
             chain.into_iter().any(|borrow| {
                 if !state.definitely_active_borrows.contains(&borrow) {
@@ -377,9 +374,7 @@ where
                 | StorageIdentity::CompilerCreated(_),
             ) => true,
             Some(
-                StorageIdentity::Parameter(_)
-                | StorageIdentity::Receiver(_)
-                | StorageIdentity::AnonymousParameter(_),
+                StorageIdentity::Parameter(_) | StorageIdentity::Receiver(_) | StorageIdentity::AnonymousParameter(_),
             ) => self.input.storage_is_mutable(storage),
             Some(
                 StorageIdentity::Static(_)

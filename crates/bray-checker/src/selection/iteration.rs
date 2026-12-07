@@ -1,13 +1,11 @@
 use bray_bound_tree::SelectedIterationSource;
 
 use super::{
-    CandidateSelection, IterationSourceSelectionRequest, SelectionCandidateSignature,
-    SelectionFailure, SelectionFailureCandidate,
+    CandidateSelection, IterationSourceSelectionRequest, SelectionCandidateSignature, SelectionFailure,
+    SelectionFailureCandidate,
 };
 
-pub(super) fn select(
-    input: &IterationSourceSelectionRequest,
-) -> CandidateSelection<SelectedIterationSource> {
+pub(super) fn select(input: &IterationSourceSelectionRequest) -> CandidateSelection<SelectedIterationSource> {
     if input.candidates().iter().any(|candidate| {
         let selection = candidate.selection();
 
@@ -15,9 +13,7 @@ pub(super) fn select(
             || selection.source() != input.source()
             || selection.mode() != input.mode()
     }) {
-        panic!(
-            "Semantic-selection inputs do not describe the requested bound unit or operation category. in select"
-        );
+        panic!("Semantic-selection inputs do not describe the requested bound unit or operation category. in select");
     }
 
     match input.candidates() {
@@ -46,26 +42,18 @@ pub(super) fn select(
 #[cfg(test)]
 mod tests {
     use bray_bound_tree::{
-        BoundExpressionId, BoundIterationSource, BoundUnitId, IterationSourceMode,
-        SelectedIterationProtocolOperation, SelectedIterationSource, SelectedIterationTypes,
+        BoundExpressionId, BoundIterationSource, BoundUnitId, IterationSourceMode, SelectedIterationProtocolOperation,
+        SelectedIterationSource, SelectedIterationTypes,
     };
     use bray_declarations::DeclarationId;
-    use bray_symbols::testing::{
-        implementation_instance, implementation_requirement, source_function_key,
-    };
+    use bray_symbols::testing::{implementation_instance, implementation_requirement, source_function_key};
     use bray_symbols::{
-        SemanticValueStore, SymbolId, SymbolKey, SymbolKind, TraitCallableMemberSymbolId,
-        TraitSymbolId, TypeData,
+        SemanticValueStore, SymbolId, SymbolKey, SymbolKind, TraitCallableMemberSymbolId, TraitSymbolId, TypeData,
     };
 
     use super::select;
-    use crate::test_support::{
-        callable_instance, expression_unit, literal_expression, push_expression,
-    };
-    use crate::{
-        CandidateSelection, IterationSourceCandidate, IterationSourceSelectionRequest,
-        SelectionFailure,
-    };
+    use crate::test_support::{callable_instance, expression_unit, literal_expression, push_expression};
+    use crate::{CandidateSelection, IterationSourceCandidate, IterationSourceSelectionRequest, SelectionFailure};
 
     #[test]
     fn iteration_selection_is_unavailable_unique_or_stably_ambiguous() {
@@ -73,42 +61,22 @@ mod tests {
 
         let values = semantic_values();
 
-        let unavailable = IterationSourceSelectionRequest::new(
-            expression,
-            source,
-            IterationSourceMode::Shared,
-            [],
-        );
+        let unavailable = IterationSourceSelectionRequest::new(expression, source, IterationSourceMode::Shared, []);
 
-        assert_eq!(
-            select(&unavailable),
-            CandidateSelection::Failed(SelectionFailure::Unavailable)
-        );
+        assert_eq!(select(&unavailable), CandidateSelection::Failed(SelectionFailure::Unavailable));
 
         let first = candidate(&values, expression, source, 1);
         let second = candidate(&values, expression, source, 2);
 
-        let unique = IterationSourceSelectionRequest::new(
-            expression,
-            source,
-            IterationSourceMode::Shared,
-            [first.clone()],
-        );
+        let unique =
+            IterationSourceSelectionRequest::new(expression, source, IterationSourceMode::Shared, [first.clone()]);
 
-        assert_eq!(
-            select(&unique),
-            CandidateSelection::Selected(first.selection().clone())
-        );
+        assert_eq!(select(&unique), CandidateSelection::Selected(first.selection().clone()));
 
-        let ambiguous = IterationSourceSelectionRequest::new(
-            expression,
-            source,
-            IterationSourceMode::Shared,
-            [second, first],
-        );
+        let ambiguous =
+            IterationSourceSelectionRequest::new(expression, source, IterationSourceMode::Shared, [second, first]);
 
-        let CandidateSelection::Failed(SelectionFailure::Ambiguous(keys)) = select(&ambiguous)
-        else {
+        let CandidateSelection::Failed(SelectionFailure::Ambiguous(keys)) = select(&ambiguous) else {
             panic!("two distinct protocol pairs must remain ambiguous");
         };
 
@@ -124,12 +92,8 @@ mod tests {
         let values = semantic_values();
         let candidate = candidate(&values, expression, expression, 1);
 
-        let request = IterationSourceSelectionRequest::new(
-            expression,
-            source,
-            IterationSourceMode::Shared,
-            [candidate],
-        );
+        let request =
+            IterationSourceSelectionRequest::new(expression, source, IterationSourceMode::Shared, [candidate]);
 
         select(&request);
     }
@@ -174,8 +138,7 @@ mod tests {
         let witness = implementation_instance(values, identity);
         let member = TraitCallableMemberSymbolId::from_symbol_id(SymbolId::new(30));
 
-        let fulfillment =
-            bray_symbols::TraitCallableFulfillmentSymbolId::from_symbol_id(SymbolId::new(31));
+        let fulfillment = bray_symbols::TraitCallableFulfillmentSymbolId::from_symbol_id(SymbolId::new(31));
 
         let selection = SelectedIterationSource::new(
             expression,

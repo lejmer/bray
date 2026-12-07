@@ -18,11 +18,7 @@ impl Compilation {
             && declaration.domains().iter().all(|domain| {
                 domain.guards.is_empty()
                     && domain.properties.iter().all(|property| {
-                        (projection
-                            && matches!(
-                                property.property,
-                                ExecutionProperty::Pure | ExecutionProperty::Total
-                            ))
+                        (projection && matches!(property.property, ExecutionProperty::Pure | ExecutionProperty::Total))
                             || (transfer && property.property == ExecutionProperty::Total)
                     })
             }))
@@ -87,9 +83,7 @@ impl Compilation {
     ) -> Result<bool, crate::fact::FactQueryError> {
         // Selected domain identities do not change a compiler operation's fixed semantics.
         let obligation = match obligation {
-            ExecutionObligation::Property(property, _) => {
-                ExecutionObligation::Property(property, None)
-            }
+            ExecutionObligation::Property(property, _) => ExecutionObligation::Property(property, None),
             obligation => obligation,
         };
 
@@ -107,10 +101,7 @@ impl Compilation {
                 obligation,
                 ExecutionObligation::Observation
                     | ExecutionObligation::Termination
-                    | ExecutionObligation::Property(
-                        ExecutionProperty::Pure | ExecutionProperty::Total,
-                        None
-                    )
+                    | ExecutionObligation::Property(ExecutionProperty::Pure | ExecutionProperty::Total, None)
             ));
         }
 
@@ -135,10 +126,7 @@ impl Compilation {
                 obligation,
                 ExecutionObligation::Observation
                     | ExecutionObligation::Termination
-                    | ExecutionObligation::Property(
-                        ExecutionProperty::Pure | ExecutionProperty::Total,
-                        None
-                    )
+                    | ExecutionObligation::Property(ExecutionProperty::Pure | ExecutionProperty::Total, None)
             )
         {
             return Ok(true);
@@ -161,26 +149,22 @@ impl Compilation {
             return Ok(true);
         }
 
-        if matches!(
-            obligation,
-            ExecutionObligation::Property(ExecutionProperty::Total, None)
-        ) && self.intrinsic_transfer_symbol(callable.definition().symbol(), cancellation)?
+        if matches!(obligation, ExecutionObligation::Property(ExecutionProperty::Total, None))
+            && self.intrinsic_transfer_symbol(callable.definition().symbol(), cancellation)?
         {
             return Ok(true);
         }
 
         // These catalog identities select compiler-emitted heap projections. Source storage
         // implementations retain ordinary callable proof dependencies.
-        Ok(["HeapStorageBorrow", "HeapStorageBorrowMut"]
-            .into_iter()
-            .any(|name| {
-                CompilerKnownDeclarationKey::try_new(name)
-                    .and_then(|key| {
-                        self.available_compiler_known_symbols()
-                            .declaration_symbol::<TraitCallableFulfillmentSymbolId>(&key)
-                    })
-                    .is_some_and(|symbol| callable.definition().symbol() == symbol.into())
-            }))
+        Ok(["HeapStorageBorrow", "HeapStorageBorrowMut"].into_iter().any(|name| {
+            CompilerKnownDeclarationKey::try_new(name)
+                .and_then(|key| {
+                    self.available_compiler_known_symbols()
+                        .declaration_symbol::<TraitCallableFulfillmentSymbolId>(&key)
+                })
+                .is_some_and(|symbol| callable.definition().symbol() == symbol.into())
+        }))
     }
 }
 
@@ -239,9 +223,10 @@ using core.atomic;
             ));
 
             assert!(
-                compilation.check_diagnostics().iter().any(|diagnostic| {
-                    diagnostic.kind() == DiagnosticKind::CheckingExecutionGuaranteeNotProven
-                }),
+                compilation
+                    .check_diagnostics()
+                    .iter()
+                    .any(|diagnostic| { diagnostic.kind() == DiagnosticKind::CheckingExecutionGuaranteeNotProven }),
                 "{property}, {operation}: {:?}",
                 compilation.check_diagnostics()
             );

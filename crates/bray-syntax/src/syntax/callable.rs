@@ -1,8 +1,8 @@
 use super::expression::first_expression;
 use crate::node::define_source_syntax_node;
 use crate::{
-    AbiDirectiveSyntax, BlockExpressionSyntax, ExpressionSyntax, SyntaxKind, SyntaxToken,
-    TypeExpressionSyntax, TypedIdentifierSyntax,
+    AbiDirectiveSyntax, BlockExpressionSyntax, ExpressionSyntax, SyntaxKind, SyntaxToken, TypeExpressionSyntax,
+    TypedIdentifierSyntax,
 };
 
 define_source_syntax_node! {
@@ -313,22 +313,19 @@ mod tests {
     use bray_source::{SourceSnapshot, TextRange, TextSize};
 
     use crate::test_support::{
-        block_expression, identifier_type_expression, keyword, snapshot as test_snapshot, token,
-        typed_identifier,
+        block_expression, identifier_type_expression, keyword, snapshot as test_snapshot, token, typed_identifier,
     };
     use crate::{
-        AbiDirectiveSyntax, CallableBodyBlockExpressionSyntax, CallableDirectivesSyntax,
-        CallableModifiersSyntax, CallableResultClauseSyntax, DirectiveArgumentListSyntax,
-        ParameterListSyntax, ParameterModifiersSyntax, ParameterSyntax, SyntaxKind, SyntaxText,
-        SyntaxToken, SyntaxTrivia,
+        AbiDirectiveSyntax, CallableBodyBlockExpressionSyntax, CallableDirectivesSyntax, CallableModifiersSyntax,
+        CallableResultClauseSyntax, DirectiveArgumentListSyntax, ParameterListSyntax, ParameterModifiersSyntax,
+        ParameterSyntax, SyntaxKind, SyntaxText, SyntaxToken, SyntaxTrivia,
     };
 
     #[test]
     fn callable_roots_store_directives_and_modifiers() {
         let snapshot = test_snapshot("syntax-callable-test", "@abi() async trusted const");
 
-        let mut arguments =
-            DirectiveArgumentListSyntax::builder(snapshot.clone(), TextSize::new(4));
+        let mut arguments = DirectiveArgumentListSyntax::builder(snapshot.clone(), TextSize::new(4));
 
         arguments.push_open_paren_token(token(SyntaxKind::OpenParenToken, 4, 5));
         arguments.push_close_paren_token(keyword(SyntaxKind::CloseParenToken, 5, 6, true));
@@ -367,26 +364,19 @@ mod tests {
         let first = parameter(snapshot.clone(), 0, true);
         let second = parameter(snapshot.clone(), 20, false);
 
-        let comma =
-            token(SyntaxKind::CommaToken, 18, 19).with_trailing_trivia([SyntaxTrivia::whitespace(
-                TextRange::new(TextSize::new(19), TextSize::new(20)),
-            )]);
+        let comma = token(SyntaxKind::CommaToken, 18, 19).with_trailing_trivia([SyntaxTrivia::whitespace(
+            TextRange::new(TextSize::new(19), TextSize::new(20)),
+        )]);
 
         let mut builder = ParameterListSyntax::builder(snapshot, TextSize::ZERO);
 
-        builder.push_open_paren_token(SyntaxToken::missing(
-            SyntaxKind::OpenParenToken,
-            TextSize::ZERO,
-        ));
+        builder.push_open_paren_token(SyntaxToken::missing(SyntaxKind::OpenParenToken, TextSize::ZERO));
 
         builder.push_parameter(first);
         builder.push_separator_token(comma);
         builder.push_parameter(second);
 
-        builder.push_close_paren_token(SyntaxToken::missing(
-            SyntaxKind::CloseParenToken,
-            TextSize::new(30),
-        ));
+        builder.push_close_paren_token(SyntaxToken::missing(SyntaxKind::CloseParenToken, TextSize::new(30)));
 
         let list = builder.build();
 
@@ -399,22 +389,17 @@ mod tests {
     fn callable_result_clauses_store_type_and_body_blocks() {
         let snapshot = test_snapshot("syntax-callable-test", "-> Int {}");
 
-        let mut result_builder =
-            CallableResultClauseSyntax::builder(snapshot.clone(), TextSize::ZERO);
+        let mut result_builder = CallableResultClauseSyntax::builder(snapshot.clone(), TextSize::ZERO);
 
-        result_builder.push_arrow_token(token(SyntaxKind::ArrowToken, 0, 2).with_trailing_trivia(
-            [SyntaxTrivia::whitespace(TextRange::new(
-                TextSize::new(2),
-                TextSize::new(3),
-            ))],
-        ));
+        result_builder.push_arrow_token(token(SyntaxKind::ArrowToken, 0, 2).with_trailing_trivia([
+            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(2), TextSize::new(3))),
+        ]));
 
         result_builder.push_type_expression(identifier_type_expression(snapshot.clone(), 3, 6));
 
         let result = result_builder.build();
 
-        let mut body_builder =
-            CallableBodyBlockExpressionSyntax::builder(snapshot.clone(), TextSize::new(7));
+        let mut body_builder = CallableBodyBlockExpressionSyntax::builder(snapshot.clone(), TextSize::new(7));
 
         body_builder.push_block_expression(block_expression(snapshot, 7, false));
 
@@ -434,14 +419,9 @@ mod tests {
         let mut modifiers = ParameterModifiersSyntax::builder(snapshot, TextSize::new(start));
 
         if has_default {
-            modifiers.push_pos_token(
-                token(SyntaxKind::PosKeyword, start, start + 3).with_trailing_trivia([
-                    SyntaxTrivia::whitespace(TextRange::new(
-                        TextSize::new(start + 3),
-                        TextSize::new(start + 4),
-                    )),
-                ]),
-            );
+            modifiers.push_pos_token(token(SyntaxKind::PosKeyword, start, start + 3).with_trailing_trivia([
+                SyntaxTrivia::whitespace(TextRange::new(TextSize::new(start + 3), TextSize::new(start + 4))),
+            ]));
 
             builder.push_parameter_modifiers(modifiers.build());
 
@@ -454,14 +434,9 @@ mod tests {
                 true,
             ));
 
-            builder.push_equals_token(
-                token(SyntaxKind::EqualsToken, start + 15, start + 16).with_trailing_trivia([
-                    SyntaxTrivia::whitespace(TextRange::new(
-                        TextSize::new(start + 16),
-                        TextSize::new(start + 17),
-                    )),
-                ]),
-            );
+            builder.push_equals_token(token(SyntaxKind::EqualsToken, start + 15, start + 16).with_trailing_trivia([
+                SyntaxTrivia::whitespace(TextRange::new(TextSize::new(start + 16), TextSize::new(start + 17))),
+            ]));
 
             builder.push_skipped_tokens([token(
                 SyntaxKind::DecimalIntegerLiteralToken,

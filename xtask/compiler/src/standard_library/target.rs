@@ -23,14 +23,8 @@ pub(super) fn try_for_each_native_target_compilation(
             let check = &check;
 
             scope.spawn(move || {
-                let (selected, compilation) = target_compilation(
-                    product,
-                    version,
-                    source_paths,
-                    target,
-                    worker_budget,
-                    operation,
-                )?;
+                let (selected, compilation) =
+                    target_compilation(product, version, source_paths, target, worker_budget, operation)?;
 
                 run_target_check(operation, target, &selected, &compilation, check)
             })
@@ -53,10 +47,9 @@ fn run_target_check(
     compilation: &Compilation,
     check: &impl Fn(NativeTarget, &SelectedTarget, &Compilation) -> Result<(), BuildError>,
 ) -> Result<(), BuildError> {
-    xtask::progress::run(
-        &format!("Checking {operation} for {}", target.as_str()),
-        || check(target, selected, compilation),
-    )
+    xtask::progress::run(&format!("Checking {operation} for {}", target.as_str()), || {
+        check(target, selected, compilation)
+    })
 }
 
 fn target_compilation(
@@ -69,14 +62,10 @@ fn target_compilation(
 ) -> Result<(SelectedTarget, Compilation), BuildError> {
     let selected = SelectedTarget::for_native(target);
 
-    let request =
-        standard_library_source_request(product, version, source_paths, &selected, worker_budget)?;
+    let request = standard_library_source_request(product, version, source_paths, &selected, worker_budget)?;
 
     let compilation = Compilation::load(request).map_err(|error| {
-        BuildError::conformance(
-            operation,
-            format!("{} could not load: {error:?}", target.as_str()),
-        )
+        BuildError::conformance(operation, format!("{} could not load: {error:?}", target.as_str()))
     })?;
 
     Ok((selected, compilation))

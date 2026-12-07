@@ -2,13 +2,11 @@ use crate::compilation::binder::{BindingQueryResult, CompilationBindingContext};
 use bray_binder::BindingQueryContext;
 use bray_bound_tree::BoundUnitKey;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticDependencySubjectKind, DiagnosticId, DiagnosticKind,
-    DiagnosticLabel, DiagnosticLabelKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticDependencySubjectKind, DiagnosticId, DiagnosticKind, DiagnosticLabel,
+    DiagnosticLabelKind, SeverityKind,
 };
 use bray_source::SourceSpan;
-use bray_symbols::{
-    AnySymbolId, SemanticReference, SemanticValue, StaticStorageDuration, StaticSymbolId,
-};
+use bray_symbols::{AnySymbolId, SemanticReference, SemanticValue, StaticStorageDuration, StaticSymbolId};
 
 pub(super) fn validate_static_dependency_duration(
     context: &CompilationBindingContext<'_>,
@@ -20,15 +18,9 @@ pub(super) fn validate_static_dependency_duration(
         return Ok(Vec::new());
     }
 
-    let contract = context
-        .semantic_values()
-        .dependency_contract_template_data(contract);
+    let contract = context.semantic_values().dependency_contract_template_data(contract);
 
-    if !contract
-        .requirements()
-        .iter()
-        .any(requirement_reaches_exact_thread)
-    {
+    if !contract.requirements().iter().any(requirement_reaches_exact_thread) {
         return Ok(Vec::new());
     }
 
@@ -42,10 +34,7 @@ pub(super) fn validate_static_dependency_duration(
             SeverityKind::Error,
         )
         .with_primary_span(span)
-        .with_label(DiagnosticLabel::primary(
-            DiagnosticLabelKind::InvalidConstantExpression,
-            span,
-        ))
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidConstantExpression, span))
         .with_arg(DiagnosticArg::dependency_subject_kind(
             DiagnosticDependencySubjectKind::ExactThreadStatic,
         )),
@@ -57,10 +46,7 @@ fn requirement_reaches_exact_thread(requirement: &bray_symbols::DependencyRequir
         bray_symbols::DependencyRequirement::CleanupDependencies { requirements, .. } => {
             requirements.iter().any(requirement_reaches_exact_thread)
         }
-        bray_symbols::DependencyRequirement::FixedPoint {
-            definitions,
-            result,
-        } => definitions
+        bray_symbols::DependencyRequirement::FixedPoint { definitions, result } => definitions
             .iter()
             .flat_map(|definition| definition.iter())
             .chain(result.iter())
@@ -70,22 +56,19 @@ fn requirement_reaches_exact_thread(requirement: &bray_symbols::DependencyRequir
         | bray_symbols::DependencyRequirement::SynchronousInputCleanup { .. }
         | bray_symbols::DependencyRequirement::FinalizerBodyCleanup(_)
         | bray_symbols::DependencyRequirement::DefaultCleanup { .. } => false,
-        bray_symbols::DependencyRequirement::ResultCall { inputs, .. } => {
-            inputs.iter().any(|input| {
-                input
-                    .values()
-                    .iter()
-                    .chain(input.storage())
-                    .any(requirement_reaches_exact_thread)
-            })
+        bray_symbols::DependencyRequirement::ResultCall { inputs, .. } => inputs.iter().any(|input| {
+            input
+                .values()
+                .iter()
+                .chain(input.storage())
+                .any(requirement_reaches_exact_thread)
+        }),
+        bray_symbols::DependencyRequirement::Direct { subject, .. } => {
+            subject.subject_root().static_duration() == Some(StaticStorageDuration::ExactThread)
         }
-        bray_symbols::DependencyRequirement::Direct { subject, .. } => subject.subject_root().static_duration() == Some(StaticStorageDuration::ExactThread),
         bray_symbols::DependencyRequirement::Guarded(guarded) => {
             guard_reaches_exact_thread(guarded.guard())
-                || guarded
-                    .requirements()
-                    .iter()
-                    .any(requirement_reaches_exact_thread)
+                || guarded.requirements().iter().any(requirement_reaches_exact_thread)
         }
     }
 }
@@ -150,10 +133,7 @@ struct ContractIds {
 }
 
 impl ContractIds {
-    fn collect(
-        context: &CompilationBindingContext<'_>,
-        contract: bray_symbols::DependencyContractTemplateId,
-    ) -> Self {
+    fn collect(context: &CompilationBindingContext<'_>, contract: bray_symbols::DependencyContractTemplateId) -> Self {
         let values = context.semantic_values();
         let mut ids = Self::default();
 

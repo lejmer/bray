@@ -1,7 +1,5 @@
 use super::super::core::UnitTranslator;
-use super::super::support::{
-    extract_value, insert_value, int_value, llvm, nonzero_integer, pointer_value,
-};
+use super::super::support::{extract_value, insert_value, int_value, llvm, nonzero_integer, pointer_value};
 use bray_codegen::{CodegenFailure, CodegenSymbolKey, CodegenTypeBehavior, CodegenTypeKind};
 use bray_ir::{MirAsyncOperation, MirHelperReference, MirOperation, MirOperationKind, MirPlace};
 use inkwell::values::BasicValueEnum;
@@ -23,26 +21,17 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         // Keep this exhaustive so every MIR operation requires an explicit translation.
         let result = match operation.kind() {
-            MirOperationKind::TakeIncomingReport {
-                destination,
-                normal_report,
-            } => {
+            MirOperationKind::TakeIncomingReport { destination, normal_report } => {
                 self.translate_incoming_report_take(destination, normal_report.as_ref())?;
 
                 None
             }
-            MirOperationKind::SuppressReport {
-                report,
-                incident,
-                runtime,
-            } => {
+            MirOperationKind::SuppressReport { report, incident, runtime } => {
                 self.translate_report_suppression(report, incident, *runtime)?;
 
                 None
             }
-            MirOperationKind::Store {
-                destination, value, ..
-            } => {
+            MirOperationKind::Store { destination, value, .. } => {
                 self.translate_store(destination, value)?;
 
                 None
@@ -51,9 +40,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 let pointer = self.place(place)?;
                 let result = self.operation_result_type(operation);
 
-                let source = self.type_mapping(place.ty()).expect(
-                    "checked MIR effect translation requires an established mapping or value",
-                );
+                let source = self
+                    .type_mapping(place.ty())
+                    .expect("checked MIR effect translation requires an established mapping or value");
 
                 if matches!(
                     source.kind(),
@@ -74,33 +63,18 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             MirOperationKind::TraitViewMethod { operand, slot } => {
                 Some(self.translate_trait_view_method(operation, operand, *slot)?)
             }
-            MirOperationKind::Unary { operator, operand } => {
-                Some(self.translate_unary(*operator, operand)?)
-            }
-            MirOperationKind::Binary {
-                operator,
-                left,
-                right,
-            } => Some(self.translate_binary(*operator, left, right)?),
-            MirOperationKind::Aggregate(aggregate) => {
-                Some(self.translate_aggregate(operation, aggregate)?)
-            }
+            MirOperationKind::Unary { operator, operand } => Some(self.translate_unary(*operator, operand)?),
+            MirOperationKind::Binary { operator, left, right } => Some(self.translate_binary(*operator, left, right)?),
+            MirOperationKind::Aggregate(aggregate) => Some(self.translate_aggregate(operation, aggregate)?),
             MirOperationKind::Construct(construction) => {
                 Some(self.translate_construction(id, operation, construction)?)
             }
-            MirOperationKind::Convert {
-                operand,
-                conversion,
-            } => {
-                let source_place = matches!(
-                    operand,
-                    bray_ir::MirOperand::Copy(_) | bray_ir::MirOperand::Move(_)
-                );
+            MirOperationKind::Convert { operand, conversion } => {
+                let source_place = matches!(operand, bray_ir::MirOperand::Copy(_) | bray_ir::MirOperand::Move(_));
 
                 let operand = self.operand(operand)?;
 
-                let operand = if source_place
-                    && matches!(conversion.target(), bray_ir::ConversionTarget::Composite(_))
+                let operand = if source_place && matches!(conversion.target(), bray_ir::ConversionTarget::Composite(_))
                 {
                     self.snapshot_value(operand, conversion.source_type(), "conversion.input")?
                 } else {
@@ -111,9 +85,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 let converted = self.translate_conversion_plan(operand, conversion)?;
 
                 if !helpers.is_empty() {
-                    panic!(
-                        "checked MIR effect translation violated an established compiler contract"
-                    );
+                    panic!("checked MIR effect translation violated an established compiler contract");
                 }
 
                 let converted = if source_place
@@ -142,35 +114,30 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                         .map(bray_codegen::CodegenTypeMapping::kind),
                     Some(CodegenTypeKind::Boolean)
                 ) {
-                    panic!(
-                        "checked MIR effect translation violated an established compiler contract"
-                    );
+                    panic!("checked MIR effect translation violated an established compiler contract");
                 }
 
                 let present = if query.operand_type() == query.nullable_type() {
                     self.nullable_present(operand, query.nullable_type())?
                 } else {
-                    let mapping = self.type_mapping(query.operand_type()).expect(
-                        "checked MIR effect translation requires an established mapping or value",
-                    );
+                    let mapping = self
+                        .type_mapping(query.operand_type())
+                        .expect("checked MIR effect translation requires an established mapping or value");
 
-                    let nullable = self.type_mapping(query.nullable_type()).expect(
-                        "checked MIR effect translation requires an established mapping or value",
-                    );
+                    let nullable = self
+                        .type_mapping(query.nullable_type())
+                        .expect("checked MIR effect translation requires an established mapping or value");
 
                     if !matches!(
                         mapping.kind(),
                         CodegenTypeKind::Pointer { target, .. }
                             if *target == nullable.ty()
                     ) {
-                        panic!(
-                            "checked MIR effect translation violated an established compiler contract"
-                        );
+                        panic!("checked MIR effect translation violated an established compiler contract");
                     }
 
-                    let pointer = pointer_value(operand).expect(
-                        "checked MIR effect translation requires an established mapping or value",
-                    );
+                    let pointer = pointer_value(operand)
+                        .expect("checked MIR effect translation requires an established mapping or value");
 
                     self.nullable_present_at(pointer, query.nullable_type())?
                 };
@@ -187,11 +154,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             MirOperationKind::Call(call) => self.translate_call(id, call)?,
             MirOperationKind::Memory(memory) => self.translate_memory(id, operation, memory)?,
             MirOperationKind::Text(text) => self.translate_text(id, text)?,
-            MirOperationKind::PatternProjection {
-                subject,
-                projection,
-                operation: pattern_operation,
-            } => {
+            MirOperationKind::PatternProjection { subject, projection, operation: pattern_operation } => {
                 let result = self.operation_result_type(operation);
                 let subject_type = self.operand_type(subject);
 
@@ -210,12 +173,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 )?)
             }
             MirOperationKind::PanicReport(cause) => self.translate_panic_report(id, cause, None)?,
-            MirOperationKind::AnonymousCallable(unit) => {
-                Some(self.translate_anonymous_callable(id, unit)?)
-            }
-            MirOperationKind::DeclaredCallable(callable) => {
-                Some(self.translate_declared_callable(id, *callable)?)
-            }
+            MirOperationKind::AnonymousCallable(unit) => Some(self.translate_anonymous_callable(id, unit)?),
+            MirOperationKind::DeclaredCallable(callable) => Some(self.translate_declared_callable(id, *callable)?),
             MirOperationKind::AdmitOutgoing { owner, runtime }
             | MirOperationKind::DischargeOutgoing { owner, runtime } => {
                 self.translate_outgoing(id, owner, *runtime)?;
@@ -229,24 +188,19 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 None
             }
-            MirOperationKind::Destroy {
-                place, abandoned, ..
-            } => {
+            MirOperationKind::Destroy { place, abandoned, .. } => {
                 self.translate_lifecycle_helper(id, place, abandoned.as_ref())?;
 
                 None
             }
-            MirOperationKind::Async(asynchronous) => {
-                self.translate_async_operation(id, operation, asynchronous)?
-            }
+            MirOperationKind::Async(asynchronous) => self.translate_async_operation(id, operation, asynchronous)?,
             MirOperationKind::Host(operation) => self.translate_host_operation(id, operation)?,
         };
 
         self.clear_moved_reports()?;
 
         if let Some(id) = operation.result() {
-            let value = result
-                .expect("checked MIR effect translation requires an established mapping or value");
+            let value = result.expect("checked MIR effect translation requires an established mapping or value");
 
             self.values.insert(id, value);
         } else if result.is_some() {
@@ -290,11 +244,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         )
     }
 
-    fn translate_store(
-        &mut self,
-        destination: &MirPlace,
-        value: &bray_ir::MirOperand,
-    ) -> Result<(), CodegenFailure> {
+    fn translate_store(&mut self, destination: &MirPlace, value: &bray_ir::MirOperand) -> Result<(), CodegenFailure> {
         if self
             .type_mapping(destination.ty())
             .is_some_and(|mapping| mapping.behavior() == Some(CodegenTypeBehavior::PanicReport))
@@ -338,10 +288,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 .and_then(bray_codegen::CodegenTypeMapping::layout)
                 .expect("panic report types must have represented codegen layouts");
 
-            let alignment = crate::conversion::target_value(
-                layout.alignment().get(),
-                "panic_report_move_alignment",
-            )?;
+            let alignment = crate::conversion::target_value(layout.alignment().get(), "panic_report_move_alignment")?;
 
             llvm(self.builder.build_memcpy(
                 destination_pointer,
@@ -351,11 +298,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 self.pointer_integer_type().const_int(layout.size(), false),
             ))?;
 
-            crate::translation::panic::clear_report_slot(
-                self.types.context(),
-                &self.builder,
-                source_pointer,
-            )?;
+            crate::translation::panic::clear_report_slot(self.types.context(), &self.builder, source_pointer)?;
 
             return Ok(());
         }
@@ -378,9 +321,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 self.place(&place).map(Some)
             }
-            Some(super::super::forwarding::ReportDestination::Outcome) => {
-                Ok(self.direct_panic_outcome_report()?)
-            }
+            Some(super::super::forwarding::ReportDestination::Outcome) => Ok(self.direct_panic_outcome_report()?),
             None => Ok(None),
         }
     }
@@ -392,14 +333,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         destination: Option<inkwell::values::PointerValue<'context>>,
     ) -> Result<Option<BasicValueEnum<'context>>, CodegenFailure> {
         let (cause, message) = match cause {
-            bray_ir::MirPanicCause::Message(message) => (
-                bray_runtime_abi::NativePanicCause::MESSAGE,
-                self.native_string_view(message)?,
-            ),
-            bray_ir::MirPanicCause::Assertion(Some(message)) => (
-                bray_runtime_abi::NativePanicCause::ASSERTION,
-                self.native_string_view(message)?,
-            ),
+            bray_ir::MirPanicCause::Message(message) => {
+                (bray_runtime_abi::NativePanicCause::MESSAGE, self.native_string_view(message)?)
+            }
+            bray_ir::MirPanicCause::Assertion(Some(message)) => {
+                (bray_runtime_abi::NativePanicCause::ASSERTION, self.native_string_view(message)?)
+            }
             bray_ir::MirPanicCause::Assertion(None) => (
                 bray_runtime_abi::NativePanicCause::ASSERTION,
                 crate::native::string_view_type(self.types.context(), self.request.target())
@@ -424,12 +363,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             ),
         };
 
-        let cause = self
-            .types
-            .context()
-            .i32_type()
-            .const_int(u64::from(cause.code()), false)
-            .into();
+        let cause = self.types.context().i32_type().const_int(u64::from(cause.code()), false).into();
 
         let source = self.native_source_anchor(operation)?;
 
@@ -547,10 +481,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic!("checked MIR effect translation violated an established compiler contract");
         };
 
-        let mir_operation = self
-            .unit
-            .operation(operation)
-            .expect("translated cleanup operation exists");
+        let mir_operation = self.unit.operation(operation).expect("translated cleanup operation exists");
 
         assert_eq!(
             mir_operation.kind().helper_references(),
@@ -607,12 +538,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let result = self.invoke_helper(helper, &arguments)?;
 
         if let Some(outcome) = owned {
-            crate::mapping::cleanup::publish_collection(
-                self.module,
-                &self.builder,
-                slots[0],
-                self.types,
-            )?;
+            crate::mapping::cleanup::publish_collection(self.module, &self.builder, slots[0], self.types)?;
 
             if self.checked_call_operations.contains(&operation) {
                 self.set_pending_call_context(outcome)?;
@@ -621,10 +547,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             }
         }
 
-        assert!(
-            result.is_none(),
-            "lifecycle disposal does not return a value"
-        );
+        assert!(result.is_none(), "lifecycle disposal does not return a value");
 
         Ok(None)
     }
@@ -640,11 +563,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             MirAsyncOperation::CreateFrame { frame, initializer } => {
                 self.translate_frame_creation(operation_id, *frame, initializer)
             }
-            MirAsyncOperation::MoveInactiveFrame {
-                source,
-                destination,
-                ..
-            } => {
+            MirAsyncOperation::MoveInactiveFrame { source, destination, .. } => {
                 let ty = self.types.map(source.ty())?;
                 let source = self.place(source)?;
                 let destination = self.place(destination)?;
@@ -654,42 +573,26 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 Ok(None)
             }
-            MirAsyncOperation::ResumeFrame {
-                state,
-                storage,
-                runtime,
-                ..
-            } => {
+            MirAsyncOperation::ResumeFrame { state, storage, runtime, .. } => {
                 let state = self.runtime_integer_argument(*runtime, 1, u64::from(state.raw()))?;
                 let storage = self.storage(*storage)?.into();
 
                 self.invoke_runtime(*runtime, &[storage, state])
             }
-            MirAsyncOperation::ComposeAwaitedFrame {
-                child,
-                resume_state,
-                frame,
-                composition,
-                ..
-            } => {
+            MirAsyncOperation::ComposeAwaitedFrame { child, resume_state, frame, composition, .. } => {
                 self.compose_awaited_frame(operation_id, *child, *resume_state, frame, *composition)
             }
             MirAsyncOperation::CommitAwaitedCompletion { child, completion } => {
-                let runtime = self.operation_runtime_helper(
-                    operation_id,
-                    MirHelperReference::CommitAwaitedCompletion(*child),
-                )?;
+                let runtime =
+                    self.operation_runtime_helper(operation_id, MirHelperReference::CommitAwaitedCompletion(*child))?;
 
                 let outcome = self.checked_call_panic_report_context()?;
 
-                let frame_type = self
-                    .frame_context
-                    .expect("await belongs to a protected frame");
+                let frame_type = self.frame_context.expect("await belongs to a protected frame");
 
                 let frame = self.frame_context_pointer()?;
 
-                let header =
-                    crate::translation::frame::header_pointer(&self.builder, frame_type, frame)?;
+                let header = crate::translation::frame::header_pointer(&self.builder, frame_type, frame)?;
 
                 self.invoke_native_runtime(runtime, &[header.into(), outcome.into()])?;
 
@@ -699,17 +602,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     return Ok(None);
                 };
 
-                let outcome_type =
-                    crate::native::run_outcome_type(self.types.context(), self.request.target());
+                let outcome_type = crate::native::run_outcome_type(self.types.context(), self.request.target());
 
-                let published = llvm(self.builder.build_load(
-                    outcome_type,
-                    outcome,
-                    "awaited.outcome",
-                ))?;
+                let published = llvm(self.builder.build_load(outcome_type, outcome, "awaited.outcome"))?;
 
-                let (state, _) =
-                    super::super::support::native_run_outcome(&self.builder, published)?;
+                let (state, _) = super::super::support::native_run_outcome(&self.builder, published)?;
 
                 let completed = super::super::support::native_run_state_is(
                     &self.builder,
@@ -736,15 +633,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     "awaited.result.source",
                 ))?;
 
-                self.load_value(selected, semantic, "awaited.result")
-                    .map(Some)
+                self.load_value(selected, semantic, "awaited.result").map(Some)
             }
-            MirAsyncOperation::StartTask {
-                value,
-                allocation,
-                start,
-                ..
-            } => {
+            MirAsyncOperation::StartTask { value, allocation, start, .. } => {
                 let frame = self.native_inactive_frame(value)?;
                 let task = self.start_native_task(*allocation, *start, frame)?;
 
@@ -753,9 +644,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             MirAsyncOperation::RequestTaskCancellation { task, runtime } => {
                 let task = self.observed_place(task)?;
 
-                let status = self.invoke_runtime(*runtime, &[task])?.expect(
-                    "checked MIR effect translation requires an established mapping or value",
-                );
+                let status = self
+                    .invoke_runtime(*runtime, &[task])?
+                    .expect("checked MIR effect translation requires an established mapping or value");
 
                 crate::translation::require_runtime_success(
                     self.module,
@@ -767,33 +658,22 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 Ok(None)
             }
-            MirAsyncOperation::ResolveTask {
-                task,
-                variants,
-                runtime,
-            } => {
-                let task = int_value(self.observed_place(task)?).expect(
-                    "checked MIR effect translation requires an established mapping or value",
-                );
+            MirAsyncOperation::ResolveTask { task, variants, runtime } => {
+                let task = int_value(self.observed_place(task)?)
+                    .expect("checked MIR effect translation requires an established mapping or value");
 
                 let result = self.operation_result_type(operation);
 
-                self.resolve_native_task(*runtime, task, result, *variants)
-                    .map(Some)
+                self.resolve_native_task(*runtime, task, result, *variants).map(Some)
             }
-            MirAsyncOperation::ObserveFrameCancellation => {
-                self.observe_frame_cancellation().map(Some)
-            }
+            MirAsyncOperation::ObserveFrameCancellation => self.observe_frame_cancellation().map(Some),
             MirAsyncOperation::ObserveCurrentRunCancellation { runtime } => {
                 let value = self
                     .invoke_native_runtime(*runtime, &[])?
                     .and_then(int_value)
-                    .expect(
-                        "checked MIR effect translation requires an established mapping or value",
-                    );
+                    .expect("checked MIR effect translation requires an established mapping or value");
 
-                nonzero_integer(&self.builder, value, "run.cancelled")
-                    .map(|value| Some(value.into()))
+                nonzero_integer(&self.builder, value, "run.cancelled").map(|value| Some(value.into()))
             }
             MirAsyncOperation::PublishTerminalState { state, .. } => {
                 self.translate_frame_terminal_state(state)?;
@@ -808,12 +688,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 Ok(None)
             }
-            MirAsyncOperation::TransferCleanupIncident {
-                incident,
-                report,
-                runtime,
-                ..
-            } => {
+            MirAsyncOperation::TransferCleanupIncident { incident, report, runtime, .. } => {
                 self.transfer_cleanup_incident(operation_id, incident, report, *runtime)?;
 
                 Ok(None)
@@ -822,14 +697,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 let task = self.operand(task)?;
 
                 let status = self
-                    .invoke_single_operation_helper(
-                        operation_id,
-                        MirHelperReference::DestroyTerminalTask,
-                        &[task],
-                    )?
-                    .expect(
-                        "checked MIR effect translation requires an established mapping or value",
-                    );
+                    .invoke_single_operation_helper(operation_id, MirHelperReference::DestroyTerminalTask, &[task])?
+                    .expect("checked MIR effect translation requires an established mapping or value");
 
                 crate::translation::require_runtime_success(
                     self.module,

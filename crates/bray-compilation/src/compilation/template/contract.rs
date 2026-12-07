@@ -1,17 +1,14 @@
 use std::sync::Arc;
 
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
-use bray_bound_tree::{
-    BoundUnitKey, CheckedTemplate, CheckedTemplateInputKind, CheckedTemplateKind,
-};
+use bray_bound_tree::{BoundUnitKey, CheckedTemplate, CheckedTemplateInputKind, CheckedTemplateKind};
 use bray_checker::{ConstantCallTarget, ConstantContractEntry};
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticBag, DiagnosticName, DiagnosticResult};
 use bray_source::SourceSpan;
 use bray_symbols::{
-    CallableContractTemplate, CallableContractTemplateQuery, CallableDefinitionId,
-    CallableSignatureQuery, GenericDeclarationTemplateQuery, GenericOwnerId, SymbolOrdinal,
-    SymbolQueryRequest,
+    CallableContractTemplate, CallableContractTemplateQuery, CallableDefinitionId, CallableSignatureQuery,
+    GenericDeclarationTemplateQuery, GenericOwnerId, SymbolOrdinal, SymbolQueryRequest,
 };
 
 use super::{SourceTemplateInput, callable_template_inputs, generic_template_inputs};
@@ -42,9 +39,9 @@ impl Compilation {
         let binding = self.binding_context(cancellation)?;
 
         let clauses = binding
-            .resolve_symbol_query(SymbolQueryRequest::<
-                bray_symbols::CallablePredicateContractsQuery,
-            >::new(callable))
+            .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::CallablePredicateContractsQuery>::new(
+                callable,
+            ))
             .map_err(binding_query_error)?;
 
         let mut diagnostics = clauses.diagnostics().clone();
@@ -111,8 +108,7 @@ impl Compilation {
         let proven = &certified.result().value().postconditions;
 
         let postconditions = if key.kind() == bray_bound_tree::BoundUnitKind::AnonymousCallable {
-            let (entries, errors) =
-                self.anonymous_asserted_postcondition_entries(key, cancellation)?.into_parts();
+            let (entries, errors) = self.anonymous_asserted_postcondition_entries(key, cancellation)?.into_parts();
 
             diagnostics.add_range(errors);
 
@@ -121,7 +117,11 @@ impl Compilation {
             let entries = entries.into_iter().map(|entry| {
                 let source = |expression| (entry.clause, expression);
 
-                (entry.span, entry.guards.into_iter().map(source).collect(), source(entry.expression))
+                (
+                    entry.span,
+                    entry.guards.into_iter().map(source).collect(),
+                    source(entry.expression),
+                )
             });
 
             ConstantPostconditions {
@@ -143,16 +143,14 @@ impl Compilation {
 
             diagnostics.add_range(errors);
 
-            let arguments =
-                self.declared_condition_arguments(callable.callable_symbol(), cancellation)?;
+            let arguments = self.declared_condition_arguments(callable.callable_symbol(), cancellation)?;
 
             let sources = entries
                 .iter()
                 .map(|entry| contract_entry(Some(entry.span), entry.predicate, &arguments))
                 .collect();
 
-            let entries =
-                entries.into_iter().map(|entry| (entry.span, entry.guards, entry.ordinal));
+            let entries = entries.into_iter().map(|entry| (entry.span, entry.guards, entry.ordinal));
 
             ConstantPostconditions {
                 checks: postcondition_checks(entries, proven, &mut diagnostics, |ordinal| {
@@ -188,17 +186,15 @@ impl Compilation {
 
                     let clauses = self
                         .binding_context(cancellation)?
-                        .resolve_symbol_query(SymbolQueryRequest::<
-                            bray_symbols::CallablePredicateContractsQuery,
-                        >::new(callable))
+                        .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::CallablePredicateContractsQuery>::new(
+                            callable,
+                        ))
                         .map_err(binding_query_error)?;
 
                     let predicate = clauses
                         .value()
                         .iter()
-                        .filter(|clause| {
-                            clause.kind() == bray_symbols::CallableContractClauseKind::Ensures
-                        })
+                        .filter(|clause| clause.kind() == bray_symbols::CallableContractClauseKind::Ensures)
                         .filter_map(|clause| clause.predicate())
                         .filter(|predicate| predicate.assertion().is_some())
                         .nth(entry);
@@ -248,9 +244,7 @@ impl Compilation {
             bray_symbols::TypeExpressionTemplate::Callable(callable) => {
                 callable.parameters().iter().map(|parameter| parameter.name().clone()).collect()
             }
-            bray_symbols::TypeExpressionTemplate::Resolved(ty) => {
-                parameter_names(self.semantic_value_store()?, *ty)
-            }
+            bray_symbols::TypeExpressionTemplate::Resolved(ty) => parameter_names(self.semantic_value_store()?, *ty),
             ty => panic!("callable {callable:?} has a callable type, not {ty:?}"),
         };
 
@@ -267,8 +261,7 @@ impl Compilation {
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<bray_symbols::TypeId, FactQueryError> {
-        let declared =
-            self.declared_value_type_templates_with_cancellation(key.clone(), cancellation)?;
+        let declared = self.declared_value_type_templates_with_cancellation(key.clone(), cancellation)?;
 
         let template = declared
             .result()
@@ -300,14 +293,10 @@ impl Compilation {
         let mut arguments = None;
 
         for source in crate::compilation::binder::callable_postcondition_sources(syntax) {
-            let (clause, errors) = crate::compilation::binder::callable_clause_entries(
-                &binding,
-                lexical,
-                syntax,
-                source.clause,
-            )
-            .map_err(binding_query_error)?
-            .into_parts();
+            let (clause, errors) =
+                crate::compilation::binder::callable_clause_entries(&binding, lexical, syntax, source.clause)
+                    .map_err(binding_query_error)?
+                    .into_parts();
 
             diagnostics.add_range(errors);
 
@@ -321,12 +310,7 @@ impl Compilation {
 
                 // Without a message, a failed check names its condition over every parameter.
                 let condition = if entry.message == Some(None) {
-                    bray_checker::execution_condition_term(
-                        values,
-                        &entry.condition,
-                        &clause.inputs,
-                        boolean,
-                    )?
+                    bray_checker::execution_condition_term(values, &entry.condition, &clause.inputs, boolean)?
                 } else {
                     None
                 };
@@ -334,8 +318,7 @@ impl Compilation {
                 let arguments = match &arguments {
                     Some(arguments) => Arc::clone(arguments),
                     None => {
-                        let names =
-                            parameter_names(values, self.anonymous_callable_type(owner, cancellation)?);
+                        let names = parameter_names(values, self.anonymous_callable_type(owner, cancellation)?);
 
                         Arc::clone(arguments.insert(argument_names(&names, false, names.len())))
                     }
@@ -343,11 +326,7 @@ impl Compilation {
 
                 entries.push(AnonymousAssertedPostcondition {
                     span,
-                    entry: ConstantContractEntry {
-                        origin: Some(span),
-                        condition,
-                        arguments,
-                    },
+                    entry: ConstantContractEntry { origin: Some(span), condition, arguments },
                     clause: source.clause,
                     expression: *expression,
                     guards: source.guards.clone(),
@@ -368,20 +347,10 @@ impl Compilation {
         let binding = self.binding_context(cancellation)?;
         let owner = callable.symbol();
 
-        if let Some(address) = binding
-            .imported_semantic_address(owner)
-            .map_err(binding_query_error)?
-        {
-            return imported_declaration_template_at(
-                &binding,
-                address,
-                CheckedTemplateKind::CallableContract,
-                ordinal,
-            )
-            .map(|template| {
-                template.map(|template| template.map(|template| template.template().clone()))
-            })
-            .map_err(binding_query_error);
+        if let Some(address) = binding.imported_semantic_address(owner).map_err(binding_query_error)? {
+            return imported_declaration_template_at(&binding, address, CheckedTemplateKind::CallableContract, ordinal)
+                .map(|template| template.map(|template| template.map(|template| template.template().clone())))
+                .map_err(binding_query_error);
         }
 
         let source = binding
@@ -391,13 +360,10 @@ impl Compilation {
             .map_err(binding_query_error)?;
 
         let signature = binding
-            .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(
-                callable.callable_symbol(),
-            ))
+            .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(callable.callable_symbol()))
             .map_err(binding_query_error)?;
 
-        let diagnostics =
-            DiagnosticBag::merged_all([source.diagnostics(), signature.diagnostics()]);
+        let diagnostics = DiagnosticBag::merged_all([source.diagnostics(), signature.diagnostics()]);
 
         if diagnostics.has_errors() {
             return Ok(DiagnosticResult::new(None, diagnostics));
@@ -425,16 +391,11 @@ impl Compilation {
             return Ok(DiagnosticResult::new(None, predicate.into_parts().1));
         }
 
-        let predicate = predicate
-            .into_parts()
-            .0
-            .expect("checked contract entry retains its meaning");
+        let predicate = predicate.into_parts().0.expect("checked contract entry retains its meaning");
 
         let generic = if let Some(owner) = GenericOwnerId::try_new(owner) {
             let generic = binding
-                .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(
-                    owner,
-                ))
+                .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(owner))
                 .map_err(binding_query_error)?;
 
             if generic.diagnostics().has_errors() {
@@ -452,9 +413,8 @@ impl Compilation {
             .expect("source requirement owner retains its stable key")
             .clone();
 
-        let key =
-            BoundUnitKey::contract_clause(owner, self.bound_source(expression.unit_syntax())?)
-                .expect("callable owns its selected contract clause");
+        let key = BoundUnitKey::contract_clause(owner, self.bound_source(expression.unit_syntax())?)
+            .expect("callable owns its selected contract clause");
 
         self.checked_source_template(
             key,
@@ -478,10 +438,8 @@ impl Compilation {
         match target {
             ConstantCallTarget::Declaration(callable) => {
                 let clauses = binding
-                    .resolve_symbol_query(SymbolQueryRequest::<
-                        bray_symbols::CallablePredicateContractsQuery,
-                    >::new(
-                        callable.definition().callable_symbol()
+                    .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::CallablePredicateContractsQuery>::new(
+                        callable.definition().callable_symbol(),
                     ))
                     .map_err(binding_query_error)?;
 
@@ -492,9 +450,7 @@ impl Compilation {
                 let clause = clauses
                     .value()
                     .iter()
-                    .filter(|clause| {
-                        clause.kind() == bray_symbols::CallableContractClauseKind::Requires
-                    })
+                    .filter(|clause| clause.kind() == bray_symbols::CallableContractClauseKind::Requires)
                     .nth(index)
                     .expect("constant invocation retains its selected requirement");
 
@@ -503,8 +459,7 @@ impl Compilation {
             ConstantCallTarget::Anonymous(owner, _) => {
                 let syntax = self.execution_declaration_node(owner.source().syntax())?;
 
-                let (clause, expression) =
-                    crate::compilation::binder::callable_requirement_source(syntax, index);
+                let (clause, expression) = crate::compilation::binder::callable_requirement_source(syntax, index);
 
                 self.anonymous_clause_template(owner, clause, expression, cancellation)
             }
@@ -529,8 +484,7 @@ impl Compilation {
             self.bound_source(clause)?,
         );
 
-        let declared =
-            self.declared_value_type_templates_with_cancellation(key.clone(), cancellation)?;
+        let declared = self.declared_value_type_templates_with_cancellation(key.clone(), cancellation)?;
 
         if declared.result().diagnostics().has_errors() {
             return Ok(DiagnosticResult::new(None, declared.result().diagnostics().clone()));
@@ -547,9 +501,7 @@ impl Compilation {
                     .value()
                     .evidence()
                     .iter()
-                    .find(|evidence| {
-                        evidence.term() == bray_bound_tree::DeclaredValueTypeTerm::Value(reference)
-                    })
+                    .find(|evidence| evidence.term() == bray_bound_tree::DeclaredValueTypeTerm::Value(reference))
                     .expect("clause formal input retains its established type");
 
                 Ok(SourceTemplateInput::new(

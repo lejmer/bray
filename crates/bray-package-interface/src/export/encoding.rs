@@ -11,8 +11,8 @@ pub fn encode_package_interface(
 mod tests {
     use crate::test_support::package_interface_export_bundle;
     use crate::{
-        InterfaceLanguageRevision, InterfaceValidationPolicy, PackageInterfaceExportBundle,
-        ValidatedPackageInterface, encode_package_interface,
+        InterfaceLanguageRevision, InterfaceValidationPolicy, PackageInterfaceExportBundle, ValidatedPackageInterface,
+        encode_package_interface,
     };
 
     #[test]
@@ -67,7 +67,6 @@ mod tests {
     }
 
     fn encode(bundle: &PackageInterfaceExportBundle) -> crate::InterfaceArtifact {
-        encode_package_interface(bundle)
-            .unwrap_or_else(|error| panic!("valid export bundle must encode: {error:?}"))
+        encode_package_interface(bundle).unwrap_or_else(|error| panic!("valid export bundle must encode: {error:?}"))
     }
 }

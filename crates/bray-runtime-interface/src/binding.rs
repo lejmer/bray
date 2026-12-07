@@ -23,11 +23,7 @@ impl<Role: Copy> SourceRoleBinding<Role> {
             return None;
         }
 
-        Some(Self {
-            role,
-            module: shared_slice(present),
-            declaration,
-        })
+        Some(Self { role, module: shared_slice(present), declaration })
     }
 
     /// Returns the closed semantic role selected by this binding.
@@ -93,9 +89,9 @@ impl NativeEntryKind {
             RuntimeAbiRole::ThreadAttachmentIdentity
             | RuntimeAbiRole::ExecutionScopeEnter
             | RuntimeAbiRole::ExecutionOwnerScopeEnter => Some(Self::RuntimeIdentity),
-            RuntimeAbiRole::ThreadStorageExit
-            | RuntimeAbiRole::ContextStorageExit
-            | RuntimeAbiRole::WorkerStop => Some(Self::ThreadStorageExit),
+            RuntimeAbiRole::ThreadStorageExit | RuntimeAbiRole::ContextStorageExit | RuntimeAbiRole::WorkerStop => {
+                Some(Self::ThreadStorageExit)
+            }
             RuntimeAbiRole::SynchronousRootExecution
             | RuntimeAbiRole::ForeignCallbackExecution
             | RuntimeAbiRole::EntryContinuation => Some(Self::EntryStatus),

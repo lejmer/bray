@@ -2,9 +2,9 @@ use bray_compiler_known::{CompilerKnownDeclarationKey, RepresentationRole};
 use bray_ir::{MirHelperReference, MirStandardLibraryHelper};
 use bray_lowering::SyntheticLoweringContext;
 use bray_symbols::{
-    AvailableCompilerKnownSymbols, CallableInstanceData, ConstantTermId,
-    DeclaredTypeRepresentation, GenericSubstitutionId, NamedTypeSymbolId, SemanticValueStore,
-    TypeAssociatedLifecycleSlot, TypeExpressionTemplate, TypeId,
+    AvailableCompilerKnownSymbols, CallableInstanceData, ConstantTermId, DeclaredTypeRepresentation,
+    GenericSubstitutionId, NamedTypeSymbolId, SemanticValueStore, TypeAssociatedLifecycleSlot, TypeExpressionTemplate,
+    TypeId,
 };
 
 use crate::compilation::{CodegenPreparationError, Compilation};
@@ -14,8 +14,7 @@ pub(super) struct CompilationSyntheticLoweringContext<'compilation> {
     pub(super) compilation: &'compilation Compilation,
     pub(super) cancellation: &'compilation CancellationToken,
     pub(super) values: &'compilation SemanticValueStore,
-    pub(super) realization:
-        Option<&'compilation super::super::specialization::ConcreteCodegenInstance>,
+    pub(super) realization: Option<&'compilation super::super::specialization::ConcreteCodegenInstance>,
 }
 
 impl<'compilation> CompilationSyntheticLoweringContext<'compilation> {
@@ -89,10 +88,7 @@ impl SyntheticLoweringContext for CompilationSyntheticLoweringContext<'_> {
         Ok(self.compilation.standard_deallocation_is_total(&binding)?)
     }
 
-    fn callable_completion_reports(
-        &self,
-        callable: CallableInstanceData,
-    ) -> Result<bool, Self::Error> {
+    fn callable_completion_reports(&self, callable: CallableInstanceData) -> Result<bool, Self::Error> {
         let binding = self.compilation.binding_context(self.cancellation)?;
 
         let summary = bray_binder::SymbolQueryProvider::resolve_symbol_query(
@@ -125,8 +121,7 @@ impl SyntheticLoweringContext for CompilationSyntheticLoweringContext<'_> {
             None => ty,
         };
 
-        self.compilation
-            .lifecycle_requires_frame(ty, role, self.cancellation)
+        self.compilation.lifecycle_requires_frame(ty, role, self.cancellation)
     }
 
     fn representation_role(&self, definition: NamedTypeSymbolId) -> Option<RepresentationRole> {
@@ -141,12 +136,8 @@ impl SyntheticLoweringContext for CompilationSyntheticLoweringContext<'_> {
         super::support::closed_array_length(self.values, length)
     }
 
-    fn standard_library_callable(
-        &self,
-        helper: MirStandardLibraryHelper,
-    ) -> Result<CallableInstanceData, Self::Error> {
-        self.compilation
-            .standard_library_helper_callable(helper, self.cancellation)
+    fn standard_library_callable(&self, helper: MirStandardLibraryHelper) -> Result<CallableInstanceData, Self::Error> {
+        self.compilation.standard_library_helper_callable(helper, self.cancellation)
     }
 
     fn destruction_body(
@@ -161,27 +152,18 @@ impl SyntheticLoweringContext for CompilationSyntheticLoweringContext<'_> {
             .expect("selected cleanup target supports native realization");
 
         let instance = match self.realization {
-            Some(owner) => self.compilation.concrete_codegen_callable_data(
-                owner,
-                &callable,
-                &target,
-                self.cancellation,
-            )?,
-            None => self.compilation.concrete_codegen_callable(
-                callable,
-                [],
-                &target,
-                self.cancellation,
-            )?,
+            Some(owner) => {
+                self.compilation
+                    .concrete_codegen_callable_data(owner, &callable, &target, self.cancellation)?
+            }
+            None => self
+                .compilation
+                .concrete_codegen_callable(callable, [], &target, self.cancellation)?,
         };
 
         let key = instance.key().clone();
 
-        let cell = self
-            .compilation
-            .state
-            .destruction_bodies
-            .cell(key.clone())?;
+        let cell = self.compilation.state.destruction_bodies.cell(key.clone())?;
 
         let result = cell.get_or_compute_requested(
             &self.compilation.state.fact_runtime,
@@ -201,25 +183,14 @@ impl SyntheticLoweringContext for CompilationSyntheticLoweringContext<'_> {
                         .into_iter()
                         .map(|ty| {
                             self.compilation
-                                .concrete_codegen_type(
-                                    ty,
-                                    instance.substitution(),
-                                    Some(&instance),
-                                    cancellation,
-                                )
+                                .concrete_codegen_type(ty, instance.substitution(), Some(&instance), cancellation)
                                 .map(|concrete| (ty, concrete))
                         })
                         .collect::<Result<_, _>>()?;
 
-                    let callables =
-                        self.compilation
-                            .concrete_mir_callables(&instance, &unit, cancellation)?;
+                    let callables = self.compilation.concrete_mir_callables(&instance, &unit, cancellation)?;
 
-                    Ok::<_, CodegenPreparationError>(bray_lowering::DestructionBody {
-                        unit,
-                        types,
-                        callables,
-                    })
+                    Ok::<_, CodegenPreparationError>(bray_lowering::DestructionBody { unit, types, callables })
                 })();
 
                 Ok(prepared.map(std::sync::Arc::new))
@@ -242,8 +213,7 @@ impl bray_checker::LifecycleSelectionContext for CompilationSyntheticLoweringCon
         ty: TypeId,
         slot: TypeAssociatedLifecycleSlot,
     ) -> Result<Option<bray_bound_tree::LifecycleCallable>, Self::Error> {
-        self.compilation
-            .lifecycle_callable(ty, slot, self.cancellation)
+        self.compilation.lifecycle_callable(ty, slot, self.cancellation)
     }
 
     fn storage_callable(
@@ -306,8 +276,7 @@ impl Compilation {
             .lifecycle_type()
             .expect("selected lifecycle helper retains its concrete owner type");
 
-        CompilationSyntheticLoweringContext::new(self, None, cancellation)?
-            .lifecycle_action(ty, role.phase())
+        CompilationSyntheticLoweringContext::new(self, None, cancellation)?.lifecycle_action(ty, role.phase())
     }
 
     /// Returns the lifecycle that a selected helper reference lowers to. A synchronous
@@ -326,9 +295,7 @@ impl Compilation {
             return Ok(reference);
         };
 
-        let ordinary = bray_ir::MirGeneratedLifecycleRole::Destroy(
-            bray_ir::MirDestructionDisposition::Ordinary,
-        );
+        let ordinary = bray_ir::MirGeneratedLifecycleRole::Destroy(bray_ir::MirDestructionDisposition::Ordinary);
 
         let context = CompilationSyntheticLoweringContext::new(self, None, cancellation)?;
 
@@ -355,8 +322,7 @@ impl Compilation {
         unit: &bray_ir::MirUnit,
         cancellation: &CancellationToken,
     ) -> Result<Option<bray_ir::MirUnit>, CodegenPreparationError> {
-        let context =
-            CompilationSyntheticLoweringContext::new(self, Some(realization), cancellation)?;
+        let context = CompilationSyntheticLoweringContext::new(self, Some(realization), cancellation)?;
 
         bray_lowering::expand_lifecycle_continuations(&context, unit)
     }

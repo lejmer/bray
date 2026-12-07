@@ -17,7 +17,8 @@ pub fn access_path_tokens(syntax: &AccessExpressionSyntax) -> Vec<SyntaxToken> {
             return SyntaxWalkControl::Continue;
         }
 
-        let token = operation.cast::<bray_syntax::MemberAccessOperationSyntax>()
+        let token = operation
+            .cast::<bray_syntax::MemberAccessOperationSyntax>()
             .and_then(|member| member.identifier_token());
 
         if let Some(token) = token {
@@ -40,7 +41,8 @@ pub fn using_covers_path(declaration: &DeclarationRecord, components: &[&str]) -
 
     let path = path.segments();
 
-    !path.is_empty() && path.len() <= components.len()
+    !path.is_empty()
+        && path.len() <= components.len()
         && path.iter().map(String::as_str).eq(components[..path.len()].iter().copied())
 }
 
@@ -51,9 +53,7 @@ pub(crate) fn module_using_access(
     module: ModuleSymbolId,
     components: &[&str],
 ) -> Option<(usize, bool)> {
-    let module = symbols
-        .module(module)
-        .expect("dependency scope has a module identity");
+    let module = symbols.module(module).expect("dependency scope has a module identity");
 
     let mut matched = None;
 
@@ -73,14 +73,9 @@ pub(crate) fn module_using_access(
             let path = path.segments();
 
             if using_covers_path(declaration, components) {
-                let candidate = (
-                    path.len(),
-                    declaration.surface().acknowledges_internal_use(),
-                );
+                let candidate = (path.len(), declaration.surface().acknowledges_internal_use());
 
-                if matched.is_none_or(|current: (usize, bool)| {
-                    (candidate.1, candidate.0) > (current.1, current.0)
-                }) {
+                if matched.is_none_or(|current: (usize, bool)| (candidate.1, candidate.0) > (current.1, current.0)) {
                     matched = Some(candidate);
                 }
             }
@@ -123,33 +118,24 @@ pub(crate) fn lookup_dependency_declared(
         return false;
     };
 
-    if matches!(
-        namespace.owner(),
-        bray_symbols::ModuleOwnerId::CompilerKnownEnvironment(_)
-    ) && namespace.path().segments().next() == Some("target")
+    if matches!(namespace.owner(), bray_symbols::ModuleOwnerId::CompilerKnownEnvironment(_))
+        && namespace.path().segments().next() == Some("target")
     {
         return true;
     }
 
-    let current = symbols
-        .module(module)
-        .expect("dependency scope has a module identity");
+    let current = symbols.module(module).expect("dependency scope has a module identity");
 
     // Catalog contracts bind their explicit references within the same closed
     // compiler-owned environment; they have no source using declarations.
-    if current.origin() == bray_symbols::SymbolOrigin::CompilerKnown
-        && namespace.owner() == current.owner()
-    {
+    if current.origin() == bray_symbols::SymbolOrigin::CompilerKnown && namespace.owner() == current.owner() {
         return true;
     }
 
     let current_length = current.path().segments().len();
 
     if namespace.owner() != current.owner()
-        || !current
-            .path()
-            .segments()
-            .eq(components.iter().take(current_length).copied())
+        || !current.path().segments().eq(components.iter().take(current_length).copied())
     {
         return false;
     }
@@ -179,8 +165,7 @@ mod tests {
         let symbols = context.symbols();
         let owner = ModuleOwnerId::from(symbols.compiler_known_environment().id());
 
-        let path = ModulePathKey::try_new(["core", "memory"])
-            .expect("fixture module path key must be valid");
+        let path = ModulePathKey::try_new(["core", "memory"]).expect("fixture module path key must be valid");
 
         let memory = symbols
             .module_by_path(owner, &path)

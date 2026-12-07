@@ -1,8 +1,7 @@
 use bray_compiler_known::ImplementationHook;
 use bray_symbols::{
-    CallablePhaseBehaviors, CallableSignature, ConstantBinaryOperation, ConstantTermData,
-    ConstantTermId, ConstantValueData, ConstantValueKind, NumericTruncation, PredicateDomain,
-    TypeData,
+    CallablePhaseBehaviors, CallableSignature, ConstantBinaryOperation, ConstantTermData, ConstantTermId,
+    ConstantValueData, ConstantValueKind, NumericTruncation, PredicateDomain, TypeData,
 };
 
 use crate::{CheckerQueryError, CheckerRequestContext};
@@ -20,15 +19,12 @@ pub fn normalize_numeric_requirements<C: CheckerRequestContext + ?Sized>(
         panic!("checked numeric contract retains its callable type");
     };
 
-    let Some(phases) = normalize_numeric_phase_requirements(request, callable.phase_behaviors())?
-    else {
+    let Some(phases) = normalize_numeric_phase_requirements(request, callable.phase_behaviors())? else {
         return Ok(signature);
     };
 
     let ty = values
-        .intern_type(TypeData::Callable(
-            callable.clone().with_phase_behaviors(phases),
-        ))
+        .intern_type(TypeData::Callable(callable.clone().with_phase_behaviors(phases)))
         .expect("checked numeric contract type belongs to its semantic store");
 
     let callable_type = signature.callable_type();
@@ -55,9 +51,7 @@ pub fn normalize_numeric_phase_requirements<C: CheckerRequestContext + ?Sized>(
 
     for (index, requirement) in original.iter().enumerate() {
         let condition = match (requirement.domain(), requirement.condition()) {
-            (PredicateDomain::Value, Some(term)) => {
-                Some(normalize_domain_condition(request, term)?)
-            }
+            (PredicateDomain::Value, Some(term)) => Some(normalize_domain_condition(request, term)?),
             _ => requirement.condition(),
         };
 
@@ -88,9 +82,7 @@ pub fn normalize_numeric_phase_requirements<C: CheckerRequestContext + ?Sized>(
         .copied();
 
     // Callable types and phases are immutable, Arc-backed values. Retain unchanged contracts.
-    Ok(Some(
-        phases.clone().with_predicates(requirements, guarantees),
-    ))
+    Ok(Some(phases.clone().with_predicates(requirements, guarantees)))
 }
 
 fn normalize_domain_condition<C: CheckerRequestContext + ?Sized>(
@@ -105,17 +97,12 @@ fn normalize_domain_condition<C: CheckerRequestContext + ?Sized>(
 
         match data {
             ConstantTermData::Typed { term: inner, .. } => term = *inner,
-            ConstantTermData::Call {
-                callable,
-                arguments,
-                ..
-            } => {
+            ConstantTermData::Call { callable, arguments, .. } => {
                 let callable = values.callable_instance_data(*callable);
                 let hook = request.implementation_hook(callable.definition().symbol())?;
 
                 if !hook.is_some_and(|hook| {
-                    hook.is_available()
-                        && hook.hook() == ImplementationHook::NumericTruncationDomain
+                    hook.is_available() && hook.hook() == ImplementationHook::NumericTruncationDomain
                 }) {
                     return Ok(original);
                 }
@@ -124,11 +111,7 @@ fn normalize_domain_condition<C: CheckerRequestContext + ?Sized>(
                     values,
                     request.available_compiler_known_symbols(),
                     *callable,
-                    request
-                        .selected_target()
-                        .machine()
-                        .pointer_width_bits()
-                        .get(),
+                    request.selected_target().machine().pointer_width_bits().get(),
                 ) else {
                     // Open generic contracts retain their original query until instantiation.
                     return Ok(original);
@@ -140,9 +123,7 @@ fn normalize_domain_condition<C: CheckerRequestContext + ?Sized>(
 
                 let mut argument = *argument;
 
-                while let ConstantTermData::Typed { term, .. } =
-                    values.constant_term_data(argument)
-                {
+                while let ConstantTermData::Typed { term, .. } = values.constant_term_data(argument) {
                     argument = *term;
                 }
 
@@ -157,38 +138,24 @@ fn normalize_domain_condition<C: CheckerRequestContext + ?Sized>(
                         .expect("derived numerical condition belongs to its semantic store")
                 };
 
-                let NumericTruncation::RealToInteger {
-                    minimum,
-                    minimum_inclusive,
-                    maximum,
-                    ..
-                } = plan
-                else {
+                let NumericTruncation::RealToInteger { minimum, minimum_inclusive, maximum, .. } = plan else {
                     return Ok(intern(ConstantTermData::Value(
                         values
-                            .intern_constant_value(ConstantValueData::new(
-                                boolean,
-                                ConstantValueKind::Boolean(true),
-                            ))
+                            .intern_constant_value(ConstantValueData::new(boolean, ConstantValueKind::Boolean(true)))
                             .expect("derived Boolean belongs to its semantic store"),
                     )));
                 };
 
                 let substitution = values.generic_substitution_data(callable.substitution());
 
-                let bray_symbols::GenericArgument::Type(source) =
-                    substitution.bindings()[1].argument()
-                else {
+                let bray_symbols::GenericArgument::Type(source) = substitution.bindings()[1].argument() else {
                     unreachable!("recognized domain query source argument is a type");
                 };
 
                 let bound = |bits| {
                     intern(ConstantTermData::Value(
                         values
-                            .intern_constant_value(ConstantValueData::new(
-                                source,
-                                ConstantValueKind::Real(bits),
-                            ))
+                            .intern_constant_value(ConstantValueData::new(source, ConstantValueKind::Real(bits)))
                             .expect("derived real bound belongs to its semantic store"),
                     ))
                 };

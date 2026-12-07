@@ -139,10 +139,7 @@ pub fn toolchain_path_digest(path: &Path) -> Result<[u8; 32], BuildInputDigestEr
             entries.sort_unstable_by_key(std::fs::DirEntry::file_name);
 
             for entry in entries {
-                if matches!(
-                    entry.file_name().to_str(),
-                    Some("runtime" | "standard-library")
-                ) {
+                if matches!(entry.file_name().to_str(), Some("runtime" | "standard-library")) {
                     continue;
                 }
 
@@ -189,18 +186,11 @@ fn missing_path_digest(path: &Path) -> [u8; 32] {
     hasher.finalize()
 }
 
-fn collect_files(
-    root: &Path,
-    path: &Path,
-    files: &mut Vec<(PathBuf, PathBuf)>,
-) -> Result<(), BuildInputDigestError> {
+fn collect_files(root: &Path, path: &Path, files: &mut Vec<(PathBuf, PathBuf)>) -> Result<(), BuildInputDigestError> {
     let metadata = std::fs::symlink_metadata(path).map_err(|error| digest_error(path, error))?;
 
     if metadata.file_type().is_file() {
-        files.push((
-            path.strip_prefix(root).unwrap_or(path).to_path_buf(),
-            path.to_path_buf(),
-        ));
+        files.push((path.strip_prefix(root).unwrap_or(path).to_path_buf(), path.to_path_buf()));
 
         return Ok(());
     }
@@ -229,16 +219,10 @@ fn hash_field(hasher: &mut StableDigestHasher, bytes: &[u8]) {
     hasher.write(bytes);
 }
 
-fn hash_file_field(
-    hasher: &mut StableDigestHasher,
-    path: &Path,
-) -> Result<(), BuildInputDigestError> {
+fn hash_file_field(hasher: &mut StableDigestHasher, path: &Path) -> Result<(), BuildInputDigestError> {
     let mut file = std::fs::File::open(path).map_err(|error| digest_error(path, error))?;
 
-    let expected_length = file
-        .metadata()
-        .map_err(|error| digest_error(path, error))?
-        .len();
+    let expected_length = file.metadata().map_err(|error| digest_error(path, error))?.len();
 
     let mut observed_length = 0_u64;
     let mut buffer = [0; 64 * 1024];
@@ -246,16 +230,14 @@ fn hash_file_field(
     hasher.write_u64(expected_length);
 
     loop {
-        let length = file
-            .read(&mut buffer)
-            .map_err(|error| digest_error(path, error))?;
+        let length = file.read(&mut buffer).map_err(|error| digest_error(path, error))?;
 
         if length == 0 {
             break;
         }
 
-        let length_u64 = u64::try_from(length)
-            .map_err(|_| digest_error(path, std::io::ErrorKind::InvalidData.into()))?;
+        let length_u64 =
+            u64::try_from(length).map_err(|_| digest_error(path, std::io::ErrorKind::InvalidData.into()))?;
 
         observed_length = observed_length
             .checked_add(length_u64)
@@ -272,10 +254,7 @@ fn hash_file_field(
 }
 
 fn digest_error(path: &Path, cause: std::io::Error) -> BuildInputDigestError {
-    BuildInputDigestError {
-        path: path.to_path_buf(),
-        cause,
-    }
+    BuildInputDigestError { path: path.to_path_buf(), cause }
 }
 
 /// Exact part of a reusable product identity that failed validation.
@@ -307,8 +286,7 @@ mod tests {
 
         let missing = directory.path().join("missing");
 
-        let error = super::path_digest(&missing)
-            .expect_err("an existing-input digest must reject a missing root");
+        let error = super::path_digest(&missing).expect_err("an existing-input digest must reject a missing root");
 
         let first = super::build_input_path_digest(&missing)
             .unwrap_or_else(|error| panic!("missing identity should hash: {error:?}"));
@@ -346,14 +324,8 @@ mod tests {
                 identity([[0; 32], [0; 32], [0; 32], [0; 32], [1; 32]], [1, 1]),
                 ProductBuildIdentityPart::Runtime,
             ),
-            (
-                identity([[0; 32]; 5], [2, 1]),
-                ProductBuildIdentityPart::CatalogProtocol,
-            ),
-            (
-                identity([[0; 32]; 5], [1, 2]),
-                ProductBuildIdentityPart::RunnerProtocol,
-            ),
+            (identity([[0; 32]; 5], [2, 1]), ProductBuildIdentityPart::CatalogProtocol),
+            (identity([[0; 32]; 5], [1, 2]), ProductBuildIdentityPart::RunnerProtocol),
         ];
 
         for (actual, expected) in cases {

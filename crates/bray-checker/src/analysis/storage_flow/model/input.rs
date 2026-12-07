@@ -1,19 +1,18 @@
+use crate::analysis::liveness::OperationEffects;
 use crate::{CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView};
 use bray_bound_tree::{
-    BorrowCapabilityId, BoundDependencySubject, BoundExpressionId, Liveness, StorageAccessId,
-    StorageAccessPlan, StorageAccessPurpose, StorageIdentity, StorageIdentityId, StoragePlan,
+    BorrowCapabilityId, BoundDependencySubject, BoundExpressionId, Liveness, StorageAccessId, StorageAccessPlan,
+    StorageAccessPurpose, StorageIdentity, StorageIdentityId, StoragePlan,
 };
 use bray_symbols::{BorrowKind, CallableSignatureQuery};
 use std::collections::{BTreeMap, BTreeSet};
-use crate::analysis::liveness::OperationEffects;
 
 #[derive(Debug, Default)]
 pub(crate) struct StorageFlowInput {
     pub(in crate::analysis::storage_flow) footprint: crate::storage::observation::Footprint,
     pub(in crate::analysis::storage_flow) variant_payloads:
         BTreeMap<bray_bound_tree::StoragePath, BTreeSet<bray_bound_tree::StoragePath>>,
-    expression_places:
-        BTreeMap<BoundExpressionId, Vec<crate::analysis::storage_flow::memory::Place>>,
+    expression_places: BTreeMap<BoundExpressionId, Vec<crate::analysis::storage_flow::memory::Place>>,
     definitions: BTreeMap<bray_bound_tree::BoundExecutionSite, Vec<StorageIdentityId>>,
     mutable_storage: BTreeSet<StorageIdentityId>,
     immutable_field_accesses: BTreeSet<StorageAccessId>,
@@ -22,7 +21,8 @@ pub(crate) struct StorageFlowInput {
     /// Assignments preserving tags, with whether their write domain is limited to contents.
     pub(in crate::analysis::storage_flow) tag_preserving_assignments:
         BTreeMap<bray_bound_tree::BoundExecutionSite, bool>,
-    pub(in crate::analysis::storage_flow) opaque_values: BTreeMap<bray_bound_tree::StoragePath, bray_bound_tree::StorageObservationKind>,
+    pub(in crate::analysis::storage_flow) opaque_values:
+        BTreeMap<bray_bound_tree::StoragePath, bray_bound_tree::StorageObservationKind>,
     /// Inline owner slots, including independently typed nested carriers.
     pub(in crate::analysis::storage_flow) opaque_descriptors: BTreeSet<bray_bound_tree::StoragePath>,
     pub(in crate::analysis::storage_flow) opaque_candidates: Vec<bray_bound_tree::StoragePath>,
@@ -48,10 +48,8 @@ pub(crate) struct StorageFlowInput {
     pub(in crate::analysis::storage_flow) direct_observation_accesses:
         BTreeMap<StorageIdentityId, Vec<StorageAccessId>>,
     pub(in crate::analysis::storage_flow) indirect_observation_accesses: Vec<StorageAccessId>,
-    pub(in crate::analysis::storage_flow) value_references: BTreeMap<
-        StorageIdentityId,
-        BTreeMap<crate::analysis::storage_flow::memory::Place, bray_symbols::TypeId>,
-    >,
+    pub(in crate::analysis::storage_flow) value_references:
+        BTreeMap<StorageIdentityId, BTreeMap<crate::analysis::storage_flow::memory::Place, bray_symbols::TypeId>>,
     pub(in crate::analysis::storage_flow) entry_references: BTreeMap<
         (crate::analysis::storage_flow::memory::Place, usize),
         (
@@ -64,7 +62,8 @@ pub(crate) struct StorageFlowInput {
         crate::analysis::storage_flow::memory::Place,
         (bray_bound_tree::StorageReferencePath, bray_symbols::TypeId),
     >,
-    pub(in crate::analysis::storage_flow) entry_whole_sources: Vec<(StorageIdentityId, bray_bound_tree::StorageReferencePath)>,
+    pub(in crate::analysis::storage_flow) entry_whole_sources:
+        Vec<(StorageIdentityId, bray_bound_tree::StorageReferencePath)>,
     pub(in crate::analysis::storage_flow) reference_constructions: BTreeMap<
         BoundExpressionId,
         Vec<(
@@ -98,7 +97,7 @@ impl StorageFlowInput {
         self.raw_buffers.values().find_map(|fields| {
             (pointee == Some(fields.element)
                 && projection == Some(&bray_bound_tree::StorageProjection::ProductField(fields.pointer)))
-                .then_some(*fields)
+            .then_some(*fields)
         })
     }
 
@@ -141,17 +140,19 @@ impl StorageFlowInput {
         }
 
         for (path, ty) in &footprint.whole_sources {
-            let owner = storage.storage_type(path.root).expect("whole-value source retains its storage type");
+            let owner = storage
+                .storage_type(path.root)
+                .expect("whole-value source retains its storage type");
 
-            demands.entry(request.semantic_values().unborrowed_type(owner)).or_default()
+            demands
+                .entry(request.semantic_values().unborrowed_type(owner))
+                .or_default()
                 .insert((std::sync::Arc::clone(&path.projections), *ty));
         }
 
         let owned_descriptors = storage
             .identity_entries()
-            .filter_map(|(root, identity)| {
-                identity.is_invocation_owned(storage.kind()).then_some(root)
-            })
+            .filter_map(|(root, identity)| identity.is_invocation_owned(storage.kind()).then_some(root))
             .map(bray_bound_tree::StoragePath::root);
 
         let mut opaque_descriptors = owned_descriptors.collect::<BTreeSet<_>>();
@@ -161,7 +162,9 @@ impl StorageFlowInput {
             kind.record_preservation(path.clone(), &mut opaque_descriptors, &mut opaque_values);
         }
 
-        let opaque_candidates = opaque_descriptors.iter().cloned()
+        let opaque_candidates = opaque_descriptors
+            .iter()
+            .cloned()
             .chain(footprint.borrowed_observations.keys().cloned())
             .chain(opaque_values.keys().cloned())
             .collect::<BTreeSet<_>>()
@@ -182,8 +185,7 @@ impl StorageFlowInput {
 
         input.index_observation_accesses(request, storage);
 
-        let lifecycle_demands =
-            input.prepare_lifecycle_references(request, cleanup, dependencies)?;
+        let lifecycle_demands = input.prepare_lifecycle_references(request, cleanup, dependencies)?;
 
         input.prepare_reference_constructions(request, storage, effects.value_inputs(), selections, types)?;
 
@@ -194,29 +196,21 @@ impl StorageFlowInput {
         let buffer_types = storage
             .identity_entries()
             .filter_map(|(identity, _)| storage.storage_type(identity))
-            .chain(
-                storage
-                    .access_entries()
-                    .map(|(_, access)| access.reached_type()),
-            )
+            .chain(storage.access_entries().map(|(_, access)| access.reached_type()))
             .chain(cleanup.opaque_types())
             .chain(
                 memory
                     .operations()
                     .iter()
-                    .flat_map(|operation| {
-                        operation
-                            .arguments()
-                            .iter()
-                            .copied()
-                            .chain([operation.expression()])
-                    })
+                    .flat_map(|operation| operation.arguments().iter().copied().chain([operation.expression()]))
                     .filter_map(|expression| types.expression(expression).map(|ty| ty.ty())),
             );
 
         input.prepare_buffer_fields(request, buffer_types, &mut demands)?;
 
-        let released_buffers = memory.operations().iter()
+        let released_buffers = memory
+            .operations()
+            .iter()
             .filter(|operation| crate::memory::execution::commits_buffer_cleanup(operation.kind()))
             .filter_map(|operation| types.expression(operation.arguments()[0]))
             .map(|ty| request.semantic_values().unborrowed_type(ty.ty()));
@@ -227,15 +221,23 @@ impl StorageFlowInput {
         input.prepare_effect_observations(request, storage, memory, dependencies)?;
 
         input.tag_preserving_assignments = Self::prepare_assignment_observations(
-            &cleanup.requirements, request, storage, selections, &input.footprint,
+            &cleanup.requirements,
+            request,
+            storage,
+            selections,
+            &input.footprint,
         );
 
         input.prepare_entry_references(request, storage, selections, dependencies, demands)?;
 
         for (path, ty) in &input.footprint.whole_sources {
-            let root = storage.storage_type(path.root).expect("whole-value source retains its entry type");
+            let root = storage
+                .storage_type(path.root)
+                .expect("whole-value source retains its entry type");
 
-            if let Some((_, prepared)) = crate::storage::reference_path(request, root, std::sync::Arc::clone(&path.projections), Some(*ty))? {
+            if let Some((_, prepared)) =
+                crate::storage::reference_path(request, root, std::sync::Arc::clone(&path.projections), Some(*ty))?
+            {
                 input.entry_whole_sources.push((path.root, prepared));
             }
         }
@@ -243,9 +245,7 @@ impl StorageFlowInput {
         input.prepare_terminal_ownership(cleanup_shapes, request, storage, dependencies, memory)?;
 
         input.immutable_field_accesses =
-            crate::analysis::storage_flow::authority::immutable_field_accesses(
-                request, storage, &input,
-            )?;
+            crate::analysis::storage_flow::authority::immutable_field_accesses(request, storage, &input)?;
 
         input.cleanup_requirements = std::sync::Arc::clone(&cleanup.requirements);
 
@@ -262,22 +262,28 @@ impl StorageFlowInput {
         let mut atomic = self.footprint.prepare_stores(request, storage, memory)?;
 
         for call in dependencies.calls().values() {
-            let effects = call.effects().iter()
+            let effects = call
+                .effects()
+                .iter()
                 .chain(call.deferred_effects().into_iter().flatten())
                 .chain(call.deferred_capture_cleanup().into_iter().flatten())
                 .chain(call.deferred_result_cleanup().into_iter().flatten());
 
-            atomic |= self.footprint.prepare_effects(request, effects, |subject| call.storage().subject(subject).map(|(ty, _)| ty))?;
+            atomic |= self
+                .footprint
+                .prepare_effects(request, effects, |subject| call.storage().subject(subject).map(|(ty, _)| ty))?;
         }
 
         for (callable, contract) in dependencies.lifecycle_dependencies() {
-            atomic |= self.footprint.prepare_effects(request, contract.effects(),
-                |subject| self.lifecycle_storage.get(callable)?.subject(subject).map(|(ty, _)| ty))?;
+            atomic |= self.footprint.prepare_effects(request, contract.effects(), |subject| {
+                self.lifecycle_storage.get(callable)?.subject(subject).map(|(ty, _)| ty)
+            })?;
         }
 
         for (ty, effects) in &self.buffer_cleanup_effects {
-            atomic |= self.footprint.prepare_effects(request, effects,
-                |subject| self.buffer_cleanup_storage[ty].subject(subject).map(|(ty, _)| ty))?;
+            atomic |= self.footprint.prepare_effects(request, effects, |subject| {
+                self.buffer_cleanup_storage[ty].subject(subject).map(|(ty, _)| ty)
+            })?;
         }
 
         if !atomic {
@@ -313,8 +319,7 @@ impl StorageFlowInput {
 
             let preserves = builtin
                 && content_only.is_some()
-                && cleanup.replacement(plan.access())
-                    == bray_bound_tree::AsyncStorageCleanupRequirement::None;
+                && cleanup.replacement(plan.access()) == bray_bound_tree::AsyncStorageCleanupRequirement::None;
 
             assignments
                 .entry(plan.occurrence())
@@ -337,27 +342,21 @@ impl StorageFlowInput {
         cleanup: &crate::analysis::guarantee::CleanupPlan,
     ) {
         for plan in storage.access_plans().iter().copied().filter(|plan| {
-            matches!(
-                plan.occurrence(),
-                bray_bound_tree::BoundExecutionSite::Node(_)
-            ) && !matches!(
-                storage
-                    .root_identity(plan.access())
-                    .and_then(|identity| storage.identity(identity)),
-                Some(StorageIdentity::InvocationInput { .. })
-            )
+            matches!(plan.occurrence(), bray_bound_tree::BoundExecutionSite::Node(_))
+                && !matches!(
+                    storage
+                        .root_identity(plan.access())
+                        .and_then(|identity| storage.identity(identity)),
+                    Some(StorageIdentity::InvocationInput { .. })
+                )
         }) {
             if let Some(place) = storage.logical_path(plan.access()).cloned() {
-                self.expression_places
-                    .entry(plan.expression())
-                    .or_default()
-                    .push(place);
+                self.expression_places.entry(plan.expression()).or_default().push(place);
             }
         }
 
         for (storage, identity) in storage.identity_entries() {
-            let Some(node) = identity_definition_occurrence(identity)
-            else {
+            let Some(node) = identity_definition_occurrence(identity) else {
                 continue;
             };
 
@@ -371,10 +370,7 @@ impl StorageFlowInput {
             .chain(self.footprint.references.iter().map(|(path, _)| path))
         {
             for (depth, projection) in path.projections.iter().enumerate() {
-                if matches!(
-                    projection,
-                    bray_bound_tree::StorageProjection::ActiveUnionPayloadField { .. }
-                ) {
+                if matches!(projection, bray_bound_tree::StorageProjection::ActiveUnionPayloadField { .. }) {
                     let parent = bray_bound_tree::StoragePath {
                         root: path.root,
                         projections: path.projections[..depth].into(),
@@ -385,10 +381,7 @@ impl StorageFlowInput {
                         projections: path.projections[..=depth].into(),
                     };
 
-                    self.variant_payloads
-                        .entry(parent)
-                        .or_default()
-                        .insert(payload);
+                    self.variant_payloads.entry(parent).or_default().insert(payload);
                 }
             }
         }
@@ -402,12 +395,14 @@ impl StorageFlowInput {
     ) {
         self.future_accesses = future_accesses;
 
-        self.suspension_borrows = liveness.live_across_suspensions().iter().filter_map(|entry| {
-            match entry.subject() {
+        self.suspension_borrows = liveness
+            .live_across_suspensions()
+            .iter()
+            .filter_map(|entry| match entry.subject() {
                 BoundDependencySubject::BorrowCapability(borrow) => Some(borrow),
                 _ => None,
-            }
-        }).collect();
+            })
+            .collect();
 
         self.storage_last_uses.clear();
         self.unused_entry_storage.clear();
@@ -420,10 +415,7 @@ impl StorageFlowInput {
             if let bray_bound_tree::BoundDependencySubject::Storage(identity) = last_use.subject()
                 && self.cleanup_requirements.ends_at_last_use(identity)
             {
-                self.storage_last_uses
-                    .entry(last_use.occurrence())
-                    .or_default()
-                    .push(identity);
+                self.storage_last_uses.entry(last_use.occurrence()).or_default().push(identity);
             }
         }
 
@@ -438,10 +430,7 @@ impl StorageFlowInput {
                 storage
                     .identity(*identity)
                     .is_some_and(|identity| identity.is_initialized_at_entry())
-                    && liveness
-                        .storage_live_at_entry()
-                        .binary_search(identity)
-                        .is_err()
+                    && liveness.storage_live_at_entry().binary_search(identity).is_err()
                     && !entry_borrowed_storage.contains(identity)
             }));
     }
@@ -450,20 +439,14 @@ impl StorageFlowInput {
         &self,
         expression: BoundExpressionId,
     ) -> &[crate::analysis::storage_flow::memory::Place] {
-        self.expression_places
-            .get(&expression)
-            .map(Vec::as_slice)
-            .unwrap_or_default()
+        self.expression_places.get(&expression).map(Vec::as_slice).unwrap_or_default()
     }
 
     pub(in crate::analysis::storage_flow) fn storage_last_uses(
         &self,
         occurrence: bray_bound_tree::BoundExecutionSite,
     ) -> &[StorageIdentityId] {
-        self.storage_last_uses
-            .get(&occurrence)
-            .map(Vec::as_slice)
-            .unwrap_or_default()
+        self.storage_last_uses.get(&occurrence).map(Vec::as_slice).unwrap_or_default()
     }
 
     pub(in crate::analysis::storage_flow) fn future_accesses(
@@ -495,10 +478,7 @@ impl StorageFlowInput {
         &self,
         occurrence: bray_bound_tree::BoundExecutionSite,
     ) -> &[StorageIdentityId] {
-        self.definitions
-            .get(&occurrence)
-            .map(Vec::as_slice)
-            .unwrap_or_default()
+        self.definitions.get(&occurrence).map(Vec::as_slice).unwrap_or_default()
     }
 
     pub(in crate::analysis::storage_flow) fn mutation_authority_access(
@@ -509,9 +489,7 @@ impl StorageFlowInput {
     ) -> Option<StorageAccessId> {
         match purpose {
             StorageAccessPurpose::Write | StorageAccessPurpose::Assignment => Some(plan.access()),
-            StorageAccessPurpose::Borrow(BorrowKind::Mutable) => {
-                self.borrowed_access(plan, storage)
-            }
+            StorageAccessPurpose::Borrow(BorrowKind::Mutable) => self.borrowed_access(plan, storage),
             StorageAccessPurpose::Read
             | StorageAccessPurpose::Initialize
             | StorageAccessPurpose::Copy
@@ -525,24 +503,16 @@ impl StorageFlowInput {
         }
     }
 
-    pub(in crate::analysis::storage_flow) fn fields_allow_mutation(
-        &self,
-        access: StorageAccessId,
-    ) -> bool {
+    pub(in crate::analysis::storage_flow) fn fields_allow_mutation(&self, access: StorageAccessId) -> bool {
         !self.immutable_field_accesses.contains(&access)
     }
 
-    pub(in crate::analysis::storage_flow) fn storage_is_mutable(
-        &self,
-        storage: StorageIdentityId,
-    ) -> bool {
+    pub(in crate::analysis::storage_flow) fn storage_is_mutable(&self, storage: StorageIdentityId) -> bool {
         self.mutable_storage.contains(&storage)
     }
 }
 
-fn identity_definition_occurrence(
-    identity: StorageIdentity,
-) -> Option<bray_bound_tree::BoundExecutionSite> {
+fn identity_definition_occurrence(identity: StorageIdentity) -> Option<bray_bound_tree::BoundExecutionSite> {
     match identity {
         StorageIdentity::Result(_) => None,
         _ => identity.definition_occurrence(),

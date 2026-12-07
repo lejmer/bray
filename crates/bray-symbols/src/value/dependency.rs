@@ -68,8 +68,12 @@ impl<I: SemanticIds> DependencySubjectRoot<I> {
     pub fn input_ordinal(&self, has_receiver: bool) -> Option<SymbolOrdinal> {
         match self {
             Self::Receiver if has_receiver => Some(SymbolOrdinal::new(0)),
-            Self::Parameter(ordinal) => Some(SymbolOrdinal::new(ordinal.raw().checked_add(u32::from(has_receiver))
-                .expect("formal ordinal fits receiver-first order"))),
+            Self::Parameter(ordinal) => Some(SymbolOrdinal::new(
+                ordinal
+                    .raw()
+                    .checked_add(u32::from(has_receiver))
+                    .expect("formal ordinal fits receiver-first order"),
+            )),
             _ => None,
         }
     }
@@ -136,14 +140,8 @@ pub struct DependencySubject<I: SemanticIds = SymbolIds> {
 
 impl<I: SemanticIds> DependencySubject<I> {
     /// Creates a formal dependency subject.
-    pub fn new(
-        root: DependencySubjectRoot<I>,
-        projections: impl IntoIterator<Item = DependencyProjection<I>>,
-    ) -> Self {
-        Self {
-            root,
-            projections: shared_slice(projections),
-        }
+    pub fn new(root: DependencySubjectRoot<I>, projections: impl IntoIterator<Item = DependencyProjection<I>>) -> Self {
+        Self { root, projections: shared_slice(projections) }
     }
 
     /// Creates a formal subject without projections.
@@ -185,13 +183,19 @@ pub struct DependencyStoredValuePath<Subject = DependencySubject> {
 
 impl<Subject> DependencyStoredValuePath<Subject> {
     /// Creates a subtree endpoint with its terminal borrow depth.
-    pub const fn new(subject: Subject, dereferences: u32) -> Self { Self { subject, dereferences } }
+    pub const fn new(subject: Subject, dereferences: u32) -> Self {
+        Self { subject, dereferences }
+    }
 
     /// Returns the formal subject before terminal dereferences.
-    pub const fn subject(&self) -> &Subject { &self.subject }
+    pub const fn subject(&self) -> &Subject {
+        &self.subject
+    }
 
     /// Returns the number of terminal borrow layers.
-    pub const fn dereferences(&self) -> u32 { self.dereferences }
+    pub const fn dereferences(&self) -> u32 {
+        self.dereferences
+    }
 }
 
 /// Possible input-derived values retained within one normal-output subtree.
@@ -208,36 +212,59 @@ pub struct DependencyStoredValue<Subject = DependencySubject> {
 
 impl<Subject: Ord> DependencyStoredValue<Subject> {
     /// Creates a canonical possible-source bound for one output subtree.
-    pub fn new(destination: DependencyStoredValuePath<Subject>, sources: impl IntoIterator<Item = DependencyStoredValuePath<Subject>>, complete: bool) -> Self {
-        Self { destination, sources: sorted_unique_shared_slice(sources), complete }
+    pub fn new(
+        destination: DependencyStoredValuePath<Subject>,
+        sources: impl IntoIterator<Item = DependencyStoredValuePath<Subject>>,
+        complete: bool,
+    ) -> Self {
+        Self {
+            destination,
+            sources: sorted_unique_shared_slice(sources),
+            complete,
+        }
     }
 }
 
 impl<Subject: Clone + Ord> DependencyStoredValue<Subject> {
     /// Merges alternative summaries by destination.
     pub fn normalize(values: impl IntoIterator<Item = Self>) -> Arc<[Self]> {
-        let mut destinations = std::collections::BTreeMap::<DependencyStoredValuePath<Subject>, (std::collections::BTreeSet<DependencyStoredValuePath<Subject>>, bool)>::new();
+        let mut destinations = std::collections::BTreeMap::<
+            DependencyStoredValuePath<Subject>,
+            (std::collections::BTreeSet<DependencyStoredValuePath<Subject>>, bool),
+        >::new();
 
         for value in values {
-            let entry = destinations.entry(value.destination).or_insert_with(|| (Default::default(), true));
+            let entry = destinations
+                .entry(value.destination)
+                .or_insert_with(|| (Default::default(), true));
 
             entry.0.extend(value.sources.iter().cloned());
             entry.1 &= value.complete;
         }
 
-        destinations.into_iter().map(|(destination, (sources, complete))| Self::new(destination, sources, complete)).collect::<Vec<_>>().into()
+        destinations
+            .into_iter()
+            .map(|(destination, (sources, complete))| Self::new(destination, sources, complete))
+            .collect::<Vec<_>>()
+            .into()
     }
 }
 
 impl<Subject> DependencyStoredValue<Subject> {
     /// Returns the output subtree.
-    pub const fn destination(&self) -> &DependencyStoredValuePath<Subject> { &self.destination }
+    pub const fn destination(&self) -> &DependencyStoredValuePath<Subject> {
+        &self.destination
+    }
 
     /// Returns the possible captured input sources.
-    pub fn sources(&self) -> &[DependencyStoredValuePath<Subject>] { &self.sources }
+    pub fn sources(&self) -> &[DependencyStoredValuePath<Subject>] {
+        &self.sources
+    }
 
     /// Whether the listed sources and separate reference relations cover the subtree.
-    pub const fn is_complete(&self) -> bool { self.complete }
+    pub const fn is_complete(&self) -> bool {
+        self.complete
+    }
 
     /// Retains known sources when another possible outcome has unknown contents.
     pub fn incomplete(mut self) -> Self {
@@ -328,10 +355,7 @@ pub struct GuardedDependencyRequirement<I: SemanticIds = SymbolIds> {
 
 impl<I: SemanticIds> GuardedDependencyRequirement<I> {
     /// Creates a guarded requirement after deterministic sorting and deduplication.
-    pub fn new(
-        guard: DependencyGuard<I>,
-        requirements: impl IntoIterator<Item = DependencyRequirement<I>>,
-    ) -> Self {
+    pub fn new(guard: DependencyGuard<I>, requirements: impl IntoIterator<Item = DependencyRequirement<I>>) -> Self {
         Self {
             guard,
             requirements: sorted_unique_shared_slice(requirements),
@@ -513,10 +537,7 @@ impl<I: SemanticIds> DependencyRequirement<I> {
     }
 
     /// Retains report dependencies until specialization can discharge trivial captures.
-    pub fn cleanup_dependencies(
-        ty: I::Ty,
-        requirements: impl IntoIterator<Item = Self>,
-    ) -> Self {
+    pub fn cleanup_dependencies(ty: I::Ty, requirements: impl IntoIterator<Item = Self>) -> Self {
         Self::CleanupDependencies {
             ty,
             requirements: sorted_unique_shared_slice(requirements),
@@ -529,9 +550,7 @@ impl<I: SemanticIds> DependencyRequirement<I> {
         result: impl IntoIterator<Item = Self>,
     ) -> Self {
         Self::FixedPoint {
-            definitions: shared_slice(
-                definitions.into_iter().map(sorted_unique_shared_slice),
-            ),
+            definitions: shared_slice(definitions.into_iter().map(sorted_unique_shared_slice)),
             result: sorted_unique_shared_slice(result),
         }
     }
@@ -562,10 +581,7 @@ impl<I: SemanticIds> DependencyRequirement<I> {
     }
 
     /// Creates normalized guarded requirements.
-    pub fn guarded(
-        guard: DependencyGuard<I>,
-        requirements: impl IntoIterator<Item = Self>,
-    ) -> Self {
+    pub fn guarded(guard: DependencyGuard<I>, requirements: impl IntoIterator<Item = Self>) -> Self {
         Self::Guarded(GuardedDependencyRequirement::new(guard, requirements))
     }
 }
@@ -622,8 +638,7 @@ enum ReferenceSource<Subject> {
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
 #[semantic(instance(Subject = crate::DependencySubject<I>, Projection = crate::DependencyProjection<I>))]
 #[semantic(family = Dependency, check = is_well_formed)]
-pub struct DependencyBorrowRelation<Subject = DependencySubject, Projection = DependencyProjection>
-{
+pub struct DependencyBorrowRelation<Subject = DependencySubject, Projection = DependencyProjection> {
     source: ReferenceSource<Subject>,
     exit: Subject,
     kind: DependencyReferenceKind,
@@ -654,7 +669,11 @@ impl<Subject, Projection> DependencyBorrowRelation<Subject, Projection> {
     /// Records storage allocated during this invocation. References with the same
     /// allocation subject share one allocation identity, including aliased outputs.
     pub fn new_allocation(allocation: Subject, exit: Subject, kind: DependencyReferenceKind) -> Self {
-        assert_eq!(kind, DependencyReferenceKind::Address, "a raw allocation does not establish a borrowed lifetime");
+        assert_eq!(
+            kind,
+            DependencyReferenceKind::Address,
+            "a raw allocation does not establish a borrowed lifetime"
+        );
 
         Self {
             source: ReferenceSource::Allocation(allocation),
@@ -664,7 +683,10 @@ impl<Subject, Projection> DependencyBorrowRelation<Subject, Projection> {
 
     /// Records a possible address in owning backing, including backing carried by an input.
     pub fn new_backing_region(exit: Subject, kind: DependencyReferenceKind) -> Self {
-        Self { source: ReferenceSource::BackingRegion, ..Self::new(None, exit, kind) }
+        Self {
+            source: ReferenceSource::BackingRegion,
+            ..Self::new(None, exit, kind)
+        }
     }
 
     /// Whether the output identifies a backing region without an actual address.
@@ -674,7 +696,10 @@ impl<Subject, Projection> DependencyBorrowRelation<Subject, Projection> {
 
     /// Records a live reference with a null address.
     pub fn new_empty(exit: Subject, kind: DependencyReferenceKind) -> Self {
-        Self { source: ReferenceSource::Empty, ..Self::new(None, exit, kind) }
+        Self {
+            source: ReferenceSource::Empty,
+            ..Self::new(None, exit, kind)
+        }
     }
 
     /// Whether the producer established that this slot has no reference target.
@@ -684,7 +709,10 @@ impl<Subject, Projection> DependencyBorrowRelation<Subject, Projection> {
 
     /// Records an inactive slot that contributes no reference value.
     pub fn new_no_payload(exit: Subject, kind: DependencyReferenceKind) -> Self {
-        Self { source: ReferenceSource::NoPayload, ..Self::new(None, exit, kind) }
+        Self {
+            source: ReferenceSource::NoPayload,
+            ..Self::new(None, exit, kind)
+        }
     }
 
     /// Whether the slot contributes no live payload to this normal outcome.
@@ -715,8 +743,11 @@ impl<Subject, Projection> DependencyBorrowRelation<Subject, Projection> {
 
     /// Records whether the relation forwards a value or only bounds possible reachability.
     pub fn with_provenance(mut self, provenance: DependencyReferenceProvenance) -> Self {
-        assert!(!(self.is_empty_reference() || self.is_no_payload()) || provenance == DependencyReferenceProvenance::Alternatives,
-            "an empty address or inactive slot has no input provenance");
+        assert!(
+            !(self.is_empty_reference() || self.is_no_payload())
+                || provenance == DependencyReferenceProvenance::Alternatives,
+            "an empty address or inactive slot has no input provenance"
+        );
 
         assert!(
             provenance != DependencyReferenceProvenance::Exact || self.entry().is_some(),
@@ -751,10 +782,7 @@ impl<Subject, Projection> DependencyBorrowRelation<Subject, Projection> {
     }
 
     /// Projects the reached storage without reading a reference value stored in the selected field.
-    pub fn with_target_projections(
-        mut self,
-        projections: impl IntoIterator<Item = Projection>,
-    ) -> Self {
+    pub fn with_target_projections(mut self, projections: impl IntoIterator<Item = Projection>) -> Self {
         self.target_projections = shared_slice(projections);
 
         assert!(
@@ -802,7 +830,11 @@ impl<Subject, Projection> DependencyBorrowRelation<Subject, Projection> {
     pub const fn entry(&self) -> Option<&Subject> {
         match &self.source {
             ReferenceSource::Input(subject) => Some(subject),
-            ReferenceSource::Independent | ReferenceSource::BackingRegion | ReferenceSource::Allocation(_) | ReferenceSource::Empty | ReferenceSource::NoPayload => None,
+            ReferenceSource::Independent
+            | ReferenceSource::BackingRegion
+            | ReferenceSource::Allocation(_)
+            | ReferenceSource::Empty
+            | ReferenceSource::NoPayload => None,
         }
     }
 
@@ -810,7 +842,11 @@ impl<Subject, Projection> DependencyBorrowRelation<Subject, Projection> {
     pub const fn allocation(&self) -> Option<&Subject> {
         match &self.source {
             ReferenceSource::Allocation(subject) => Some(subject),
-            ReferenceSource::Independent | ReferenceSource::BackingRegion | ReferenceSource::Input(_) | ReferenceSource::Empty | ReferenceSource::NoPayload => None,
+            ReferenceSource::Independent
+            | ReferenceSource::BackingRegion
+            | ReferenceSource::Input(_)
+            | ReferenceSource::Empty
+            | ReferenceSource::NoPayload => None,
         }
     }
 
@@ -818,7 +854,10 @@ impl<Subject, Projection> DependencyBorrowRelation<Subject, Projection> {
     pub const fn source_subject(&self) -> Option<&Subject> {
         match &self.source {
             ReferenceSource::Allocation(subject) | ReferenceSource::Input(subject) => Some(subject),
-            ReferenceSource::Independent | ReferenceSource::BackingRegion | ReferenceSource::Empty | ReferenceSource::NoPayload => None,
+            ReferenceSource::Independent
+            | ReferenceSource::BackingRegion
+            | ReferenceSource::Empty
+            | ReferenceSource::NoPayload => None,
         }
     }
 
@@ -853,7 +892,9 @@ impl<I: SemanticIds> DependencyContractTemplateData<I> {
     }
 
     /// Returns the whole-value expression, with explicit unknown for lost precision.
-    pub fn captured_values(&self) -> &[super::NormalOutcome<I>] { &self.captured_values }
+    pub fn captured_values(&self) -> &[super::NormalOutcome<I>] {
+        &self.captured_values
+    }
 
     /// Shares the normalized outcome rows with a bound invocation.
     pub fn shared_captured_values(&self) -> Arc<[super::NormalOutcome<I>]> {
@@ -867,18 +908,21 @@ impl<I: SemanticIds> DependencyContractTemplateData<I> {
 
     /// Attaches dependencies of reports that can accompany normal completion.
     /// An empty set still records that an independently owned report can be produced.
-    pub fn with_completion_reports(
-        mut self,
-        requirements: impl IntoIterator<Item = DependencyRequirement<I>>,
-    ) -> Self {
+    pub fn with_completion_reports(mut self, requirements: impl IntoIterator<Item = DependencyRequirement<I>>) -> Self {
         let report = sorted_unique_shared_slice(requirements);
 
         if self.captured_values.is_empty() {
             self.captured_values = [super::CapturedValueOutcome::new(None, [])
-                .with_effects(self.normal_effects().iter().cloned()).with_report(Some(report))].into();
+                .with_effects(self.normal_effects().iter().cloned())
+                .with_report(Some(report))]
+            .into();
         } else {
-            self.captured_values = sorted_unique_shared_slice(self.captured_values.iter().cloned()
-                .map(|row| row.with_report(Some(Arc::clone(&report)))));
+            self.captured_values = sorted_unique_shared_slice(
+                self.captured_values
+                    .iter()
+                    .cloned()
+                    .map(|row| row.with_report(Some(Arc::clone(&report)))),
+            );
         }
 
         self
@@ -890,10 +934,7 @@ impl<I: SemanticIds> DependencyContractTemplateData<I> {
     }
 
     /// Describes a possible report from a callable whose failure prefix is opaque.
-    pub fn with_abnormal_reports(
-        self,
-        requirements: impl IntoIterator<Item = DependencyRequirement<I>>,
-    ) -> Self {
+    pub fn with_abnormal_reports(self, requirements: impl IntoIterator<Item = DependencyRequirement<I>>) -> Self {
         self.with_failure_outcomes(Some([super::CapturedFailureOutcome {
             kind: None,
             guard: None,
@@ -907,7 +948,10 @@ impl<I: SemanticIds> DependencyContractTemplateData<I> {
     }
 
     /// Records checked failure prefixes. An empty list proves no abnormal exit.
-    pub fn with_failure_outcomes(mut self, outcomes: Option<impl IntoIterator<Item = super::FailureOutcome<I>>>) -> Self {
+    pub fn with_failure_outcomes(
+        mut self,
+        outcomes: Option<impl IntoIterator<Item = super::FailureOutcome<I>>>,
+    ) -> Self {
         self.failure_outcomes = outcomes.map(sorted_unique_shared_slice);
 
         self.refresh_normal_effects()
@@ -923,19 +967,25 @@ impl<I: SemanticIds> DependencyContractTemplateData<I> {
         let mut reports = self.failure_outcomes.as_deref()?.iter().filter_map(|row| row.report.as_ref());
         let first = reports.next()?;
 
-        Some(sorted_unique_shared_slice(first.iter().chain(reports.flat_map(|report| report.iter())).cloned()))
+        Some(sorted_unique_shared_slice(
+            first.iter().chain(reports.flat_map(|report| report.iter())).cloned(),
+        ))
     }
 
     /// Removes implicit report outputs consumed by a native ABI boundary.
     /// Explicit value dependencies, reference relations and effects remain unchanged.
     pub fn without_reports(mut self) -> Self {
         if self.captured_values.iter().any(|row| row.report.is_some()) {
-            self.captured_values = sorted_unique_shared_slice(self.captured_values.iter().cloned()
-                .map(|row| row.with_report(None)));
+            self.captured_values =
+                sorted_unique_shared_slice(self.captured_values.iter().cloned().map(|row| row.with_report(None)));
         }
 
-        let failures = self.failure_outcomes.as_deref().map(|rows|
-            rows.iter().cloned().map(|row| super::CapturedFailureOutcome { report: None, ..row }).collect::<Vec<_>>());
+        let failures = self.failure_outcomes.as_deref().map(|rows| {
+            rows.iter()
+                .cloned()
+                .map(|row| super::CapturedFailureOutcome { report: None, ..row })
+                .collect::<Vec<_>>()
+        });
 
         self.with_failure_outcomes(failures)
     }
@@ -943,50 +993,72 @@ impl<I: SemanticIds> DependencyContractTemplateData<I> {
     /// Transforms requirements in every output while preserving report presence.
     pub fn try_map_requirements<E>(
         &self,
-        mut map: impl FnMut(
-            DependencyCallOutput,
-            &[DependencyRequirement<I>],
-        ) -> Result<Vec<DependencyRequirement<I>>, E>,
+        mut map: impl FnMut(DependencyCallOutput, &[DependencyRequirement<I>]) -> Result<Vec<DependencyRequirement<I>>, E>,
     ) -> Result<Self, E> {
-        let mut result =
-            self.with_requirements(map(DependencyCallOutput::Value, self.requirements())?);
+        let mut result = self.with_requirements(map(DependencyCallOutput::Value, self.requirements())?);
 
-        if self.captured_values.iter().any(|row| row.report.is_some() || !row.report_payloads.is_empty()) {
-            let rows = self.captured_values.iter().cloned().map(|row| {
-                let report = row.report.as_deref().map(|requirements|
-                    map(DependencyCallOutput::CompletionReport, requirements).map(sorted_unique_shared_slice)
-                ).transpose()?;
+        if self
+            .captured_values
+            .iter()
+            .any(|row| row.report.is_some() || !row.report_payloads.is_empty())
+        {
+            let rows = self
+                .captured_values
+                .iter()
+                .cloned()
+                .map(|row| {
+                    let report = row
+                        .report
+                        .as_deref()
+                        .map(|requirements| {
+                            map(DependencyCallOutput::CompletionReport, requirements).map(sorted_unique_shared_slice)
+                        })
+                        .transpose()?;
 
-                let payloads = row.report_payloads.iter().map(|payload| {
-                    Ok(super::CapturedReportPayload {
-                        destination: payload.destination.clone(),
-                        requirements: sorted_unique_shared_slice(map(DependencyCallOutput::Value, &payload.requirements)?),
-                        complete: payload.complete,
-                    })
-                }).collect::<Result<Vec<_>, E>>()?;
+                    let payloads = row
+                        .report_payloads
+                        .iter()
+                        .map(|payload| {
+                            Ok(super::CapturedReportPayload {
+                                destination: payload.destination.clone(),
+                                requirements: sorted_unique_shared_slice(map(
+                                    DependencyCallOutput::Value,
+                                    &payload.requirements,
+                                )?),
+                                complete: payload.complete,
+                            })
+                        })
+                        .collect::<Result<Vec<_>, E>>()?;
 
-                Ok(row.with_report(report).with_report_payloads(payloads))
-            }).collect::<Result<Vec<_>, E>>()?;
+                    Ok(row.with_report(report).with_report_payloads(payloads))
+                })
+                .collect::<Result<Vec<_>, E>>()?;
 
             result = result.with_captured_values(rows);
         }
 
         if let Some(rows) = self.failure_outcomes() {
-            let rows = rows.iter().cloned().map(|row| {
-                let report = row.report.as_deref().map(|requirements|
-                    map(DependencyCallOutput::AbnormalReport, requirements).map(sorted_unique_shared_slice)
-                ).transpose()?;
+            let rows = rows
+                .iter()
+                .cloned()
+                .map(|row| {
+                    let report = row
+                        .report
+                        .as_deref()
+                        .map(|requirements| {
+                            map(DependencyCallOutput::AbnormalReport, requirements).map(sorted_unique_shared_slice)
+                        })
+                        .transpose()?;
 
-                Ok(super::CapturedFailureOutcome { report, ..row })
-            }).collect::<Result<Vec<_>, E>>()?;
+                    Ok(super::CapturedFailureOutcome { report, ..row })
+                })
+                .collect::<Result<Vec<_>, E>>()?;
 
             result = result.with_failure_outcomes(Some(rows));
         }
 
-        result = result.with_synchronous_cleanup(map(
-            DependencyCallOutput::SynchronousCleanup,
-            self.synchronous_cleanup(),
-        )?);
+        result =
+            result.with_synchronous_cleanup(map(DependencyCallOutput::SynchronousCleanup, self.synchronous_cleanup())?);
 
         Ok(result)
     }
@@ -1006,15 +1078,31 @@ impl<I: SemanticIds> DependencyContractTemplateData<I> {
             Ok(mapped)
         };
 
-        let captured_values = self.captured_values.iter().map(|row| Ok(row.clone().with_effects(flat_map(&row.effects)?)))
+        let captured_values = self
+            .captured_values
+            .iter()
+            .map(|row| Ok(row.clone().with_effects(flat_map(&row.effects)?)))
             .collect::<Result<Vec<_>, E>>()?;
 
-        let failure_outcomes = self.failure_outcomes.as_deref().map(|rows| rows.iter().map(|row| {
-            Ok(super::CapturedFailureOutcome {
-                effects: row.effects.as_deref().map(&mut flat_map).transpose()?.map(sorted_unique_shared_slice),
-                ..row.clone()
+        let failure_outcomes = self
+            .failure_outcomes
+            .as_deref()
+            .map(|rows| {
+                rows.iter()
+                    .map(|row| {
+                        Ok(super::CapturedFailureOutcome {
+                            effects: row
+                                .effects
+                                .as_deref()
+                                .map(&mut flat_map)
+                                .transpose()?
+                                .map(sorted_unique_shared_slice),
+                            ..row.clone()
+                        })
+                    })
+                    .collect::<Result<Vec<_>, E>>()
             })
-        }).collect::<Result<Vec<_>, E>>()).transpose()?;
+            .transpose()?;
 
         let effects = self.effects.try_flat_map(|effect| flat_map(std::slice::from_ref(effect)))?;
 
@@ -1033,72 +1121,116 @@ impl<I: SemanticIds> DependencyContractTemplateData<I> {
         self.requirements
             .iter()
             .chain(
-                self.captured_values.iter().flat_map(|row| row.report.iter().flat_map(|requirements| requirements.iter())),
+                self.captured_values
+                    .iter()
+                    .flat_map(|row| row.report.iter().flat_map(|requirements| requirements.iter())),
             )
-            .chain(self.captured_values.iter().flat_map(|row| row.report_payloads.iter())
-                .flat_map(|payload| payload.requirements.iter()))
             .chain(
-                self.failure_outcomes().into_iter().flatten().filter_map(|row| row.report.as_deref()).flatten(),
+                self.captured_values
+                    .iter()
+                    .flat_map(|row| row.report_payloads.iter())
+                    .flat_map(|payload| payload.requirements.iter()),
+            )
+            .chain(
+                self.failure_outcomes()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|row| row.report.as_deref())
+                    .flatten(),
             )
     }
 
     /// Enumerates paths needed to prepare references, effects and stored-value bounds.
     /// A stored-value path does not itself establish reference authority.
     pub fn reference_subjects(&self) -> impl Iterator<Item = &DependencySubject<I>> {
-        let storage_rows = self.captured_values().iter().map(|row| {
-            (row.references.as_ref(), row.stored_values.as_ref())
-        }).chain(self.failure_outcomes().into_iter().flatten().map(|row| {
-            (row.references.as_ref(), row.stored_values.as_ref())
-        }));
-
-        storage_rows.clone().flat_map(|(references, _)| references)
-            .flat_map(|relation| {
-                relation
-                    .source_subject()
+        let storage_rows = self
+            .captured_values()
+            .iter()
+            .map(|row| (row.references.as_ref(), row.stored_values.as_ref()))
+            .chain(
+                self.failure_outcomes()
                     .into_iter()
-                    .chain(std::iter::once(relation.exit()))
-            })
-            .chain(self.effects().iter().chain(self.cell_changes()).flat_map(DependencyStorageEffect::subjects))
+                    .flatten()
+                    .map(|row| (row.references.as_ref(), row.stored_values.as_ref())),
+            );
+
+        storage_rows
+            .clone()
+            .flat_map(|(references, _)| references)
+            .flat_map(|relation| relation.source_subject().into_iter().chain(std::iter::once(relation.exit())))
+            .chain(
+                self.effects()
+                    .iter()
+                    .chain(self.cell_changes())
+                    .flat_map(DependencyStorageEffect::subjects),
+            )
             .chain(storage_rows.flat_map(|(_, stored)| stored).flat_map(|stored| {
-                std::iter::once(stored.destination().subject()).chain(stored.sources().iter().map(DependencyStoredValuePath::subject))
+                std::iter::once(stored.destination().subject())
+                    .chain(stored.sources().iter().map(DependencyStoredValuePath::subject))
             }))
             .chain(self.captured_values().iter().flat_map(|outcome| {
-                outcome.bindings.iter().map(|(subject, _)| subject).chain(outcome.inactive_payloads.iter())
+                outcome
+                    .bindings
+                    .iter()
+                    .map(|(subject, _)| subject)
+                    .chain(outcome.inactive_payloads.iter())
             }))
-            .chain(self.failure_outcomes().into_iter().flatten().flat_map(|row| row.writes.iter().map(|(subject, _)| subject)))
-            .chain(self.captured_values().iter().flat_map(|row| row.report_payloads.iter())
-                .map(|payload| &payload.destination))
-            .chain(self.captured_values().iter().flat_map(|row| row.carriers.iter())
-                .filter_map(DependencyWitnessCarrier::support).flat_map(super::DependencyWitnessSupport::owner_subjects))
+            .chain(
+                self.failure_outcomes()
+                    .into_iter()
+                    .flatten()
+                    .flat_map(|row| row.writes.iter().map(|(subject, _)| subject)),
+            )
+            .chain(
+                self.captured_values()
+                    .iter()
+                    .flat_map(|row| row.report_payloads.iter())
+                    .map(|payload| &payload.destination),
+            )
+            .chain(
+                self.captured_values()
+                    .iter()
+                    .flat_map(|row| row.carriers.iter())
+                    .filter_map(DependencyWitnessCarrier::support)
+                    .flat_map(super::DependencyWitnessSupport::owner_subjects),
+            )
     }
 
     /// Visits the exact cell changes present in a guarded normal or abnormal outcome.
     pub fn cell_changes(&self) -> impl Iterator<Item = &super::StorageEffect<I>> {
-        self.captured_values().iter().flat_map(|row| row.cell_changes.as_deref().into_iter().flatten())
-            .chain(self.failure_outcomes().into_iter().flatten()
-                .flat_map(|row| row.cell_changes.as_deref().into_iter().flatten()))
+        self.captured_values()
+            .iter()
+            .flat_map(|row| row.cell_changes.as_deref().into_iter().flatten())
+            .chain(
+                self.failure_outcomes()
+                    .into_iter()
+                    .flatten()
+                    .flat_map(|row| row.cell_changes.as_deref().into_iter().flatten()),
+            )
     }
 
     /// Visits the declared subjects of phase requirements, including their guards.
     pub fn requirement_subjects(&self) -> impl Iterator<Item = &DependencySubject<I>> {
         let mut pending = self.requirements().iter().rev().collect::<Vec<_>>();
 
-        std::iter::from_fn(move || loop {
-            match pending.pop()? {
-                DependencyRequirement::Direct { subject, .. } => return Some(subject),
-                DependencyRequirement::Guarded(guarded) => {
-                    pending.extend(guarded.requirements().iter().rev());
+        std::iter::from_fn(move || {
+            loop {
+                match pending.pop()? {
+                    DependencyRequirement::Direct { subject, .. } => return Some(subject),
+                    DependencyRequirement::Guarded(guarded) => {
+                        pending.extend(guarded.requirements().iter().rev());
 
-                    return Some(guarded.guard().subject());
+                        return Some(guarded.guard().subject());
+                    }
+                    DependencyRequirement::SynchronousCleanup(_)
+                    | DependencyRequirement::SynchronousInputCleanup { .. }
+                    | DependencyRequirement::FinalizerBodyCleanup(_)
+                    | DependencyRequirement::CleanupDependencies { .. }
+                    | DependencyRequirement::DefaultCleanup { .. }
+                    | DependencyRequirement::FixedPoint { .. }
+                    | DependencyRequirement::Variable { .. }
+                    | DependencyRequirement::ResultCall { .. } => {}
                 }
-                DependencyRequirement::SynchronousCleanup(_)
-                | DependencyRequirement::SynchronousInputCleanup { .. }
-                | DependencyRequirement::FinalizerBodyCleanup(_)
-                | DependencyRequirement::CleanupDependencies { .. }
-                | DependencyRequirement::DefaultCleanup { .. }
-                | DependencyRequirement::FixedPoint { .. }
-                | DependencyRequirement::Variable { .. }
-                | DependencyRequirement::ResultCall { .. } => {}
             }
         })
     }
@@ -1127,10 +1259,7 @@ impl<I: SemanticIds> DependencyContractTemplateData<I> {
     }
 
     /// Replaces requirements while retaining the checked reference, effect and completion summary.
-    pub fn with_requirements(
-        &self,
-        requirements: impl IntoIterator<Item = DependencyRequirement<I>>,
-    ) -> Self {
+    pub fn with_requirements(&self, requirements: impl IntoIterator<Item = DependencyRequirement<I>>) -> Self {
         Self {
             requirements: sorted_unique_shared_slice(requirements),
             failure_outcomes: self.failure_outcomes.as_ref().map(Arc::clone),
@@ -1160,8 +1289,10 @@ impl<I: SemanticIds> DependencyContractTemplateData<I> {
         let values = self.captured_values.iter().cloned().map(super::CapturedValueOutcome::canonical);
         let captured_values = sorted_unique_shared_slice(values);
 
-        let failure_outcomes = self.failure_outcomes.as_deref().map(|rows|
-            sorted_unique_shared_slice(rows.iter().cloned().map(super::CapturedFailureOutcome::canonical)));
+        let failure_outcomes = self
+            .failure_outcomes
+            .as_deref()
+            .map(|rows| sorted_unique_shared_slice(rows.iter().cloned().map(super::CapturedFailureOutcome::canonical)));
 
         let possible = self.effects().iter().cloned().collect::<Vec<_>>();
 
@@ -1206,7 +1337,8 @@ impl<I: SemanticIds> DependencyContractTemplateData<I> {
 
     /// Attaches the conservative transition envelope, retaining every normal row.
     pub fn with_possible_effects(mut self, effects: impl IntoIterator<Item = super::StorageEffect<I>>) -> Self {
-        self.effects = super::DependencyEffectOutcomes::new(DependencyStorageEffect::normalize(effects).iter().cloned());
+        self.effects =
+            super::DependencyEffectOutcomes::new(DependencyStorageEffect::normalize(effects).iter().cloned());
 
         self.refresh_normal_effects()
     }
@@ -1233,10 +1365,14 @@ impl<I: SemanticIds> DependencyContractTemplateData<I> {
     }
 
     /// Returns possible transitions on normal completion.
-    pub fn normal_effects(&self) -> &[super::StorageEffect<I>] { self.effects.normal() }
+    pub fn normal_effects(&self) -> &[super::StorageEffect<I>] {
+        self.effects.normal()
+    }
 
     /// Returns the connected effect contract for every completion boundary.
-    pub const fn effect_outcomes(&self) -> &super::DependencyEffectOutcomes<super::StorageEffect<I>> { &self.effects }
+    pub const fn effect_outcomes(&self) -> &super::DependencyEffectOutcomes<super::StorageEffect<I>> {
+        &self.effects
+    }
 
     /// Returns the normalized requirements.
     pub fn requirements(&self) -> &[DependencyRequirement<I>] {
@@ -1249,34 +1385,76 @@ mod tests {
     use crate::SymbolOrdinal;
 
     use super::{
-        DependencyContractTemplateData, DependencyRequirement, DependencyRequirementKind,
-        DependencySubject, DependencySubjectRoot,
+        DependencyContractTemplateData, DependencyRequirement, DependencyRequirementKind, DependencySubject,
+        DependencySubjectRoot,
     };
 
     #[test]
     fn borrow_relations_accept_only_constructible_origin_flags() {
-        use super::{DependencyBorrowRelation, DependencyReferenceKind as Kind, DependencyReferenceProvenance as Provenance, ReferenceSource};
+        use super::{
+            DependencyBorrowRelation, DependencyReferenceKind as Kind, DependencyReferenceProvenance as Provenance,
+            ReferenceSource,
+        };
 
         let subject = || DependencySubject::root(DependencySubjectRoot::Result);
 
-        let relation = |source, kind, provenance, dereferences, projected: bool| DependencyBorrowRelation::<DependencySubject, super::DependencyProjection> {
+        let relation = |source, kind, provenance, dereferences, projected: bool| DependencyBorrowRelation::<
+            DependencySubject,
+            super::DependencyProjection,
+        > {
             source,
             exit: subject(),
             kind,
-            target_projections: if projected { [super::DependencyProjection::AnyElement].into() } else { [].into() },
+            target_projections: if projected {
+                [super::DependencyProjection::AnyElement].into()
+            } else {
+                [].into()
+            },
             dereferences,
             provenance,
         };
 
         assert!(relation(ReferenceSource::Input(subject()), Kind::Borrow, Provenance::Exact, 2, true).is_well_formed());
-        assert!(relation(ReferenceSource::Allocation(subject()), Kind::Address, Provenance::InputRegions, 0, true).is_well_formed());
-        assert!(relation(ReferenceSource::Independent, Kind::Borrow, Provenance::InputRegions, 0, false).is_well_formed());
+
+        assert!(
+            relation(
+                ReferenceSource::Allocation(subject()),
+                Kind::Address,
+                Provenance::InputRegions,
+                0,
+                true
+            )
+            .is_well_formed()
+        );
+
+        assert!(
+            relation(ReferenceSource::Independent, Kind::Borrow, Provenance::InputRegions, 0, false).is_well_formed()
+        );
+
         assert!(relation(ReferenceSource::Empty, Kind::Address, Provenance::Alternatives, 0, false).is_well_formed());
 
         for invalid in [
-            relation(ReferenceSource::Allocation(subject()), Kind::Borrow, Provenance::Alternatives, 0, false),
-            relation(ReferenceSource::Allocation(subject()), Kind::Address, Provenance::Exact, 0, false),
-            relation(ReferenceSource::Allocation(subject()), Kind::Address, Provenance::Alternatives, 1, false),
+            relation(
+                ReferenceSource::Allocation(subject()),
+                Kind::Borrow,
+                Provenance::Alternatives,
+                0,
+                false,
+            ),
+            relation(
+                ReferenceSource::Allocation(subject()),
+                Kind::Address,
+                Provenance::Exact,
+                0,
+                false,
+            ),
+            relation(
+                ReferenceSource::Allocation(subject()),
+                Kind::Address,
+                Provenance::Alternatives,
+                1,
+                false,
+            ),
             relation(ReferenceSource::Independent, Kind::Borrow, Provenance::Exact, 0, false),
             relation(ReferenceSource::BackingRegion, Kind::Borrow, Provenance::Alternatives, 1, false),
             relation(ReferenceSource::BackingRegion, Kind::Borrow, Provenance::Alternatives, 0, true),
@@ -1327,11 +1505,9 @@ mod tests {
         let subject: DependencySubject =
             DependencySubject::root(DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)));
 
-        let requirement =
-            DependencyRequirement::direct(subject, DependencyRequirementKind::StorageAlive);
+        let requirement = DependencyRequirement::direct(subject, DependencyRequirementKind::StorageAlive);
 
-        let template =
-            DependencyContractTemplateData::new([requirement.clone(), requirement.clone()]);
+        let template = DependencyContractTemplateData::new([requirement.clone(), requirement.clone()]);
 
         assert_eq!(template.requirements(), &[requirement]);
     }
@@ -1345,7 +1521,8 @@ mod tests {
             crate::DependencyReferenceKind::Borrow,
         );
 
-        let write = crate::DependencyStorageEffect::Direct { addressed: true,
+        let write = crate::DependencyStorageEffect::Direct {
+            addressed: true,
             subject: subject.clone(),
             kind: crate::DependencyMutationKind::Write,
             access_type: None,
@@ -1354,15 +1531,15 @@ mod tests {
         let template = DependencyContractTemplateData::new([])
             .with_possible_effects([write.clone()])
             .with_captured_values([crate::CapturedValueOutcome::new(None, [])
-                .with_effects([write]).with_storage([relation], [])])
+                .with_effects([write])
+                .with_storage([relation], [])])
             .with_completion_reports([])
             .with_abnormal_reports([DependencyRequirement::direct(
                 subject.clone(),
                 DependencyRequirementKind::StorageAlive,
             )]);
 
-        let requirement =
-            DependencyRequirement::direct(subject, DependencyRequirementKind::StorageAlive);
+        let requirement = DependencyRequirement::direct(subject, DependencyRequirementKind::StorageAlive);
 
         let changed = template.with_requirements([requirement.clone(), requirement.clone()]);
 

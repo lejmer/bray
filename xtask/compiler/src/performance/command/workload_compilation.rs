@@ -2,10 +2,7 @@ use std::path::Path;
 
 use super::super::corpus::Workload;
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the measurement requires the exact compiler and application inputs"
-)]
+#[expect(clippy::too_many_arguments, reason = "the measurement requires the exact compiler and application inputs")]
 pub(super) fn measure(
     compiler: &Path,
     workload: &Workload,
@@ -40,11 +37,8 @@ pub(super) fn measure(
         None,
     );
 
-    let process = super::super::compiler_timing::bray_process(
-        compiler,
-        &process_arguments,
-        "measuring Bray compiler process",
-    )?;
+    let process =
+        super::super::compiler_timing::bray_process(compiler, &process_arguments, "measuring Bray compiler process")?;
 
     let profiled_arguments = super::compiler::application_arguments(
         package,
@@ -58,15 +52,8 @@ pub(super) fn measure(
         None,
     );
 
-    let compiler_work = super::super::compiler_timing::bray(
-        compiler,
-        &profiled_arguments,
-        &profile,
-        "measuring Bray compiler work",
-    )?;
+    let compiler_work =
+        super::super::compiler_timing::bray(compiler, &profiled_arguments, &profile, "measuring Bray compiler work")?;
 
-    Ok(super::super::compiler_timing::report(
-        process,
-        compiler_work,
-    ))
+    Ok(super::super::compiler_timing::report(process, compiler_work))
 }

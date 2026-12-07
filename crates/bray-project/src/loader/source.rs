@@ -24,11 +24,7 @@ pub(super) fn collect_sources(
         source_directory.push(component);
 
         let metadata = fs::symlink_metadata(&source_directory).map_err(|_| {
-            invalid_source_root(
-                manifest_path,
-                SourcePathProblem::Invalid,
-                source_directory.to_path_buf(),
-            )
+            invalid_source_root(manifest_path, SourcePathProblem::Invalid, source_directory.to_path_buf())
         })?;
 
         if metadata.file_type().is_symlink() || !metadata.is_dir() {
@@ -46,12 +42,7 @@ pub(super) fn collect_sources(
 
     let mut sources = Vec::new();
 
-    collect_directory(
-        &source_directory,
-        &workspace_source_path,
-        manifest_path,
-        &mut sources,
-    )?;
+    collect_directory(&source_directory, &workspace_source_path, manifest_path, &mut sources)?;
 
     sources.sort_unstable();
 
@@ -64,27 +55,18 @@ fn collect_directory(
     manifest_path: &Path,
     sources: &mut Vec<ProjectPath>,
 ) -> Result<(), ProjectLoadError> {
-    let entries = fs::read_dir(directory).map_err(|_| {
-        invalid_source_root(
-            manifest_path,
-            SourcePathProblem::Invalid,
-            directory.to_path_buf(),
-        )
-    })?;
+    let entries = fs::read_dir(directory)
+        .map_err(|_| invalid_source_root(manifest_path, SourcePathProblem::Invalid, directory.to_path_buf()))?;
 
     let mut entries = entries
         .map(|entry| {
-            let entry = entry.map_err(|_| {
-                invalid_source_root(
-                    manifest_path,
-                    SourcePathProblem::Invalid,
-                    directory.to_path_buf(),
-                )
-            })?;
+            let entry = entry
+                .map_err(|_| invalid_source_root(manifest_path, SourcePathProblem::Invalid, directory.to_path_buf()))?;
 
-            let name = entry.file_name().into_string().map_err(|_| {
-                invalid_source_root(manifest_path, SourcePathProblem::NonUtf8, entry.path())
-            })?;
+            let name = entry
+                .file_name()
+                .into_string()
+                .map_err(|_| invalid_source_root(manifest_path, SourcePathProblem::NonUtf8, entry.path()))?;
 
             Ok((name, entry))
         })
@@ -95,57 +77,32 @@ fn collect_directory(
     for (name, entry) in entries {
         let entry_path = entry.path();
 
-        let metadata = fs::symlink_metadata(&entry_path).map_err(|_| {
-            invalid_source_root(
-                manifest_path,
-                SourcePathProblem::Invalid,
-                entry_path.to_path_buf(),
-            )
-        })?;
+        let metadata = fs::symlink_metadata(&entry_path)
+            .map_err(|_| invalid_source_root(manifest_path, SourcePathProblem::Invalid, entry_path.to_path_buf()))?;
 
         if metadata.file_type().is_symlink() {
-            return Err(invalid_source_root(
-                manifest_path,
-                SourcePathProblem::Symlink,
-                entry_path,
-            ));
+            return Err(invalid_source_root(manifest_path, SourcePathProblem::Symlink, entry_path));
         }
 
         let Some(name_path) = ProjectPath::try_new(name.as_str(), false) else {
-            return Err(invalid_source_root(
-                manifest_path,
-                SourcePathProblem::Invalid,
-                entry_path,
-            ));
+            return Err(invalid_source_root(manifest_path, SourcePathProblem::Invalid, entry_path));
         };
 
         let relative_path = relative_directory.joined(&name_path);
 
         if metadata.is_dir() {
             collect_directory(&entry_path, &relative_path, manifest_path, sources)?;
-        } else if metadata.is_file()
-            && entry_path
-                .extension()
-                .is_some_and(|extension| extension == "bray")
-        {
+        } else if metadata.is_file() && entry_path.extension().is_some_and(|extension| extension == "bray") {
             sources.push(relative_path);
         } else if !metadata.is_file() {
-            return Err(invalid_source_root(
-                manifest_path,
-                SourcePathProblem::Invalid,
-                entry_path,
-            ));
+            return Err(invalid_source_root(manifest_path, SourcePathProblem::Invalid, entry_path));
         }
     }
 
     Ok(())
 }
 
-fn invalid_source_root(
-    manifest_path: &Path,
-    problem: SourcePathProblem,
-    source_path: PathBuf,
-) -> ProjectLoadError {
+fn invalid_source_root(manifest_path: &Path, problem: SourcePathProblem, source_path: PathBuf) -> ProjectLoadError {
     match problem {
         SourcePathProblem::Invalid => ProjectLoadError::invalid_source_root(
             manifest_path.to_path_buf(),
@@ -178,26 +135,15 @@ mod tests {
         let manifest = Path::new("bray-package.json");
 
         let symlink = DiagnosticBag::single(
-            invalid_source_root(
-                manifest,
-                SourcePathProblem::Symlink,
-                PathBuf::from("src/generated"),
-            )
-            .into_diagnostic(DiagnosticId::new(0)),
+            invalid_source_root(manifest, SourcePathProblem::Symlink, PathBuf::from("src/generated"))
+                .into_diagnostic(DiagnosticId::new(0)),
         );
 
-        bray_testing::assert_goal_state_diagnostic_kind(
-            &symlink,
-            DiagnosticKind::ProjectSourceRootContainsSymlink,
-        );
+        bray_testing::assert_goal_state_diagnostic_kind(&symlink, DiagnosticKind::ProjectSourceRootContainsSymlink);
 
         let non_utf8 = DiagnosticBag::single(
-            invalid_source_root(
-                manifest,
-                SourcePathProblem::NonUtf8,
-                PathBuf::from("src/non-utf8"),
-            )
-            .into_diagnostic(DiagnosticId::new(1)),
+            invalid_source_root(manifest, SourcePathProblem::NonUtf8, PathBuf::from("src/non-utf8"))
+                .into_diagnostic(DiagnosticId::new(1)),
         );
 
         bray_testing::assert_goal_state_diagnostic_kind(

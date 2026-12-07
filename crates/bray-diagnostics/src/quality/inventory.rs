@@ -15,13 +15,8 @@ macro_rules! primary_components {
 macro_rules! note_components {
     ($primary_args:expr, $kind:expr) => {
         &[
-            DiagnosticComponentContract::PrimaryMessage {
-                args: $primary_args,
-            },
-            DiagnosticComponentContract::Note {
-                kind: $kind,
-                args: &[],
-            },
+            DiagnosticComponentContract::PrimaryMessage { args: $primary_args },
+            DiagnosticComponentContract::Note { kind: $kind, args: &[] },
         ]
     };
 }
@@ -29,13 +24,8 @@ macro_rules! note_components {
 macro_rules! related_components {
     ($primary_args:expr, $kind:expr) => {
         &[
-            DiagnosticComponentContract::PrimaryMessage {
-                args: $primary_args,
-            },
-            DiagnosticComponentContract::RelatedLocation {
-                kind: $kind,
-                args: &[],
-            },
+            DiagnosticComponentContract::PrimaryMessage { args: $primary_args },
+            DiagnosticComponentContract::RelatedLocation { kind: $kind, args: &[] },
         ]
     };
 }
@@ -43,17 +33,9 @@ macro_rules! related_components {
 macro_rules! related_note_components {
     ($primary_args:expr, $related_kind:expr, $note_kind:expr) => {
         &[
-            DiagnosticComponentContract::PrimaryMessage {
-                args: $primary_args,
-            },
-            DiagnosticComponentContract::RelatedLocation {
-                kind: $related_kind,
-                args: &[],
-            },
-            DiagnosticComponentContract::Note {
-                kind: $note_kind,
-                args: &[],
-            },
+            DiagnosticComponentContract::PrimaryMessage { args: $primary_args },
+            DiagnosticComponentContract::RelatedLocation { kind: $related_kind, args: &[] },
+            DiagnosticComponentContract::Note { kind: $note_kind, args: &[] },
         ]
     };
 }
@@ -61,13 +43,8 @@ macro_rules! related_note_components {
 macro_rules! note_suggestion_components {
     ($primary_args:expr, $note_kind:expr, $suggestion_kind:expr, $applicability:ident) => {
         &[
-            DiagnosticComponentContract::PrimaryMessage {
-                args: $primary_args,
-            },
-            DiagnosticComponentContract::Note {
-                kind: $note_kind,
-                args: &[],
-            },
+            DiagnosticComponentContract::PrimaryMessage { args: $primary_args },
+            DiagnosticComponentContract::Note { kind: $note_kind, args: &[] },
             DiagnosticComponentContract::Suggestion {
                 kind: $suggestion_kind,
                 applicability: DiagnosticSuggestionApplicability::$applicability,
@@ -80,9 +57,7 @@ macro_rules! note_suggestion_components {
 macro_rules! interface_components {
     ($primary_args:expr) => {
         &[
-            DiagnosticComponentContract::PrimaryMessage {
-                args: $primary_args,
-            },
+            DiagnosticComponentContract::PrimaryMessage { args: $primary_args },
             DiagnosticComponentContract::Note {
                 kind: DiagnosticNoteKind::InterfaceDependencyContext,
                 args: &[
@@ -98,9 +73,7 @@ macro_rules! interface_components {
 macro_rules! link_plan_components {
     ($primary_args:expr) => {
         &[
-            DiagnosticComponentContract::PrimaryMessage {
-                args: $primary_args,
-            },
+            DiagnosticComponentContract::PrimaryMessage { args: $primary_args },
             DiagnosticComponentContract::Note {
                 kind: DiagnosticNoteKind::LinkPlanContext,
                 args: &[
@@ -118,65 +91,68 @@ impl DiagnosticKind {
     // rust-style: allow(function-too-large, reason = "all diagnostic quality contracts form one exhaustive protocol inventory")
     pub const fn quality_contract(self) -> DiagnosticQualityContract {
         use DiagnosticArgName::{
-            ActualArtifactDigest, ActualByteCount, ActualCount, ActualPackageIdentity,
-            ActualProductIdentity, ActualProductKind, ActualRevision, ActualRuntimeAbi, ActualSyntaxKind,
-            ActualTargetIdentity, ActualTargetPredicateValueKind, ActualTargetTriple, ActualTargetValue,
-            ActualType,
-            AlignmentKind, ArrayGeneratorCardinalityProblem, ArtifactKind, ArtifactOrdinal, ArtifactPath,
-            ByteCount, CallableAbi, CallableOverloadProblem, CallbackStateProblem, CodegenBackendIdentity,
-            CodegenBackendReport, ConstantOperation, CopyContractProblem, DeclarationName,
-            DependencyRequirementKind, DependencySubjectKind, DocumentColumn, DocumentLine,
-            DocumentParseKind, EmissionArtifactOperation, EmissionFailure, ExpectedArtifactDigest,
-            ExpectedByteCount, ExpectedCount, ExpectedNameKind, ExpectedPackageIdentity,
-            ExpectedProductIdentity, ExpectedRevision, ExpectedRuntimeAbi, ExpectedSyntaxKind,
-            ExpectedTargetIdentity, ExpectedTargetPredicateValueKind, ExpectedTargetTriple,
-            ExpectedTargetValue, ExpectedType,
-            ExpressionCategory, ContractObligation, ExternalToolExit, ExternalToolFailureKind,
-            ExternalToolOperation, FilePath, ImplementationOverloadProblem, InputIndex, InterfaceLimit,
-            InterfaceRecordIndex, InterfaceSemanticProblem, InterfaceSymbolGraphProblem,
-            InterfaceSymbolIdentity, InterfaceValidationFailure, IoErrorKind, LayoutProblem,
-            LinkOptimizationReportProblem, LinkRequirement, LinkerDriverIdentity, MaximumAlignment,
-            MaximumCount, MemoryOperation, NativeLinkDirectiveProblem, NativeProductFailureKind,
-            NativeSymbolDirectiveProblem, PatternCoverage, PatternUnreachability,
-            PlatformServiceSignatureProblem, ProjectCommandFailure, ProjectDependencyCycleMember,
-            ProjectManifestField, ProjectPath, ProjectSelectionProblem, PropagationProblem, ReferencedName,
-            RefinementCapacity, RequiredAlignment, RuntimeArtifactProblem, SelectionCandidates,
-            SelectionKind, SelectionRejections, SourceCount, SourceInput, StandardLibraryManifestProblem,
-            StorageAccess, StoredTypeProblem, TargetFact, TargetRepresentation, TargetTriple, TextOffset, TokenText,
-            TraitFulfillmentMismatch, TraitMemberName, UnionTagProblem, UnsupportedEmissionReason,
-            WorkerCount,
+            ActualArtifactDigest, ActualByteCount, ActualCount, ActualPackageIdentity, ActualProductIdentity,
+            ActualProductKind, ActualRevision, ActualRuntimeAbi, ActualSyntaxKind, ActualTargetIdentity,
+            ActualTargetPredicateValueKind, ActualTargetTriple, ActualTargetValue, ActualType, AlignmentKind,
+            ArrayGeneratorCardinalityProblem, ArtifactKind, ArtifactOrdinal, ArtifactPath, ByteCount, CallableAbi,
+            CallableOverloadProblem, CallbackStateProblem, CodegenBackendIdentity, CodegenBackendReport,
+            ConstantOperation, ContractObligation, CopyContractProblem, DeclarationName, DependencyRequirementKind,
+            DependencySubjectKind, DocumentColumn, DocumentLine, DocumentParseKind, EmissionArtifactOperation,
+            EmissionFailure, ExpectedArtifactDigest, ExpectedByteCount, ExpectedCount, ExpectedNameKind,
+            ExpectedPackageIdentity, ExpectedProductIdentity, ExpectedRevision, ExpectedRuntimeAbi, ExpectedSyntaxKind,
+            ExpectedTargetIdentity, ExpectedTargetPredicateValueKind, ExpectedTargetTriple, ExpectedTargetValue,
+            ExpectedType, ExpressionCategory, ExternalToolExit, ExternalToolFailureKind, ExternalToolOperation,
+            FilePath, ImplementationOverloadProblem, InputIndex, InterfaceLimit, InterfaceRecordIndex,
+            InterfaceSemanticProblem, InterfaceSymbolGraphProblem, InterfaceSymbolIdentity, InterfaceValidationFailure,
+            IoErrorKind, LayoutProblem, LinkOptimizationReportProblem, LinkRequirement, LinkerDriverIdentity,
+            MaximumAlignment, MaximumCount, MemoryOperation, NativeLinkDirectiveProblem, NativeProductFailureKind,
+            NativeSymbolDirectiveProblem, PatternCoverage, PatternUnreachability, PlatformServiceSignatureProblem,
+            ProjectCommandFailure, ProjectDependencyCycleMember, ProjectManifestField, ProjectPath,
+            ProjectSelectionProblem, PropagationProblem, ReferencedName, RefinementCapacity, RequiredAlignment,
+            RuntimeArtifactProblem, SelectionCandidates, SelectionKind, SelectionRejections, SourceCount, SourceInput,
+            StandardLibraryManifestProblem, StorageAccess, StoredTypeProblem, TargetFact, TargetRepresentation,
+            TargetTriple, TextOffset, TokenText, TraitFulfillmentMismatch, TraitMemberName, UnionTagProblem,
+            UnsupportedEmissionReason, WorkerCount,
         };
 
         use DiagnosticNoteKind::{
             BlockCommentNeedsTerminator, BomOnlyAllowedAtStart, CharacterLiteralMustContainOneScalar,
-            CharacterLiteralNeedsTerminator, CharacterNotAccepted, EscapeMustBeKnown,
-            IdentifierSpellingMustBeValid, IdentifiersMustBeAscii, LineBreaksMustBeLfOrCrlf,
-            OnlyImaginaryNumericSuffix, PackageIdentityMustBeValid, PackageVersionMustBeValid,
-            RuntimeArtifactMustBeUsable, SourceFileMustBeReadable, SourceIdsAreCompact,
-            SourceInputNeedsStableIdentity, SourceInputRequired, SourceMustBeUtf8,
-            SourceMustMatchFormatterOutput, SourceTextOffsetsAreCompact, StringLiteralNeedsTerminator,
-            UnicodeEscapeMustBeScalar, WorkerBudgetMustBePositive,
+            CharacterLiteralNeedsTerminator, CharacterNotAccepted, EscapeMustBeKnown, IdentifierSpellingMustBeValid,
+            IdentifiersMustBeAscii, LineBreaksMustBeLfOrCrlf, OnlyImaginaryNumericSuffix, PackageIdentityMustBeValid,
+            PackageVersionMustBeValid, RuntimeArtifactMustBeUsable, SourceFileMustBeReadable, SourceIdsAreCompact,
+            SourceInputNeedsStableIdentity, SourceInputRequired, SourceMustBeUtf8, SourceMustMatchFormatterOutput,
+            SourceTextOffsetsAreCompact, StringLiteralNeedsTerminator, UnicodeEscapeMustBeScalar,
+            WorkerBudgetMustBePositive,
         };
 
         match self {
             Self::CheckingPredicateBlockNotAllowed => Self::quality_source(
-                &[ActualSyntaxKind], note_components!(&[ActualSyntaxKind], DiagnosticNoteKind::PredicateControlFlowRequiresConstHelper),
+                &[ActualSyntaxKind],
+                note_components!(&[ActualSyntaxKind], DiagnosticNoteKind::PredicateControlFlowRequiresConstHelper),
             ),
-            Self::CheckingContractConditionNotPortable
-            | Self::CheckingContractAssertionMessageNotLiteral => Self::quality_source(&[], primary_components!(&[])),
+            Self::CheckingContractConditionNotPortable | Self::CheckingContractAssertionMessageNotLiteral => {
+                Self::quality_source(&[], primary_components!(&[]))
+            }
             Self::CheckingContractAssertionNotCheckable => Self::quality_source(
                 &[DiagnosticArgName::UncheckableCondition],
                 primary_components!(&[DiagnosticArgName::UncheckableCondition]),
             ),
             Self::CheckingPostconditionChangedOwnedInput => Self::quality_source(
-                &[DiagnosticArgName::ReferencedName, DiagnosticArgName::OwnedInputChange],
-                primary_components!(&[DiagnosticArgName::ReferencedName, DiagnosticArgName::OwnedInputChange]),
+                &[
+                    DiagnosticArgName::ReferencedName,
+                    DiagnosticArgName::OwnedInputChange,
+                ],
+                primary_components!(&[
+                    DiagnosticArgName::ReferencedName,
+                    DiagnosticArgName::OwnedInputChange
+                ]),
             ),
-            Self::CheckingPostconditionNotProven | Self::CheckingCircularPostcondition => Self::quality_source(
-                &[DiagnosticArgName::ExecutionProofFailure], primary_components!(&[]),
-            ),
+            Self::CheckingPostconditionNotProven | Self::CheckingCircularPostcondition => {
+                Self::quality_source(&[DiagnosticArgName::ExecutionProofFailure], primary_components!(&[]))
+            }
             Self::CheckingExecutionProofDepthExceeded => Self::quality_source(
-                &[DiagnosticArgName::ExecutionProofFailure], primary_components!(&[DiagnosticArgName::ExecutionProofFailure]),
+                &[DiagnosticArgName::ExecutionProofFailure],
+                primary_components!(&[DiagnosticArgName::ExecutionProofFailure]),
             ),
             Self::SourceFileReadFailed => Self::quality_external(
                 &[SourceInput, IoErrorKind],
@@ -194,25 +170,21 @@ impl DiagnosticKind {
                 &[SourceInput, ByteCount],
                 note_components!(&[SourceInput, ByteCount], SourceTextOffsetsAreCompact),
             ),
-            Self::RequestMissingSourceInput => Self::quality_invocation(
-                &[SourceCount],
-                note_components!(&[SourceCount], SourceInputRequired),
-            ),
-            Self::RequestInvalidSourceInput => Self::quality_external(
-                &[SourceInput],
-                note_components!(&[SourceInput], SourceInputNeedsStableIdentity),
-            ),
-            Self::RequestReservedPackageIdentity
-            | Self::RequestStandardLibraryPackageIdentityRequired => {
+            Self::RequestMissingSourceInput => {
+                Self::quality_invocation(&[SourceCount], note_components!(&[SourceCount], SourceInputRequired))
+            }
+            Self::RequestInvalidSourceInput => {
+                Self::quality_external(&[SourceInput], note_components!(&[SourceInput], SourceInputNeedsStableIdentity))
+            }
+            Self::RequestReservedPackageIdentity | Self::RequestStandardLibraryPackageIdentityRequired => {
                 Self::quality_external(&[ReferencedName], primary_components!(&[ReferencedName]))
             }
             Self::RequestDuplicateSourceInput => {
                 Self::quality_external(&[SourceInput], primary_components!(&[SourceInput]))
             }
-            Self::RequestInvalidWorkerBudget => Self::quality_external(
-                &[WorkerCount],
-                note_components!(&[WorkerCount], WorkerBudgetMustBePositive),
-            ),
+            Self::RequestInvalidWorkerBudget => {
+                Self::quality_external(&[WorkerCount], note_components!(&[WorkerCount], WorkerBudgetMustBePositive))
+            }
             Self::RequestUnsupportedProductEmission => Self::quality_invocation(
                 &[TargetTriple, UnsupportedEmissionReason],
                 primary_components!(&[TargetTriple, UnsupportedEmissionReason]),
@@ -223,10 +195,7 @@ impl DiagnosticKind {
             ),
             Self::RuntimeArtifactMetadataInvalid => Self::quality_artifact(
                 &[ArtifactPath, RuntimeArtifactProblem],
-                note_components!(
-                    &[ArtifactPath, RuntimeArtifactProblem],
-                    RuntimeArtifactMustBeUsable
-                ),
+                note_components!(&[ArtifactPath, RuntimeArtifactProblem], RuntimeArtifactMustBeUsable),
             ),
             Self::RuntimeArtifactTargetMismatch => Self::quality_artifact(
                 &[ArtifactPath, ExpectedTargetIdentity, ActualTargetIdentity],
@@ -242,10 +211,9 @@ impl DiagnosticKind {
                     RuntimeArtifactMustBeUsable
                 ),
             ),
-            Self::PackageArtifactReadFailed => Self::quality_artifact(
-                &[FilePath, IoErrorKind],
-                interface_components!(&[FilePath, IoErrorKind]),
-            ),
+            Self::PackageArtifactReadFailed => {
+                Self::quality_artifact(&[FilePath, IoErrorKind], interface_components!(&[FilePath, IoErrorKind]))
+            }
             Self::StandardLibraryManifestInvalid => Self::quality_artifact(
                 &[FilePath, StandardLibraryManifestProblem],
                 interface_components!(&[FilePath, StandardLibraryManifestProblem]),
@@ -269,25 +237,18 @@ impl DiagnosticKind {
                 interface_components!(&[TargetTriple, ExpectedRuntimeAbi, ActualRuntimeAbi]),
             ),
             Self::InspectionReportWriteFailed | Self::CompilerProfileWriteFailed => {
-                Self::quality_external(
-                    &[ProjectCommandFailure],
-                    primary_components!(&[ProjectCommandFailure]),
-                )
+                Self::quality_external(&[ProjectCommandFailure], primary_components!(&[ProjectCommandFailure]))
             }
-            Self::ProjectManifestReadFailed => Self::quality_external(
-                &[FilePath, IoErrorKind],
-                primary_components!(&[FilePath, IoErrorKind]),
-            ),
+            Self::ProjectManifestReadFailed => {
+                Self::quality_external(&[FilePath, IoErrorKind], primary_components!(&[FilePath, IoErrorKind]))
+            }
             Self::ProjectManifestParseFailed => Self::quality_external(
                 &[FilePath, DocumentParseKind, DocumentLine, DocumentColumn],
                 primary_components!(&[FilePath, DocumentParseKind, DocumentLine, DocumentColumn]),
             ),
             Self::ProjectPackageVersionInvalid => Self::quality_external(
                 &[FilePath, ProjectManifestField, ReferencedName],
-                note_components!(
-                    &[FilePath, ProjectManifestField, ReferencedName],
-                    PackageVersionMustBeValid
-                ),
+                note_components!(&[FilePath, ProjectManifestField, ReferencedName], PackageVersionMustBeValid),
             ),
             Self::ProjectPackageVersionMissingWorkspace => Self::quality_external(
                 &[FilePath, ProjectManifestField],
@@ -315,18 +276,14 @@ impl DiagnosticKind {
                 &[FilePath, ProjectManifestField, ReferencedName],
                 primary_components!(&[FilePath, ProjectManifestField, ReferencedName]),
             ),
-            Self::ProjectManifestMissingSelection | Self::ProjectManifestMissingRootPackage => {
-                Self::quality_external(
-                    &[FilePath, ProjectManifestField],
-                    primary_components!(&[FilePath, ProjectManifestField]),
-                )
-            }
-            Self::ProjectManifestUndeclaredFeature | Self::ProjectManifestUnknownSourceRoot => {
-                Self::quality_external(
-                    &[FilePath, ProjectManifestField, ReferencedName],
-                    primary_components!(&[FilePath, ProjectManifestField, ReferencedName]),
-                )
-            }
+            Self::ProjectManifestMissingSelection | Self::ProjectManifestMissingRootPackage => Self::quality_external(
+                &[FilePath, ProjectManifestField],
+                primary_components!(&[FilePath, ProjectManifestField]),
+            ),
+            Self::ProjectManifestUndeclaredFeature | Self::ProjectManifestUnknownSourceRoot => Self::quality_external(
+                &[FilePath, ProjectManifestField, ReferencedName],
+                primary_components!(&[FilePath, ProjectManifestField, ReferencedName]),
+            ),
             Self::ProjectManifestUnknownTarget => Self::quality_external(
                 &[FilePath, ProjectManifestField, TargetTriple],
                 primary_components!(&[FilePath, ProjectManifestField, TargetTriple]),
@@ -341,22 +298,20 @@ impl DiagnosticKind {
                 &[FilePath, ProjectManifestField, ProjectPath],
                 primary_components!(&[FilePath, ProjectManifestField, ProjectPath]),
             ),
-            Self::ProjectDependencyProductUnknown | Self::ProjectDependencyProductNotLibrary => {
-                Self::quality_external(
-                    &[
-                        FilePath,
-                        ProjectManifestField,
-                        ActualPackageIdentity,
-                        ActualProductIdentity,
-                    ],
-                    primary_components!(&[
-                        FilePath,
-                        ProjectManifestField,
-                        ActualPackageIdentity,
-                        ActualProductIdentity,
-                    ]),
-                )
-            }
+            Self::ProjectDependencyProductUnknown | Self::ProjectDependencyProductNotLibrary => Self::quality_external(
+                &[
+                    FilePath,
+                    ProjectManifestField,
+                    ActualPackageIdentity,
+                    ActualProductIdentity,
+                ],
+                primary_components!(&[
+                    FilePath,
+                    ProjectManifestField,
+                    ActualPackageIdentity,
+                    ActualProductIdentity,
+                ]),
+            ),
             Self::ProjectDependencyProductTargetUnavailable => Self::quality_external(
                 &[
                     FilePath,
@@ -409,16 +364,11 @@ impl DiagnosticKind {
             ),
             Self::ProjectDependencyCycle => Self::quality_external(
                 &[FilePath, ProjectManifestField, ProjectDependencyCycleMember],
-                primary_components!(&[
-                    FilePath,
-                    ProjectManifestField,
-                    ProjectDependencyCycleMember,
-                ]),
+                primary_components!(&[FilePath, ProjectManifestField, ProjectDependencyCycleMember,]),
             ),
-            Self::ProjectCommandSelectionInvalid => Self::quality_external(
-                &[ProjectSelectionProblem],
-                primary_components!(&[ProjectSelectionProblem]),
-            ),
+            Self::ProjectCommandSelectionInvalid => {
+                Self::quality_external(&[ProjectSelectionProblem], primary_components!(&[ProjectSelectionProblem]))
+            }
             Self::ProjectGeneratorFailed => Self::quality_external(
                 &[
                     FilePath,
@@ -431,10 +381,9 @@ impl DiagnosticKind {
                     DiagnosticArgName::ProjectGeneratorFailure
                 ]),
             ),
-            Self::ProjectCommandFailed => Self::quality_external(
-                &[ProjectCommandFailure],
-                primary_components!(&[ProjectCommandFailure]),
-            ),
+            Self::ProjectCommandFailed => {
+                Self::quality_external(&[ProjectCommandFailure], primary_components!(&[ProjectCommandFailure]))
+            }
             Self::ProjectInitializationIdentityInvalid => Self::quality_external(
                 &[ReferencedName],
                 note_components!(&[ReferencedName], PackageIdentityMustBeValid),
@@ -442,13 +391,10 @@ impl DiagnosticKind {
             Self::ProjectInitializationPathConflict => {
                 Self::quality_external(&[FilePath], primary_components!(&[FilePath]))
             }
-            Self::ProjectInitializationWriteFailed => Self::quality_external(
-                &[FilePath, IoErrorKind],
-                primary_components!(&[FilePath, IoErrorKind]),
-            ),
-            Self::ProjectInitializationTargetUnsupported => {
-                Self::quality_invocation(&[], primary_components!(&[]))
+            Self::ProjectInitializationWriteFailed => {
+                Self::quality_external(&[FilePath, IoErrorKind], primary_components!(&[FilePath, IoErrorKind]))
             }
+            Self::ProjectInitializationTargetUnsupported => Self::quality_invocation(&[], primary_components!(&[])),
             Self::FormatterSourceNotFormatted => Self::quality_external(
                 &[FilePath],
                 note_suggestion_components!(
@@ -465,30 +411,20 @@ impl DiagnosticKind {
                 &[FilePath, DocumentParseKind, DocumentLine, DocumentColumn],
                 primary_components!(&[FilePath, DocumentParseKind, DocumentLine, DocumentColumn]),
             ),
-            Self::FormatterSourceTooLarge => Self::quality_external(
-                &[FilePath, ByteCount],
-                primary_components!(&[FilePath, ByteCount]),
-            ),
+            Self::FormatterSourceTooLarge => {
+                Self::quality_external(&[FilePath, ByteCount], primary_components!(&[FilePath, ByteCount]))
+            }
             Self::FormatterSourceWriteFailed | Self::FormatterConfigurationReadFailed => {
-                Self::quality_external(
-                    &[FilePath, IoErrorKind],
-                    primary_components!(&[FilePath, IoErrorKind]),
-                )
+                Self::quality_external(&[FilePath, IoErrorKind], primary_components!(&[FilePath, IoErrorKind]))
             }
-            Self::FormatterConfigurationUnknownRule => Self::quality_external(
-                &[FilePath, ReferencedName],
-                primary_components!(&[FilePath, ReferencedName]),
-            ),
-            Self::FormatterConfigurationInvalidMaximumWidth => Self::quality_external(
-                &[FilePath, ActualCount],
-                primary_components!(&[FilePath, ActualCount]),
-            ),
-            Self::LexicalInvalidCharacter => {
-                Self::quality_source(&[], note_components!(&[], CharacterNotAccepted))
+            Self::FormatterConfigurationUnknownRule => {
+                Self::quality_external(&[FilePath, ReferencedName], primary_components!(&[FilePath, ReferencedName]))
             }
-            Self::LexicalMisplacedBom => {
-                Self::quality_source(&[], note_components!(&[], BomOnlyAllowedAtStart))
+            Self::FormatterConfigurationInvalidMaximumWidth => {
+                Self::quality_external(&[FilePath, ActualCount], primary_components!(&[FilePath, ActualCount]))
             }
+            Self::LexicalInvalidCharacter => Self::quality_source(&[], note_components!(&[], CharacterNotAccepted)),
+            Self::LexicalMisplacedBom => Self::quality_source(&[], note_components!(&[], BomOnlyAllowedAtStart)),
             Self::LexicalLoneCarriageReturn => Self::quality_source(
                 &[],
                 note_suggestion_components!(
@@ -498,27 +434,20 @@ impl DiagnosticKind {
                     MachineApplicable
                 ),
             ),
-            Self::LexicalNonAsciiIdentifier => {
-                Self::quality_source(&[], note_components!(&[], IdentifiersMustBeAscii))
+            Self::LexicalNonAsciiIdentifier => Self::quality_source(&[], note_components!(&[], IdentifiersMustBeAscii)),
+            Self::LexicalInvalidIdentifier => {
+                Self::quality_source(&[TokenText], note_components!(&[TokenText], IdentifierSpellingMustBeValid))
             }
-            Self::LexicalInvalidIdentifier => Self::quality_source(
-                &[TokenText],
-                note_components!(&[TokenText], IdentifierSpellingMustBeValid),
-            ),
             Self::LexicalInvalidOperatorOrPunctuation => {
                 Self::quality_source(&[TokenText], primary_components!(&[TokenText]))
             }
-            Self::LexicalMalformedNumericLiteral => {
-                Self::quality_source(&[], primary_components!(&[]))
+            Self::LexicalMalformedNumericLiteral => Self::quality_source(&[], primary_components!(&[])),
+            Self::LexicalInvalidNumericSuffix => {
+                Self::quality_source(&[TokenText], note_components!(&[TokenText], OnlyImaginaryNumericSuffix))
             }
-            Self::LexicalInvalidNumericSuffix => Self::quality_source(
-                &[TokenText],
-                note_components!(&[TokenText], OnlyImaginaryNumericSuffix),
-            ),
-            Self::LexicalMalformedCharacterLiteral => Self::quality_source(
-                &[],
-                note_components!(&[], CharacterLiteralMustContainOneScalar),
-            ),
+            Self::LexicalMalformedCharacterLiteral => {
+                Self::quality_source(&[], note_components!(&[], CharacterLiteralMustContainOneScalar))
+            }
             Self::LexicalUnterminatedCharacterLiteral => Self::quality_source(
                 &[],
                 note_suggestion_components!(
@@ -537,13 +466,10 @@ impl DiagnosticKind {
                     MachineApplicable
                 ),
             ),
-            Self::LexicalUnknownEscape => {
-                Self::quality_source(&[], note_components!(&[], EscapeMustBeKnown))
+            Self::LexicalUnknownEscape => Self::quality_source(&[], note_components!(&[], EscapeMustBeKnown)),
+            Self::LexicalInvalidUnicodeEscape => {
+                Self::quality_source(&[TokenText], note_components!(&[TokenText], UnicodeEscapeMustBeScalar))
             }
-            Self::LexicalInvalidUnicodeEscape => Self::quality_source(
-                &[TokenText],
-                note_components!(&[TokenText], UnicodeEscapeMustBeScalar),
-            ),
             Self::LexicalUnterminatedBlockComment => Self::quality_source(
                 &[],
                 note_suggestion_components!(
@@ -557,37 +483,28 @@ impl DiagnosticKind {
                 &[ExpectedSyntaxKind, ActualSyntaxKind],
                 primary_components!(&[ExpectedSyntaxKind, ActualSyntaxKind]),
             ),
-            Self::SyntaxUnexpectedToken => Self::quality_source(
-                &[ActualSyntaxKind],
-                primary_components!(&[ActualSyntaxKind]),
-            ),
-            Self::SyntaxUnexpectedEof => Self::quality_source(
-                &[ExpectedSyntaxKind],
-                primary_components!(&[ExpectedSyntaxKind]),
-            ),
+            Self::SyntaxUnexpectedToken => {
+                Self::quality_source(&[ActualSyntaxKind], primary_components!(&[ActualSyntaxKind]))
+            }
+            Self::SyntaxUnexpectedEof => {
+                Self::quality_source(&[ExpectedSyntaxKind], primary_components!(&[ExpectedSyntaxKind]))
+            }
             Self::SyntaxExpectedExpression | Self::SyntaxNestingLimitExceeded => {
                 Self::quality_source(&[], primary_components!(&[]))
             }
-            Self::SyntaxInvalidDirectiveTarget => Self::quality_source(
-                &[DiagnosticArgName::DirectiveKind],
-                primary_components!(&[]),
-            ),
+            Self::SyntaxInvalidDirectiveTarget => {
+                Self::quality_source(&[DiagnosticArgName::DirectiveKind], primary_components!(&[]))
+            }
             Self::DeclarationDuplicateName => Self::quality_source(
                 &[DeclarationName],
-                related_components!(
-                    &[DeclarationName],
-                    DiagnosticRelatedLocationKind::FirstDeclaration
-                ),
+                related_components!(&[DeclarationName], DiagnosticRelatedLocationKind::FirstDeclaration),
             ),
-            Self::DeclarationConflictingModuleVisibility
-            | Self::DeclarationConflictingModuleTrust => Self::quality_source(
-                &[],
-                related_components!(&[], DiagnosticRelatedLocationKind::FirstDeclaration),
-            ),
-            Self::DeclarationDuplicateLifecycleSlot => Self::quality_source(
-                &[],
-                related_components!(&[], DiagnosticRelatedLocationKind::FirstDeclaration),
-            ),
+            Self::DeclarationConflictingModuleVisibility | Self::DeclarationConflictingModuleTrust => {
+                Self::quality_source(&[], related_components!(&[], DiagnosticRelatedLocationKind::FirstDeclaration))
+            }
+            Self::DeclarationDuplicateLifecycleSlot => {
+                Self::quality_source(&[], related_components!(&[], DiagnosticRelatedLocationKind::FirstDeclaration))
+            }
             Self::DeclarationDuplicateModifier
             | Self::DeclarationIncompatibleModifiers
             | Self::DeclarationInvalidModifier
@@ -597,9 +514,7 @@ impl DiagnosticKind {
             | Self::DeclarationIncompatibleDirectives
             | Self::DeclarationInvalidDirectiveTarget
             | Self::DeclarationInvalidParameterOrder
-            | Self::DeclarationInvalidMemberPlacement => {
-                Self::quality_source(&[], primary_components!(&[]))
-            }
+            | Self::DeclarationInvalidMemberPlacement => Self::quality_source(&[], primary_components!(&[])),
             Self::InterfaceInvalidMagic
             | Self::InterfaceUnsupportedFormatRevision
             | Self::InterfaceUnsupportedLanguageRevision
@@ -619,8 +534,7 @@ impl DiagnosticKind {
                 &[ExpectedProductIdentity, ActualProductIdentity],
                 interface_components!(&[ExpectedProductIdentity, ActualProductIdentity]),
             ),
-            Self::InterfaceConstantCallableBodyUnavailable
-            | Self::InterfaceExecutableTemplateUnavailable => {
+            Self::InterfaceConstantCallableBodyUnavailable | Self::InterfaceExecutableTemplateUnavailable => {
                 Self::quality_artifact(&[], interface_components!(&[]))
             }
             Self::InterfaceSymbolCapacityExceeded => Self::quality_external(
@@ -644,24 +558,18 @@ impl DiagnosticKind {
             Self::InterfaceSemanticSymbolUnresolved
             | Self::InterfaceSemanticSymbolKindInvalid
             | Self::InterfaceSemanticValueGraphInvalid
-            | Self::InterfaceSemanticValueInvalid => Self::quality_artifact(
-                &[InterfaceSemanticProblem],
-                interface_components!(&[InterfaceSemanticProblem]),
-            ),
-            Self::InterfaceDuplicatePackage => Self::quality_artifact(
-                &[ActualPackageIdentity],
-                interface_components!(&[ActualPackageIdentity]),
-            ),
-            Self::InterfaceSymbolReferenceInvalid | Self::InterfaceDependencyReferenceInvalid => {
-                Self::quality_artifact(
-                    &[InterfaceRecordIndex],
-                    interface_components!(&[InterfaceRecordIndex]),
-                )
+            | Self::InterfaceSemanticValueInvalid => {
+                Self::quality_artifact(&[InterfaceSemanticProblem], interface_components!(&[InterfaceSemanticProblem]))
             }
-            Self::InterfaceMissingDependency => Self::quality_artifact(
-                &[ExpectedPackageIdentity],
-                interface_components!(&[ExpectedPackageIdentity]),
-            ),
+            Self::InterfaceDuplicatePackage => {
+                Self::quality_artifact(&[ActualPackageIdentity], interface_components!(&[ActualPackageIdentity]))
+            }
+            Self::InterfaceSymbolReferenceInvalid | Self::InterfaceDependencyReferenceInvalid => {
+                Self::quality_artifact(&[InterfaceRecordIndex], interface_components!(&[InterfaceRecordIndex]))
+            }
+            Self::InterfaceMissingDependency => {
+                Self::quality_artifact(&[ExpectedPackageIdentity], interface_components!(&[ExpectedPackageIdentity]))
+            }
             Self::InterfaceDependencyProductMismatch => Self::quality_artifact(
                 &[ExpectedProductIdentity, ActualProductIdentity],
                 interface_components!(&[ExpectedProductIdentity, ActualProductIdentity]),
@@ -674,12 +582,16 @@ impl DiagnosticKind {
                 &[ExpectedPackageIdentity, InterfaceSymbolIdentity],
                 interface_components!(&[ExpectedPackageIdentity, InterfaceSymbolIdentity]),
             ),
-            Self::InterfaceCompilerDeclarationExported => Self::quality_artifact(
-                &[InterfaceSymbolIdentity],
-                interface_components!(&[InterfaceSymbolIdentity]),
-            ),
+            Self::InterfaceCompilerDeclarationExported => {
+                Self::quality_artifact(&[InterfaceSymbolIdentity], interface_components!(&[InterfaceSymbolIdentity]))
+            }
             Self::BindingInterfaceTargetMismatch => Self::quality_artifact(
-                &[DeclarationName, TargetFact, ExpectedTargetValue, ActualTargetValue],
+                &[
+                    DeclarationName,
+                    TargetFact,
+                    ExpectedTargetValue,
+                    ActualTargetValue,
+                ],
                 primary_components!(&[
                     DeclarationName,
                     TargetFact,
@@ -703,17 +615,11 @@ impl DiagnosticKind {
             }
             Self::BindingNameAlreadyDefined => Self::quality_source(
                 &[ReferencedName],
-                related_components!(
-                    &[ReferencedName],
-                    DiagnosticRelatedLocationKind::FirstDeclaration
-                ),
+                related_components!(&[ReferencedName], DiagnosticRelatedLocationKind::FirstDeclaration),
             ),
             Self::BindingConflictingModuleExport => Self::quality_source(
                 &[ReferencedName],
-                related_components!(
-                    &[ReferencedName],
-                    DiagnosticRelatedLocationKind::ConflictingDeclaration
-                ),
+                related_components!(&[ReferencedName], DiagnosticRelatedLocationKind::ConflictingDeclaration),
             ),
             Self::BindingWrongNameKind => Self::quality_source(
                 &[ReferencedName, ExpectedNameKind],
@@ -721,18 +627,13 @@ impl DiagnosticKind {
             ),
             Self::BindingInvalidCallableAbi => Self::quality_source(
                 &[TokenText],
-                note_components!(
-                    &[TokenText],
-                    DiagnosticNoteKind::CallableAbiDirectiveMustNameSupportedAbi
-                ),
+                note_components!(&[TokenText], DiagnosticNoteKind::CallableAbiDirectiveMustNameSupportedAbi),
             ),
             Self::BindingDuplicateCallableAbi => Self::quality_source(
                 &[TokenText],
                 related_components!(&[TokenText], DiagnosticRelatedLocationKind::FirstDirective),
             ),
-            Self::BindingIncoherentAlternativePattern => {
-                Self::quality_source(&[], primary_components!(&[]))
-            }
+            Self::BindingIncoherentAlternativePattern => Self::quality_source(&[], primary_components!(&[])),
             Self::BindingInvalidBoxStoragePolicy => {
                 Self::quality_source(&[TokenText], primary_components!(&[TokenText]))
             }
@@ -749,46 +650,32 @@ impl DiagnosticKind {
             ),
             Self::BindingNamedPanicArgument => Self::quality_source(
                 &[ReferencedName],
-                note_components!(
-                    &[ReferencedName],
-                    DiagnosticNoteKind::PanicMessageRequiresPositionalArgument
-                ),
+                note_components!(&[ReferencedName], DiagnosticNoteKind::PanicMessageRequiresPositionalArgument),
             ),
             Self::BindingGenericApplicationRequiresName => Self::quality_source(
                 &[TokenText],
-                note_components!(
-                    &[TokenText],
-                    DiagnosticNoteKind::GenericApplicationRequiresDeclaredName
-                ),
+                note_components!(&[TokenText], DiagnosticNoteKind::GenericApplicationRequiresDeclaredName),
             ),
             Self::BindingGenericArgumentMustBeType => Self::quality_source(
                 &[TokenText],
-                note_components!(
-                    &[TokenText],
-                    DiagnosticNoteKind::GenericArgumentRequiresType
-                ),
+                note_components!(&[TokenText], DiagnosticNoteKind::GenericArgumentRequiresType),
             ),
             Self::BindingMalformedDirectiveArgument => Self::quality_source(
                 &[],
-                note_components!(
-                    &[],
-                    DiagnosticNoteKind::DirectiveArgumentMustHaveCompleteForm
-                ),
+                note_components!(&[], DiagnosticNoteKind::DirectiveArgumentMustHaveCompleteForm),
             ),
-            Self::CheckingIncompatibleExpressionType => Self::quality_source(
-                &[ExpectedType, ActualType],
-                primary_components!(&[ExpectedType, ActualType]),
-            ),
+            Self::CheckingIncompatibleExpressionType => {
+                Self::quality_source(&[ExpectedType, ActualType], primary_components!(&[ExpectedType, ActualType]))
+            }
             Self::CheckingCapacityExceeded => {
                 Self::quality_source(&[EmissionFailure], primary_components!(&[EmissionFailure]))
             }
             Self::CheckingIncompatiblePattern => {
                 Self::quality_source(&[ActualType], primary_components!(&[ActualType]))
             }
-            Self::CheckingTypeRepresentationRecursionLimitExceeded => Self::quality_source(
-                &[ActualCount, MaximumCount],
-                primary_components!(&[ActualCount, MaximumCount]),
-            ),
+            Self::CheckingTypeRepresentationRecursionLimitExceeded => {
+                Self::quality_source(&[ActualCount, MaximumCount], primary_components!(&[ActualCount, MaximumCount]))
+            }
             Self::CheckingRecursiveCondition => {
                 Self::quality_source(&[DeclarationName], primary_components!(&[DeclarationName]))
             }
@@ -800,14 +687,12 @@ impl DiagnosticKind {
                 &[DeclarationName, ActualCount, MaximumCount],
                 primary_components!(&[DeclarationName, ActualCount, MaximumCount]),
             ),
-            Self::CheckingImplementationCoherenceLimitExceeded => Self::quality_source(
-                &[ActualCount, MaximumCount],
-                primary_components!(&[ActualCount, MaximumCount]),
-            ),
-            Self::CheckingCallableOverloadLimitExceeded => Self::quality_source(
-                &[ActualCount, MaximumCount],
-                primary_components!(&[ActualCount, MaximumCount]),
-            ),
+            Self::CheckingImplementationCoherenceLimitExceeded => {
+                Self::quality_source(&[ActualCount, MaximumCount], primary_components!(&[ActualCount, MaximumCount]))
+            }
+            Self::CheckingCallableOverloadLimitExceeded => {
+                Self::quality_source(&[ActualCount, MaximumCount], primary_components!(&[ActualCount, MaximumCount]))
+            }
             Self::CheckingMissingTraitFulfillment | Self::CheckingExtraTraitFulfillment => {
                 Self::quality_source(&[TraitMemberName], primary_components!(&[TraitMemberName]))
             }
@@ -817,15 +702,11 @@ impl DiagnosticKind {
             ),
             Self::CheckingDuplicateTraitFulfillment => Self::quality_source(
                 &[TraitMemberName],
-                related_components!(
-                    &[TraitMemberName],
-                    DiagnosticRelatedLocationKind::FirstDeclaration
-                ),
+                related_components!(&[TraitMemberName], DiagnosticRelatedLocationKind::FirstDeclaration),
             ),
-            Self::CheckingMissingForeignCallableDirective => Self::quality_source(
-                &[ExpectedSyntaxKind],
-                primary_components!(&[ExpectedSyntaxKind]),
-            ),
+            Self::CheckingMissingForeignCallableDirective => {
+                Self::quality_source(&[ExpectedSyntaxKind], primary_components!(&[ExpectedSyntaxKind]))
+            }
             Self::CheckingForeignCallableRequiresCapability
             | Self::CheckingUnavailableNativeLinkInput
             | Self::CheckingUndeclaredTrustedCapability
@@ -835,16 +716,12 @@ impl DiagnosticKind {
             | Self::CheckingUnknownUnionVariant => {
                 Self::quality_source(&[ReferencedName], primary_components!(&[ReferencedName]))
             }
-            Self::CheckingForeignAbiTypeUnsupported => Self::quality_source(
-                &[ActualType, CallableAbi],
-                primary_components!(&[ActualType, CallableAbi]),
-            ),
+            Self::CheckingForeignAbiTypeUnsupported => {
+                Self::quality_source(&[ActualType, CallableAbi], primary_components!(&[ActualType, CallableAbi]))
+            }
             Self::CheckingDuplicateNativeSymbol => Self::quality_source(
                 &[DeclarationName],
-                related_components!(
-                    &[DeclarationName],
-                    DiagnosticRelatedLocationKind::FirstDeclaration
-                ),
+                related_components!(&[DeclarationName], DiagnosticRelatedLocationKind::FirstDeclaration),
             ),
             Self::CheckingNoApplicableCandidate => {
                 Self::quality_source(&[SelectionKind], primary_components!(&[SelectionKind]))
@@ -864,25 +741,21 @@ impl DiagnosticKind {
                 &[TargetTriple, TargetRepresentation],
                 primary_components!(&[TargetTriple, TargetRepresentation]),
             ),
-            Self::CheckingTargetCallableAbiUnavailable => Self::quality_source(
-                &[TargetTriple, CallableAbi],
-                primary_components!(&[TargetTriple, CallableAbi]),
-            ),
+            Self::CheckingTargetCallableAbiUnavailable => {
+                Self::quality_source(&[TargetTriple, CallableAbi], primary_components!(&[TargetTriple, CallableAbi]))
+            }
             Self::CheckingThreadLocalStaticUnavailable => {
                 Self::quality_source(&[TargetTriple], primary_components!(&[TargetTriple]))
             }
-            Self::CheckingStaticDependencyOutlivesOwner => Self::quality_source(
-                &[DependencySubjectKind],
-                primary_components!(&[DependencySubjectKind]),
-            ),
+            Self::CheckingStaticDependencyOutlivesOwner => {
+                Self::quality_source(&[DependencySubjectKind], primary_components!(&[DependencySubjectKind]))
+            }
             Self::CheckingStaticLifecycleCycle
             | Self::CheckingStaticSpecializationDivergence
             | Self::CheckingStaticConstraintUnsatisfied
             | Self::CheckingExternStaticSurfaceUnsupported
             | Self::CheckingExportedStaticSurfaceUnsupported
-            | Self::CheckingNativeStaticTypeUnsupported => {
-                Self::quality_source(&[], primary_components!(&[]))
-            }
+            | Self::CheckingNativeStaticTypeUnsupported => Self::quality_source(&[], primary_components!(&[])),
             Self::CheckingTargetAbiRepresentationUnsupported => Self::quality_source(
                 &[TargetTriple, CallableAbi, TargetRepresentation],
                 primary_components!(&[TargetTriple, CallableAbi, TargetRepresentation]),
@@ -903,17 +776,11 @@ impl DiagnosticKind {
             ),
             Self::CheckingDuplicateModuleContributionDirective => Self::quality_source(
                 &[ActualSyntaxKind],
-                related_components!(
-                    &[ActualSyntaxKind],
-                    DiagnosticRelatedLocationKind::FirstDeclaration
-                ),
+                related_components!(&[ActualSyntaxKind], DiagnosticRelatedLocationKind::FirstDeclaration),
             ),
             Self::CheckingCannotInferExpressionType => Self::quality_source(
                 &[ExpressionCategory],
-                note_components!(
-                    &[ExpressionCategory],
-                    DiagnosticNoteKind::TypeInferenceNeedsConstraint
-                ),
+                note_components!(&[ExpressionCategory], DiagnosticNoteKind::TypeInferenceNeedsConstraint),
             ),
             Self::CheckingIgnoredExpressionResult => Self::quality_source(
                 &[ActualType],
@@ -929,20 +796,14 @@ impl DiagnosticKind {
             }
             Self::CheckingInvalidConstantExpression => Self::quality_source(
                 &[ExpressionCategory],
-                note_components!(
-                    &[ExpressionCategory],
-                    DiagnosticNoteKind::ConstantExpressionMustBeEvaluable
-                ),
+                note_components!(&[ExpressionCategory], DiagnosticNoteKind::ConstantExpressionMustBeEvaluable),
             ),
             Self::CheckingNonMaterializableConstant => {
                 Self::quality_source(&[ActualType], primary_components!(&[ActualType]))
             }
             Self::CheckingInvalidConstantOperation => Self::quality_source(
                 &[ConstantOperation],
-                note_components!(
-                    &[ConstantOperation],
-                    DiagnosticNoteKind::ConstantExpressionMustBeEvaluable
-                ),
+                note_components!(&[ConstantOperation], DiagnosticNoteKind::ConstantExpressionMustBeEvaluable),
             ),
             Self::CheckingConstantLiteralNotRepresentable => {
                 Self::quality_source(&[ActualType], primary_components!(&[ActualType]))
@@ -964,27 +825,20 @@ impl DiagnosticKind {
                     DiagnosticNoteKind::ConstantEvaluationMustFitLimits
                 ),
             ),
-            Self::CheckingConstantDivisionByZero => Self::quality_source(
-                &[ConstantOperation],
-                primary_components!(&[ConstantOperation]),
-            ),
+            Self::CheckingConstantDivisionByZero => {
+                Self::quality_source(&[ConstantOperation], primary_components!(&[ConstantOperation]))
+            }
             Self::CheckingConstantValueNotRepresentable => Self::quality_source(
                 &[ConstantOperation, ActualType],
                 primary_components!(&[ConstantOperation, ActualType]),
             ),
-            Self::CheckingCyclicConstantDefinition => {
-                Self::quality_source(&[], primary_components!(&[]))
+            Self::CheckingCyclicConstantDefinition => Self::quality_source(&[], primary_components!(&[])),
+            Self::CheckingRefinementCapacityExceeded => {
+                Self::quality_source(&[RefinementCapacity], primary_components!(&[RefinementCapacity]))
             }
-            Self::CheckingRefinementCapacityExceeded => Self::quality_source(
-                &[RefinementCapacity],
-                primary_components!(&[RefinementCapacity]),
-            ),
             Self::CheckingNoCompatiblePropagationBoundary => Self::quality_source(
                 &[PropagationProblem],
-                note_components!(
-                    &[PropagationProblem],
-                    DiagnosticNoteKind::PropagationBoundaryMustMatch
-                ),
+                note_components!(&[PropagationProblem], DiagnosticNoteKind::PropagationBoundaryMustMatch),
             ),
             Self::CheckingArrayGeneratorCardinalityNotProvable => Self::quality_source(
                 &[ArrayGeneratorCardinalityProblem],
@@ -995,31 +849,19 @@ impl DiagnosticKind {
             ),
             Self::CheckingInvalidStoredType => Self::quality_source(
                 &[StoredTypeProblem],
-                note_components!(
-                    &[StoredTypeProblem],
-                    DiagnosticNoteKind::StoredTypeRequiresIndirection
-                ),
+                note_components!(&[StoredTypeProblem], DiagnosticNoteKind::StoredTypeRequiresIndirection),
             ),
             Self::CheckingRecursiveTypeRepresentation => Self::quality_source(
                 &[ActualCount],
-                related_components!(
-                    &[ActualCount],
-                    DiagnosticRelatedLocationKind::RepresentationCycleLocation
-                ),
+                related_components!(&[ActualCount], DiagnosticRelatedLocationKind::RepresentationCycleLocation),
             ),
             Self::CheckingInvalidLayoutDirective => Self::quality_source(
                 &[LayoutProblem],
-                note_components!(
-                    &[LayoutProblem],
-                    DiagnosticNoteKind::TypeLayoutDirectiveForms
-                ),
+                note_components!(&[LayoutProblem], DiagnosticNoteKind::TypeLayoutDirectiveForms),
             ),
             Self::CheckingInvalidCopyContract => Self::quality_source(
                 &[CopyContractProblem],
-                note_components!(
-                    &[CopyContractProblem],
-                    DiagnosticNoteKind::CopyContractRequirements
-                ),
+                note_components!(&[CopyContractProblem], DiagnosticNoteKind::CopyContractRequirements),
             ),
             Self::CheckingRepeatedArrayElementNotCopyable => Self::quality_source(
                 &[ActualType],
@@ -1027,10 +869,7 @@ impl DiagnosticKind {
             ),
             Self::CheckingInvalidUnionTag => Self::quality_source(
                 &[UnionTagProblem],
-                note_components!(
-                    &[UnionTagProblem],
-                    DiagnosticNoteKind::UnionTagDirectiveForms
-                ),
+                note_components!(&[UnionTagProblem], DiagnosticNoteKind::UnionTagDirectiveForms),
             ),
             Self::CheckingTargetMemoryOperationUnavailable => Self::quality_source(
                 &[TargetTriple, MemoryOperation],
@@ -1045,41 +884,31 @@ impl DiagnosticKind {
             }
             Self::CheckingInvalidCallbackStateContext => Self::quality_source(
                 &[CallbackStateProblem],
-                note_components!(
-                    &[CallbackStateProblem],
-                    DiagnosticNoteKind::CallbackStateRequirements
-                ),
+                note_components!(&[CallbackStateProblem], DiagnosticNoteKind::CallbackStateRequirements),
             ),
             Self::CheckingMissingTrustedMemoryGuarantees => {
                 Self::quality_source(&[MemoryOperation], primary_components!(&[MemoryOperation]))
             }
-            Self::CheckingExecutionRequirementNotProven | Self::CheckingTrustedObligationNotProven => Self::quality_source(
-                &[ContractObligation], primary_components!(&[ContractObligation]),
-            ),
+            Self::CheckingExecutionRequirementNotProven | Self::CheckingTrustedObligationNotProven => {
+                Self::quality_source(&[ContractObligation], primary_components!(&[ContractObligation]))
+            }
             Self::CheckingTrustedWitnessTransferNotProven => Self::quality_source(
-                &[DiagnosticArgName::WitnessTransfer], primary_components!(&[DiagnosticArgName::WitnessTransfer]),
+                &[DiagnosticArgName::WitnessTransfer],
+                primary_components!(&[DiagnosticArgName::WitnessTransfer]),
             ),
-            Self::CheckingConstantCallRequirementNotProven
-            | Self::CheckingConstantCallPostconditionFailed => Self::quality_source(
-                &[ExpressionCategory],
-                primary_components!(&[ExpressionCategory]),
-            ),
+            Self::CheckingConstantCallRequirementNotProven | Self::CheckingConstantCallPostconditionFailed => {
+                Self::quality_source(&[ExpressionCategory], primary_components!(&[ExpressionCategory]))
+            }
             Self::CheckingMemoryOperationAfterDeallocation => Self::quality_source(
                 &[MemoryOperation],
-                related_components!(
-                    &[MemoryOperation],
-                    DiagnosticRelatedLocationKind::DeallocationOrigin
-                ),
+                related_components!(&[MemoryOperation], DiagnosticRelatedLocationKind::DeallocationOrigin),
             ),
             Self::CheckingUninitializedRawStorage => {
                 Self::quality_source(&[MemoryOperation], primary_components!(&[MemoryOperation]))
             }
             Self::CheckingDeallocationWithOutstandingObligations => Self::quality_source(
                 &[MemoryOperation],
-                related_components!(
-                    &[MemoryOperation],
-                    DiagnosticRelatedLocationKind::InitializationOrigin
-                ),
+                related_components!(&[MemoryOperation], DiagnosticRelatedLocationKind::InitializationOrigin),
             ),
             Self::CheckingMissingMutationAuthority
             | Self::CheckingMissingStorageOwnership
@@ -1088,10 +917,7 @@ impl DiagnosticKind {
             }
             Self::CheckingConflictingBorrow => Self::quality_source(
                 &[StorageAccess],
-                related_components!(
-                    &[StorageAccess],
-                    DiagnosticRelatedLocationKind::BorrowOrigin
-                ),
+                related_components!(&[StorageAccess], DiagnosticRelatedLocationKind::BorrowOrigin),
             ),
             Self::CheckingEscapingStorageDependency => Self::quality_source(
                 &[],
@@ -1108,50 +934,42 @@ impl DiagnosticKind {
             Self::CheckingDestructorOwnershipIntroduction => {
                 Self::quality_source(&[ActualType], primary_components!(&[ActualType]))
             }
-            Self::CheckingUnprovedDestructorEffects => {
-                Self::quality_source(&[], primary_components!(&[]))
-            }
+            Self::CheckingUnprovedDestructorEffects => Self::quality_source(&[], primary_components!(&[])),
             Self::CheckingIncompleteLifecycleStorage => {
                 Self::quality_source(&[ActualType], primary_components!(&[ActualType]))
             }
             Self::CheckingRefutablePattern => Self::quality_source(
                 &[ActualType],
-                note_components!(
-                    &[ActualType],
-                    DiagnosticNoteKind::RefutablePatternRequiresConditionalContext
-                ),
+                note_components!(&[ActualType], DiagnosticNoteKind::RefutablePatternRequiresConditionalContext),
             ),
-            Self::CheckingBindingInPatternTest => Self::quality_source(
-                &[],
-                note_components!(&[], DiagnosticNoteKind::PatternTestMustNotBind),
-            ),
+            Self::CheckingBindingInPatternTest => {
+                Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::PatternTestMustNotBind))
+            }
             Self::CheckingNonExhaustiveMatch => {
                 Self::quality_source(&[PatternCoverage], primary_components!(&[PatternCoverage]))
             }
-            Self::CheckingUnreachableMatchArm => Self::quality_source(
-                &[PatternUnreachability],
-                primary_components!(&[PatternUnreachability]),
-            ),
+            Self::CheckingUnreachableMatchArm => {
+                Self::quality_source(&[PatternUnreachability], primary_components!(&[PatternUnreachability]))
+            }
             Self::CheckingUnreachablePatternAlternative => Self::quality_source(
                 &[PatternUnreachability],
-                related_components!(
-                    &[PatternUnreachability],
-                    DiagnosticRelatedLocationKind::CoveredByPattern
-                ),
+                related_components!(&[PatternUnreachability], DiagnosticRelatedLocationKind::CoveredByPattern),
             ),
-            Self::CheckingOverlappingImplementation
-            | Self::CheckingUngroupedImplementationOverloads => Self::quality_source(
-                &[ActualType, InterfaceSymbolIdentity],
-                related_components!(
+            Self::CheckingOverlappingImplementation | Self::CheckingUngroupedImplementationOverloads => {
+                Self::quality_source(
                     &[ActualType, InterfaceSymbolIdentity],
-                    DiagnosticRelatedLocationKind::ConflictingDeclaration
-                ),
-            ),
-            Self::CheckingInvalidImplementationOverloadHeader
-            | Self::CheckingInvalidImplementationOverloadArm => Self::quality_source(
-                &[ImplementationOverloadProblem],
-                primary_components!(&[ImplementationOverloadProblem]),
-            ),
+                    related_components!(
+                        &[ActualType, InterfaceSymbolIdentity],
+                        DiagnosticRelatedLocationKind::ConflictingDeclaration
+                    ),
+                )
+            }
+            Self::CheckingInvalidImplementationOverloadHeader | Self::CheckingInvalidImplementationOverloadArm => {
+                Self::quality_source(
+                    &[ImplementationOverloadProblem],
+                    primary_components!(&[ImplementationOverloadProblem]),
+                )
+            }
             Self::CheckingDuplicateImplementationOverloadArm => Self::quality_source(
                 &[ImplementationOverloadProblem],
                 related_components!(
@@ -1159,25 +977,22 @@ impl DiagnosticKind {
                     DiagnosticRelatedLocationKind::FirstDeclaration
                 ),
             ),
-            Self::CheckingInvalidCallableOverloadArm => Self::quality_source(
-                &[CallableOverloadProblem],
-                primary_components!(&[CallableOverloadProblem]),
-            ),
+            Self::CheckingInvalidCallableOverloadArm => {
+                Self::quality_source(&[CallableOverloadProblem], primary_components!(&[CallableOverloadProblem]))
+            }
             Self::CheckingDuplicateCallableOverloadArm => Self::quality_source(
                 &[CallableOverloadProblem],
-                related_components!(
-                    &[CallableOverloadProblem],
-                    DiagnosticRelatedLocationKind::FirstDeclaration
-                ),
+                related_components!(&[CallableOverloadProblem], DiagnosticRelatedLocationKind::FirstDeclaration),
             ),
-            Self::CheckingConflictingCallableOverloadFamily
-            | Self::CheckingConflictingCallableOverloadSignature => Self::quality_source(
-                &[CallableOverloadProblem],
-                related_components!(
+            Self::CheckingConflictingCallableOverloadFamily | Self::CheckingConflictingCallableOverloadSignature => {
+                Self::quality_source(
                     &[CallableOverloadProblem],
-                    DiagnosticRelatedLocationKind::ConflictingDeclaration
-                ),
-            ),
+                    related_components!(
+                        &[CallableOverloadProblem],
+                        DiagnosticRelatedLocationKind::ConflictingDeclaration
+                    ),
+                )
+            }
             Self::CheckingInvalidNativeLinkDirective => Self::quality_source(
                 &[NativeLinkDirectiveProblem],
                 primary_components!(&[NativeLinkDirectiveProblem]),
@@ -1186,64 +1001,49 @@ impl DiagnosticKind {
                 &[NativeSymbolDirectiveProblem],
                 primary_components!(&[NativeSymbolDirectiveProblem]),
             ),
-            Self::CheckingForeignCallableRequiresTrusted
-            | Self::CheckingForeignCallableExecutionUnsupported => {
+            Self::CheckingForeignCallableRequiresTrusted | Self::CheckingForeignCallableExecutionUnsupported => {
                 Self::quality_source(&[CallableAbi], primary_components!(&[CallableAbi]))
             }
-            Self::CheckingVariadicCallableContractUnsupported => {
-                Self::quality_source(&[], primary_components!(&[]))
-            }
+            Self::CheckingVariadicCallableContractUnsupported => Self::quality_source(&[], primary_components!(&[])),
             Self::CheckingUnknownExecutionProperty | Self::CheckingExecutionGuaranteeNotProven => {
                 Self::quality_source(&[ReferencedName], primary_components!(&[ReferencedName]))
             }
-            Self::CheckingUnresolvedFinalization
-            | Self::CheckingAsyncFinalizationOutsideAsyncCallable => Self::quality_source(
-                &[ActualType],
-                note_components!(&[ActualType], DiagnosticNoteKind::ResolveFinalization),
-            ),
+            Self::CheckingUnresolvedFinalization | Self::CheckingAsyncFinalizationOutsideAsyncCallable => {
+                Self::quality_source(
+                    &[ActualType],
+                    note_components!(&[ActualType], DiagnosticNoteKind::ResolveFinalization),
+                )
+            }
             Self::CheckingCallableResultRequired => Self::quality_source(
                 &[DeclarationName, ExpectedType],
-                note_components!(
-                    &[DeclarationName, ExpectedType],
-                    DiagnosticNoteKind::ReturnRequiredResult
-                ),
+                note_components!(&[DeclarationName, ExpectedType], DiagnosticNoteKind::ReturnRequiredResult),
             ),
-            Self::CheckingCircularExecutionGuarantee => {
-                Self::quality_source(&[], primary_components!(&[]))
-            }
-            Self::CheckingCallableAddressTypeUnsupported => {
-                Self::quality_source(&[], primary_components!(&[]))
-            }
+            Self::CheckingCircularExecutionGuarantee => Self::quality_source(&[], primary_components!(&[])),
+            Self::CheckingCallableAddressTypeUnsupported => Self::quality_source(&[], primary_components!(&[])),
             Self::CheckingFixedLayoutQueryTypeUnsupported => {
                 Self::quality_source(&[MemoryOperation], primary_components!(&[MemoryOperation]))
             }
-            Self::CheckingTrailingLayoutQueryTypeUnsupported => {
-                Self::quality_source(&[], primary_components!(&[]))
+            Self::CheckingTrailingLayoutQueryTypeUnsupported => Self::quality_source(&[], primary_components!(&[])),
+            Self::CheckingTypeLayoutOverflow => {
+                Self::quality_source(&[ActualType, TargetTriple], primary_components!(&[ActualType, TargetTriple]))
             }
-            Self::CheckingTypeLayoutOverflow => Self::quality_source(
-                &[ActualType, TargetTriple],
-                primary_components!(&[ActualType, TargetTriple]),
-            ),
             Self::CheckingMemoryPointeeTypeUnsupported => {
                 Self::quality_source(&[MemoryOperation], primary_components!(&[MemoryOperation]))
             }
-            Self::CheckingTaglessUnionPatternRequiresVariant => {
-                Self::quality_source(&[], primary_components!(&[]))
-            }
+            Self::CheckingTaglessUnionPatternRequiresVariant => Self::quality_source(&[], primary_components!(&[])),
             Self::CheckingPlatformServiceSignatureMismatch => Self::quality_source(
                 &[PlatformServiceSignatureProblem],
                 primary_components!(&[PlatformServiceSignatureProblem]),
             ),
-            Self::CheckingAwaitOutsideAsyncCallable
-            | Self::CheckingTaskStartOutsideAsyncCallable => Self::quality_source(
-                &[],
-                note_components!(&[], DiagnosticNoteKind::AsynchronousCallableRequired),
-            ),
-            Self::CheckingUnavailableAwaitDependency
-            | Self::CheckingUnavailableTaskStartDependency => Self::quality_source(
-                &[DependencySubjectKind, DependencyRequirementKind],
-                primary_components!(&[DependencySubjectKind, DependencyRequirementKind]),
-            ),
+            Self::CheckingAwaitOutsideAsyncCallable | Self::CheckingTaskStartOutsideAsyncCallable => {
+                Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::AsynchronousCallableRequired))
+            }
+            Self::CheckingUnavailableAwaitDependency | Self::CheckingUnavailableTaskStartDependency => {
+                Self::quality_source(
+                    &[DependencySubjectKind, DependencyRequirementKind],
+                    primary_components!(&[DependencySubjectKind, DependencyRequirementKind]),
+                )
+            }
             Self::CheckingEntrypointNotAllowed => Self::quality_source(
                 &[ActualProductKind],
                 note_components!(
@@ -1251,10 +1051,9 @@ impl DiagnosticKind {
                     DiagnosticNoteKind::EntrypointDirectiveRequiresExecutableProduct
                 ),
             ),
-            Self::CheckingMissingEntrypoint => Self::quality_source(
-                &[],
-                note_components!(&[], DiagnosticNoteKind::ExecutableEntrypointRequired),
-            ),
+            Self::CheckingMissingEntrypoint => {
+                Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::ExecutableEntrypointRequired))
+            }
             Self::CheckingDuplicateEntrypoint => Self::quality_source(
                 &[ActualCount],
                 related_note_components!(
@@ -1263,32 +1062,20 @@ impl DiagnosticKind {
                     DiagnosticNoteKind::ExecutableEntrypointRequired
                 ),
             ),
-            Self::CheckingEntryCannotBeGeneric | Self::CheckingEntryCannotTakeParameters => {
-                Self::quality_source(
-                    &[ActualCount],
-                    note_components!(&[ActualCount], DiagnosticNoteKind::ProductEntryRequirements),
-                )
-            }
-            Self::CheckingInvalidEntrypointResult | Self::CheckingInvalidTestResult => {
-                Self::quality_source(
-                    &[ActualType],
-                    note_components!(&[ActualType], DiagnosticNoteKind::ProductEntryRequirements),
-                )
-            }
-            Self::CheckingInvalidTestEntryDirective | Self::CheckingInvalidTestModuleDirective => {
-                Self::quality_source(
-                    &[ActualCount, TokenText],
-                    note_components!(
-                        &[ActualCount, TokenText],
-                        DiagnosticNoteKind::TestDirectiveRequirements
-                    ),
-                )
-            }
+            Self::CheckingEntryCannotBeGeneric | Self::CheckingEntryCannotTakeParameters => Self::quality_source(
+                &[ActualCount],
+                note_components!(&[ActualCount], DiagnosticNoteKind::ProductEntryRequirements),
+            ),
+            Self::CheckingInvalidEntrypointResult | Self::CheckingInvalidTestResult => Self::quality_source(
+                &[ActualType],
+                note_components!(&[ActualType], DiagnosticNoteKind::ProductEntryRequirements),
+            ),
+            Self::CheckingInvalidTestEntryDirective | Self::CheckingInvalidTestModuleDirective => Self::quality_source(
+                &[ActualCount, TokenText],
+                note_components!(&[ActualCount, TokenText], DiagnosticNoteKind::TestDirectiveRequirements),
+            ),
             Self::CheckingEntryCannotBeConstant | Self::CheckingEntryCannotRequireTrust => {
-                Self::quality_source(
-                    &[],
-                    note_components!(&[], DiagnosticNoteKind::ProductEntryRequirements),
-                )
+                Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::ProductEntryRequirements))
             }
             Self::CheckingExportDependsOnInternalDeclaration => Self::quality_source(
                 &[InterfaceSymbolIdentity],
@@ -1306,12 +1093,10 @@ impl DiagnosticKind {
                     DiagnosticNoteKind::UniqueTestIdentityRequired
                 ),
             ),
-            Self::EmissionMissingContribution | Self::EmissionInvalidContribution => {
-                Self::quality_artifact(
-                    &[ArtifactKind, ArtifactOrdinal],
-                    primary_components!(&[ArtifactKind, ArtifactOrdinal]),
-                )
-            }
+            Self::EmissionMissingContribution | Self::EmissionInvalidContribution => Self::quality_artifact(
+                &[ArtifactKind, ArtifactOrdinal],
+                primary_components!(&[ArtifactKind, ArtifactOrdinal]),
+            ),
             Self::EmissionArtifactReadFailed
             | Self::EmissionArtifactOpenFailed
             | Self::EmissionArtifactWriteFailed
@@ -1378,9 +1163,7 @@ impl DiagnosticKind {
                 &[FilePath, DiagnosticArgName::StorageOperation, IoErrorKind],
                 primary_components!(&[FilePath, DiagnosticArgName::StorageOperation, IoErrorKind]),
             ),
-            Self::BuildStorageUnsafePath
-            | Self::RetainedBuildStateUnavailable
-            | Self::BuildStorageCancelled => {
+            Self::BuildStorageUnsafePath | Self::RetainedBuildStateUnavailable | Self::BuildStorageCancelled => {
                 Self::quality_artifact(&[FilePath], primary_components!(&[FilePath]))
             }
             Self::EmissionFailed => Self::quality_artifact(
@@ -1425,12 +1208,10 @@ impl DiagnosticKind {
                 &[CodegenBackendIdentity, TargetTriple],
                 primary_components!(&[CodegenBackendIdentity, TargetTriple]),
             ),
-            Self::CodegenInvalidConfiguration | Self::CodegenResourceExhausted => {
-                Self::quality_artifact(
-                    &[CodegenBackendIdentity, TargetTriple],
-                    primary_components!(&[CodegenBackendIdentity, TargetTriple]),
-                )
-            }
+            Self::CodegenInvalidConfiguration | Self::CodegenResourceExhausted => Self::quality_artifact(
+                &[CodegenBackendIdentity, TargetTriple],
+                primary_components!(&[CodegenBackendIdentity, TargetTriple]),
+            ),
             Self::CodegenBackendLibraryFailed => Self::quality_artifact(
                 &[CodegenBackendIdentity, TargetTriple, CodegenBackendReport],
                 primary_components!(&[CodegenBackendIdentity, TargetTriple, CodegenBackendReport,]),
@@ -1521,18 +1302,14 @@ impl DiagnosticKind {
                 ],
                 link_plan_components!(&[ArtifactOrdinal, LinkRequirement, FilePath,]),
             ),
-            Self::LinkerDriverUnavailable | Self::LinkerResourceExhausted => {
-                Self::quality_artifact(
-                    &[TargetTriple, ActualProductIdentity, LinkerDriverIdentity],
-                    link_plan_components!(&[]),
-                )
-            }
-            Self::LinkerDriverIncompatible | Self::LinkerInvocationFailed => {
-                Self::quality_artifact(
-                    &[TargetTriple, ActualProductIdentity, LinkerDriverIdentity],
-                    link_plan_components!(&[]),
-                )
-            }
+            Self::LinkerDriverUnavailable | Self::LinkerResourceExhausted => Self::quality_artifact(
+                &[TargetTriple, ActualProductIdentity, LinkerDriverIdentity],
+                link_plan_components!(&[]),
+            ),
+            Self::LinkerDriverIncompatible | Self::LinkerInvocationFailed => Self::quality_artifact(
+                &[TargetTriple, ActualProductIdentity, LinkerDriverIdentity],
+                link_plan_components!(&[]),
+            ),
             Self::LinkerOptimizationReportInvalid => Self::quality_artifact(
                 &[
                     LinkOptimizationReportProblem,
@@ -1581,9 +1358,7 @@ impl DiagnosticKind {
                     LinkerDriverIdentity,
                 ],
                 &[
-                    DiagnosticComponentContract::PrimaryMessage {
-                        args: &[ExternalToolExit],
-                    },
+                    DiagnosticComponentContract::PrimaryMessage { args: &[ExternalToolExit] },
                     DiagnosticComponentContract::Note {
                         kind: DiagnosticNoteKind::LinkPlanContext,
                         args: &[ActualProductIdentity, TargetTriple, LinkerDriverIdentity],
@@ -1632,9 +1407,9 @@ mod tests {
     use bray_syntax::SyntaxKind;
 
     use crate::{
-        Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-        DiagnosticNote, DiagnosticNoteKind, DiagnosticQualityIssue, DiagnosticRelatedLocation,
-        DiagnosticRelatedLocationKind, SeverityKind,
+        Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+        DiagnosticNoteKind, DiagnosticQualityIssue, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind,
+        SeverityKind,
     };
 
     #[test]
@@ -1653,11 +1428,8 @@ mod tests {
     fn quality_contracts_reject_missing_structure_and_accept_complete_producers() {
         let span = SourceSpan::empty(SourceId::new(0), TextSize::new(4));
 
-        let incomplete = Diagnostic::new(
-            DiagnosticId::new(0),
-            DiagnosticKind::SyntaxExpectedToken,
-            SeverityKind::Error,
-        );
+        let incomplete =
+            Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::SyntaxExpectedToken, SeverityKind::Error);
 
         assert_eq!(
             DiagnosticKind::SyntaxExpectedToken
@@ -1671,16 +1443,9 @@ mod tests {
 
         let complete = incomplete
             .with_primary_span(span)
-            .with_arg(DiagnosticArg::expected_syntax_kind(
-                SyntaxKind::CloseParenToken,
-            ))
-            .with_arg(DiagnosticArg::actual_syntax_kind(
-                SyntaxKind::EndOfFileToken,
-            ))
-            .with_label(DiagnosticLabel::primary(
-                DiagnosticLabelKind::ExpectedTokenInsertionPoint,
-                span,
-            ));
+            .with_arg(DiagnosticArg::expected_syntax_kind(SyntaxKind::CloseParenToken))
+            .with_arg(DiagnosticArg::actual_syntax_kind(SyntaxKind::EndOfFileToken))
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ExpectedTokenInsertionPoint, span));
 
         assert!(
             DiagnosticKind::SyntaxExpectedToken
@@ -1689,12 +1454,8 @@ mod tests {
                 .is_empty()
         );
 
-        let external = Diagnostic::new(
-            DiagnosticId::new(1),
-            DiagnosticKind::SourceFileReadFailed,
-            SeverityKind::Error,
-        )
-        .with_arg(DiagnosticArg::file_path("main.bray"));
+        let external = Diagnostic::new(DiagnosticId::new(1), DiagnosticKind::SourceFileReadFailed, SeverityKind::Error)
+            .with_arg(DiagnosticArg::file_path("main.bray"));
 
         assert_eq!(
             DiagnosticKind::SourceFileReadFailed
@@ -1718,10 +1479,7 @@ mod tests {
         )
         .with_primary_span(span)
         .with_arg(DiagnosticArg::declaration_name(crate::DiagnosticName::new("native_write")))
-        .with_label(DiagnosticLabel::primary(
-            DiagnosticLabelKind::InvalidForeignBoundary,
-            span,
-        ))
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidForeignBoundary, span))
         .with_related_location(DiagnosticRelatedLocation::new(
             DiagnosticRelatedLocationKind::FirstDeclaration,
             span,
@@ -1764,15 +1522,10 @@ mod tests {
         .with_arg(DiagnosticArg::worker_count(0))
         .with_label(label.clone())
         .with_label(label)
-        .with_note(DiagnosticNote::new(
-            DiagnosticNoteKind::WorkerBudgetMustBePositive,
-        ));
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::WorkerBudgetMustBePositive));
 
         assert_eq!(
-            duplicate_label
-                .kind()
-                .quality_contract()
-                .unmet_requirements(&duplicate_label),
+            duplicate_label.kind().quality_contract().unmet_requirements(&duplicate_label),
             [DiagnosticQualityIssue::DuplicateAction]
         );
     }

@@ -7,10 +7,7 @@ use super::super::text::{
     first_character, make_token, offset_after_character, text_size_from_usize, text_size_to_usize,
 };
 
-pub(in crate::lexer) fn scan_numeric_literal(
-    snapshot: &SourceSnapshot,
-    start: TextSize,
-) -> TokenScan {
+pub(in crate::lexer) fn scan_numeric_literal(snapshot: &SourceSnapshot, start: TextSize) -> TokenScan {
     let bytes = snapshot.bytes();
     let start_index = text_size_to_usize(start);
 
@@ -36,18 +33,11 @@ pub(in crate::lexer) fn scan_numeric_literal(
         consumed_imaginary_suffix = true;
     }
 
-    if let Some(suffix_byte) = bytes
-        .get(end_index)
-        .copied()
-        .filter(|byte| is_numeric_suffix_byte(*byte))
-    {
+    if let Some(suffix_byte) = bytes.get(end_index).copied().filter(|byte| is_numeric_suffix_byte(*byte)) {
         let error = if !consumed_imaginary_suffix && suffix_byte.is_ascii_digit() {
             NumericLiteralError::Malformed
         } else {
-            NumericLiteralError::InvalidSuffix(first_character(
-                snapshot,
-                text_size_from_usize(end_index),
-            ))
+            NumericLiteralError::InvalidSuffix(first_character(snapshot, text_size_from_usize(end_index)))
         };
 
         return make_invalid_numeric_token(snapshot, start, error);
@@ -56,19 +46,13 @@ pub(in crate::lexer) fn scan_numeric_literal(
     TokenScan::clean(make_token(kind, start, text_size_from_usize(end_index)))
 }
 
-pub(in crate::lexer) fn scan_tuple_element_index_token(
-    snapshot: &SourceSnapshot,
-    start: TextSize,
-) -> TokenScan {
+pub(in crate::lexer) fn scan_tuple_element_index_token(snapshot: &SourceSnapshot, start: TextSize) -> TokenScan {
     let bytes = snapshot.bytes();
     let start_index = text_size_to_usize(start);
     let end_index = decimal_digits_end(bytes, start_index);
 
     if !tuple_index_text_is_valid(bytes, start_index, end_index)
-        || bytes
-            .get(end_index)
-            .copied()
-            .is_some_and(is_numeric_suffix_byte)
+        || bytes.get(end_index).copied().is_some_and(is_numeric_suffix_byte)
     {
         return make_invalid_numeric_token(snapshot, start, NumericLiteralError::Malformed);
     }
@@ -137,8 +121,7 @@ fn scan_decimal_numeric(bytes: &[u8], start_index: usize) -> NumericScan {
     if bytes.get(end_index).copied() == Some(b'.')
         && matches!(bytes.get(end_index + 1).copied(), Some(byte) if byte.is_ascii_digit())
     {
-        let fraction_digits =
-            scan_digit_sequence(bytes, end_index + 1, |byte| byte.is_ascii_digit());
+        let fraction_digits = scan_digit_sequence(bytes, end_index + 1, |byte| byte.is_ascii_digit());
 
         end_index = fraction_digits.end_index;
         kind = SyntaxKind::RealLiteralToken;
@@ -158,11 +141,7 @@ fn scan_decimal_numeric(bytes: &[u8], start_index: usize) -> NumericScan {
         valid = valid && exponent.valid;
     }
 
-    NumericScan {
-        kind,
-        end_index,
-        valid,
-    }
+    NumericScan { kind, end_index, valid }
 }
 
 fn scan_exponent_part(bytes: &[u8], marker_index: usize) -> DigitSequenceScan {
@@ -181,11 +160,7 @@ fn scan_exponent_part(bytes: &[u8], marker_index: usize) -> DigitSequenceScan {
     }
 }
 
-fn scan_digit_sequence(
-    bytes: &[u8],
-    start_index: usize,
-    is_digit: impl Fn(u8) -> bool,
-) -> DigitSequenceScan {
+fn scan_digit_sequence(bytes: &[u8], start_index: usize, is_digit: impl Fn(u8) -> bool) -> DigitSequenceScan {
     let mut index = start_index;
     let mut saw_digit = false;
     let mut previous_was_separator = false;
@@ -202,8 +177,7 @@ fn scan_digit_sequence(
         }
 
         if byte == b'_' {
-            let next_is_digit =
-                matches!(bytes.get(index + 1).copied(), Some(next) if is_digit(next));
+            let next_is_digit = matches!(bytes.get(index + 1).copied(), Some(next) if is_digit(next));
 
             if !saw_digit || previous_was_separator || !next_is_digit {
                 valid = false;
@@ -248,11 +222,7 @@ fn is_numeric_suffix_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_'
 }
 
-fn make_invalid_numeric_token(
-    snapshot: &SourceSnapshot,
-    start: TextSize,
-    error: NumericLiteralError,
-) -> TokenScan {
+fn make_invalid_numeric_token(snapshot: &SourceSnapshot, start: TextSize, error: NumericLiteralError) -> TokenScan {
     let end = invalid_numeric_like_end(snapshot, start);
     let range = TextRange::new(start, end);
     let token = make_token(SyntaxKind::InvalidToken, start, end);

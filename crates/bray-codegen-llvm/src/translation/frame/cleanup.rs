@@ -32,24 +32,13 @@ fn translate_failure_cleanup<'context>(
 ) -> Result<(), CodegenFailure> {
     let builder = types.context().create_builder();
 
-    let resolve = frame_operation_function(
-        module,
-        request,
-        instance,
-        ProtectedFrameOperation::LifecycleResolution,
-    );
+    let resolve = frame_operation_function(module, request, instance, ProtectedFrameOperation::LifecycleResolution);
 
-    let block = types
-        .context()
-        .append_basic_block(resolve, "frame.failure.resolve");
+    let block = types.context().append_basic_block(resolve, "frame.failure.resolve");
 
-    let cleanup = types
-        .context()
-        .append_basic_block(resolve, "frame.failure.cleanup");
+    let cleanup = types.context().append_basic_block(resolve, "frame.failure.cleanup");
 
-    let done = types
-        .context()
-        .append_basic_block(resolve, "frame.failure.done");
+    let done = types.context().append_basic_block(resolve, "frame.failure.done");
 
     builder.position_at_end(block);
 
@@ -67,17 +56,13 @@ fn translate_failure_cleanup<'context>(
         .expect("source frame has its descriptor")
         .capture_cleanup()
     {
-        let ordinary = types
-            .context()
-            .append_basic_block(resolve, "frame.failure.ordinary");
+        let ordinary = types.context().append_basic_block(resolve, "frame.failure.ordinary");
 
         let mut cases = Vec::with_capacity(3);
 
         // Asynchronous and synchronous quiescence select the same capture entry.
         for (exit_kind, entry) in [(4, quiescence), (7, quiescence), (5, destruction)] {
-            let capture = types
-                .context()
-                .append_basic_block(resolve, "frame.capture.cleanup");
+            let capture = types.context().append_basic_block(resolve, "frame.capture.cleanup");
 
             cases.push((exit.get_type().const_int(exit_kind, false), capture));
             builder.position_at_end(capture);
@@ -89,13 +74,7 @@ fn translate_failure_cleanup<'context>(
                 .map_err(CodegenFailure::backend_library)?;
 
             builder
-                .build_store(
-                    state,
-                    types
-                        .context()
-                        .i32_type()
-                        .const_int(u64::from(entry.raw()), false),
-                )
+                .build_store(state, types.context().i32_type().const_int(u64::from(entry.raw()), false))
                 .map_err(CodegenFailure::backend_library)?;
 
             invoke_cleanup_entry(
@@ -157,19 +136,11 @@ fn translate_failure_cleanup<'context>(
 
     let terminal = super::support::terminal_state(
         types.context(),
-        instance
-            .mir()
-            .frame_descriptor()
-            .expect("protected frame has its description"),
+        instance.mir().frame_descriptor().expect("protected frame has its description"),
     )?;
 
     let pending = builder
-        .build_int_compare(
-            inkwell::IntPredicate::NE,
-            state,
-            terminal,
-            "frame.cleanup.pending",
-        )
+        .build_int_compare(inkwell::IntPredicate::NE, state, terminal, "frame.cleanup.pending")
         .map_err(CodegenFailure::backend_library)?;
 
     let failed = builder
@@ -200,9 +171,7 @@ fn translate_failure_cleanup<'context>(
 
     builder.position_at_end(done);
 
-    builder
-        .build_return(None)
-        .map_err(CodegenFailure::backend_library)?;
+    builder.build_return(None).map_err(CodegenFailure::backend_library)?;
 
     Ok(())
 }
@@ -214,12 +183,7 @@ fn translate_completion_move<'context>(
     context_type: StructType<'context>,
     types: &mut LlvmTypeMappings<'context, '_>,
 ) -> Result<(), CodegenFailure> {
-    let function = frame_operation_function(
-        module,
-        request,
-        instance,
-        ProtectedFrameOperation::CompletionMove,
-    );
+    let function = frame_operation_function(module, request, instance, ProtectedFrameOperation::CompletionMove);
 
     let descriptor = instance
         .mir()
@@ -228,9 +192,7 @@ fn translate_completion_move<'context>(
 
     let builder = types.context().create_builder();
 
-    let block = types
-        .context()
-        .append_basic_block(function, "frame.completion.move");
+    let block = types.context().append_basic_block(function, "frame.completion.move");
 
     builder.position_at_end(block);
 
@@ -242,11 +204,7 @@ fn translate_completion_move<'context>(
         .map_err(CodegenFailure::backend_library)?;
 
     let completion = builder
-        .build_load(
-            types.map(descriptor.result_type())?,
-            source,
-            "frame.completion.value",
-        )
+        .build_load(types.map(descriptor.result_type())?, source, "frame.completion.value")
         .map_err(CodegenFailure::backend_library)?;
 
     builder
@@ -259,13 +217,9 @@ fn translate_completion_move<'context>(
 
     let terminal = super::support::terminal_state(types.context(), descriptor)?;
 
-    builder
-        .build_store(state, terminal)
-        .map_err(CodegenFailure::backend_library)?;
+    builder.build_store(state, terminal).map_err(CodegenFailure::backend_library)?;
 
-    builder
-        .build_return(None)
-        .map_err(CodegenFailure::backend_library)?;
+    builder.build_return(None).map_err(CodegenFailure::backend_library)?;
 
     Ok(())
 }
@@ -281,9 +235,7 @@ fn invoke_cleanup_entry<'context>(
 ) -> Result<(), CodegenFailure> {
     let function = frame_operation_function(module, request, instance, operation);
 
-    let context = resolve
-        .get_nth_param(1)
-        .expect("resolution retains its frame context");
+    let context = resolve.get_nth_param(1).expect("resolution retains its frame context");
 
     let frame = instance
         .protected_frame_identity()

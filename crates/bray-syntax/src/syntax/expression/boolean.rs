@@ -77,12 +77,7 @@ mod tests {
         builder.push_all_keyword(keyword(SyntaxKind::AllKeyword, 0, 3, false));
         builder.push_open_paren_token(keyword(SyntaxKind::OpenParenToken, 3, 4, false));
 
-        builder.push_expression(token_expression(
-            snapshot.clone(),
-            SyntaxKind::IdentifierToken,
-            4,
-            9,
-        ));
+        builder.push_expression(token_expression(snapshot.clone(), SyntaxKind::IdentifierToken, 4, 9));
 
         builder.push_close_paren_token(keyword(SyntaxKind::CloseParenToken, 9, 10, false));
 

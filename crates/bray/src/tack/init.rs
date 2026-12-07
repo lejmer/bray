@@ -2,18 +2,16 @@ use std::io::{self, Write};
 use std::path::Path;
 
 use bray_base::{FileReplacementMode, StagedFile};
-use bray_tooling::CommandLineText;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticBag, DiagnosticId,
-    DiagnosticIoErrorKind, DiagnosticKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticSnippet,
-    SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticBag, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind,
+    DiagnosticNote, DiagnosticNoteKind, DiagnosticSnippet, SeverityKind,
 };
 use bray_project::{
-    PACKAGE_MANIFEST_FILE_NAME, ProjectLoadError, WORKSPACE_MANIFEST_FILE_NAME,
-    canonicalize_package_manifest, canonicalize_workspace_manifest,
-    is_valid_ordinary_package_identity,
+    PACKAGE_MANIFEST_FILE_NAME, ProjectLoadError, WORKSPACE_MANIFEST_FILE_NAME, canonicalize_package_manifest,
+    canonicalize_workspace_manifest, is_valid_ordinary_package_identity,
 };
 use bray_target::NativeTarget;
+use bray_tooling::CommandLineText;
 use serde::Serialize;
 
 const SOURCE_DIRECTORY_NAME: &str = "src";
@@ -91,9 +89,7 @@ fn initialize_project_for_target(
     target: Option<NativeTarget>,
 ) -> Result<(), DiagnosticBag> {
     let package = match package {
-        Some(package) if is_valid_ordinary_package_identity(package.as_str()) => {
-            package.as_str().to_owned()
-        }
+        Some(package) if is_valid_ordinary_package_identity(package.as_str()) => package.as_str().to_owned(),
         Some(package) => return Err(invalid_identity(DiagnosticSnippet::of(package))),
         None => derived_package_identity(workspace_root)?,
     };
@@ -122,15 +118,8 @@ fn initialize_project_for_target(
         format: 1,
         package: WorkspacePackageMetadata { version: "0.1.0" },
         output_root: "build",
-        targets: [WorkspaceTarget {
-            name: "native",
-            identity: target.as_str(),
-        }],
-        packages: [WorkspacePackage {
-            path: ".",
-            role: "root",
-            features: [],
-        }],
+        targets: [WorkspaceTarget { name: "native", identity: target.as_str() }],
+        packages: [WorkspacePackage { path: ".", role: "root", features: [] }],
     };
 
     let package_manifest = PackageManifest {
@@ -138,10 +127,7 @@ fn initialize_project_for_target(
         identity: &package,
         version: InheritedPackageVersion { workspace: true },
         features: [],
-        source_roots: [SourceRoot {
-            name: "main",
-            path: SOURCE_DIRECTORY_NAME,
-        }],
+        source_roots: [SourceRoot { name: "main", path: SOURCE_DIRECTORY_NAME }],
         products: [Product {
             name: "application",
             kind: "executable",
@@ -152,17 +138,10 @@ fn initialize_project_for_target(
         }],
     };
 
-    let workspace_bytes = serialize_manifest(
-        &workspace_manifest,
-        &workspace_manifest_path,
-        canonicalize_workspace_manifest,
-    )?;
+    let workspace_bytes =
+        serialize_manifest(&workspace_manifest, &workspace_manifest_path, canonicalize_workspace_manifest)?;
 
-    let package_bytes = serialize_manifest(
-        &package_manifest,
-        &package_manifest_path,
-        canonicalize_package_manifest,
-    )?;
+    let package_bytes = serialize_manifest(&package_manifest, &package_manifest_path, canonicalize_package_manifest)?;
 
     create_directory(workspace_root)?;
     create_directory(&source_directory)?;
@@ -190,11 +169,9 @@ fn serialize_manifest(
     path: &Path,
     canonicalize: fn(&str, &Path) -> Result<String, ProjectLoadError>,
 ) -> Result<Vec<u8>, DiagnosticBag> {
-    let source = serde_json::to_string(manifest)
-        .map_err(|_| write_failed(path, io::ErrorKind::InvalidData))?;
+    let source = serde_json::to_string(manifest).map_err(|_| write_failed(path, io::ErrorKind::InvalidData))?;
 
-    let source =
-        canonicalize(&source, path).map_err(|_| write_failed(path, io::ErrorKind::InvalidData))?;
+    let source = canonicalize(&source, path).map_err(|_| write_failed(path, io::ErrorKind::InvalidData))?;
 
     Ok(source.into_bytes())
 }
@@ -224,9 +201,7 @@ fn write_new_file(path: &Path, bytes: &[u8]) -> Result<(), DiagnosticBag> {
     let mut staging = StagedFile::create(path, FileReplacementMode::RequireAbsent, None)
         .map_err(|error| publication_failed(path, error.kind()))?;
 
-    staging
-        .write_all(bytes)
-        .map_err(|error| write_failed(path, error.kind()))?;
+    staging.write_all(bytes).map_err(|error| write_failed(path, error.kind()))?;
 
     staging
         .finish_durably()
@@ -248,13 +223,8 @@ fn invalid_identity(identity: DiagnosticSnippet) -> DiagnosticBag {
         DiagnosticKind::ProjectInitializationIdentityInvalid,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::spelling(
-        DiagnosticArgName::ReferencedName,
-        identity,
-    ))
-    .with_note(DiagnosticNote::new(
-        DiagnosticNoteKind::PackageIdentityMustBeValid,
-    ));
+    .with_arg(DiagnosticArg::spelling(DiagnosticArgName::ReferencedName, identity))
+    .with_note(DiagnosticNote::new(DiagnosticNoteKind::PackageIdentityMustBeValid));
 
     DiagnosticBag::single(diagnostic)
 }
@@ -308,8 +278,8 @@ mod tests {
         initialize_project(&workspace, None)
             .unwrap_or_else(|diagnostics| panic!("project should initialize: {diagnostics:?}"));
 
-        let graph = load_project_graph(&workspace)
-            .unwrap_or_else(|error| panic!("generated project should load: {error:?}"));
+        let graph =
+            load_project_graph(&workspace).unwrap_or_else(|error| panic!("generated project should load: {error:?}"));
 
         let [package] = graph.packages() else {
             panic!("generated project should have one package");
@@ -339,14 +309,14 @@ mod tests {
         std::fs::write(&entrypoint, "preserve me")
             .unwrap_or_else(|error| panic!("test source should be writable: {error:?}"));
 
-        let Err(diagnostics) = initialize_project(&workspace, Some(&crate::test_support::command_line_text("example.application"))) else {
+        let Err(diagnostics) =
+            initialize_project(&workspace, Some(&crate::test_support::command_line_text("example.application")))
+        else {
             panic!("existing project files should be rejected");
         };
 
         assert_eq!(
-            diagnostics
-                .by_kind(DiagnosticKind::ProjectInitializationPathConflict)
-                .count(),
+            diagnostics.by_kind(DiagnosticKind::ProjectInitializationPathConflict).count(),
             1
         );
 
@@ -367,14 +337,13 @@ mod tests {
         let parent = bray_testing::temporary_directory();
         let workspace = parent.path().join("sample-project");
 
-        let Err(diagnostics) = initialize_project(&workspace, Some(&crate::test_support::command_line_text("Invalid Package"))) else {
+        let Err(diagnostics) =
+            initialize_project(&workspace, Some(&crate::test_support::command_line_text("Invalid Package")))
+        else {
             panic!("invalid package identity should be rejected");
         };
 
-        let Some(diagnostic) = diagnostics
-            .by_kind(DiagnosticKind::ProjectInitializationIdentityInvalid)
-            .next()
-        else {
+        let Some(diagnostic) = diagnostics.by_kind(DiagnosticKind::ProjectInitializationIdentityInvalid).next() else {
             panic!("invalid package identity should produce a diagnostic: {diagnostics:?}");
         };
 
@@ -398,18 +367,17 @@ mod tests {
         let directory = bray_testing::temporary_directory();
         let workspace = directory.path().join("unsupported-project");
 
-        let Err(diagnostics) =
-            initialize_project_for_target(&workspace, Some(&crate::test_support::command_line_text("example.application")), None)
-        else {
+        let Err(diagnostics) = initialize_project_for_target(
+            &workspace,
+            Some(&crate::test_support::command_line_text("example.application")),
+            None,
+        ) else {
             panic!("missing native target must reject initialization");
         };
 
         let diagnostic = bray_testing::single_diagnostic(&diagnostics);
 
-        assert_eq!(
-            diagnostic.kind(),
-            DiagnosticKind::ProjectInitializationTargetUnsupported
-        );
+        assert_eq!(diagnostic.kind(), DiagnosticKind::ProjectInitializationTargetUnsupported);
 
         assert!(diagnostic.args().is_empty());
 
@@ -441,23 +409,13 @@ mod tests {
 
         let diagnostic = bray_testing::single_diagnostic(&diagnostics);
 
-        assert_eq!(
-            diagnostic.kind(),
-            DiagnosticKind::ProjectInitializationWriteFailed
-        );
+        assert_eq!(diagnostic.kind(), DiagnosticKind::ProjectInitializationWriteFailed);
 
         assert_eq!(
-            diagnostic
-                .args()
-                .iter()
-                .map(|argument| argument.name())
-                .collect::<Vec<_>>(),
+            diagnostic.args().iter().map(|argument| argument.name()).collect::<Vec<_>>(),
             [DiagnosticArgName::FilePath, DiagnosticArgName::IoErrorKind]
         );
 
-        bray_testing::assert_goal_state_diagnostic_kind(
-            &diagnostics,
-            DiagnosticKind::ProjectInitializationWriteFailed,
-        );
+        bray_testing::assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::ProjectInitializationWriteFailed);
     }
 }

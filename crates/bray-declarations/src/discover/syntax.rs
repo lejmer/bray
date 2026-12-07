@@ -35,11 +35,5 @@ pub(super) fn discovered_declaration_with_surface<N>(
 where
     N: SourceSyntaxNode,
 {
-    DiscoveredDeclaration::new(
-        kind,
-        name,
-        SyntaxAnchor::from_node(node),
-        surface,
-        Box::new([]),
-    )
+    DiscoveredDeclaration::new(kind, name, SyntaxAnchor::from_node(node), surface, Box::new([]))
 }

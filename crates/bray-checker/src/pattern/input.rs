@@ -2,9 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bray_base::shared_slice;
-use bray_bound_tree::{
-    BoundExpressionId, BoundPatternId, DeclaredValueTypeTemplates, DeclaredValueTypeTerm,
-};
+use bray_bound_tree::{BoundExpressionId, BoundPatternId, DeclaredValueTypeTemplates, DeclaredValueTypeTerm};
 use bray_symbols::{ConstantTermId, ConstantValueId, TypeExpressionTemplate, TypeId};
 
 /// The selected subject type supplied to a protocol-produced pattern.
@@ -18,11 +16,7 @@ pub struct PatternSubjectType {
 impl PatternSubjectType {
     /// Creates one selected pattern-subject type input.
     pub const fn new(pattern: BoundPatternId, ty: TypeId, is_recovered: bool) -> Self {
-        Self {
-            pattern,
-            ty,
-            is_recovered,
-        }
+        Self { pattern, ty, is_recovered }
     }
 
     /// Returns the exact pattern occurrence.
@@ -124,10 +118,7 @@ impl PatternCheckInput {
     }
 
     /// Returns this input with selected pattern subject types.
-    pub fn with_subject_types(
-        mut self,
-        patterns: impl IntoIterator<Item = PatternSubjectType>,
-    ) -> Self {
+    pub fn with_subject_types(mut self, patterns: impl IntoIterator<Item = PatternSubjectType>) -> Self {
         self.subject_types = shared_slice(patterns);
 
         self
@@ -155,10 +146,7 @@ impl PatternCheckInput {
     }
 
     /// Returns this input with evaluated path-pattern constants.
-    pub fn with_constant_patterns(
-        mut self,
-        patterns: impl IntoIterator<Item = PatternConstantEvidence>,
-    ) -> Self {
+    pub fn with_constant_patterns(mut self, patterns: impl IntoIterator<Item = PatternConstantEvidence>) -> Self {
         for evidence in patterns {
             let previous = self.constant_patterns.insert(evidence.pattern(), evidence);
 
@@ -173,14 +161,9 @@ impl PatternCheckInput {
     }
 
     /// Returns this input with evaluated match guards.
-    pub fn with_constant_guards(
-        mut self,
-        guards: impl IntoIterator<Item = GuardConstantEvidence>,
-    ) -> Self {
+    pub fn with_constant_guards(mut self, guards: impl IntoIterator<Item = GuardConstantEvidence>) -> Self {
         for evidence in guards {
-            let previous = self
-                .constant_guards
-                .insert(evidence.guard(), evidence.value());
+            let previous = self.constant_guards.insert(evidence.guard(), evidence.value());
 
             assert!(
                 previous.is_none_or(|previous| previous == evidence.value()),
@@ -216,9 +199,7 @@ mod tests {
     use bray_symbols::{ConstantValueData, ConstantValueKind};
 
     use super::{GuardConstantEvidence, PatternCheckInput};
-    use crate::test_support::{
-        error_type, integer_expression_unit, semantic_values,
-    };
+    use crate::test_support::{error_type, integer_expression_unit, semantic_values};
 
     #[test]
     #[should_panic(expected = "must have one constant value")]
@@ -233,10 +214,7 @@ mod tests {
         };
 
         let first_value = values
-            .intern_constant_value(ConstantValueData::new(
-                ty,
-                ConstantValueKind::Boolean(false),
-            ))
+            .intern_constant_value(ConstantValueData::new(ty, ConstantValueKind::Boolean(false)))
             .unwrap_or_else(|error| panic!("first test constant must intern: {error:?}"));
 
         let second_value = values

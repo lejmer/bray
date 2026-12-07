@@ -4,21 +4,20 @@ use std::sync::Arc;
 use bray_diagnostics::DiagnosticResult;
 
 use bray_package_interface::{
-    InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceConstantValueId,
-    InterfaceDependencyContractId, InterfaceGenericSubstitutionId,
-    InterfaceImplementationInstanceId, InterfaceSemanticIdRemap, InterfaceSemantics,
+    InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceConstantValueId, InterfaceDependencyContractId,
+    InterfaceGenericSubstitutionId, InterfaceImplementationInstanceId, InterfaceSemanticIdRemap, InterfaceSemantics,
     InterfaceTraitApplicationId, InterfaceTypeId,
 };
 use bray_symbols::{
-    AnySymbolId, CallableContractSet, CallableInstanceId, ConstantTermId, ConstantValueId,
-    ExternalSymbolKey, GenericSubstitutionId, ImplementationInstanceId, TraitApplicationId, TypeId,
+    AnySymbolId, CallableContractSet, CallableInstanceId, ConstantTermId, ConstantValueId, ExternalSymbolKey,
+    GenericSubstitutionId, ImplementationInstanceId, TraitApplicationId, TypeId,
 };
 
 use super::super::PackageInterfaceExportError;
 use super::context::SemanticExporter;
 use super::declarations::{
-    ExportedDeclarations, export_callable_semantics, export_default_semantics,
-    export_generic_semantics, export_type_semantics,
+    ExportedDeclarations, export_callable_semantics, export_default_semantics, export_generic_semantics,
+    export_type_semantics,
 };
 use super::implementation::export_constant_semantics;
 use super::predicate::export_predicate_semantics;
@@ -50,19 +49,11 @@ impl SemanticFragment {
             )
         });
 
-        let mut export = SemanticExporter::new(compilation, graph, surface, keys, values)
-            .with_declaration(symbol);
+        let mut export = SemanticExporter::new(compilation, graph, surface, keys, values).with_declaration(symbol);
 
         let mut declarations = ExportedDeclarations::default();
 
-        export_callable_semantics(
-            compilation,
-            graph,
-            binder,
-            symbol,
-            &mut export,
-            &mut declarations,
-        )?;
+        export_callable_semantics(compilation, graph, binder, symbol, &mut export, &mut declarations)?;
 
         export_generic_semantics(compilation, binder, symbol, &mut export, &mut declarations)?;
 
@@ -70,14 +61,7 @@ impl SemanticFragment {
 
         export_predicate_semantics(compilation, binder, symbol, &mut export, &mut declarations)?;
 
-        export_default_semantics(
-            compilation,
-            graph,
-            binder,
-            symbol,
-            &mut export,
-            &mut declarations,
-        )?;
+        export_default_semantics(compilation, graph, binder, symbol, &mut export, &mut declarations)?;
 
         export_type_semantics(compilation, symbol, &mut export, &mut declarations)?;
 
@@ -101,16 +85,13 @@ impl SemanticFragment {
     pub(super) fn take_callable_contract(
         &mut self,
     ) -> Option<(AnySymbolId, Arc<DiagnosticResult<CallableContractSet>>)> {
-        self.callable_contract
-            .take()
-            .map(|contract| (self.symbol, contract))
+        self.callable_contract.take().map(|contract| (self.symbol, contract))
     }
 
     pub(super) fn exact_diagnostic_identity(
         &self,
         graph: &bray_symbols::SymbolGraph,
-    ) -> Result<bray_diagnostics::DiagnosticInterfaceSymbolIdentity, PackageInterfaceExportError>
-    {
+    ) -> Result<bray_diagnostics::DiagnosticInterfaceSymbolIdentity, PackageInterfaceExportError> {
         graph
             .symbol_key(self.symbol)
             .map(bray_symbols::diagnostic_symbol_identity)
@@ -122,10 +103,7 @@ impl SemanticFragment {
             })
     }
 
-    pub(super) fn diagnostic_span(
-        &self,
-        graph: &bray_symbols::SymbolGraph,
-    ) -> Option<bray_source::SourceSpan> {
+    pub(super) fn diagnostic_span(&self, graph: &bray_symbols::SymbolGraph) -> Option<bray_source::SourceSpan> {
         graph
             .declaration_syntax_anchor(self.symbol)
             .map(|anchor| bray_source::SourceSpan::new(anchor.source_id(), anchor.range()))
@@ -146,18 +124,14 @@ struct SemanticValueOrigins {
     trait_applications: BTreeMap<TraitApplicationId, InterfaceTraitApplicationId>,
     callable_instances: BTreeMap<CallableInstanceId, InterfaceCallableInstanceId>,
     implementation_instances: BTreeMap<ImplementationInstanceId, InterfaceImplementationInstanceId>,
-    dependency_contracts:
-        BTreeMap<bray_symbols::DependencyContractTemplateId, InterfaceDependencyContractId>,
+    dependency_contracts: BTreeMap<bray_symbols::DependencyContractTemplateId, InterfaceDependencyContractId>,
     types: BTreeMap<TypeId, InterfaceTypeId>,
     constant_values: BTreeMap<ConstantValueId, InterfaceConstantValueId>,
     constant_terms: BTreeMap<ConstantTermId, InterfaceConstantTermId>,
 }
 
 impl SemanticValueOrigins {
-    fn from_export(
-        export: SemanticExporter<'_>,
-        declarations: ExportedDeclarations,
-    ) -> (InterfaceSemantics, Self) {
+    fn from_export(export: SemanticExporter<'_>, declarations: ExportedDeclarations) -> (InterfaceSemantics, Self) {
         let semantics = InterfaceSemantics::new()
             .with_applications(
                 export.substitutions,
@@ -202,21 +176,13 @@ impl SemanticValueOrigins {
     ) -> Result<InterfaceSemanticIdRemap, PackageInterfaceExportError> {
         commit_origins(&self.substitutions, |id| export.substitution_id(id))?;
 
-        commit_origins(&self.trait_applications, |id| {
-            export.trait_application_id(id)
-        })?;
+        commit_origins(&self.trait_applications, |id| export.trait_application_id(id))?;
 
-        commit_origins(&self.callable_instances, |id| {
-            export.callable_instance_id(id)
-        })?;
+        commit_origins(&self.callable_instances, |id| export.callable_instance_id(id))?;
 
-        commit_origins(&self.implementation_instances, |id| {
-            export.implementation_instance_id(id)
-        })?;
+        commit_origins(&self.implementation_instances, |id| export.implementation_instance_id(id))?;
 
-        commit_origins(&self.dependency_contracts, |id| {
-            export.dependency_contract_id(id)
-        })?;
+        commit_origins(&self.dependency_contracts, |id| export.dependency_contract_id(id))?;
 
         commit_origins(&self.types, |id| export.type_id(id))?;
         commit_origins(&self.constant_values, |id| export.constant_value_id(id))?;
@@ -286,10 +252,7 @@ where
     K: Copy + Ord,
     I: Copy + Ord,
 {
-    let mut ordered = origins
-        .iter()
-        .map(|(key, id)| (*id, *key))
-        .collect::<Vec<_>>();
+    let mut ordered = origins.iter().map(|(key, id)| (*id, *key)).collect::<Vec<_>>();
 
     ordered.sort_unstable();
 
@@ -342,12 +305,7 @@ mod tests {
         let package = BTreeMap::new();
 
         let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            remap_values(
-                &local,
-                &package,
-                InterfaceSemanticTableKind::Type,
-                InterfaceTypeId::raw,
-            )
+            remap_values(&local, &package, InterfaceSemanticTableKind::Type, InterfaceTypeId::raw)
         }))
         .expect_err("compiler invariant must panic");
 

@@ -3,9 +3,7 @@ use bray_declarations::SyntaxAnchor;
 use bray_source::SourceSpan;
 use bray_symbols::{AnySymbolId, SymbolGraph};
 
-use crate::compilation::{
-    SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation,
-};
+use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use crate::fact::FactQueryError;
 
 pub(super) fn integer_role(text: &str) -> Option<RepresentationRole> {
@@ -45,18 +43,12 @@ pub(super) fn symbol_span(
             )
         })?;
 
-    let fragment = semantics
-        .surface()
-        .syntax_fragment()
-        .unwrap_or_else(|cause| {
-            panic!(
-                "semantic PreparsedSyntax construction failed: symbol={:?}, cause={:?}",
-                symbol, cause
-            )
-        });
+    let fragment = semantics.surface().syntax_fragment().unwrap_or_else(|cause| {
+        panic!(
+            "semantic PreparsedSyntax construction failed: symbol={:?}, cause={:?}",
+            symbol, cause
+        )
+    });
 
-    Ok(SourceSpan::new(
-        fragment.source().source_id(),
-        fragment.root().range(),
-    ))
+    Ok(SourceSpan::new(fragment.source().source_id(), fragment.root().range()))
 }

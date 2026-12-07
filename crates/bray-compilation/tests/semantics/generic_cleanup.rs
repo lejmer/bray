@@ -1,5 +1,5 @@
-use bray_diagnostics::DiagnosticKind;
 use crate::test_support::compilation;
+use bray_diagnostics::DiagnosticKind;
 
 #[test]
 fn synchronous_generic_cleanup_rejects_suspending_instances() {
@@ -826,9 +826,8 @@ fn recursive_cleanup_reports_the_configured_analysis_limit() {
         }
         func main() { sink<i32, 0>(1, true); }
     "#,
-            bray_compilation::CompilationOptions::default().with_semantic_analysis_limits(
-                bray_compilation::SemanticAnalysisLimits::new(maximum, 100_000),
-            ),
+            bray_compilation::CompilationOptions::default()
+                .with_semantic_analysis_limits(bray_compilation::SemanticAnalysisLimits::new(maximum, 100_000)),
         );
 
         bray_testing::assert_goal_state_diagnostic_kind(
@@ -939,7 +938,10 @@ fn runtime_defaults_resolve_selected_associated_cleanup_types() {
 #[test]
 fn cleanup_reports_keep_borrows_only_when_cleanup_can_report() {
     // A destructor that retains a `with` exit error can report, so its borrow must stay live.
-    for drop in ["make_and_drop_guard(Guard { value = r });", "make_and_drop<Guard>(Guard { value = r });"] {
+    for drop in [
+        "make_and_drop_guard(Guard { value = r });",
+        "make_and_drop<Guard>(Guard { value = r });",
+    ] {
         let source = format!(
             r#"
             module app;

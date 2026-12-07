@@ -1,13 +1,11 @@
 use super::StorageFlowInput;
-use bray_bound_tree::{
-    BorrowCapabilityId, BoundExpressionId, StorageIdentityId, StoragePlan,
-};
+use bray_bound_tree::{BorrowCapabilityId, BoundExpressionId, StorageIdentityId, StoragePlan};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 use std::sync::Arc;
 
-use bray_bound_tree::{ReportDependencies, StorageInitialization};
 use crate::analysis::outcomes::{CleanupProgress, OutcomeState};
+use bray_bound_tree::{ReportDependencies, StorageInitialization};
 
 pub(in crate::analysis::storage_flow) type EffectPrefix = Arc<BTreeSet<bray_symbols::DependencyStorageEffect>>;
 
@@ -17,8 +15,7 @@ pub(in crate::analysis) type ReachedInputWrites =
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(in crate::analysis) struct StorageFlowState {
     pub(in crate::analysis::storage_flow) reachable: bool,
-    pub(in crate::analysis::storage_flow) execution:
-        Option<crate::analysis::guarantee::ExecutionState>,
+    pub(in crate::analysis::storage_flow) execution: Option<crate::analysis::guarantee::ExecutionState>,
     pub(in crate::analysis::storage_flow) refinements: crate::analysis::refinement::RefinementSet,
     pub(in crate::analysis) initialization: StorageInitialization,
     pub(in crate::analysis::storage_flow) observed_pattern_bindings: BTreeSet<StorageIdentityId>,
@@ -71,9 +68,8 @@ fn record_written_input(
     subject: bray_symbols::DependencySubject,
     target: bray_bound_tree::StorageObservedTarget,
 ) {
-    if let Some((existing_subject, existing_target)) = writes
-        .iter()
-        .find(|(existing_subject, _)| existing_subject.contains(&subject))
+    if let Some((existing_subject, existing_target)) =
+        writes.iter().find(|(existing_subject, _)| existing_subject.contains(&subject))
     {
         if existing_subject == &subject {
             assert_eq!(
@@ -105,31 +101,34 @@ impl StorageFlowState {
         self.initialization.absent(root).chain(self.memory.no_payload_paths(root))
     }
 
-    pub(in crate::analysis::storage_flow) fn has_absent_path(
-        &self,
-        path: &bray_bound_tree::StoragePath,
-    ) -> bool {
+    pub(in crate::analysis::storage_flow) fn has_absent_path(&self, path: &bray_bound_tree::StoragePath) -> bool {
         self.initialization.is_absent(path) || self.memory.has_no_payload(path)
     }
 
     /// Whether this slot or one of its enclosing slots is currently absent.
-    pub(in crate::analysis::storage_flow) fn is_path_absent(
-        &self,
-        path: &bray_bound_tree::StoragePath,
-    ) -> bool {
-        self.has_absent_path(path) || (0..path.projections.len()).rev().any(|length| {
-            self.has_absent_path(&bray_bound_tree::StoragePath {
-                root: path.root,
-                projections: path.projections[..length].into(),
+    pub(in crate::analysis::storage_flow) fn is_path_absent(&self, path: &bray_bound_tree::StoragePath) -> bool {
+        self.has_absent_path(path)
+            || (0..path.projections.len()).rev().any(|length| {
+                self.has_absent_path(&bray_bound_tree::StoragePath {
+                    root: path.root,
+                    projections: path.projections[..length].into(),
+                })
             })
-        })
     }
 
-    pub(in crate::analysis::storage_flow) fn no_payload_paths(&self, root: StorageIdentityId) -> impl Iterator<Item = &bray_bound_tree::StoragePath> + Clone {
-        self.initialization.no_payload(Some(root)).chain(self.memory.no_payload_paths(Some(root)))
+    pub(in crate::analysis::storage_flow) fn no_payload_paths(
+        &self,
+        root: StorageIdentityId,
+    ) -> impl Iterator<Item = &bray_bound_tree::StoragePath> + Clone {
+        self.initialization
+            .no_payload(Some(root))
+            .chain(self.memory.no_payload_paths(Some(root)))
     }
 
-    pub(in crate::analysis::storage_flow) fn failure_at(&self, occurrence: bray_bound_tree::BoundExecutionSite) -> Option<&AdmittedFailure> {
+    pub(in crate::analysis::storage_flow) fn failure_at(
+        &self,
+        occurrence: bray_bound_tree::BoundExecutionSite,
+    ) -> Option<&AdmittedFailure> {
         self.failure_entry.as_ref().filter(|entry| entry.occurrence == occurrence)
     }
 
@@ -142,7 +141,11 @@ impl StorageFlowState {
         self.merge_retained_reports(boundary, Cow::Owned(RetainedReports { dependencies, pending }));
     }
 
-    fn merge_retained_reports(&mut self, boundary: Option<BoundExpressionId>, reports: Cow<'_, RetainedReports>) -> bool {
+    fn merge_retained_reports(
+        &mut self,
+        boundary: Option<BoundExpressionId>,
+        reports: Cow<'_, RetainedReports>,
+    ) -> bool {
         match self.reports.entry(boundary) {
             Entry::Vacant(entry) => {
                 entry.insert(reports.into_owned());
@@ -153,10 +156,18 @@ impl StorageFlowState {
         }
     }
 
-    pub(in crate::analysis::storage_flow) fn completed_report(&self) -> Option<Arc<[bray_symbols::DependencyRequirement]>> {
-        if self.reports.is_empty() { return None; }
+    pub(in crate::analysis::storage_flow) fn completed_report(
+        &self,
+    ) -> Option<Arc<[bray_symbols::DependencyRequirement]>> {
+        if self.reports.is_empty() {
+            return None;
+        }
 
-        let requirements = self.reports.values().flat_map(|report| report.dependencies.requirements.iter().cloned()).collect();
+        let requirements = self
+            .reports
+            .values()
+            .flat_map(|report| report.dependencies.requirements.iter().cloned())
+            .collect();
 
         Some(self.result_dependencies.closed_requirements(requirements).into())
     }
@@ -187,7 +198,8 @@ impl StorageFlowState {
                     self.memory.borrow_relationship(*borrow, std::iter::once(&slot), true)
                         != bray_bound_tree::StorageRelationship::Disjoint
                 } else {
-                    storage.borrow_capability(*borrow)
+                    storage
+                        .borrow_capability(*borrow)
                         .is_some_and(|borrow| storage.root_identity(borrow.access()) == Some(identity))
                 }
             })
@@ -203,25 +215,32 @@ impl StorageFlowState {
     }
 
     fn retain_unheld_borrows(
-        &self, ended: &mut BTreeSet<BorrowCapabilityId>, storage: &StoragePlan,
-        input: &StorageFlowInput, future_accesses: Option<&[bray_bound_tree::StorageAccessId]>,
+        &self,
+        ended: &mut BTreeSet<BorrowCapabilityId>,
+        storage: &StoragePlan,
+        input: &StorageFlowInput,
+        future_accesses: Option<&[bray_bound_tree::StorageAccessId]>,
     ) {
         use bray_bound_tree::BoundDependencySubject::BorrowCapability;
 
-        let loans = self.memory.surviving_value_loans(
-            |path| self.value_is_live(path)
-                && future_accesses.is_none_or(|accesses| {
-                    input.cleanup_requirements.get(path.root).is_some_and(|requirement| {
-                        requirement.transfers() || Self::owns_cleanup(input, path.root)
-                    }) || accesses.iter().any(|access| {
-                        storage.relationship_to_path(*access, path)
-                            != bray_bound_tree::StorageRelationship::Disjoint
-                    })
-                }),
-            |path| Self::owns_cleanup(input, path.root),
-        );
+        let loans =
+            self.memory.surviving_value_loans(
+                |path| {
+                    self.value_is_live(path)
+                        && future_accesses.is_none_or(|accesses| {
+                            input.cleanup_requirements.get(path.root).is_some_and(|requirement| {
+                                requirement.transfers() || Self::owns_cleanup(input, path.root)
+                            }) || accesses.iter().any(|access| {
+                                storage.relationship_to_path(*access, path)
+                                    != bray_bound_tree::StorageRelationship::Disjoint
+                            })
+                        })
+                },
+                |path| Self::owns_cleanup(input, path.root),
+            );
 
-        let reports = self.reachable_reports(|_| true)
+        let reports = self
+            .reachable_reports(|_| true)
             .flat_map(|report| report.subjects.iter().copied())
             .filter_map(|subject| match subject {
                 BorrowCapability(borrow) => Some(borrow),
@@ -231,57 +250,80 @@ impl StorageFlowState {
         for loan in loans.chain(reports) {
             ended.remove(&loan);
 
-            if ended.is_empty() { break; }
+            if ended.is_empty() {
+                break;
+            }
         }
     }
 
-    pub(in crate::analysis::storage_flow) fn reachable_reports<'state>(&'state self,
+    pub(in crate::analysis::storage_flow) fn reachable_reports<'state>(
+        &'state self,
         owner_remains: impl Fn(StorageIdentityId) -> bool + 'state,
     ) -> impl Iterator<Item = &'state ReportDependencies> + 'state {
         let carried = self.memory.carried_reports(move |target| {
-            target.storage_path().is_none_or(|path| {
-                self.value_is_live(path) && owner_remains(path.root)
-            })
+            target
+                .storage_path()
+                .is_none_or(|path| self.value_is_live(path) && owner_remains(path.root))
         });
 
         self.reports.values().map(|report| report.dependencies.as_ref()).chain(carried)
     }
 
     pub(super) fn retained_report_value_requires(&self, subject: bray_bound_tree::BoundDependencySubject) -> bool {
-        self.reachable_reports(|_| true).any(|report| report.subjects.contains(&subject))
+        self.reachable_reports(|_| true)
+            .any(|report| report.subjects.contains(&subject))
     }
 
     pub(in crate::analysis::storage_flow) fn retained_dependencies<'a>(
         &'a self,
         input: &'a StorageFlowInput,
     ) -> impl Iterator<Item = bray_bound_tree::BoundDependencySubject> + 'a {
-        self.initialization.live().filter(|owner| !self.initialization.is_fully_moved(*owner) && Self::owns_cleanup(input, *owner))
+        self.initialization
+            .live()
+            .filter(|owner| !self.initialization.is_fully_moved(*owner) && Self::owns_cleanup(input, *owner))
             .map(bray_bound_tree::BoundDependencySubject::Storage)
             .chain(self.carried_cleanup_subjects(input))
-            .chain(self.reachable_reports(|_| true).flat_map(|report| report.subjects.iter().copied()))
+            .chain(
+                self.reachable_reports(|_| true)
+                    .flat_map(|report| report.subjects.iter().copied()),
+            )
     }
 
-    fn carried_cleanup_subjects<'a>(&'a self, input: &'a StorageFlowInput)
-        -> impl Iterator<Item = bray_bound_tree::BoundDependencySubject> + 'a {
-        self.memory.carried_value_subjects(move |path| self.value_is_live(path)
-            && Self::owns_cleanup(input, path.root))
+    fn carried_cleanup_subjects<'a>(
+        &'a self,
+        input: &'a StorageFlowInput,
+    ) -> impl Iterator<Item = bray_bound_tree::BoundDependencySubject> + 'a {
+        self.memory
+            .carried_value_subjects(move |path| self.value_is_live(path) && Self::owns_cleanup(input, path.root))
     }
 
     fn value_is_live(&self, path: &bray_bound_tree::StoragePath) -> bool {
-        self.initialization.is_live(path.root) && !self.initialization.is_fully_moved(path.root)
+        self.initialization.is_live(path.root)
+            && !self.initialization.is_fully_moved(path.root)
             && !self.is_path_absent(path)
     }
 
     /// A committed replacement ends displaced loans whose support has no surviving owner.
     pub(in crate::analysis::storage_flow) fn release_displaced_loans(
-        &mut self, mut displaced: BTreeSet<BorrowCapabilityId>, storage: &StoragePlan, input: &StorageFlowInput,
+        &mut self,
+        mut displaced: BTreeSet<BorrowCapabilityId>,
+        storage: &StoragePlan,
+        input: &StorageFlowInput,
     ) {
-        if displaced.is_empty() || !self.reachable || self.recovered { return; }
+        if displaced.is_empty() || !self.reachable || self.recovered {
+            return;
+        }
 
-        displaced.retain(|loan| self.active_borrows.contains(loan)
-            && storage.borrow_capability(*loan).is_some_and(|borrow| borrow.entry_binding().is_none()));
+        displaced.retain(|loan| {
+            self.active_borrows.contains(loan)
+                && storage
+                    .borrow_capability(*loan)
+                    .is_some_and(|borrow| borrow.entry_binding().is_none())
+        });
 
-        if displaced.is_empty() { return; }
+        if displaced.is_empty() {
+            return;
+        }
 
         self.end_borrows(displaced, storage, input, None);
     }
@@ -305,7 +347,11 @@ impl StorageFlowState {
 
     fn owns_cleanup(input: &StorageFlowInput, owner: StorageIdentityId) -> bool {
         input.cleanup_requirements.get(owner).is_some_and(|requirement| {
-            !requirement.transfers() && matches!(requirement.cleanup(), bray_bound_tree::AsyncStorageCleanupRequirement::Cleanup(_))
+            !requirement.transfers()
+                && matches!(
+                    requirement.cleanup(),
+                    bray_bound_tree::AsyncStorageCleanupRequirement::Cleanup(_)
+                )
         })
     }
 
@@ -316,31 +362,38 @@ impl StorageFlowState {
         input: &StorageFlowInput,
         future_accesses: Option<&[bray_bound_tree::StorageAccessId]>,
     ) {
-        if ended.is_empty() { return; }
+        if ended.is_empty() {
+            return;
+        }
 
         self.retain_unheld_borrows(&mut ended, storage, input, future_accesses);
 
-        if ended.is_empty() { return; }
+        if ended.is_empty() {
+            return;
+        }
 
         let mut supported = BTreeSet::new();
 
         for &borrow in self.active_borrows.difference(&ended) {
             if let Some(reached) = self.memory.borrow_ancestors(borrow) {
                 supported.extend(reached.iter().copied().filter(|ancestor| ended.contains(ancestor)));
-            } else if let Some(chain) = super::super::memory::borrow_chain_from(storage, Some(&self.memory), Some(borrow)) {
+            } else if let Some(chain) =
+                super::super::memory::borrow_chain_from(storage, Some(&self.memory), Some(borrow))
+            {
                 supported.extend(chain.into_iter().filter(|ancestor| ended.contains(ancestor)));
             }
         }
 
         ended.retain(|borrow| !supported.contains(borrow));
 
-        if ended.is_empty() { return; }
+        if ended.is_empty() {
+            return;
+        }
 
         self.memory.end_borrows(&ended);
         self.active_borrows.retain(|borrow| !ended.contains(borrow));
 
-        self.definitely_active_borrows
-            .retain(|borrow| !ended.contains(borrow));
+        self.definitely_active_borrows.retain(|borrow| !ended.contains(borrow));
     }
 
     pub(in crate::analysis::storage_flow) fn invalidate_observed_absence(
@@ -354,7 +407,10 @@ impl StorageFlowState {
             };
 
             let descriptor = bray_bound_tree::StoragePath { root: payload.root, projections: parent.into() };
-            let observed = discriminants.get(&descriptor.root).is_some_and(|paths| paths.contains(&descriptor));
+
+            let observed = discriminants
+                .get(&descriptor.root)
+                .is_some_and(|paths| paths.contains(&descriptor));
 
             invalidation.invalidates_discriminant(&descriptor, observed)
         });
@@ -368,8 +424,7 @@ impl StorageFlowState {
         let initialized = storage
             .identity_entries()
             .filter_map(|(id, identity)| {
-                (identity.is_initialized_at_entry() && !input.unused_entry_storage.contains(&id))
-                    .then_some(id)
+                (identity.is_initialized_at_entry() && !input.unused_entry_storage.contains(&id)).then_some(id)
             })
             .collect::<BTreeSet<_>>();
 
@@ -385,9 +440,7 @@ impl StorageFlowState {
         );
 
         for capability in &active_borrows {
-            let borrow = storage
-                .borrow_capability(*capability)
-                .expect("entry capability is planned");
+            let borrow = storage.borrow_capability(*capability).expect("entry capability is planned");
 
             if let Some(path) = storage.logical_path(borrow.access()) {
                 let ty = storage
@@ -438,15 +491,15 @@ impl StorageFlowState {
 
         let join = join.into();
 
-        let execution_changed = crate::analysis::guarantee::merge_execution(
-            &mut self.execution,
-            &incoming.execution,
-            join,
-        );
+        let execution_changed =
+            crate::analysis::guarantee::merge_execution(&mut self.execution, &incoming.execution, join);
 
         let failure_changed = if let Some(branch) = &incoming.failure_entry {
             if let Some(previous) = &mut self.failure_entry {
-                assert_eq!(branch.occurrence, previous.occurrence, "merged attempts retain their admitted invocation");
+                assert_eq!(
+                    branch.occurrence, previous.occurrence,
+                    "merged attempts retain their admitted invocation"
+                );
 
                 !Arc::ptr_eq(&previous.state, &branch.state)
                     && Arc::make_mut(&mut previous.state).merge(&branch.state, join)
@@ -475,11 +528,7 @@ impl StorageFlowState {
             for (subject, target) in &self.written_inputs {
                 for (other_subject, other_target) in &incoming.written_inputs {
                     if subject.contains(other_subject) {
-                        record_written_input(
-                            &mut writes,
-                            other_subject.clone(),
-                            other_target.clone(),
-                        );
+                        record_written_input(&mut writes, other_subject.clone(), other_target.clone());
                     } else if other_subject.contains(subject) {
                         record_written_input(&mut writes, subject.clone(), target.clone());
                     }
@@ -493,9 +542,7 @@ impl StorageFlowState {
             changed
         };
 
-        let dependencies_changed = self
-            .result_dependencies
-            .merge(&incoming.result_dependencies);
+        let dependencies_changed = self.result_dependencies.merge(&incoming.result_dependencies);
 
         let mut reports_changed = false;
 
@@ -512,16 +559,13 @@ impl StorageFlowState {
         self.observed_pattern_bindings
             .retain(|storage| incoming.observed_pattern_bindings.contains(storage));
 
-        let memory_changed = self.memory.merge(
-            &incoming.memory,
-            &self.initialization,
-            &incoming.initialization,
-        );
+        let memory_changed = self
+            .memory
+            .merge(&incoming.memory, &self.initialization, &incoming.initialization);
 
         let initialization_changed = self.initialization.join(&incoming.initialization);
 
-        self.active_borrows
-            .extend(incoming.active_borrows.iter().copied());
+        self.active_borrows.extend(incoming.active_borrows.iter().copied());
 
         self.definitely_active_borrows
             .retain(|borrow| incoming.definitely_active_borrows.contains(borrow));
@@ -574,7 +618,10 @@ impl StorageFlowState {
 
     pub(in crate::analysis::storage_flow) fn retain_live_storage(&mut self) {
         self.initialization.retain_live();
-        self.observed_pattern_bindings.retain(|identity| self.initialization.is_live(*identity));
+
+        self.observed_pattern_bindings
+            .retain(|identity| self.initialization.is_live(*identity));
+
         self.memory.retain_live(&self.initialization);
     }
 }

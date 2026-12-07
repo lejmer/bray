@@ -4,16 +4,14 @@ use bray_ir::{MirOperationKind, MirTerminatorKind};
 
 #[test]
 fn box_construction_transfers_its_noncopyable_input_storage() {
-    let fixture = repository_text!(
-        "xtask/fixtures/native-execution/guarded-part-cleanup.bray"
-    );
+    let fixture = repository_text!("xtask/fixtures/native-execution/guarded-part-cleanup.bray");
 
-    let (declarations, _) = fixture
-        .split_once("func main")
-        .expect("fixture has a main body");
+    let (declarations, _) = fixture.split_once("func main").expect("fixture has a main body");
 
     for (reuse, valid) in [("", true), ("take(pair.left);", false)] {
-        let source = format!("{declarations}{}", r#"
+        let source = format!(
+            "{declarations}{}",
+            r#"
             func box_input()
             {
                 let mut first: Counter = Counter { value = 0 };
@@ -26,7 +24,9 @@ fn box_construction_transfers_its_noncopyable_input_storage() {
                 boxed(owned);
                 REUSE
             }
-        "#.replace("REUSE", reuse));
+        "#
+            .replace("REUSE", reuse)
+        );
 
         let compilation = compilation(&source);
         let diagnostics = compilation.check_diagnostics();
@@ -38,23 +38,16 @@ fn box_construction_transfers_its_noncopyable_input_storage() {
 
             assert!(!lowered.diagnostics().has_errors(), "{:?}", lowered.diagnostics());
         } else {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::CheckingUseOfMovedStorage,
-            );
+            bray_testing::assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingUseOfMovedStorage);
         }
     }
 }
 
 #[test]
 fn partially_moved_box_projects_through_policy_and_releases_on_reachable_exits() {
-    let source = repository_text!(
-        "xtask/fixtures/native-execution/guarded-part-cleanup.bray"
-    );
+    let source = repository_text!("xtask/fixtures/native-execution/guarded-part-cleanup.bray");
 
-    let (declarations, _) = source
-        .split_once("func main")
-        .expect("fixture `split_once` call must succeed");
+    let (declarations, _) = source.split_once("func main").expect("fixture `split_once` call must succeed");
 
     let compilation = compilation(declarations);
     let key = source_function_body_key(&compilation, "boxed");
@@ -74,9 +67,7 @@ fn partially_moved_box_projects_through_policy_and_releases_on_reachable_exits()
 
     assert_eq!(release_instances.len(), 1, "{analysis:?}");
 
-    let lowered = compilation
-        .lowered_unit(key)
-        .expect("fixture callable must lower successfully");
+    let lowered = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
 
     let mir = crate::test_support::lowered_mir(&lowered);
 
@@ -102,10 +93,7 @@ fn partially_moved_box_projects_through_policy_and_releases_on_reachable_exits()
                 return true;
             }
 
-            block
-                .terminator()
-                .kind()
-                .for_each_successor(|target| pending.push(target));
+            block.terminator().kind().for_each_successor(|target| pending.push(target));
         }
 
         false
@@ -121,11 +109,7 @@ fn partially_moved_box_projects_through_policy_and_releases_on_reachable_exits()
             MirTerminatorKind::BeginCleanup(edge) => {
                 normal |= reaches_release(edge.edge().target());
             }
-            MirTerminatorKind::CheckCallOutcome {
-                panicked,
-                cancelled,
-                ..
-            } => {
+            MirTerminatorKind::CheckCallOutcome { panicked, cancelled, .. } => {
                 let release_call = block.operations().iter().any(|operation| {
                     matches!(
                         mir.operation(*operation).expect("checked call operation exists").kind(),
@@ -158,13 +142,9 @@ fn partially_moved_box_projects_through_policy_and_releases_on_reachable_exits()
 
 #[test]
 fn box_patterns_select_borrows_independently_of_partial_cleanup() {
-    let source = repository_text!(
-        "xtask/fixtures/native-execution/guarded-part-cleanup.bray"
-    );
+    let source = repository_text!("xtask/fixtures/native-execution/guarded-part-cleanup.bray");
 
-    let (declarations, _) = source
-        .split_once("func main")
-        .expect("fixture `split_once` call must succeed");
+    let (declarations, _) = source.split_once("func main").expect("fixture `split_once` call must succeed");
 
     let compilation = compilation(declarations);
 
@@ -200,15 +180,21 @@ fn box_patterns_select_borrows_independently_of_partial_cleanup() {
 
         let mir = crate::test_support::lowered_mir(&lowered);
 
-        assert!(mir.operations().iter().any(|operation| matches!(operation.kind(),
+        assert!(
+            mir.operations().iter().any(|operation| matches!(operation.kind(),
                 MirOperationKind::Call(call) if matches!(call.target(),
                     bray_ir::MirCallTarget::Direct(reference) if reference.instance() == selected.callable())
-            )), "{name} must use the selected {kind:?} policy borrow: {mir:?}");
+            )),
+            "{name} must use the selected {kind:?} policy borrow: {mir:?}"
+        );
 
         if matches!(name, "observe_box" | "observe_borrowed_box") {
-            assert!(!mir.operations().iter().any(|operation| matches!(operation.kind(),
+            assert!(
+                !mir.operations().iter().any(|operation| matches!(operation.kind(),
                     MirOperationKind::Store { destination, .. } if !destination.projections().is_empty()
-                )), "observed aliases must not write back to source storage: {mir:?}");
+                )),
+                "observed aliases must not write back to source storage: {mir:?}"
+            );
 
             let analysis = compilation
                 .async_analysis(key)
@@ -228,9 +214,7 @@ fn box_patterns_select_borrows_independently_of_partial_cleanup() {
 
 #[test]
 fn guarded_part_fixture_preserves_payload_and_nullable_cleanup() {
-    let compilation = compilation(repository_text!(
-        "xtask/fixtures/native-execution/guarded-part-cleanup.bray"
-    ));
+    let compilation = compilation(repository_text!("xtask/fixtures/native-execution/guarded-part-cleanup.bray"));
 
     assert!(
         compilation.check_diagnostics().is_empty(),
@@ -259,31 +243,28 @@ fn guarded_part_fixture_preserves_payload_and_nullable_cleanup() {
     ] {
         let key = source_function_body_key(&compilation, name);
 
-        let lowered = compilation
-            .lowered_unit(key)
-            .expect("fixture callable must lower successfully");
+        let lowered = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
 
         assert!(lowered.value().is_some(), "{name}: {lowered:?}");
 
         if matches!(name, "payload" | "nullable") {
             let mir = crate::test_support::lowered_mir(&lowered);
 
-            assert!(mir.operations().iter().any(|operation| matches!(operation.kind(),
+            assert!(
+                mir.operations().iter().any(|operation| matches!(operation.kind(),
                     bray_ir::MirOperationKind::Cleanup { place, .. } if !place.projections().is_empty()
-                )), "{name}: {mir:?}");
+                )),
+                "{name}: {mir:?}"
+            );
         }
     }
 }
 
 #[test]
 fn borrowed_box_patterns_do_not_grant_target_ownership() {
-    let source = repository_text!(
-        "xtask/fixtures/native-execution/guarded-part-cleanup.bray"
-    );
+    let source = repository_text!("xtask/fixtures/native-execution/guarded-part-cleanup.bray");
 
-    let (declarations, _) = source
-        .split_once("func main")
-        .expect("fixture `split_once` call must succeed");
+    let (declarations, _) = source.split_once("func main").expect("fixture `split_once` call must succeed");
 
     let source = format!(
         r#"{declarations}
@@ -320,13 +301,9 @@ fn borrowed_box_patterns_do_not_grant_target_ownership() {
 
 #[test]
 fn box_target_loans_invalidate_their_referents_when_the_box_is_released() {
-    let fixture = repository_text!(
-        "xtask/fixtures/native-execution/guarded-part-cleanup.bray"
-    );
+    let fixture = repository_text!("xtask/fixtures/native-execution/guarded-part-cleanup.bray");
 
-    let (declarations, _) = fixture
-        .split_once("func main")
-        .expect("fixture has a main body");
+    let (declarations, _) = fixture.split_once("func main").expect("fixture has a main body");
 
     let source = format!(
         r#"{declarations}
@@ -372,9 +349,7 @@ fn box_target_loans_invalidate_their_referents_when_the_box_is_released() {
             .bound_unit(key.clone())
             .expect("fixture callable must bind successfully");
 
-        let flow = compilation
-            .storage_flow(key)
-            .expect("fixture callable checks storage");
+        let flow = compilation.storage_flow(key).expect("fixture callable checks storage");
 
         let decided = unit
             .value()

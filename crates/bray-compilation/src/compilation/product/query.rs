@@ -3,15 +3,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_binder::SymbolQueryProvider;
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabelKind, DiagnosticName,
-    DiagnosticNote,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabelKind, DiagnosticName, DiagnosticNote,
     DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticResult,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AnySymbolId, DeclarationDirectivesQuery, DirectiveArgumentName, DirectiveKind,
-    DirectiveTemplate, ProductKind, ProductSemantics, ProductTestEntry, SymbolQueryRequest,
-    TestExecutionConstraint,
+    AnySymbolId, DeclarationDirectivesQuery, DirectiveArgumentName, DirectiveKind, DirectiveTemplate, ProductKind,
+    ProductSemantics, ProductTestEntry, SymbolQueryRequest, TestExecutionConstraint,
 };
 
 use super::dependency::validate_public_expression_dependencies;
@@ -21,9 +19,7 @@ use super::visibility::{symbol_is_publicly_reachable, validate_public_surface};
 use crate::compilation::Compilation;
 use crate::compilation::binder::binding_query_error;
 use crate::compilation::diagnostics::{diagnostic_product_kind, labeled_source_diagnostic};
-use crate::compilation::directive::{
-    bare_directive_argument_name, directive_source_snippet, first_directive,
-};
+use crate::compilation::directive::{bare_directive_argument_name, directive_source_snippet, first_directive};
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
 use super::{ProductDataKind, ProductQueryContext, ProductQueryFailure};
@@ -33,11 +29,7 @@ fn missing_product_data(context: ProductQueryContext, data: ProductDataKind) -> 
 }
 
 fn source_diagnostic(anchor: SyntaxAnchor, kind: DiagnosticKind) -> Diagnostic {
-    labeled_source_diagnostic(
-        anchor,
-        kind,
-        DiagnosticLabelKind::InvalidProductConfiguration,
-    )
+    labeled_source_diagnostic(anchor, kind, DiagnosticLabelKind::InvalidProductConfiguration)
 }
 
 impl Compilation {
@@ -99,31 +91,23 @@ impl Compilation {
 
         for function in functions.iter().copied() {
             let directives = binder
-                .resolve_symbol_query(SymbolQueryRequest::<DeclarationDirectivesQuery>::new(
-                    function.into(),
-                ))
+                .resolve_symbol_query(SymbolQueryRequest::<DeclarationDirectivesQuery>::new(function.into()))
                 .map_err(binding_query_error)?;
 
             diagnostics.add_range(directives.diagnostics().iter().cloned());
 
             is_recovered |= directives.diagnostics().has_errors();
 
-            if let Some(entrypoint) = first_directive(directives.value(), DirectiveKind::Entrypoint)
-            {
+            if let Some(entrypoint) = first_directive(directives.value(), DirectiveKind::Entrypoint) {
                 if kind == ProductKind::Executable {
                     explicit_entrypoints.push((function, entrypoint.syntax()));
                 } else {
                     diagnostics.add(
-                        source_diagnostic(
-                            entrypoint.syntax(),
-                            DiagnosticKind::CheckingEntrypointNotAllowed,
-                        )
-                        .with_arg(DiagnosticArg::actual_product_kind(diagnostic_product_kind(
-                            kind,
-                        )))
-                        .with_note(DiagnosticNote::new(
-                            DiagnosticNoteKind::EntrypointDirectiveRequiresExecutableProduct,
-                        )),
+                        source_diagnostic(entrypoint.syntax(), DiagnosticKind::CheckingEntrypointNotAllowed)
+                            .with_arg(DiagnosticArg::actual_product_kind(diagnostic_product_kind(kind)))
+                            .with_note(DiagnosticNote::new(
+                                DiagnosticNoteKind::EntrypointDirectiveRequiresExecutableProduct,
+                            )),
                     );
 
                     is_recovered = true;
@@ -133,9 +117,7 @@ impl Compilation {
             if kind == ProductKind::Test
                 && let Some(directive) = first_directive(directives.value(), DirectiveKind::Test)
             {
-                let Some(constraint) =
-                    self.test_execution_constraint(directive, &mut diagnostics)?
-                else {
+                let Some(constraint) = self.test_execution_constraint(directive, &mut diagnostics)? else {
                     is_recovered = true;
 
                     continue;
@@ -153,51 +135,32 @@ impl Compilation {
 
                 if let Some(validation) = validation {
                     let result = validation.test_result().ok_or_else(|| {
-                        missing_product_data(
-                            ProductQueryContext::Function(function),
-                            ProductDataKind::TestResult,
-                        )
+                        missing_product_data(ProductQueryContext::Function(function), ProductDataKind::TestResult)
                     })?;
 
                     let module = symbols.containing_module(function.into()).ok_or_else(|| {
-                        missing_product_data(
-                            ProductQueryContext::Function(function),
-                            ProductDataKind::ContainingModule,
-                        )
+                        missing_product_data(ProductQueryContext::Function(function), ProductDataKind::ContainingModule)
                     })?;
 
-                    let name = symbols
-                        .member_name(function.into())
-                        .cloned()
-                        .ok_or_else(|| {
-                            missing_product_data(
-                                ProductQueryContext::Function(function),
-                                ProductDataKind::MemberName,
-                            )
-                        })?;
+                    let name = symbols.member_name(function.into()).cloned().ok_or_else(|| {
+                        missing_product_data(ProductQueryContext::Function(function), ProductDataKind::MemberName)
+                    })?;
 
                     let identity = (module.path().clone(), name.clone());
 
-                    let declaration = symbols
-                        .declaration_syntax_anchor(function.into())
-                        .unwrap_or(directive.syntax());
+                    let declaration = symbols.declaration_syntax_anchor(function.into()).unwrap_or(directive.syntax());
 
                     if let Some(previous) = test_identities.get(&identity).copied() {
-                        let diagnostic = source_diagnostic(
-                            declaration,
-                            DiagnosticKind::CheckingDuplicateTestIdentity,
-                        )
-                        .with_arg(DiagnosticArg::declaration_name(DiagnosticName::qualified(&[
-                            DiagnosticName::of(module.path()),
-                            DiagnosticName::of(&name),
-                        ])))
-                        .with_related_location(DiagnosticRelatedLocation::new(
-                            DiagnosticRelatedLocationKind::FirstDeclaration,
-                            SourceSpan::new(previous.source_id(), previous.range()),
-                        ))
-                        .with_note(DiagnosticNote::new(
-                            DiagnosticNoteKind::UniqueTestIdentityRequired,
-                        ));
+                        let diagnostic = source_diagnostic(declaration, DiagnosticKind::CheckingDuplicateTestIdentity)
+                            .with_arg(DiagnosticArg::declaration_name(DiagnosticName::qualified(&[
+                                DiagnosticName::of(module.path()),
+                                DiagnosticName::of(&name),
+                            ])))
+                            .with_related_location(DiagnosticRelatedLocation::new(
+                                DiagnosticRelatedLocationKind::FirstDeclaration,
+                                SourceSpan::new(previous.source_id(), previous.range()),
+                            ))
+                            .with_note(DiagnosticNote::new(DiagnosticNoteKind::UniqueTestIdentityRequired));
 
                         diagnostics.add(diagnostic);
 
@@ -209,12 +172,7 @@ impl Compilation {
                     test_identities.insert(identity, declaration);
 
                     if validation.is_async() {
-                        is_recovered |= !validate_async_root_lane(
-                            self,
-                            function,
-                            cancellation,
-                            &mut diagnostics,
-                        )?;
+                        is_recovered |= !validate_async_root_lane(self, function, cancellation, &mut diagnostics)?;
                     }
 
                     test_entries.push(ProductTestEntry::new(
@@ -241,10 +199,7 @@ impl Compilation {
                 .first()
                 .map(bray_declarations::ModulePartRecord::syntax_anchor)
                 .ok_or_else(|| {
-                    missing_product_data(
-                        ProductQueryContext::Product(kind),
-                        ProductDataKind::SourceAnchor,
-                    )
+                    missing_product_data(ProductQueryContext::Product(kind), ProductDataKind::SourceAnchor)
                 })?;
 
             let selection = select_executable_entrypoint(
@@ -264,8 +219,7 @@ impl Compilation {
             if selection.is_async()
                 && let Some(function) = selection.function()
             {
-                is_recovered |=
-                    !validate_async_root_lane(self, function, cancellation, &mut diagnostics)?;
+                is_recovered |= !validate_async_root_lane(self, function, cancellation, &mut diagnostics)?;
             }
 
             selection.function()
@@ -321,11 +275,7 @@ impl Compilation {
                     )
                 })?;
 
-                let name = bare_directive_argument_name(
-                    self.syntax_tree_result().syntax_tree(),
-                    source,
-                    syntax,
-                );
+                let name = bare_directive_argument_name(self.syntax_tree_result().syntax_tree(), source, syntax);
 
                 (name.as_ref().map(bray_symbols::SymbolName::as_str) == Some("serial"))
                     .then_some(TestExecutionConstraint::Serial)
@@ -337,17 +287,12 @@ impl Compilation {
             let spelling = directive_source_snippet(self, directive)?;
 
             diagnostics.add(
-                source_diagnostic(
-                    directive.syntax(),
-                    DiagnosticKind::CheckingInvalidTestEntryDirective,
-                )
-                .with_arg(DiagnosticArg::actual_count(
-                    u64::try_from(directive.arguments().len()).unwrap_or(u64::MAX),
-                ))
-                .with_arg(DiagnosticArg::token_text(spelling))
-                .with_note(DiagnosticNote::new(
-                    DiagnosticNoteKind::TestDirectiveRequirements,
-                )),
+                source_diagnostic(directive.syntax(), DiagnosticKind::CheckingInvalidTestEntryDirective)
+                    .with_arg(DiagnosticArg::actual_count(
+                        u64::try_from(directive.arguments().len()).unwrap_or(u64::MAX),
+                    ))
+                    .with_arg(DiagnosticArg::token_text(spelling))
+                    .with_note(DiagnosticNote::new(DiagnosticNoteKind::TestDirectiveRequirements)),
             );
         }
 
@@ -358,8 +303,8 @@ impl Compilation {
 #[cfg(test)]
 mod tests {
     use bray_diagnostics::{
-        DiagnosticArg, DiagnosticKind, DiagnosticProductKind, DiagnosticRelatedLocation,
-        DiagnosticRelatedLocationKind, DiagnosticType,
+        DiagnosticArg, DiagnosticKind, DiagnosticProductKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind,
+        DiagnosticType,
     };
     use bray_symbols::ProductKind;
     use bray_testing::{assert_goal_state_diagnostic_kind, assert_goal_state_diagnostics};
@@ -369,14 +314,7 @@ mod tests {
     #[test]
     fn explicit_async_entrypoint_is_selected_and_cached() {
         let compilation = compilation_with_product(
-            concat!(
-                "module app;\n",
-                "\n",
-                "@entrypoint\n",
-                "async func start()\n",
-                "{\n",
-                "}\n",
-            ),
+            concat!("module app;\n", "\n", "@entrypoint\n", "async func start()\n", "{\n", "}\n",),
             ProductKind::Executable,
         );
 
@@ -394,19 +332,14 @@ mod tests {
         assert!(first.value().requires_async_runtime());
 
         assert_eq!(
-            symbols
-                .member_name(entrypoint.into())
-                .map(bray_symbols::SymbolName::as_str),
+            symbols.member_name(entrypoint.into()).map(bray_symbols::SymbolName::as_str),
             Some("start")
         );
     }
 
     #[test]
     fn unique_valid_main_is_the_executable_fallback() {
-        let compilation = compilation_with_product(
-            "module app;\n\nfunc main()\n{\n}\n",
-            ProductKind::Executable,
-        );
+        let compilation = compilation_with_product("module app;\n\nfunc main()\n{\n}\n", ProductKind::Executable);
 
         let semantics = product_semantics(&compilation);
 
@@ -474,8 +407,7 @@ mod tests {
         assert!(duplicate_diagnostics.iter().all(|diagnostic| {
             diagnostic.args() == [DiagnosticArg::actual_count(3)]
                 && diagnostic.related_locations().len() == 1
-                && diagnostic.related_locations()[0].span()
-                    == duplicate_diagnostics[0].related_locations()[0].span()
+                && diagnostic.related_locations()[0].span() == duplicate_diagnostics[0].related_locations()[0].span()
         }));
     }
 
@@ -483,22 +415,12 @@ mod tests {
     fn check_diagnostics_demand_product_validation() {
         let compilation = compilation_with_product("module app;\n", ProductKind::Executable);
 
-        assert!(
-            diagnostic_kinds(compilation.check_diagnostics())
-                .contains(&DiagnosticKind::CheckingMissingEntrypoint)
-        );
+        assert!(diagnostic_kinds(compilation.check_diagnostics()).contains(&DiagnosticKind::CheckingMissingEntrypoint));
     }
 
     #[test]
     fn non_executable_products_reject_entrypoint_directives() {
-        let source = concat!(
-            "module app;\n",
-            "\n",
-            "@entrypoint\n",
-            "func start()\n",
-            "{\n",
-            "}\n",
-        );
+        let source = concat!("module app;\n", "\n", "@entrypoint\n", "func start()\n", "{\n", "}\n",);
 
         for kind in [ProductKind::Library, ProductKind::Test] {
             let compilation = compilation_with_product(source, kind);
@@ -527,24 +449,14 @@ mod tests {
                 }
             };
 
-            assert_eq!(
-                diagnostic.args(),
-                &[DiagnosticArg::actual_product_kind(expected)]
-            );
+            assert_eq!(diagnostic.args(), &[DiagnosticArg::actual_product_kind(expected)]);
         }
     }
 
     #[test]
     fn test_products_publish_valid_async_test_entries() {
         let compilation = compilation_with_product(
-            concat!(
-                "module app;\n",
-                "\n",
-                "@test\n",
-                "async func runs()\n",
-                "{\n",
-                "}\n",
-            ),
+            concat!("module app;\n", "\n", "@test\n", "async func runs()\n", "{\n", "}\n",),
             ProductKind::Test,
         );
 
@@ -582,41 +494,25 @@ mod tests {
 
         let semantics = product_semantics(&compilation);
 
-        assert!(
-            semantics.diagnostics().is_empty(),
-            "{:?}",
-            semantics.diagnostics()
-        );
+        assert!(semantics.diagnostics().is_empty(), "{:?}", semantics.diagnostics());
 
         let [entry] = semantics.value().test_entries() else {
-            panic!(
-                "expected one test entry: {:?}",
-                semantics.value().test_entries()
-            );
+            panic!("expected one test entry: {:?}", semantics.value().test_entries());
         };
 
-        assert_eq!(
-            entry.module().segments().collect::<Vec<_>>(),
-            ["net", "tests"]
-        );
+        assert_eq!(entry.module().segments().collect::<Vec<_>>(), ["net", "tests"]);
 
         assert_eq!(entry.name().as_str(), "parses_minimal_packet");
     }
 
     #[test]
     fn test_products_retain_serial_entry_constraints() {
-        let compilation = compilation_with_product(
-            "module app;\n\n@test(serial)\nfunc runs_alone()\n{\n}\n",
-            ProductKind::Test,
-        );
+        let compilation =
+            compilation_with_product("module app;\n\n@test(serial)\nfunc runs_alone()\n{\n}\n", ProductKind::Test);
 
         let semantics = product_semantics(&compilation);
 
-        assert!(
-            semantics.diagnostics().is_empty(),
-            "{:?}",
-            semantics.diagnostics()
-        );
+        assert!(semantics.diagnostics().is_empty(), "{:?}", semantics.diagnostics());
 
         assert_eq!(semantics.value().test_entries().len(), 1);
 
@@ -628,10 +524,8 @@ mod tests {
 
     #[test]
     fn test_products_reject_unknown_test_directive_arguments() {
-        let compilation = compilation_with_product(
-            "module app;\n\n@test(other)\nfunc invalid()\n{\n}\n",
-            ProductKind::Test,
-        );
+        let compilation =
+            compilation_with_product("module app;\n\n@test(other)\nfunc invalid()\n{\n}\n", ProductKind::Test);
 
         let semantics = product_semantics(&compilation);
 
@@ -640,10 +534,7 @@ mod tests {
             [DiagnosticKind::CheckingInvalidTestEntryDirective]
         );
 
-        assert_goal_state_diagnostic_kind(
-            semantics.diagnostics(),
-            DiagnosticKind::CheckingInvalidTestEntryDirective,
-        );
+        assert_goal_state_diagnostic_kind(semantics.diagnostics(), DiagnosticKind::CheckingInvalidTestEntryDirective);
 
         assert!(semantics.value().test_entries().is_empty());
         assert!(semantics.value().is_recovered());
@@ -688,10 +579,7 @@ mod tests {
 
         bray_testing::assert_goal_state_diagnostics(semantics.diagnostics());
 
-        assert_goal_state_diagnostic_kind(
-            semantics.diagnostics(),
-            DiagnosticKind::CheckingDuplicateTestIdentity,
-        );
+        assert_goal_state_diagnostic_kind(semantics.diagnostics(), DiagnosticKind::CheckingDuplicateTestIdentity);
 
         let duplicate_diagnostics = semantics
             .diagnostics()
@@ -708,10 +596,7 @@ mod tests {
         assert_eq!(first_origins.len(), 2);
         assert_eq!(first_origins[0], first_origins[1]);
 
-        assert_ne!(
-            duplicate_diagnostics[0].primary_span(),
-            duplicate_diagnostics[1].primary_span()
-        );
+        assert_ne!(duplicate_diagnostics[0].primary_span(), duplicate_diagnostics[1].primary_span());
     }
 
     #[test]
@@ -731,15 +616,9 @@ mod tests {
 
         let semantics = product_semantics(&compilation);
 
-        assert!(
-            diagnostic_kinds(semantics.diagnostics())
-                .contains(&DiagnosticKind::CheckingInvalidTestResult)
-        );
+        assert!(diagnostic_kinds(semantics.diagnostics()).contains(&DiagnosticKind::CheckingInvalidTestResult));
 
-        assert_goal_state_diagnostic_kind(
-            semantics.diagnostics(),
-            DiagnosticKind::CheckingInvalidTestResult,
-        );
+        assert_goal_state_diagnostic_kind(semantics.diagnostics(), DiagnosticKind::CheckingInvalidTestResult);
 
         let diagnostic = semantics
             .diagnostics()
@@ -747,10 +626,7 @@ mod tests {
             .next()
             .unwrap_or_else(|| panic!("invalid test result diagnostic must be produced"));
 
-        assert_eq!(
-            diagnostic.args(),
-            &[DiagnosticArg::actual_type(DiagnosticType::I32)]
-        );
+        assert_eq!(diagnostic.args(), &[DiagnosticArg::actual_type(DiagnosticType::I32)]);
 
         assert!(semantics.value().test_entries().is_empty());
         assert!(semantics.value().is_recovered());
@@ -759,14 +635,7 @@ mod tests {
     #[test]
     fn generic_entrypoints_report_the_actual_parameter_count() {
         let compilation = compilation_with_product(
-            concat!(
-                "module app;\n",
-                "\n",
-                "@entrypoint\n",
-                "func start<T>()\n",
-                "{\n",
-                "}\n",
-            ),
+            concat!("module app;\n", "\n", "@entrypoint\n", "func start<T>()\n", "{\n", "}\n",),
             ProductKind::Executable,
         );
 
@@ -774,10 +643,7 @@ mod tests {
 
         assert_goal_state_diagnostics(semantics.diagnostics());
 
-        assert_goal_state_diagnostic_kind(
-            semantics.diagnostics(),
-            DiagnosticKind::CheckingEntryCannotBeGeneric,
-        );
+        assert_goal_state_diagnostic_kind(semantics.diagnostics(), DiagnosticKind::CheckingEntryCannotBeGeneric);
 
         let generic = semantics
             .diagnostics()
@@ -808,10 +674,7 @@ mod tests {
 
         assert_goal_state_diagnostics(semantics.diagnostics());
 
-        assert_goal_state_diagnostic_kind(
-            semantics.diagnostics(),
-            DiagnosticKind::CheckingEntryCannotTakeParameters,
-        );
+        assert_goal_state_diagnostic_kind(semantics.diagnostics(), DiagnosticKind::CheckingEntryCannotTakeParameters);
 
         let parameters = semantics
             .diagnostics()
@@ -843,10 +706,7 @@ mod tests {
 
         assert_goal_state_diagnostics(semantics.diagnostics());
 
-        assert_goal_state_diagnostic_kind(
-            semantics.diagnostics(),
-            DiagnosticKind::CheckingInvalidEntrypointResult,
-        );
+        assert_goal_state_diagnostic_kind(semantics.diagnostics(), DiagnosticKind::CheckingInvalidEntrypointResult);
 
         let result = semantics
             .diagnostics()
@@ -854,10 +714,7 @@ mod tests {
             .next()
             .unwrap_or_else(|| panic!("entry result diagnostic must be produced"));
 
-        assert_eq!(
-            result.args(),
-            &[DiagnosticArg::actual_type(DiagnosticType::Boolean)]
-        );
+        assert_eq!(result.args(), &[DiagnosticArg::actual_type(DiagnosticType::Boolean)]);
 
         assert!(semantics.value().entrypoint().is_none());
         assert!(semantics.value().is_recovered());
@@ -866,14 +723,7 @@ mod tests {
     #[test]
     fn constant_entrypoints_produce_a_goal_state_diagnostic() {
         let compilation = compilation_with_product(
-            concat!(
-                "module app;\n",
-                "\n",
-                "@entrypoint\n",
-                "const func start()\n",
-                "{\n",
-                "}\n",
-            ),
+            concat!("module app;\n", "\n", "@entrypoint\n", "const func start()\n", "{\n", "}\n",),
             ProductKind::Executable,
         );
 
@@ -881,10 +731,7 @@ mod tests {
 
         assert_goal_state_diagnostics(semantics.diagnostics());
 
-        assert_goal_state_diagnostic_kind(
-            semantics.diagnostics(),
-            DiagnosticKind::CheckingEntryCannotBeConstant,
-        );
+        assert_goal_state_diagnostic_kind(semantics.diagnostics(), DiagnosticKind::CheckingEntryCannotBeConstant);
 
         assert!(semantics.value().entrypoint().is_none());
         assert!(semantics.value().is_recovered());
@@ -911,10 +758,7 @@ mod tests {
 
         assert_goal_state_diagnostics(semantics.diagnostics());
 
-        assert_goal_state_diagnostic_kind(
-            semantics.diagnostics(),
-            DiagnosticKind::CheckingEntryCannotRequireTrust,
-        );
+        assert_goal_state_diagnostic_kind(semantics.diagnostics(), DiagnosticKind::CheckingEntryCannotRequireTrust);
 
         assert!(semantics.value().entrypoint().is_none());
         assert!(semantics.value().is_recovered());
@@ -968,9 +812,7 @@ mod tests {
         assert_eq!(
             kinds
                 .iter()
-                .filter(|kind| {
-                    **kind == DiagnosticKind::CheckingExportDependsOnInternalDeclaration
-                })
+                .filter(|kind| { **kind == DiagnosticKind::CheckingExportDependsOnInternalDeclaration })
                 .count(),
             2
         );
@@ -1071,9 +913,7 @@ mod tests {
         assert_eq!(
             diagnostic_kinds(semantics.diagnostics())
                 .iter()
-                .filter(|kind| {
-                    **kind == DiagnosticKind::CheckingExportDependsOnInternalDeclaration
-                })
+                .filter(|kind| { **kind == DiagnosticKind::CheckingExportDependsOnInternalDeclaration })
                 .count(),
             2
         );

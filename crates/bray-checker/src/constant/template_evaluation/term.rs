@@ -1,9 +1,8 @@
 use crate::constant::operator::binary_operator;
 use bray_compiler_known::IntegerRepresentation;
 use bray_symbols::{
-    AnyConstantDefinitionId, ConstantInstanceKey, ConstantProjection, ConstantProjectionKind,
-    ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind, ImplementationInstanceId,
-    TargetSizedIntegerType, TypeId,
+    AnyConstantDefinitionId, ConstantInstanceKey, ConstantProjection, ConstantProjectionKind, ConstantTermData,
+    ConstantTermId, ConstantValueId, ConstantValueKind, ImplementationInstanceId, TargetSizedIntegerType, TypeId,
 };
 
 use super::super::ConstantReferenceResolution;
@@ -12,9 +11,7 @@ use super::super::diagnostic::{ConstantDiagnostic, ConstantLimitKind, diagnostic
 use super::super::integer::fits_integer_representation;
 use super::super::operation::fold_binary;
 use super::evaluator::TemplateEvaluator;
-use super::support::{
-    TemplateEvaluationFailure, check_definition_materialization, integer_index, operation_failure,
-};
+use super::support::{TemplateEvaluationFailure, check_definition_materialization, integer_index, operation_failure};
 use crate::CheckerRequestContext;
 
 impl<C> TemplateEvaluator<'_, C>
@@ -30,12 +27,7 @@ where
         let values = self.context.semantic_values();
         let data = values.constant_value_data(value);
 
-        if data.ty() == ty
-            && matches!(
-                values.constant_term_data(term),
-                ConstantTermData::Value(_)
-            )
-        {
+        if data.ty() == ty && matches!(values.constant_term_data(term), ConstantTermData::Value(_)) {
             return Ok(value);
         }
 
@@ -72,14 +64,10 @@ where
             .contract(&target, implementation, &witnesses)
             .map_err(|error| self.record_query_failure(error))?;
 
-        self.diagnostics
-            .add_range(contract.diagnostics().iter().cloned());
+        self.diagnostics.add_range(contract.diagnostics().iter().cloned());
 
         let Some(contract) = contract.value() else {
-            return Ok(super::support::recovery_value(
-                self.context.semantic_values(),
-                recovery_type,
-            ));
+            return Ok(super::support::recovery_value(self.context.semantic_values(), recovery_type));
         };
 
         assert_eq!(
@@ -94,17 +82,9 @@ where
             .map(|(argument, ty)| self.evaluate_term(*argument, *ty))
             .collect::<Result<Vec<_>, _>>()?;
 
-        let limits = self
-            .budget
-            .remaining_limits(self.limits)
-            .nested_call()
-            .ok_or_else(|| {
-                TemplateEvaluationFailure::Diagnostic(ConstantDiagnostic::limit(
-                    ConstantLimitKind::EvaluationSteps,
-                    1,
-                    0,
-                ))
-            })?;
+        let limits = self.budget.remaining_limits(self.limits).nested_call().ok_or_else(|| {
+            TemplateEvaluationFailure::Diagnostic(ConstantDiagnostic::limit(ConstantLimitKind::EvaluationSteps, 1, 0))
+        })?;
 
         let request = match target {
             crate::ConstantCallTarget::Declaration(callable) => ConstantCallRequest::new(
@@ -155,8 +135,7 @@ where
                     .requirement_template(target, index)
                     .map_err(|error| self.record_query_failure(error))?;
 
-                self.diagnostics
-                    .add_range(template.diagnostics().iter().cloned());
+                self.diagnostics.add_range(template.diagnostics().iter().cloned());
 
                 if self.diagnostics.has_errors() {
                     return Ok(false);
@@ -182,10 +161,7 @@ where
                 evaluator.arguments = self.arguments;
 
                 let result = evaluator.evaluate_generic_inputs().and_then(|()| {
-                    evaluator.evaluate_result(
-                        bray_bound_tree::CheckedTemplateKind::CallableContract,
-                        boolean,
-                    )
+                    evaluator.evaluate_result(bray_bound_tree::CheckedTemplateKind::CallableContract, boolean)
                 });
 
                 self.diagnostics.add_range(evaluator.diagnostics);
@@ -204,9 +180,7 @@ where
                     }
                 }
             } else if let Some(term) = requirement.condition() {
-                self.budget
-                    .try_charge_step()
-                    .map_err(TemplateEvaluationFailure::Diagnostic)?;
+                self.budget.try_charge_step().map_err(TemplateEvaluationFailure::Diagnostic)?;
 
                 let term = self.substitute_term(term);
 
@@ -223,9 +197,9 @@ where
             };
 
             if !established {
-                return Err(TemplateEvaluationFailure::Diagnostic(
-                    ConstantDiagnostic::Precondition { index },
-                ));
+                return Err(TemplateEvaluationFailure::Diagnostic(ConstantDiagnostic::Precondition {
+                    index,
+                }));
             }
         }
 
@@ -274,23 +248,13 @@ where
 
             evaluator.evaluate_unary(*operation, operand, ty)
         }
-        ConstantTermData::Binary {
-            operation,
-            left,
-            right,
-        } => {
+        ConstantTermData::Binary { operation, left, right } => {
             let left = evaluator.evaluate_term(*left, ty)?;
             let right = evaluator.evaluate_term(*right, ty)?;
 
-            let left = evaluator
-                .context
-                .semantic_values()
-                .constant_value_data(left);
+            let left = evaluator.context.semantic_values().constant_value_data(left);
 
-            let right = evaluator
-                .context
-                .semantic_values()
-                .constant_value_data(right);
+            let right = evaluator.context.semantic_values().constant_value_data(right);
 
             let kind = fold_binary(
                 binary_operator(*operation),
@@ -298,9 +262,7 @@ where
                 right.kind(),
                 evaluator.limits.integer_bits(),
             )
-            .map_err(|error| {
-                operation_failure(diagnostic_operation(binary_operator(*operation)), error)
-            })?;
+            .map_err(|error| operation_failure(diagnostic_operation(binary_operator(*operation)), error))?;
 
             Ok(evaluator.intern_value(ty, kind))
         }
@@ -313,15 +275,9 @@ where
         ConstantTermData::VariantTest { subject, variant } => {
             let subject = evaluator.evaluate_term(*subject, ty)?;
 
-            let value = evaluator
-                .context
-                .semantic_values()
-                .constant_value_data(subject);
+            let value = evaluator.context.semantic_values().constant_value_data(subject);
 
-            let ConstantValueKind::Union {
-                variant: active, ..
-            } = value.kind()
-            else {
+            let ConstantValueKind::Union { variant: active, .. } = value.kind() else {
                 panic!("checked variant test must observe a union value");
             };
 
@@ -361,10 +317,7 @@ where
 
             let count = evaluator.evaluate_term(*count, usize_type)?;
 
-            let count = evaluator
-                .context
-                .semantic_values()
-                .constant_value_data(count);
+            let count = evaluator.context.semantic_values().constant_value_data(count);
 
             let count = super::support::integer_index(count.kind())
                 .expect("checked repeated-array count retains its usize value");
@@ -387,11 +340,7 @@ where
         ConstantTermData::Product(fields) => {
             let fields = fields
                 .iter()
-                .map(|field| {
-                    evaluator
-                        .evaluate_term(field.1, ty)
-                        .map(|value| (field.0, value))
-                })
+                .map(|field| evaluator.evaluate_term(field.1, ty).map(|value| (field.0, value)))
                 .collect::<Result<Vec<_>, _>>()?;
 
             evaluator
@@ -404,11 +353,7 @@ where
         ConstantTermData::Union { variant, fields } => {
             let fields = fields
                 .iter()
-                .map(|field| {
-                    evaluator
-                        .evaluate_term(field.1, ty)
-                        .map(|value| (field.0, value))
-                })
+                .map(|field| evaluator.evaluate_term(field.1, ty).map(|value| (field.0, value)))
                 .collect::<Result<Vec<_>, _>>()?;
 
             evaluator
@@ -416,13 +361,7 @@ where
                 .try_charge_elements(fields.len())
                 .map_err(TemplateEvaluationFailure::Diagnostic)?;
 
-            Ok(evaluator.intern_value(
-                ty,
-                ConstantValueKind::Union {
-                    variant: *variant,
-                    fields: fields.into(),
-                },
-            ))
+            Ok(evaluator.intern_value(ty, ConstantValueKind::Union { variant: *variant, fields: fields.into() }))
         }
         ConstantTermData::TraitConstant { .. } | ConstantTermData::DefinitionApplication { .. } => {
             evaluate_constant_reference(evaluator, term, ty)
@@ -433,10 +372,7 @@ where
             arguments,
             implementation_witnesses,
         } => {
-            let callable = *evaluator
-                .context
-                .semantic_values()
-                .callable_instance_data(*callable);
+            let callable = *evaluator.context.semantic_values().callable_instance_data(*callable);
 
             evaluator.evaluate_invocation(
                 crate::ConstantCallTarget::Declaration(callable),
@@ -446,21 +382,11 @@ where
                 ty,
             )
         }
-        ConstantTermData::PredicateCall {
-            predicate,
-            arguments,
-        } => evaluator.evaluate_invocation(
-            crate::ConstantCallTarget::Predicate(*predicate),
-            None,
-            &[],
-            arguments,
-            ty,
-        ),
+        ConstantTermData::PredicateCall { predicate, arguments } => {
+            evaluator.evaluate_invocation(crate::ConstantCallTarget::Predicate(*predicate), None, &[], arguments, ty)
+        }
         ConstantTermData::Projection(projection) => evaluate_projection(evaluator, projection, ty),
-        ConstantTermData::IntegerLiteral {
-            ty: integer_type,
-            value,
-        } => {
+        ConstantTermData::IntegerLiteral { ty: integer_type, value } => {
             let representation = match integer_type {
                 TargetSizedIntegerType::Isize => IntegerRepresentation::TargetSigned,
                 TargetSizedIntegerType::Usize => IntegerRepresentation::TargetUnsigned,
@@ -469,9 +395,9 @@ where
             if !fits_integer_representation(value, representation, || {
                 evaluator.budget.pointer_width_bits(evaluator.context)
             }) {
-                return Err(TemplateEvaluationFailure::Diagnostic(
-                    ConstantDiagnostic::Literal(crate::ConstantLiteralError::NotRepresentable),
-                ));
+                return Err(TemplateEvaluationFailure::Diagnostic(ConstantDiagnostic::Literal(
+                    crate::ConstantLiteralError::NotRepresentable,
+                )));
             }
 
             Ok(evaluator.intern_value(ty, ConstantValueKind::Integer(value.clone())))
@@ -480,9 +406,7 @@ where
             .to_index()
             .and_then(|index| evaluator.arguments.get(index))
             .copied()
-            .unwrap_or_else(|| {
-                panic!("constant callable argument {ordinal:?} must exist in the application")
-            })),
+            .unwrap_or_else(|| panic!("constant callable argument {ordinal:?} must exist in the application"))),
         ConstantTermData::Parameter(_) | ConstantTermData::TargetProperty(_) => {
             panic!("constant term must be closed before evaluation, term: {term:?}, type: {ty:?}")
         }
@@ -499,51 +423,30 @@ where
 {
     let subject = evaluator.evaluate_term(projection.subject(), ty)?;
 
-    let subject = evaluator
-        .context
-        .semantic_values()
-        .constant_value_data(subject);
+    let subject = evaluator.context.semantic_values().constant_value_data(subject);
 
     let value = match (subject.kind(), projection.kind()) {
         (ConstantValueKind::Tuple(elements), ConstantProjectionKind::TupleElement(ordinal)) => {
-            ordinal
-                .to_index()
-                .and_then(|index| elements.get(index))
-                .copied()
+            ordinal.to_index().and_then(|index| elements.get(index)).copied()
         }
-        (
-            ConstantValueKind::Array(elements),
-            ConstantProjectionKind::ArrayElementOrdinal(index),
-        ) => index
-            .to_index()
-            .and_then(|index| elements.get(index))
-            .copied(),
+        (ConstantValueKind::Array(elements), ConstantProjectionKind::ArrayElementOrdinal(index)) => {
+            index.to_index().and_then(|index| elements.get(index)).copied()
+        }
         (ConstantValueKind::Array(elements), ConstantProjectionKind::ArrayElement(index)) => {
             let index = evaluator.evaluate_term(index, ty)?;
 
-            let index = evaluator
-                .context
-                .semantic_values()
-                .constant_value_data(index);
+            let index = evaluator.context.semantic_values().constant_value_data(index);
 
-            integer_index(index.kind())
-                .and_then(|index| elements.get(index))
-                .copied()
+            integer_index(index.kind()).and_then(|index| elements.get(index)).copied()
         }
-        (
-            ConstantValueKind::Array(elements),
-            ConstantProjectionKind::ArraySlice { lower, upper },
-        ) => {
+        (ConstantValueKind::Array(elements), ConstantProjectionKind::ArraySlice { lower, upper }) => {
             let mut bounds = [None, None];
 
             for (destination, bound) in bounds.iter_mut().zip([lower, upper]) {
                 if let Some(bound) = bound {
                     let bound = evaluator.evaluate_term(bound, ty)?;
 
-                    let bound = evaluator
-                        .context
-                        .semantic_values()
-                        .constant_value_data(bound);
+                    let bound = evaluator.context.semantic_values().constant_value_data(bound);
 
                     *destination = Some(integer_index(bound.kind()).ok_or_else(|| {
                         TemplateEvaluationFailure::invalid_expression(
@@ -553,11 +456,8 @@ where
                 }
             }
 
-            let elements = crate::constant::array::slice_elements(elements, bounds[0], bounds[1])
-                .ok_or_else(|| {
-                TemplateEvaluationFailure::invalid_expression(
-                    bray_diagnostics::DiagnosticExpressionCategory::Indexing,
-                )
+            let elements = crate::constant::array::slice_elements(elements, bounds[0], bounds[1]).ok_or_else(|| {
+                TemplateEvaluationFailure::invalid_expression(bray_diagnostics::DiagnosticExpressionCategory::Indexing)
             })?;
 
             evaluator
@@ -565,24 +465,15 @@ where
                 .try_charge_elements(elements.len())
                 .map_err(TemplateEvaluationFailure::Diagnostic)?;
 
-            return Ok(
-                evaluator.intern_value(ty, ConstantValueKind::array(elements.iter().copied()))
-            );
+            return Ok(evaluator.intern_value(ty, ConstantValueKind::array(elements.iter().copied())));
         }
-        (ConstantValueKind::Product(fields), ConstantProjectionKind::ProductField(field)) => fields
-            .iter()
-            .find(|entry| entry.0 == field)
-            .map(|entry| entry.1),
-        (
-            ConstantValueKind::Union { fields, .. },
-            ConstantProjectionKind::UnionPayloadField { field, .. },
-        ) => fields
-            .iter()
-            .find(|entry| entry.0 == field)
-            .map(|entry| entry.1),
-        (ConstantValueKind::NullablePresent(value), ConstantProjectionKind::NullableValue) => {
-            Some(*value)
+        (ConstantValueKind::Product(fields), ConstantProjectionKind::ProductField(field)) => {
+            fields.iter().find(|entry| entry.0 == field).map(|entry| entry.1)
         }
+        (ConstantValueKind::Union { fields, .. }, ConstantProjectionKind::UnionPayloadField { field, .. }) => {
+            fields.iter().find(|entry| entry.0 == field).map(|entry| entry.1)
+        }
+        (ConstantValueKind::NullablePresent(value), ConstantProjectionKind::NullableValue) => Some(*value),
         _ => None,
     };
 
@@ -601,39 +492,26 @@ fn evaluate_constant_reference<C: CheckerRequestContext + ?Sized>(
     reference: ConstantTermId,
     ty: TypeId,
 ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
-    let data = evaluator
-        .context
-        .semantic_values()
-        .constant_term_data(reference);
+    let data = evaluator.context.semantic_values().constant_term_data(reference);
 
     let limits = evaluator.budget.remaining_limits(evaluator.limits);
 
     let result = match data {
-        ConstantTermData::TraitConstant {
-            requirement,
-            member,
-        } => evaluator
-            .resolver
-            .resolve_trait_constant(*requirement, *member, None, limits),
-        ConstantTermData::DefinitionApplication {
-            definition,
-            substitution,
-            selected_implementation,
-        } => {
+        ConstantTermData::TraitConstant { requirement, member } => {
+            evaluator.resolver.resolve_trait_constant(*requirement, *member, None, limits)
+        }
+        ConstantTermData::DefinitionApplication { definition, substitution, selected_implementation } => {
             let witness = selected_implementation.or_else(|| {
                 matches!(definition, AnyConstantDefinitionId::TraitMember(_))
                     .then_some(evaluator.selected_implementation)
                     .flatten()
             });
 
-            evaluator.resolver.resolve_constant(
-                ConstantInstanceKey::new(*definition, *substitution, witness),
-                limits,
-            )
+            evaluator
+                .resolver
+                .resolve_constant(ConstantInstanceKey::new(*definition, *substitution, witness), limits)
         }
-        _ => unreachable!(
-            "constant reference evaluation receives a selected declaration or trait member"
-        ),
+        _ => unreachable!("constant reference evaluation receives a selected declaration or trait member"),
     }
     .map_err(|error| evaluator.record_query_failure(error))?;
 
@@ -667,25 +545,19 @@ fn evaluate_reference_result<C: CheckerRequestContext + ?Sized>(
                 *term,
                 reference,
                 "closed constant reference must make evaluation progress: {:?}",
-                evaluator
-                    .context
-                    .semantic_values()
-                    .constant_term_data(reference)
+                evaluator.context.semantic_values().constant_term_data(reference)
             );
 
             evaluator.evaluate_term(*term, ty)
         }
-        ConstantReferenceResolution::Cycle { definition } => Err(
-            TemplateEvaluationFailure::Diagnostic(ConstantDiagnostic::Cycle {
+        ConstantReferenceResolution::Cycle { definition } => {
+            Err(TemplateEvaluationFailure::Diagnostic(ConstantDiagnostic::Cycle {
                 definition: *definition,
-            }),
-        ),
+            }))
+        }
         ConstantReferenceResolution::Invalid => panic!(
             "checked constant reference must resolve: {:?}",
-            evaluator
-                .context
-                .semantic_values()
-                .constant_term_data(reference),
+            evaluator.context.semantic_values().constant_term_data(reference),
         ),
     }
 }

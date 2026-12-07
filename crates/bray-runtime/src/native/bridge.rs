@@ -13,15 +13,9 @@ type Continuation = extern "C" fn(*const u8, usize, u32, &mut NativeRunOutcome) 
 // outcome of an asynchronous root (2) through the main continuation.
 const SYNCHRONOUS_ROOT: u32 = 1;
 
-#[expect(
-    unsafe_code,
-    reason = "the native scope owns the exact-thread acquisition and callback provider"
-)]
+#[expect(unsafe_code, reason = "the native scope owns the exact-thread acquisition and callback provider")]
 unsafe extern "C" {
-    pub(crate) safe fn bray_runtime_entry_context_registration(
-        callbacks: &Callbacks,
-        previous: &mut Callbacks,
-    ) -> u32;
+    pub(crate) safe fn bray_runtime_entry_context_registration(callbacks: &Callbacks, previous: &mut Callbacks) -> u32;
 }
 
 #[repr(C)]
@@ -106,10 +100,7 @@ pub(crate) struct Scope {
 
 impl Scope {
     fn empty() -> Self {
-        Self {
-            attachment: None,
-            _thread: PhantomData,
-        }
+        Self { attachment: None, _thread: PhantomData }
     }
 
     pub(crate) fn enter() -> Result<Self, NativeRuntimeStatus> {
@@ -139,8 +130,7 @@ impl Scope {
         if !retained {
             let mut previous = Callbacks::default();
 
-            let status =
-                bray_runtime_entry_context_registration(&Callbacks::selected(), &mut previous);
+            let status = bray_runtime_entry_context_registration(&Callbacks::selected(), &mut previous);
 
             if status != 0 {
                 if attachment.finish() != 0 {
@@ -151,11 +141,7 @@ impl Scope {
             }
 
             PROVIDER.with(|provider| {
-                let replaced = provider.borrow_mut().replace(Provider {
-                    thread,
-                    previous,
-                    scopes: 1,
-                });
+                let replaced = provider.borrow_mut().replace(Provider { thread, previous, scopes: 1 });
 
                 assert!(
                     replaced.is_none(),
@@ -164,10 +150,7 @@ impl Scope {
             });
         }
 
-        Ok(Self {
-            attachment: Some(attachment),
-            _thread: PhantomData,
-        })
+        Ok(Self { attachment: Some(attachment), _thread: PhantomData })
     }
 
     pub(crate) fn finish(mut self) -> usize {
@@ -188,9 +171,7 @@ impl Scope {
         let retired = PROVIDER.with(|provider| {
             let mut provider = provider.borrow_mut();
 
-            let current = provider
-                .as_mut()
-                .expect("every live scope retains its provider registration");
+            let current = provider.as_mut().expect("every live scope retains its provider registration");
 
             assert_eq!(
                 current.thread, thread,
@@ -241,11 +222,7 @@ impl Scope {
 
 // Source owns aligned opaque storage for the complete Rust scope. The callbacks
 // share its actual private type, initialize it once, and consume it on that thread.
-pub(in crate::native) extern "C" fn enter_provider(
-    output: &mut MaybeUninit<Scope>,
-    bytes: usize,
-    align: usize,
-) -> u32 {
+pub(in crate::native) extern "C" fn enter_provider(output: &mut MaybeUninit<Scope>, bytes: usize, align: usize) -> u32 {
     assert!(
         bytes >= size_of::<Scope>() && align >= align_of::<Scope>(),
         "Source provider storage satisfies the native scope layout"
@@ -330,16 +307,12 @@ mod tests {
 
         assert_eq!(scope.finish(), 0);
 
-        let thread = crate::bootstrap::RuntimeThreadScope::enter()
-            .expect("fixture execution scope must admit entry");
+        let thread = crate::bootstrap::RuntimeThreadScope::enter().expect("fixture execution scope must admit entry");
 
         let mut previous = super::Callbacks::default();
 
         assert_eq!(
-            super::bray_runtime_entry_context_registration(
-                &super::Callbacks::default(),
-                &mut previous
-            ),
+            super::bray_runtime_entry_context_registration(&super::Callbacks::default(), &mut previous),
             0
         );
 
@@ -351,8 +324,7 @@ mod tests {
     fn nested_scopes_restore_callbacks_and_preserve_the_enclosing_attachment() {
         let _isolation = crate::native::test_runtime_isolation();
 
-        let thread =
-            crate::bootstrap::RuntimeThreadScope::enter().expect("fixture thread must attach");
+        let thread = crate::bootstrap::RuntimeThreadScope::enter().expect("fixture thread must attach");
 
         let identity = thread.runtime().id();
         let outer = super::Scope::enter().expect("outer bridge must enter");
@@ -372,10 +344,7 @@ mod tests {
         let mut previous = super::Callbacks::selected();
 
         assert_eq!(
-            super::bray_runtime_entry_context_registration(
-                &super::Callbacks::default(),
-                &mut previous
-            ),
+            super::bray_runtime_entry_context_registration(&super::Callbacks::default(), &mut previous),
             0
         );
 
@@ -384,12 +353,7 @@ mod tests {
         assert!(crate::bootstrap::current_runtime_thread().is_none());
     }
 
-    extern "C" fn continuation(
-        _: *const u8,
-        context: usize,
-        main: u32,
-        outcome: &mut NativeRunOutcome,
-    ) -> u32 {
+    extern "C" fn continuation(_: *const u8, context: usize, main: u32, outcome: &mut NativeRunOutcome) -> u32 {
         assert_eq!(context, 41);
         assert_eq!(main, 1);
         assert!(crate::current_task_execution_context().is_none());

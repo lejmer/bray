@@ -27,11 +27,7 @@ fn patterns_publish_exhaustive_nullable_match_coverage() {
     assert!(coverage.is_exhaustive());
     assert!(coverage.unreachable_arms().is_empty());
 
-    assert!(
-        analysis.diagnostics().is_empty(),
-        "{:?}",
-        analysis.diagnostics()
-    );
+    assert!(analysis.diagnostics().is_empty(), "{:?}", analysis.diagnostics());
 }
 
 #[test]
@@ -90,11 +86,7 @@ fn patterns_publish_exhaustive_closed_union_coverage() {
     assert!(coverage.is_exhaustive(), "{analysis:?}");
     assert!(coverage.unreachable_arms().is_empty());
 
-    assert!(
-        analysis.diagnostics().is_empty(),
-        "{:?}",
-        analysis.diagnostics()
-    );
+    assert!(analysis.diagnostics().is_empty(), "{:?}", analysis.diagnostics());
 }
 
 #[test]
@@ -125,11 +117,7 @@ fn borrowed_union_subjects_use_the_referent_for_pattern_semantics() {
     assert!(coverage.is_exhaustive(), "{analysis:?}");
     assert!(!analysis.value().is_recovered());
 
-    assert!(
-        analysis.diagnostics().is_empty(),
-        "{:?}",
-        analysis.diagnostics()
-    );
+    assert!(analysis.diagnostics().is_empty(), "{:?}", analysis.diagnostics());
 }
 
 #[test]
@@ -174,11 +162,7 @@ fn patterns_resolve_bare_variants_through_the_expected_subject_type() {
     assert!(analysis.value().binding_types().is_empty());
     assert!(!analysis.value().is_recovered());
 
-    assert!(
-        analysis.diagnostics().is_empty(),
-        "{:?}",
-        analysis.diagnostics()
-    );
+    assert!(analysis.diagnostics().is_empty(), "{:?}", analysis.diagnostics());
 }
 
 #[test]
@@ -221,11 +205,7 @@ fn single_variant_tagless_unions_preserve_exact_variant_knowledge() {
 
     assert!(!analysis.value().is_recovered(), "{analysis:?}");
 
-    assert!(
-        analysis.diagnostics().is_empty(),
-        "{:#?}",
-        analysis.diagnostics()
-    );
+    assert!(analysis.diagnostics().is_empty(), "{:#?}", analysis.diagnostics());
 }
 
 #[test]

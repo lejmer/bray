@@ -32,11 +32,7 @@ impl<'a, T: Copy + Ord> SetLiveness<'a, T> {
         transfers: Box<[SetTransfer<T>]>,
         universe: BTreeSet<T>,
     ) -> Self {
-        Self {
-            reachability,
-            transfers,
-            universe,
-        }
+        Self { reachability, transfers, universe }
     }
 
     pub(super) fn universe(&self) -> &BTreeSet<T> {
@@ -69,12 +65,7 @@ impl<T: Copy + Ord> FixedPointDomain for SetLiveness<'_, T> {
         BTreeSet::new()
     }
 
-    fn merge(
-        &self,
-        _: Option<AnalysisBlockId>,
-        target: &mut Self::State,
-        source: &Self::State,
-    ) -> bool {
+    fn merge(&self, _: Option<AnalysisBlockId>, target: &mut Self::State, source: &Self::State) -> bool {
         let before = target.len();
 
         target.extend(source.iter().copied());
@@ -95,22 +86,12 @@ impl<T: Copy + Ord> FixedPointDomain for SetLiveness<'_, T> {
         // Each predecessor owns its live input set independently of this block's output.
         let mut output = transfer.generated.clone();
 
-        output.extend(
-            source
-                .iter()
-                .filter(|subject| !transfer.killed.contains(subject))
-                .copied(),
-        );
+        output.extend(source.iter().filter(|subject| !transfer.killed.contains(subject)).copied());
 
         output
     }
 
-    fn propagate(
-        &self,
-        source: &Self::State,
-        edge: &AnalysisEdge,
-        target: &mut Self::State,
-    ) -> bool {
+    fn propagate(&self, source: &Self::State, edge: &AnalysisEdge, target: &mut Self::State) -> bool {
         if self
             .reachability
             .is_some_and(|reachable| !reachable.is_edge_reachable(edge.id()))
@@ -128,9 +109,6 @@ impl<T: Copy + Ord> FixedPointDomain for SetLiveness<'_, T> {
     }
 
     fn convergence_bound(&self, graph: &ControlFlowGraph) -> usize {
-        graph
-            .blocks()
-            .len()
-            .saturating_mul(self.universe.len().saturating_add(1))
+        graph.blocks().len().saturating_mul(self.universe.len().saturating_add(1))
     }
 }

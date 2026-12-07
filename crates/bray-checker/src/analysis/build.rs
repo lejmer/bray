@@ -1,7 +1,6 @@
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundBlockId, BoundBlockItem, BoundControlTransferKind, BoundExpression,
-    BoundExpressionId, BoundOperator, BoundPatternId, BoundUnitView, SemanticSelection,
-    StoragePlan, StorageScope,
+    AnyBoundNodeId, BoundBlockId, BoundBlockItem, BoundControlTransferKind, BoundExpression, BoundExpressionId,
+    BoundOperator, BoundPatternId, BoundUnitView, SemanticSelection, StoragePlan, StorageScope,
 };
 use bray_compiler_known::ImplementationHook;
 use bray_declarations::SyntaxAnchor;
@@ -21,22 +20,11 @@ pub(crate) enum ControlFlowGraphBuildOutcome<E = std::convert::Infallible> {
     UpstreamFailure(E),
 }
 
-pub(crate) fn build_control_flow_graph<C>(
-    request: CheckerUnitView<'_, C>,
-) -> ControlFlowGraphBuildOutcome
+pub(crate) fn build_control_flow_graph<C>(request: CheckerUnitView<'_, C>) -> ControlFlowGraphBuildOutcome
 where
     C: CheckerRequestContext + ?Sized,
 {
-    build_control_flow_graph_with_storage(
-        request,
-        None,
-        None,
-        None,
-        Default::default(),
-        Default::default(),
-        None,
-        None,
-    )
+    build_control_flow_graph_with_storage(request, None, None, None, Default::default(), Default::default(), None, None)
 }
 
 pub(crate) fn build_storage_control_flow_graph<C: CheckerRequestContext + ?Sized>(
@@ -184,8 +172,7 @@ where
             .flat_map(|selections| selections.entries())
             .filter_map(|entry| match entry.selection() {
                 SemanticSelection::ScopedUse(scoped) => {
-                    let Some(BoundExpression::Structured(expression)) =
-                        request.view().expression(scoped.expression())
+                    let Some(BoundExpression::Structured(expression)) = request.view().expression(scoped.expression())
                     else {
                         panic!("selected scoped use retains its structured expression");
                     };
@@ -277,8 +264,7 @@ where
             current = self.enter_callable_body(current);
         }
 
-        let conjunctive = self.request().unit().key().kind()
-            == bray_bound_tree::BoundUnitKind::ContractClause
+        let conjunctive = self.request().unit().key().kind() == bray_bound_tree::BoundUnitKind::ContractClause
             && self.request().root() == CheckerUnitRoot::ExpressionSequence(id);
 
         let rejected = conjunctive.then(|| self.push_block());
@@ -326,11 +312,7 @@ where
         }))
     }
 
-    fn build_block_item(
-        &mut self,
-        item: &BoundBlockItem,
-        current: AnalysisBlockId,
-    ) -> Option<Option<AnalysisBlockId>> {
+    fn build_block_item(&mut self, item: &BoundBlockItem, current: AnalysisBlockId) -> Option<Option<AnalysisBlockId>> {
         match item {
             BoundBlockItem::LocalBinding(binding) => {
                 let current = self.build_expression(binding.initializer(), current)?;
@@ -338,9 +320,7 @@ where
 
                 self.build_pattern(binding.pattern(), current)
             }
-            BoundBlockItem::LocalConstant(constant) => {
-                self.build_expression(constant.initializer(), current)
-            }
+            BoundBlockItem::LocalConstant(constant) => self.build_expression(constant.initializer(), current),
             BoundBlockItem::Expression(expression) => self.build_expression(*expression, current),
         }
     }
@@ -360,13 +340,8 @@ where
             return Some(Some(current));
         };
 
-        if let Some(
-            selection @ SemanticSelection::Operation(
-                bray_bound_tree::SelectedOperation::Construction(_),
-            ),
-        ) = self
-            .selections()
-            .and_then(|selections| selections.expression(id))
+        if let Some(selection @ SemanticSelection::Operation(bray_bound_tree::SelectedOperation::Construction(_))) =
+            self.selections().and_then(|selections| selections.expression(id))
             && selection.stages_inputs()
         {
             let current = self.build_selected_inputs(id, selection, current)?;
@@ -377,16 +352,11 @@ where
         match expression {
             BoundExpression::Block(expression) => self.build_block_expression(id, *expression, current),
             BoundExpression::Binary(expression)
-                if matches!(
-                    expression.operator(),
-                    BoundOperator::LogicalAnd | BoundOperator::LogicalOr
-                ) =>
+                if matches!(expression.operator(), BoundOperator::LogicalAnd | BoundOperator::LogicalOr) =>
             {
                 self.build_short_circuit(id, expression.operands(), expression.operator(), current)
             }
-            BoundExpression::Structured(expression) => {
-                self.build_structured(id, expression, current)
-            }
+            BoundExpression::Structured(expression) => self.build_structured(id, expression, current),
             BoundExpression::Call(expression) => self.build_call(id, expression, current),
             BoundExpression::Await(expression) => self.build_await(id, *expression, current),
             BoundExpression::For(expression) => self.build_for(id, expression, current),
@@ -395,24 +365,12 @@ where
                 let current = self.build_expression(expression.source(), current)?;
                 let current = current.unwrap_or_else(|| self.push_block());
 
-                self.build_iteration(
-                    id,
-                    expression.pattern(),
-                    expression.body(),
-                    None,
-                    expression.region(),
-                    current,
-                )
+                self.build_iteration(id, expression.pattern(), expression.body(), None, expression.region(), current)
             }
             BoundExpression::ControlTransfer(expression) => {
                 let current = self.build_optional_operand(expression.operand(), current)?;
 
-                Some(self.push_control_transfer(
-                    id,
-                    current,
-                    expression.kind(),
-                    expression.target(),
-                ))
+                Some(self.push_control_transfer(id, current, expression.kind(), expression.target()))
             }
             _ => self.build_sequential_expression(id, expression, current),
         }
@@ -438,12 +396,7 @@ where
         self.result_yields.pop();
 
         if let Some(block_completion) = block_completion? {
-            self.push_edge(
-                block_completion,
-                completion,
-                AnalysisEdgeKind::Sequential,
-                None,
-            );
+            self.push_edge(block_completion, completion, AnalysisEdgeKind::Sequential, None);
         }
 
         Some(Some(completion))
@@ -459,51 +412,47 @@ where
         let selections = self.selections();
 
         current = self.build_expressions(
-            expression.child_expressions().filter(|operand| {
-                !(selections.is_some() && view.is_compile_time_qualifier(*operand, selections))
-            }),
+            expression
+                .child_expressions()
+                .filter(|operand| !(selections.is_some() && view.is_compile_time_qualifier(*operand, selections))),
             current,
         )?;
 
         for pattern in expression.child_patterns() {
-            current = self
-                .build_pattern(pattern, current)?
-                .unwrap_or_else(|| self.push_block());
+            current = self.build_pattern(pattern, current)?.unwrap_or_else(|| self.push_block());
         }
 
         for block in expression.child_blocks() {
-            current = self
-                .build_block(block, current)?
-                .unwrap_or_else(|| self.push_block());
+            current = self.build_block(block, current)?.unwrap_or_else(|| self.push_block());
         }
 
         let selected_assignment = matches!(expression, BoundExpression::Assignment(_))
             && self.view.node_is_recovered(id.into()) == Some(false)
-            && matches!(selections.and_then(|selections| selections.expression(id)),
-                Some(SemanticSelection::Operation(bray_bound_tree::SelectedOperation::CompoundAssignment(_))));
+            && matches!(
+                selections.and_then(|selections| selections.expression(id)),
+                Some(SemanticSelection::Operation(
+                    bray_bound_tree::SelectedOperation::CompoundAssignment(_)
+                ))
+            );
 
         let mut current = if selected_assignment {
             let called = self.push_invocation(id, current, self.source_operation_may_propagate_panic(id));
 
-            self.storage.push_operation(called, AnalysisOperationKind::AssignmentInstall(id));
+            self.storage
+                .push_operation(called, AnalysisOperationKind::AssignmentInstall(id));
 
             called
         } else {
             self.push_source_operation(id, current)
         };
 
-        if matches!(expression, BoundExpression::Assignment(_))
-            && !self.cleanup_free_operations.contains(&id)
-        {
+        if matches!(expression, BoundExpression::Assignment(_)) && !self.cleanup_free_operations.contains(&id) {
             // Old cleanup failure is observable only after the replacement is installed.
             let continuation = self.push_block();
 
             self.push_edge(current, continuation, AnalysisEdgeKind::Sequential, None);
 
-            self.push_dependency_failures(
-                current,
-                bray_bound_tree::BoundExecutionSite::Cleanup(id.into()),
-            );
+            self.push_dependency_failures(current, bray_bound_tree::BoundExecutionSite::Cleanup(id.into()));
 
             current = continuation;
         }
@@ -516,11 +465,7 @@ where
         expression: BoundExpressionId,
         current: AnalysisBlockId,
     ) -> AnalysisBlockId {
-        if self
-            .view
-            .expression(expression)
-            .is_some_and(BoundExpression::has_result_region)
-        {
+        if self.view.expression(expression).is_some_and(BoundExpression::has_result_region) {
             self.push_bound(current, expression.into());
 
             return current;
@@ -547,24 +492,16 @@ where
             return true;
         }
 
-        match self
-            .selections()
-            .and_then(|selections| selections.expression(expression))
-        {
+        match self.selections().and_then(|selections| selections.expression(expression)) {
             Some(SemanticSelection::Operation(operation)) => {
                 if let bray_bound_tree::SelectedOperation::Construction(construction) = operation
                     && (self.request.unit().key().is_static_initializer()
                         || self.cleanup_free_operations.contains(&expression))
-                    && !matches!(
-                        construction.target(),
-                        bray_bound_tree::ConstructionTarget::TypeForm { .. }
-                    )
-                    && construction.inputs().iter().all(|input| {
-                        matches!(
-                            input,
-                            bray_bound_tree::SelectedConstructionInput::Explicit { .. }
-                        )
-                    })
+                    && !matches!(construction.target(), bray_bound_tree::ConstructionTarget::TypeForm { .. })
+                    && construction
+                        .inputs()
+                        .iter()
+                        .all(|input| matches!(input, bray_bound_tree::SelectedConstructionInput::Explicit { .. }))
                 {
                     // Explicit inputs retain their own failures. Static formation admits
                     // the materialized owner separately from constant evaluation.
@@ -573,8 +510,12 @@ where
 
                 // Admitting an owner's cleanup capacity can fail before publication.
                 self.admitting_operations.contains(&expression)
-                    || operation.may_propagate_synchronous_panic(self.request.view().expression(expression)
-                        .expect("checked operation retains its bound expression"))
+                    || operation.may_propagate_synchronous_panic(
+                        self.request
+                            .view()
+                            .expression(expression)
+                            .expect("checked operation retains its bound expression"),
+                    )
             }
             Some(SemanticSelection::Iteration(selection)) => !matches!(
                 self.request
@@ -601,9 +542,7 @@ where
         mut current: AnalysisBlockId,
     ) -> Option<AnalysisBlockId> {
         for expression in expressions {
-            current = self
-                .build_expression(expression, current)?
-                .unwrap_or_else(|| self.push_block());
+            current = self.build_expression(expression, current)?.unwrap_or_else(|| self.push_block());
         }
 
         Some(current)
@@ -617,11 +556,7 @@ where
         self.build_expressions(operands.iter().copied(), current)
     }
 
-    pub(super) fn build_pattern_observations(
-        &mut self,
-        id: BoundPatternId,
-        current: AnalysisBlockId,
-    ) -> Option<()> {
+    pub(super) fn build_pattern_observations(&mut self, id: BoundPatternId, current: AnalysisBlockId) -> Option<()> {
         if self.cancelled() {
             return None;
         }
@@ -632,10 +567,8 @@ where
             self.build_pattern_observations(*child, current)?;
         }
 
-        self.storage.push_operation(
-            current,
-            super::model::AnalysisOperationKind::PatternObservation(id),
-        );
+        self.storage
+            .push_operation(current, super::model::AnalysisOperationKind::PatternObservation(id));
 
         Some(())
     }
@@ -671,9 +604,7 @@ where
             current = join;
         } else {
             for child in pattern.children() {
-                current = self
-                    .build_pattern(*child, current)?
-                    .unwrap_or_else(|| self.push_block());
+                current = self.build_pattern(*child, current)?.unwrap_or_else(|| self.push_block());
             }
         }
 
@@ -709,11 +640,7 @@ where
         self.push_bound(block, id.into());
 
         let target_loop = match target {
-            Some(target) => self
-                .loops
-                .iter()
-                .rev()
-                .find(|context| context.target == target),
+            Some(target) => self.loops.iter().rev().find(|context| context.target == target),
             None => self.loops.last(),
         }
         .copied();
@@ -727,9 +654,9 @@ where
             }
             BoundControlTransferKind::Break => match target_loop {
                 Some(context) => {
-                    let value = self.checked_storage.and_then(|storage| {
-                        storage.root_identity(storage.control_transfer_destination(id)?)
-                    });
+                    let value = self
+                        .checked_storage
+                        .and_then(|storage| storage.root_identity(storage.control_transfer_destination(id)?));
 
                     let block = self.resolve_scopes(block, context.scope_depth, id.into(), true, value);
 
@@ -746,8 +673,7 @@ where
             BoundControlTransferKind::Continue => match target_loop {
                 Some(context) => match context.continue_target {
                     Some(header) => {
-                        let block =
-                            self.resolve_scopes(block, context.scope_depth, id.into(), true, None);
+                        let block = self.resolve_scopes(block, context.scope_depth, id.into(), true, None);
 
                         self.push_edge(block, header, AnalysisEdgeKind::LoopContinue, None);
 
@@ -781,16 +707,23 @@ where
             return None;
         }
 
-        let region = target.and_then(|target| self.yield_regions.iter().rev()
-            .find_map(|(anchor, region)| (*anchor == target).then_some(*region)));
+        let region = target.and_then(|target| {
+            self.yield_regions
+                .iter()
+                .rev()
+                .find_map(|(anchor, region)| (*anchor == target).then_some(*region))
+        });
 
         let block = if let Some(region) = region
             && matches!(self.view.expression(region), Some(BoundExpression::Structured(expression))
                 if expression.kind() == bray_bound_tree::BoundStructuredExpressionKind::GeneralGenerator)
         {
             // The rejected edge still owns the evaluated element.
-            self.push_storage_admission(block, id.into(),
-                Some(super::model::AnalysisRefinement::GeneratorStorageFailure(region)))
+            self.push_storage_admission(
+                block,
+                id.into(),
+                Some(super::model::AnalysisRefinement::GeneratorStorageFailure(region)),
+            )
         } else {
             block
         };
@@ -813,7 +746,11 @@ where
     }
 
     pub(super) fn result_yield_target(&self, target: SyntaxAnchor) -> Option<ResultYieldContext> {
-        self.result_yields.iter().rev().find(|context| context.target == target).copied()
+        self.result_yields
+            .iter()
+            .rev()
+            .find(|context| context.target == target)
+            .copied()
     }
 
     pub(super) fn push_result_yield(
@@ -835,8 +772,7 @@ where
         match self.view.node_is_recovered(node) {
             Some(false)
                 if matches!(node, AnyBoundNodeId::Expression(expression)
-                if self.view.expression(expression).is_some_and(BoundExpression::has_result_region)) =>
-                {}
+                if self.view.expression(expression).is_some_and(BoundExpression::has_result_region)) => {}
             Some(false) => self.storage.push_bound(block, node),
             Some(true) | None => self.storage.push_recovery(block, node),
         }
@@ -900,9 +836,7 @@ where
         self.checked_storage
     }
 
-    pub(super) const fn selections(
-        &self,
-    ) -> Option<&'view bray_bound_tree::CheckedSemanticSelections> {
+    pub(super) const fn selections(&self) -> Option<&'view bray_bound_tree::CheckedSemanticSelections> {
         self.selections
     }
 
@@ -911,7 +845,9 @@ where
     }
 
     fn finish(self, entry: AnalysisBlockId) -> ControlFlowGraph {
-        self.storage.finish(entry).with_scoped_uses(self.scoped_uses)
+        self.storage
+            .finish(entry)
+            .with_scoped_uses(self.scoped_uses)
             .with_generator_yields(self.generator_yields)
     }
 }
@@ -919,38 +855,33 @@ where
 #[cfg(test)]
 mod tests {
     use bray_bound_tree::{
-        AnyBoundNodeId, BoundAwaitExpression, BoundBinaryExpression, BoundBlockExpression,
-        BoundBlockItem, BoundCallExpression, BoundCallResult, BoundCallableBody,
-        BoundCallableTarget, BoundControlTransferExpression, BoundControlTransferKind,
-        BoundErrorExpression, BoundExpression, BoundExpressionId, BoundForExpression,
-        BoundFutureConstruction, BoundMatchArm, BoundMatchExpression, BoundNameExpression,
-        BoundNodeOrigin, BoundOperator, BoundPattern, BoundPatternKind, BoundPatternMode,
-        BoundReferenceTarget, BoundResolvedCall, BoundStructuredExpression,
-        BoundStructuredExpressionKind, BoundTree, BoundTreeBuilder, BoundUnitId, BoundUnitKey,
-        CheckedExpressionTypes, CheckedSemanticSelections, ConversionTarget, SelectedConversion,
-        SelectedPropagation, SelectedPropagationBoundary, SemanticSelection,
-        SemanticSelectionEntry, StoragePlanBuilder,
+        AnyBoundNodeId, BoundAwaitExpression, BoundBinaryExpression, BoundBlockExpression, BoundBlockItem,
+        BoundCallExpression, BoundCallResult, BoundCallableBody, BoundCallableTarget, BoundControlTransferExpression,
+        BoundControlTransferKind, BoundErrorExpression, BoundExpression, BoundExpressionId, BoundForExpression,
+        BoundFutureConstruction, BoundMatchArm, BoundMatchExpression, BoundNameExpression, BoundNodeOrigin,
+        BoundOperator, BoundPattern, BoundPatternKind, BoundPatternMode, BoundReferenceTarget, BoundResolvedCall,
+        BoundStructuredExpression, BoundStructuredExpressionKind, BoundTree, BoundTreeBuilder, BoundUnitId,
+        BoundUnitKey, CheckedExpressionTypes, CheckedSemanticSelections, ConversionTarget, SelectedConversion,
+        SelectedPropagation, SelectedPropagationBoundary, SemanticSelection, SemanticSelectionEntry,
+        StoragePlanBuilder,
     };
     use bray_compiler_known::{ImplementationHook, RepresentationRole};
     use bray_symbols::{
-        CallableDefinitionId, CallableInstanceData, GenericArgument, GenericOwnerId,
-        GenericParameterSymbolId, GenericSubstitutionData, NamedTypeSymbolId, SemanticValueStore,
-        TypeCallableMemberSymbolId, TypeData, TypeId, UnionSymbolId,
+        CallableDefinitionId, CallableInstanceData, GenericArgument, GenericOwnerId, GenericParameterSymbolId,
+        GenericSubstitutionData, NamedTypeSymbolId, SemanticValueStore, TypeCallableMemberSymbolId, TypeData, TypeId,
+        UnionSymbolId,
     };
 
-    use super::{
-        ControlFlowGraphBuildOutcome, build_control_flow_graph, build_storage_control_flow_graph,
-    };
+    use super::{ControlFlowGraphBuildOutcome, build_control_flow_graph, build_storage_control_flow_graph};
     use crate::CheckerUnitView;
     use crate::analysis::model::ControlFlowGraph;
     use crate::analysis::model::{
-        AnalysisEdgeKind, AnalysisExitKind, AnalysisOperationKind, AnalysisResultPhase,
-        AnalysisScopeExitPhase, AnalysisSuspensionKind,
+        AnalysisEdgeKind, AnalysisExitKind, AnalysisOperationKind, AnalysisResultPhase, AnalysisScopeExitPhase,
+        AnalysisSuspensionKind,
     };
     use crate::test_support::{
-        TestCheckerContext, available_compiler_known_symbols, callable_entry, callable_key,
-        callable_unit, error_type, push_block as push_bound_block, push_callable, push_expression,
-        recovered_tree, semantic_values,
+        TestCheckerContext, available_compiler_known_symbols, callable_entry, callable_key, callable_unit, error_type,
+        push_block as push_bound_block, push_callable, push_expression, recovered_tree, semantic_values,
     };
 
     #[test]
@@ -966,8 +897,7 @@ mod tests {
 
         let request = CheckerUnitView::new(&unit, &entry, &context);
 
-        let ControlFlowGraphBuildOutcome::Complete(graph) = build_control_flow_graph(request)
-        else {
+        let ControlFlowGraphBuildOutcome::Complete(graph) = build_control_flow_graph(request) else {
             panic!("recovered graph construction must complete");
         };
 
@@ -978,19 +908,9 @@ mod tests {
             AnalysisOperationKind::Recovery(node) if node == root.into()
         )));
 
-        assert!(
-            graph
-                .edges()
-                .iter()
-                .any(|edge| edge.kind() == AnalysisEdgeKind::Recovery)
-        );
+        assert!(graph.edges().iter().any(|edge| edge.kind() == AnalysisEdgeKind::Recovery));
 
-        assert!(
-            graph
-                .exits()
-                .iter()
-                .any(|exit| exit.kind() == AnalysisExitKind::Recovery)
-        );
+        assert!(graph.exits().iter().any(|exit| exit.kind() == AnalysisExitKind::Recovery));
     }
 
     #[test]
@@ -1027,19 +947,26 @@ mod tests {
 
         assert_eq!(predecessor_kinds, [AnalysisEdgeKind::ConditionalTrue]);
 
-        let result_phases = graph.operations().iter().filter_map(|operation| {
-            let AnalysisOperationKind::Result { expression, phase } = operation.kind() else {
-                return None;
-            };
+        let result_phases = graph
+            .operations()
+            .iter()
+            .filter_map(|operation| {
+                let AnalysisOperationKind::Result { expression, phase } = operation.kind() else {
+                    return None;
+                };
 
-            (expression == binary).then_some(phase)
-        }).collect::<Vec<_>>();
+                (expression == binary).then_some(phase)
+            })
+            .collect::<Vec<_>>();
 
-        assert_eq!(result_phases, [
-            AnalysisResultPhase::Begin,
-            AnalysisResultPhase::Production,
-            AnalysisResultPhase::Completion,
-        ]);
+        assert_eq!(
+            result_phases,
+            [
+                AnalysisResultPhase::Begin,
+                AnalysisResultPhase::Production,
+                AnalysisResultPhase::Completion,
+            ]
+        );
 
         let publication = graph.blocks().iter().find(|block| block.operations().iter().any(|id| {
             graph.operation(*id).is_some_and(|operation| matches!(operation.kind(),
@@ -1047,7 +974,15 @@ mod tests {
         })).expect("the selected Boolean publishes after its paths rejoin");
 
         assert_eq!(publication.predecessors().len(), 2);
-        assert_eq!(graph.operations().iter().filter(|operation| operation.kind().node() == left.into()).count(), 1);
+
+        assert_eq!(
+            graph
+                .operations()
+                .iter()
+                .filter(|operation| operation.kind().node() == left.into())
+                .count(),
+            1
+        );
 
         assert!(!graph.operations().iter().any(|operation| matches!(
             operation.kind(), AnalysisOperationKind::Bound(node) if node == binary.into()
@@ -1117,12 +1052,7 @@ mod tests {
 
         assert!(!following_block.predecessors().is_empty());
 
-        assert!(
-            !graph
-                .exits()
-                .iter()
-                .any(|exit| exit.kind() == AnalysisExitKind::Yield)
-        );
+        assert!(!graph.exits().iter().any(|exit| exit.kind() == AnalysisExitKind::Yield));
     }
 
     #[test]
@@ -1168,12 +1098,7 @@ mod tests {
 
         assert!(!following_block.predecessors().is_empty());
 
-        assert!(
-            graph
-                .exits()
-                .iter()
-                .all(|exit| exit.kind() != AnalysisExitKind::Yield)
-        );
+        assert!(graph.exits().iter().all(|exit| exit.kind() != AnalysisExitKind::Yield));
     }
 
     #[test]
@@ -1239,19 +1164,9 @@ mod tests {
                 .is_some_and(|edge| edge.kind() == AnalysisEdgeKind::ConditionalFalse)
         }));
 
-        assert!(
-            !graph
-                .exits()
-                .iter()
-                .any(|exit| exit.kind() == AnalysisExitKind::Panic)
-        );
+        assert!(!graph.exits().iter().any(|exit| exit.kind() == AnalysisExitKind::Panic));
 
-        assert!(
-            graph
-                .edges()
-                .iter()
-                .any(|edge| edge.kind() == AnalysisEdgeKind::Catch)
-        );
+        assert!(graph.edges().iter().any(|edge| edge.kind() == AnalysisEdgeKind::Catch));
     }
 
     #[test]
@@ -1301,20 +1216,10 @@ mod tests {
             AnalysisEdgeKind::Resume,
             AnalysisEdgeKind::RunCancellation,
         ] {
-            assert!(
-                graph
-                    .edges()
-                    .iter()
-                    .any(|candidate| candidate.kind() == edge)
-            );
+            assert!(graph.edges().iter().any(|candidate| candidate.kind() == edge));
         }
 
-        assert!(
-            graph
-                .exits()
-                .iter()
-                .any(|exit| exit.kind() == AnalysisExitKind::Cancellation)
-        );
+        assert!(graph.exits().iter().any(|exit| exit.kind() == AnalysisExitKind::Cancellation));
 
         assert!(graph.operations().iter().any(|operation| matches!(
             operation.kind(),
@@ -1324,27 +1229,55 @@ mod tests {
             } if occurrence == await_expression.into()
         )));
 
-        let completion = graph.blocks().iter().find(|block| block.operations().iter().any(|id|
-            matches!(graph.operation(*id).expect("block retains its operation").kind(),
+        let completion = graph
+            .blocks()
+            .iter()
+            .find(|block| {
+                block.operations().iter().any(|id| {
+                    matches!(graph.operation(*id).expect("block retains its operation").kind(),
                 AnalysisOperationKind::Call { invocation, phase: super::super::model::AnalysisCallPhase::Completion }
-                    if invocation == await_expression.into())))
+                    if invocation == await_expression.into())
+                })
+            })
             .expect("await publishes a normal completion");
 
-        assert!(graph.edges().iter().any(|edge| edge.source() == completion.id()
-            && edge.kind() == AnalysisEdgeKind::RunCancellation && edge.refinement().is_none()),
-            "post-completion cancellation retains the produced result instead of applying invocation failure");
+        assert!(
+            graph.edges().iter().any(|edge| edge.source() == completion.id()
+                && edge.kind() == AnalysisEdgeKind::RunCancellation
+                && edge.refinement().is_none()),
+            "post-completion cancellation retains the produced result instead of applying invocation failure"
+        );
 
-        assert!(matches!(completion.operations().last().and_then(|id| graph.operation(*id)).map(|operation| operation.kind()),
-            Some(AnalysisOperationKind::Call { phase: super::super::model::AnalysisCallPhase::Completion, .. })),
-            "source continuation cannot consume the completed value before the cancellation edge");
+        assert!(
+            matches!(
+                completion
+                    .operations()
+                    .last()
+                    .and_then(|id| graph.operation(*id))
+                    .map(|operation| operation.kind()),
+                Some(AnalysisOperationKind::Call {
+                    phase: super::super::model::AnalysisCallPhase::Completion,
+                    ..
+                })
+            ),
+            "source continuation cannot consume the completed value before the cancellation edge"
+        );
 
-        let suspension = graph.operations().iter().find(|operation| matches!(operation.kind(),
+        let suspension = graph
+            .operations()
+            .iter()
+            .find(|operation| {
+                matches!(operation.kind(),
             AnalysisOperationKind::Suspension { occurrence, kind: AnalysisSuspensionKind::Await }
-                if occurrence == await_expression.into())).expect("await has its admission boundary");
+                if occurrence == await_expression.into())
+            })
+            .expect("await has its admission boundary");
 
-        assert_eq!(suspension.kind().value_consumption_phase(),
+        assert_eq!(
+            suspension.kind().value_consumption_phase(),
             Some(bray_bound_tree::StorageValueConsumptionPhase::Admission),
-            "suspending await transfers the operand before either outcome");
+            "suspending await transfers the operand before either outcome"
+        );
     }
 
     #[test]
@@ -1379,10 +1312,7 @@ mod tests {
             .iter()
             .filter_map(|operation| match operation.kind() {
                 AnalysisOperationKind::Call {
-                    invocation:
-                        bray_bound_tree::BoundExecutionSite::Node(AnyBoundNodeId::Expression(
-                            expression,
-                        )),
+                    invocation: bray_bound_tree::BoundExecutionSite::Node(AnyBoundNodeId::Expression(expression)),
                     phase: super::AnalysisCallPhase::Completion,
                 } if [start, join, cancel].contains(&expression) => Some(expression),
                 _ => None,
@@ -1440,27 +1370,12 @@ mod tests {
             AnalysisEdgeKind::RunResultCancelled,
             AnalysisEdgeKind::Catch,
         ] {
-            assert!(
-                graph
-                    .edges()
-                    .iter()
-                    .any(|candidate| candidate.kind() == edge)
-            );
+            assert!(graph.edges().iter().any(|candidate| candidate.kind() == edge));
         }
 
-        assert!(
-            graph
-                .exits()
-                .iter()
-                .any(|exit| exit.kind() == AnalysisExitKind::Cancellation)
-        );
+        assert!(graph.exits().iter().any(|exit| exit.kind() == AnalysisExitKind::Cancellation));
 
-        assert!(
-            !graph
-                .exits()
-                .iter()
-                .any(|exit| exit.kind() == AnalysisExitKind::Panic)
-        );
+        assert!(!graph.exits().iter().any(|exit| exit.kind() == AnalysisExitKind::Panic));
     }
 
     #[test]
@@ -1496,12 +1411,7 @@ mod tests {
             AnalysisEdgeKind::ResultSuccess,
             AnalysisEdgeKind::ResultErrorPropagation,
         ] {
-            assert!(
-                graph
-                    .edges()
-                    .iter()
-                    .any(|candidate| candidate.kind() == edge)
-            );
+            assert!(graph.edges().iter().any(|candidate| candidate.kind() == edge));
         }
 
         assert!(!graph.edges().iter().any(|edge| matches!(
@@ -1552,12 +1462,7 @@ mod tests {
 
         let request = CheckerUnitView::new(&unit, &entry, &context);
 
-        assert!(
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| build_control_flow_graph(
-                request
-            )))
-            .is_err()
-        );
+        assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| build_control_flow_graph(request))).is_err());
 
         assert!(
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -1592,12 +1497,7 @@ mod tests {
 
         let inner_expression = push_expression(
             &mut builder,
-            BoundExpression::Block(BoundBlockExpression::new(
-                origin,
-                inner,
-                Some(error_type()),
-                true,
-            )),
+            BoundExpression::Block(BoundBlockExpression::new(origin, inner, Some(error_type()), true)),
         );
 
         let root = push_callable_root(&mut builder, origin, [inner_expression]);
@@ -1620,11 +1520,7 @@ mod tests {
                         crate::test_support::compiler_known_symbol("ResultVariant0Ok"),
                         crate::test_support::compiler_known_symbol("ResultVariant0OkValue"),
                     ),
-                    error_conversion: SelectedConversion::new(
-                        error_type(),
-                        error_type(),
-                        ConversionTarget::Identity,
-                    ),
+                    error_conversion: SelectedConversion::new(error_type(), error_type(), ConversionTarget::Identity),
                 }),
             )],
         )
@@ -1651,12 +1547,7 @@ mod tests {
             AnalysisEdgeKind::ResultSuccess,
             AnalysisEdgeKind::ResultErrorPropagation,
         ] {
-            assert!(
-                graph
-                    .edges()
-                    .iter()
-                    .any(|candidate| candidate.kind() == edge)
-            );
+            assert!(graph.edges().iter().any(|candidate| candidate.kind() == edge));
         }
 
         assert!(
@@ -1691,12 +1582,7 @@ mod tests {
 
         let inner_expression = push_expression(
             &mut builder,
-            BoundExpression::Block(BoundBlockExpression::new(
-                origin,
-                inner,
-                Some(error_type()),
-                false,
-            )),
+            BoundExpression::Block(BoundBlockExpression::new(origin, inner, Some(error_type()), false)),
         );
 
         let outer = push_block(&mut builder, origin, [inner_expression]);
@@ -1714,14 +1600,8 @@ mod tests {
         assert_eq!(
             phases,
             [
-                (
-                    inner.into(),
-                    AnalysisScopeExitPhase::TaskCancellationBroadcast
-                ),
-                (
-                    outer.into(),
-                    AnalysisScopeExitPhase::TaskCancellationBroadcast
-                ),
+                (inner.into(), AnalysisScopeExitPhase::TaskCancellationBroadcast),
+                (outer.into(), AnalysisScopeExitPhase::TaskCancellationBroadcast),
                 (inner.into(), AnalysisScopeExitPhase::LifecycleResolution),
                 (outer.into(), AnalysisScopeExitPhase::LifecycleResolution),
             ]
@@ -1739,15 +1619,14 @@ mod tests {
         let source = push_error_expression(&mut builder, origin);
         let iteration_pattern = push_pattern(&mut builder, origin, BoundPatternMode::Declaration);
 
-        let break_expression =
-            BoundExpression::ControlTransfer(BoundControlTransferExpression::new(
-                origin,
-                BoundControlTransferKind::Break,
-                None,
-                None,
-                Some(error_type()),
-                false,
-            ));
+        let break_expression = BoundExpression::ControlTransfer(BoundControlTransferExpression::new(
+            origin,
+            BoundControlTransferKind::Break,
+            None,
+            None,
+            Some(error_type()),
+            false,
+        ));
 
         let break_expression = push_expression(&mut builder, break_expression);
         let for_body = push_block(&mut builder, origin, [break_expression]);
@@ -1756,10 +1635,7 @@ mod tests {
 
         let for_expression = BoundExpression::For(BoundForExpression::new(
             origin,
-            bray_bound_tree::BoundIterationSource::new(
-                source,
-                bray_bound_tree::IterationSourceMode::Shared,
-            ),
+            bray_bound_tree::BoundIterationSource::new(source, bray_bound_tree::IterationSourceMode::Shared),
             iteration_pattern,
             for_body,
             Some(for_else),
@@ -1816,19 +1692,14 @@ mod tests {
         }));
     }
 
-    fn graph(
-        tree: &BoundTree,
-        key: &BoundUnitKey,
-        root: bray_bound_tree::BoundCallableBodyId,
-    ) -> ControlFlowGraph {
+    fn graph(tree: &BoundTree, key: &BoundUnitKey, root: bray_bound_tree::BoundCallableBodyId) -> ControlFlowGraph {
         let unit = callable_unit(key, tree.clone(), root);
         let entry = callable_entry(key);
         let context = TestCheckerContext::new(false);
 
         let request = CheckerUnitView::new(&unit, &entry, &context);
 
-        let ControlFlowGraphBuildOutcome::Complete(graph) = build_control_flow_graph(request)
-        else {
+        let ControlFlowGraphBuildOutcome::Complete(graph) = build_control_flow_graph(request) else {
             panic!("valid graph construction must complete");
         };
 
@@ -1862,12 +1733,7 @@ mod tests {
                     continue;
                 };
 
-                if let AnalysisOperationKind::ScopeExit {
-                    scope: block,
-                    phase,
-                    ..
-                } = operation.kind()
-                {
+                if let AnalysisOperationKind::ScopeExit { scope: block, phase, .. } = operation.kind() {
                     phases.push((block, phase));
                 }
             }
@@ -1899,10 +1765,7 @@ mod tests {
         let result = match hook {
             ImplementationHook::FutureStart => BoundCallResult::Immediate(error_type()),
             ImplementationHook::TaskJoin | ImplementationHook::TaskCancel => {
-                BoundCallResult::LazyFuture(BoundFutureConstruction::new(
-                    error_type(),
-                    error_type(),
-                ))
+                BoundCallResult::LazyFuture(BoundFutureConstruction::new(error_type(), error_type()))
             }
             _ => panic!("test helper accepts only compiler-known task operations"),
         };
@@ -1938,27 +1801,20 @@ mod tests {
     }
 
     fn representation_type(role: RepresentationRole) -> TypeId {
-        let Some(definition) =
-            available_compiler_known_symbols().representation_symbol::<UnionSymbolId>(role)
-        else {
+        let Some(definition) = available_compiler_known_symbols().representation_symbol::<UnionSymbolId>(role) else {
             panic!("{role:?} must be available to checker tests");
         };
 
         let definition = NamedTypeSymbolId::from(definition);
         let substitution = empty_substitution(definition.into_any());
 
-        match semantic_values().intern_type(TypeData::Named {
-            definition,
-            substitution,
-        }) {
+        match semantic_values().intern_type(TypeData::Named { definition, substitution }) {
             Ok(ty) => ty,
             Err(error) => panic!("test representation type must be interned: {error:?}"),
         }
     }
 
-    fn empty_substitution(
-        symbol: bray_symbols::AnySymbolId,
-    ) -> bray_symbols::GenericSubstitutionId {
+    fn empty_substitution(symbol: bray_symbols::AnySymbolId) -> bray_symbols::GenericSubstitutionId {
         let Some(owner) = GenericOwnerId::try_new(symbol) else {
             panic!("test symbol must support a generic substitution");
         };
@@ -1980,11 +1836,7 @@ mod tests {
         }
     }
 
-    fn push_name_expression(
-        builder: &mut BoundTreeBuilder,
-        origin: BoundNodeOrigin,
-        ty: TypeId,
-    ) -> BoundExpressionId {
+    fn push_name_expression(builder: &mut BoundTreeBuilder, origin: BoundNodeOrigin, ty: TypeId) -> BoundExpressionId {
         let target = available_compiler_known_symbols()
             .representation_symbol::<UnionSymbolId>(RepresentationRole::RunResult)
             .map(Into::into)
@@ -2002,14 +1854,8 @@ mod tests {
         )
     }
 
-    fn push_error_expression(
-        builder: &mut BoundTreeBuilder,
-        origin: BoundNodeOrigin,
-    ) -> BoundExpressionId {
-        push_expression(
-            builder,
-            BoundExpression::Error(BoundErrorExpression::new(origin, error_type())),
-        )
+    fn push_error_expression(builder: &mut BoundTreeBuilder, origin: BoundNodeOrigin) -> BoundExpressionId {
+        push_expression(builder, BoundExpression::Error(BoundErrorExpression::new(origin, error_type())))
     }
 
     fn push_pattern(
@@ -2017,14 +1863,7 @@ mod tests {
         origin: BoundNodeOrigin,
         mode: BoundPatternMode,
     ) -> bray_bound_tree::BoundPatternId {
-        let pattern = BoundPattern::new(
-            origin,
-            error_type(),
-            mode,
-            BoundPatternKind::Discard,
-            [],
-            [],
-        );
+        let pattern = BoundPattern::new(origin, error_type(), mode, BoundPatternKind::Discard, [], []);
 
         match builder.push_pattern(pattern) {
             Ok(pattern) => pattern,
@@ -2052,10 +1891,7 @@ mod tests {
         push_callable(builder, origin, block)
     }
 
-    fn block_containing(
-        graph: &ControlFlowGraph,
-        node: AnyBoundNodeId,
-    ) -> &crate::analysis::model::AnalysisBlock {
+    fn block_containing(graph: &ControlFlowGraph, node: AnyBoundNodeId) -> &crate::analysis::model::AnalysisBlock {
         let Some(block) = graph.blocks().iter().find(|block| {
             block.operations().iter().any(|operation| {
                 graph

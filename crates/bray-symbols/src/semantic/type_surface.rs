@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use crate::{
-    AnySymbolId, GenericDeclarationTemplate, InherentImplementationSymbolId, MemberEntry,
-    MemberLookupIndex, MemberLookupResult, NamedTypeSymbolId, TargetDependency,
+    AnySymbolId, GenericDeclarationTemplate, InherentImplementationSymbolId, MemberEntry, MemberLookupIndex,
+    MemberLookupResult, NamedTypeSymbolId, TargetDependency,
 };
 
 /// Cleanup declared by a named type, before inspecting its represented parts.
@@ -51,11 +51,7 @@ pub struct TypeAssociatedMember {
 }
 
 impl TypeAssociatedMember {
-    const fn new(
-        id: AnySymbolId,
-        entry: Option<MemberEntry<AnySymbolId>>,
-        origin: TypeAssociatedMemberOrigin,
-    ) -> Self {
+    const fn new(id: AnySymbolId, entry: Option<MemberEntry<AnySymbolId>>, origin: TypeAssociatedMemberOrigin) -> Self {
         Self { id, entry, origin }
     }
 
@@ -101,9 +97,7 @@ macro_rules! type_associated_member_accessors {
         }
 
         /// Iterates callable members in canonical declaration order.
-        pub fn callable_members(
-            &self,
-        ) -> impl Iterator<Item = crate::TypeCallableMemberSymbolId> + '_ {
+        pub fn callable_members(&self) -> impl Iterator<Item = crate::TypeCallableMemberSymbolId> + '_ {
             self.members.iter().filter_map(|member| match member.id {
                 AnySymbolId::TypeCallableMember(id) => Some(id),
                 _ => None,
@@ -143,9 +137,7 @@ macro_rules! type_associated_member_accessors {
         }
 
         /// Iterates callable overload families in canonical declaration order.
-        pub fn callable_overloads(
-            &self,
-        ) -> impl Iterator<Item = crate::CallableOverloadSymbolId> + '_ {
+        pub fn callable_overloads(&self) -> impl Iterator<Item = crate::CallableOverloadSymbolId> + '_ {
             self.members.iter().filter_map(|member| match member.id {
                 AnySymbolId::CallableOverload(id) => Some(id),
                 _ => None,
@@ -163,11 +155,7 @@ pub struct TypeAssociatedLifecycleMember {
 }
 
 impl TypeAssociatedLifecycleMember {
-    const fn new(
-        id: AnySymbolId,
-        slot: TypeAssociatedLifecycleSlot,
-        origin: TypeAssociatedMemberOrigin,
-    ) -> Self {
+    const fn new(id: AnySymbolId, slot: TypeAssociatedLifecycleSlot, origin: TypeAssociatedMemberOrigin) -> Self {
         Self { id, slot, origin }
     }
 
@@ -288,26 +276,19 @@ impl TypeAssociatedSurface {
         let mut implementation_ids = BTreeSet::new();
 
         if let Some(duplicate) = implementations.iter().find_map(|implementation| {
-            (!implementation_ids.insert(implementation.implementation))
-                .then_some(implementation.implementation)
+            (!implementation_ids.insert(implementation.implementation)).then_some(implementation.implementation)
         }) {
-            return Err(TypeAssociatedSurfaceBuildError::DuplicateImplementation(
-                duplicate,
-            ));
+            return Err(TypeAssociatedSurfaceBuildError::DuplicateImplementation(duplicate));
         }
 
         let mut members = direct_members
             .into_iter()
-            .map(|(id, entry)| {
-                TypeAssociatedMember::new(id, entry, TypeAssociatedMemberOrigin::Direct)
-            })
+            .map(|(id, entry)| TypeAssociatedMember::new(id, entry, TypeAssociatedMemberOrigin::Direct))
             .collect::<Vec<_>>();
 
         let mut lifecycle_members = direct_lifecycle_members
             .into_iter()
-            .map(|(id, slot)| {
-                TypeAssociatedLifecycleMember::new(id, slot, TypeAssociatedMemberOrigin::Direct)
-            })
+            .map(|(id, slot)| TypeAssociatedLifecycleMember::new(id, slot, TypeAssociatedMemberOrigin::Direct))
             .collect::<Vec<_>>();
 
         for implementation in &implementations {
@@ -319,25 +300,17 @@ impl TypeAssociatedSurface {
 
         let mut member_ids = BTreeSet::new();
 
-        if let Some(duplicate) = members
-            .iter()
-            .map(TypeAssociatedMember::id)
-            .find(|id| !member_ids.insert(*id))
-        {
+        if let Some(duplicate) = members.iter().map(TypeAssociatedMember::id).find(|id| !member_ids.insert(*id)) {
             return Err(TypeAssociatedSurfaceBuildError::DuplicateMember(duplicate));
         }
 
         // The ordinary-name index owns present immutable entries independently of enumeration.
-        let lookup = MemberLookupIndex::new(
-            members
-                .iter()
-                .filter_map(|member| member.entry.as_ref().cloned()),
-        )
-        .map_err(|error| match error {
-            crate::MemberCollectionBuildError::DuplicateMember(member) => {
-                TypeAssociatedSurfaceBuildError::DuplicateMember(member)
-            }
-        })?;
+        let lookup = MemberLookupIndex::new(members.iter().filter_map(|member| member.entry.as_ref().cloned()))
+            .map_err(|error| match error {
+                crate::MemberCollectionBuildError::DuplicateMember(member) => {
+                    TypeAssociatedSurfaceBuildError::DuplicateMember(member)
+                }
+            })?;
 
         Ok(Self {
             subject,
@@ -399,10 +372,9 @@ impl TypeAssociatedSurface {
 #[cfg(test)]
 mod tests {
     use crate::{
-        AnySymbolId, GenericDeclarationTemplate, GenericOwnerId, InherentImplementationSymbolId,
-        MemberEntry, MemberLookupResult, MemberValidity, MemberVisibility, NamedTypeSymbolId,
-        StructSymbolId, SymbolId, SymbolName, TypeAssociatedImplementation,
-        TypeAssociatedLifecycleSlot, TypeAssociatedMemberOrigin, TypeAssociatedSurface,
+        AnySymbolId, GenericDeclarationTemplate, GenericOwnerId, InherentImplementationSymbolId, MemberEntry,
+        MemberLookupResult, MemberValidity, MemberVisibility, NamedTypeSymbolId, StructSymbolId, SymbolId, SymbolName,
+        TypeAssociatedImplementation, TypeAssociatedLifecycleSlot, TypeAssociatedMemberOrigin, TypeAssociatedSurface,
         TypeCallableMemberSymbolId,
     };
 
@@ -413,14 +385,13 @@ mod tests {
         let direct = TypeCallableMemberSymbolId::from_symbol_id(SymbolId::new(3));
         let inherent = TypeCallableMemberSymbolId::from_symbol_id(SymbolId::new(4));
 
-        let subject_owner = GenericOwnerId::try_new(subject.into_any())
-            .unwrap_or_else(|| panic!("named type must be a generic owner"));
+        let subject_owner =
+            GenericOwnerId::try_new(subject.into_any()).unwrap_or_else(|| panic!("named type must be a generic owner"));
 
         let implementation_owner = GenericOwnerId::try_new(implementation.into())
             .unwrap_or_else(|| panic!("inherent implementation must be a generic owner"));
 
-        let lifecycle_id =
-            AnySymbolId::from(crate::FinalizerSymbolId::from_symbol_id(SymbolId::new(5)));
+        let lifecycle_id = AnySymbolId::from(crate::FinalizerSymbolId::from_symbol_id(SymbolId::new(5)));
 
         let surface = TypeAssociatedSurface::try_new(
             subject,
@@ -442,10 +413,7 @@ mod tests {
             MemberLookupResult::Ambiguous(Box::new([direct.into(), inherent.into()]))
         );
 
-        assert_eq!(
-            surface.callable_members().collect::<Vec<_>>(),
-            [direct, inherent]
-        );
+        assert_eq!(surface.callable_members().collect::<Vec<_>>(), [direct, inherent]);
 
         assert_eq!(
             surface.member(direct.into()).map(|member| member.origin()),
@@ -453,12 +421,8 @@ mod tests {
         );
 
         assert_eq!(
-            surface
-                .member(inherent.into())
-                .map(|member| member.origin()),
-            Some(TypeAssociatedMemberOrigin::InherentImplementation(
-                implementation
-            ))
+            surface.member(inherent.into()).map(|member| member.origin()),
+            Some(TypeAssociatedMemberOrigin::InherentImplementation(implementation))
         );
 
         let [lifecycle] = surface.lifecycle_members() else {
@@ -475,17 +439,11 @@ mod tests {
     }
 
     fn member(id: AnySymbolId, name: &str) -> (AnySymbolId, Option<MemberEntry<AnySymbolId>>) {
-        let name = SymbolName::try_new(name)
-            .unwrap_or_else(|| panic!("test member name must be valid: {name}"));
+        let name = SymbolName::try_new(name).unwrap_or_else(|| panic!("test member name must be valid: {name}"));
 
         (
             id,
-            Some(MemberEntry::new(
-                id,
-                name,
-                MemberVisibility::Public,
-                MemberValidity::Valid,
-            )),
+            Some(MemberEntry::new(id, name, MemberVisibility::Public, MemberValidity::Valid)),
         )
     }
 }

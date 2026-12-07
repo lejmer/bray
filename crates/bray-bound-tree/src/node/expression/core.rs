@@ -3,10 +3,9 @@ use bray_symbols::TypeId;
 use crate::{BoundBlockId, BoundExpressionId, BoundNodeOrigin, BoundPatternId};
 
 use super::{
-    BoundAnonymousCallableExpression, BoundAssignmentExpression, BoundAwaitExpression,
-    BoundBinaryExpression, BoundCallExpression, BoundControlTransferExpression,
-    BoundConversionExpression, BoundErrorCallExpression, BoundErrorConversionExpression,
-    BoundForExpression, BoundGeneratorExpression, BoundLeadingDotVariantExpression,
+    BoundAnonymousCallableExpression, BoundAssignmentExpression, BoundAwaitExpression, BoundBinaryExpression,
+    BoundCallExpression, BoundControlTransferExpression, BoundConversionExpression, BoundErrorCallExpression,
+    BoundErrorConversionExpression, BoundForExpression, BoundGeneratorExpression, BoundLeadingDotVariantExpression,
     BoundLiteralExpression, BoundMatchExpression, BoundMemberAccessExpression, BoundNameExpression,
     BoundPatternReferenceExpression, BoundStructConstructionExpression, BoundStructuredExpression,
     BoundStructuredExpressionKind, BoundTraitQualifiedMemberExpression, BoundUnaryExpression,
@@ -75,9 +74,7 @@ impl BoundExpression {
     pub fn pattern_subject_site(&self, owner: BoundExpressionId) -> crate::BoundExecutionSite {
         match self {
             Self::For(_) | Self::Generator(_) => crate::BoundExecutionSite::Next(owner),
-            Self::Structured(operation)
-                if operation.kind() == BoundStructuredExpressionKind::With =>
-            {
+            Self::Structured(operation) if operation.kind() == BoundStructuredExpressionKind::With => {
                 crate::BoundExecutionSite::ScopedEnter(owner)
             }
             _ => owner.into(),
@@ -86,10 +83,8 @@ impl BoundExpression {
 
     /// Whether evaluation constructs its result across internal control-flow paths.
     pub fn has_result_region(&self) -> bool {
-        matches!(
-            self,
-            Self::Block(_) | Self::Match(_) | Self::For(_) | Self::Generator(_)
-        ) || matches!(self, Self::Structured(operation) if matches!(operation.kind(),
+        matches!(self, Self::Block(_) | Self::Match(_) | Self::For(_) | Self::Generator(_))
+            || matches!(self, Self::Structured(operation) if matches!(operation.kind(),
                 BoundStructuredExpressionKind::Conditional | BoundStructuredExpressionKind::While
                 | BoundStructuredExpressionKind::Loop | BoundStructuredExpressionKind::With
                 | BoundStructuredExpressionKind::Catch | BoundStructuredExpressionKind::BooleanAllFold
@@ -315,8 +310,7 @@ impl BoundExpression {
             Self::Structured(expression)
                 if matches!(
                     expression.kind(),
-                    BoundStructuredExpressionKind::BooleanAllFold
-                        | BoundStructuredExpressionKind::BooleanAnyFold
+                    BoundStructuredExpressionKind::BooleanAllFold | BoundStructuredExpressionKind::BooleanAnyFold
                 ) =>
             {
                 let [source] = expression.operands() else {
@@ -341,18 +335,8 @@ pub struct BoundBlockExpression {
 
 impl BoundBlockExpression {
     /// Creates a checked block expression.
-    pub const fn new(
-        origin: BoundNodeOrigin,
-        block: BoundBlockId,
-        ty: Option<TypeId>,
-        is_recovered: bool,
-    ) -> Self {
-        Self {
-            origin,
-            block,
-            ty,
-            is_recovered,
-        }
+    pub const fn new(origin: BoundNodeOrigin, block: BoundBlockId, ty: Option<TypeId>, is_recovered: bool) -> Self {
+        Self { origin, block, ty, is_recovered }
     }
 
     /// Returns the source or synthesized origin of this expression.
@@ -410,10 +394,7 @@ mod tests {
         let source = source_anchor();
         let ty = error_type();
 
-        let expression = BoundExpression::Error(BoundErrorExpression::new(
-            BoundNodeOrigin::source(source),
-            ty,
-        ));
+        let expression = BoundExpression::Error(BoundErrorExpression::new(BoundNodeOrigin::source(source), ty));
 
         assert_eq!(expression.origin().source_anchor(), source);
         assert_eq!(expression.ty(), Some(ty));

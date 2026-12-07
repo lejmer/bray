@@ -80,14 +80,9 @@ impl ProjectFixture {
         )
         .unwrap_or_else(|error| panic!("test package manifest should write: {error}"));
 
-        std::fs::write(&source, source_text)
-            .unwrap_or_else(|error| panic!("test source should write: {error}"));
+        std::fs::write(&source, source_text).unwrap_or_else(|error| panic!("test source should write: {error}"));
 
-        Self {
-            root,
-            source,
-            source_text,
-        }
+        Self { root, source, source_text }
     }
 
     pub(crate) fn path(&self) -> &Path {

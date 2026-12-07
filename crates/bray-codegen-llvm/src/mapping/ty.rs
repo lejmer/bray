@@ -2,9 +2,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
 use bray_codegen::{
-    CodegenAbiScalar, CodegenAggregateCoercion, CodegenCallableSignature, CodegenFailure,
-    CodegenInstanceKey, CodegenMappings, CodegenParameterMapping, CodegenResultMapping,
-    CodegenTarget, CodegenTypeBehavior, CodegenTypeKind, CodegenTypeMapping, TargetScalarKind,
+    CodegenAbiScalar, CodegenAggregateCoercion, CodegenCallableSignature, CodegenFailure, CodegenInstanceKey,
+    CodegenMappings, CodegenParameterMapping, CodegenResultMapping, CodegenTarget, CodegenTypeBehavior,
+    CodegenTypeKind, CodegenTypeMapping, TargetScalarKind,
 };
 use bray_symbols::TypeId;
 use inkwell::context::Context;
@@ -85,10 +85,7 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
         self.representation(ty).map(|mapped| mapped.storage)
     }
 
-    pub(crate) fn value_type(
-        &mut self,
-        ty: TypeId,
-    ) -> Result<BasicTypeEnum<'context>, CodegenFailure> {
+    pub(crate) fn value_type(&mut self, ty: TypeId) -> Result<BasicTypeEnum<'context>, CodegenFailure> {
         let mapped = self.representation(ty)?;
 
         if mapped.address {
@@ -174,18 +171,13 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
         let address = ordinary
             && matches!(
                 mapping.kind(),
-                CodegenTypeKind::Aggregate(_)
-                    | CodegenTypeKind::Array { .. }
-                    | CodegenTypeKind::Union { .. }
+                CodegenTypeKind::Aggregate(_) | CodegenTypeKind::Array { .. } | CodegenTypeKind::Union { .. }
             )
-            && mapping.layout().is_some_and(|layout| {
-                layout.size() > u64::from(self.target_data.get_pointer_byte_size(None)) * 2
-            });
+            && mapping
+                .layout()
+                .is_some_and(|layout| layout.size() > u64::from(self.target_data.get_pointer_byte_size(None)) * 2);
 
-        let mapped = Representation {
-            storage: mapped,
-            address,
-        };
+        let mapped = Representation { storage: mapped, address };
 
         self.mapped.insert(ty, mapped);
 
@@ -203,11 +195,7 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
         }
 
         for parameter in signature.parameters() {
-            if let CodegenParameterMapping::Direct {
-                coercion: Some(coercion),
-                ..
-            } = parameter
-            {
+            if let CodegenParameterMapping::Direct { coercion: Some(coercion), .. } = parameter {
                 for piece in coercion.pieces() {
                     parameters.push(self.abi_scalar_type(piece.scalar)?.into());
                 }
@@ -229,10 +217,9 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
         }
 
         match signature.result() {
-            CodegenResultMapping::Void | CodegenResultMapping::Indirect { .. } => Ok(self
-                .context
-                .void_type()
-                .fn_type(&parameters, signature.is_variadic())),
+            CodegenResultMapping::Void | CodegenResultMapping::Indirect { .. } => {
+                Ok(self.context.void_type().fn_type(&parameters, signature.is_variadic()))
+            }
             CodegenResultMapping::Direct { ty, coercion, .. } => {
                 let result = match coercion {
                     Some(coercion) => self.coercion_result_type(coercion)?,
@@ -244,16 +231,11 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
         }
     }
 
-    pub(crate) fn abi_scalar_type(
-        &self,
-        scalar: CodegenAbiScalar,
-    ) -> Result<BasicTypeEnum<'context>, CodegenFailure> {
+    pub(crate) fn abi_scalar_type(&self, scalar: CodegenAbiScalar) -> Result<BasicTypeEnum<'context>, CodegenFailure> {
         Ok(match scalar {
             CodegenAbiScalar::Integer(width) => self
                 .context
-                .custom_width_int_type(
-                    NonZeroU32::new(u32::from(width.get())).expect("ABI integer width is nonzero"),
-                )
+                .custom_width_int_type(NonZeroU32::new(u32::from(width.get())).expect("ABI integer width is nonzero"))
                 .map_err(CodegenFailure::unsupported_target_report)?
                 .into(),
             CodegenAbiScalar::Float32 => self.context.f32_type().into(),
@@ -279,10 +261,7 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
         })
     }
 
-    fn map_kind(
-        &mut self,
-        mapping: &CodegenTypeMapping,
-    ) -> Result<BasicTypeEnum<'context>, CodegenFailure> {
+    fn map_kind(&mut self, mapping: &CodegenTypeMapping) -> Result<BasicTypeEnum<'context>, CodegenFailure> {
         if mapping.behavior() == Some(bray_codegen::CodegenTypeBehavior::PanicReport) {
             return Ok(crate::native::panic_report_type(self.context).into());
         }
@@ -295,9 +274,7 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
             }
             CodegenTypeKind::Float(width) => self.map_scalar(TargetScalarKind::Float(*width)),
             CodegenTypeKind::Pointer { address_space, .. } => self.map_pointer(*address_space),
-            CodegenTypeKind::Callable(_) => {
-                self.map_pointer(bray_codegen::TargetAddressSpaceKind::Function)
-            }
+            CodegenTypeKind::Callable(_) => self.map_pointer(bray_codegen::TargetAddressSpaceKind::Function),
             CodegenTypeKind::Opaque => Ok(self.context.struct_type(&[], false).into()),
             CodegenTypeKind::Aggregate(fields) => self.map_aggregate(mapping, fields),
             CodegenTypeKind::Array { element, length } => {
@@ -314,10 +291,7 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
     fn map_unsized_slice(&self) -> Result<BasicTypeEnum<'context>, CodegenFailure> {
         let pointer = self.map_pointer(bray_codegen::TargetAddressSpaceKind::Default)?;
 
-        let length = self
-            .context
-            .ptr_sized_int_type(self.target_data, None)
-            .into();
+        let length = self.context.ptr_sized_int_type(self.target_data, None).into();
 
         Ok(self.context.struct_type(&[pointer, length], false).into())
     }
@@ -328,10 +302,7 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
         Ok(self.context.struct_type(&[pointer, pointer], false).into())
     }
 
-    fn map_scalar(
-        &self,
-        kind: TargetScalarKind,
-    ) -> Result<BasicTypeEnum<'context>, CodegenFailure> {
+    fn map_scalar(&self, kind: TargetScalarKind) -> Result<BasicTypeEnum<'context>, CodegenFailure> {
         match kind {
             TargetScalarKind::Boolean => Ok(self.context.bool_type().into()),
             TargetScalarKind::Integer(width) => {
@@ -388,11 +359,7 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
                 panic!("LLVM type realization violated an established compiler contract");
             }
 
-            push_padding(
-                self.context,
-                &mut elements,
-                field.offset_bytes() - current_offset,
-            )?;
+            push_padding(self.context, &mut elements, field.offset_bytes() - current_offset)?;
 
             let field_type = self.map(field.ty())?;
 
@@ -439,10 +406,7 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
         Ok(structure.into())
     }
 
-    fn map_union(
-        &mut self,
-        mapping: &CodegenTypeMapping,
-    ) -> Result<BasicTypeEnum<'context>, CodegenFailure> {
+    fn map_union(&mut self, mapping: &CodegenTypeMapping) -> Result<BasicTypeEnum<'context>, CodegenFailure> {
         let layout = mapping
             .layout()
             .expect("LLVM type realization requires an established mapping or value");
@@ -510,11 +474,7 @@ fn push_alignment_carrier<'context>(
     Ok(())
 }
 
-fn layout_matches(
-    target_data: &TargetData,
-    ty: BasicTypeEnum<'_>,
-    layout: bray_target::TargetValueLayout,
-) -> bool {
+fn layout_matches(target_data: &TargetData, ty: BasicTypeEnum<'_>, layout: bray_target::TargetValueLayout) -> bool {
     target_data.get_store_size(&ty) == layout.size()
         && u64::from(target_data.get_abi_alignment(&ty)) == layout.alignment().get()
 }
@@ -525,8 +485,8 @@ mod tests {
 
     use bray_codegen::test_support::codegen_request;
     use bray_codegen::{
-        CodegenFieldLayout, CodegenMappings, CodegenResultMapping, CodegenTypeKind,
-        CodegenTypeMapping, TargetAddressSpaceKind,
+        CodegenFieldLayout, CodegenMappings, CodegenResultMapping, CodegenTypeKind, CodegenTypeMapping,
+        TargetAddressSpaceKind,
     };
     use bray_symbols::testing::intern_type;
     use bray_symbols::{SemanticValueStore, TypeData};
@@ -557,23 +517,18 @@ mod tests {
         let representations: Vec<_> = types
             .mappings
             .iter()
-            .map(|mapping| {
-                llvm.map(mapping.ty())
-                    .map(|ty| ty.print_to_string().to_string())
-            })
+            .map(|mapping| llvm.map(mapping.ty()).map(|ty| ty.print_to_string().to_string()))
             .collect();
 
         assert!(representations.iter().all(Result::is_ok));
 
         assert_eq!(
-            llvm.map(types.unsized_slice)
-                .map(|ty| ty.print_to_string().to_string()),
+            llvm.map(types.unsized_slice).map(|ty| ty.print_to_string().to_string()),
             Ok("{ ptr, i64 }".to_owned())
         );
 
         assert_eq!(
-            llvm.map(types.unsized_trait_view)
-                .map(|ty| ty.print_to_string().to_string()),
+            llvm.map(types.unsized_trait_view).map(|ty| ty.print_to_string().to_string()),
             Ok("{ ptr, ptr }".to_owned())
         );
     }
@@ -601,25 +556,13 @@ mod tests {
             .map(types.union)
             .unwrap_or_else(|error| panic!("union type must map: {error:?}"));
 
-        assert!(
-            aggregate
-                .print_to_string()
-                .to_string()
-                .starts_with("%bray.type.0 = type")
-        );
+        assert!(aggregate.print_to_string().to_string().starts_with("%bray.type.0 = type"));
 
-        assert!(
-            union
-                .print_to_string()
-                .to_string()
-                .starts_with("%bray.union.1 = type")
-        );
+        assert!(union.print_to_string().to_string().starts_with("%bray.union.1 = type"));
     }
 
     #[test]
-    #[should_panic(
-        expected = "LLVM aggregate field offsets disagree with their established mapping"
-    )]
+    #[should_panic(expected = "LLVM aggregate field offsets disagree with their established mapping")]
     fn aggregate_mapping_exposes_inconsistent_established_field_offsets() {
         let fixture = codegen_request();
         let request = fixture.request();
@@ -637,12 +580,7 @@ mod tests {
             ]),
         );
 
-        let all_types = mappings
-            .types()
-            .iter()
-            .cloned()
-            .chain(types.mappings)
-            .chain([invalid]);
+        let all_types = mappings.types().iter().cloned().chain(types.mappings).chain([invalid]);
 
         let mappings = CodegenMappings::new(
             request.unit(),
@@ -676,8 +614,8 @@ mod tests {
         let fixture = codegen_request();
         let request = fixture.request();
 
-        let machine = LlvmTargetMachine::create(request.target())
-            .expect("fixture `LlvmTargetMachine::create` call must succeed");
+        let machine =
+            LlvmTargetMachine::create(request.target()).expect("fixture `LlvmTargetMachine::create` call must succeed");
 
         let target_data = machine.target_data();
         let context = Context::create();
@@ -700,8 +638,7 @@ mod tests {
 
             let mappings = combined_mappings(request, &types);
 
-            let mut llvm =
-                LlvmTypeMappings::new(&context, &mappings, request.target(), &target_data);
+            let mut llvm = LlvmTypeMappings::new(&context, &mappings, request.target(), &target_data);
 
             let mapped = llvm
                 .map(types.aggregate)
@@ -709,10 +646,7 @@ mod tests {
 
             assert_eq!(target_data.get_store_size(&mapped), alignment.get());
 
-            assert_eq!(
-                u64::from(target_data.get_abi_alignment(&mapped)),
-                alignment.get()
-            );
+            assert_eq!(u64::from(target_data.get_abi_alignment(&mapped)), alignment.get());
         }
     }
 
@@ -750,16 +684,8 @@ mod tests {
         let integer_width = NonZeroU16::new(32).unwrap_or(NonZeroU16::MIN);
 
         let mappings = vec![
-            CodegenTypeMapping::new(
-                byte,
-                layout(1, one),
-                CodegenTypeKind::UnsignedInteger(byte_width),
-            ),
-            CodegenTypeMapping::new(
-                scalar,
-                layout(4, four),
-                CodegenTypeKind::SignedInteger(integer_width),
-            ),
+            CodegenTypeMapping::new(byte, layout(1, one), CodegenTypeKind::UnsignedInteger(byte_width)),
+            CodegenTypeMapping::new(scalar, layout(4, four), CodegenTypeKind::SignedInteger(integer_width)),
             CodegenTypeMapping::new(
                 pointer,
                 layout(8, eight),
@@ -768,14 +694,7 @@ mod tests {
                     address_space: TargetAddressSpaceKind::Default,
                 },
             ),
-            CodegenTypeMapping::new(
-                array,
-                layout(8, four),
-                CodegenTypeKind::Array {
-                    element: scalar,
-                    length: 2,
-                },
-            ),
+            CodegenTypeMapping::new(array, layout(8, four), CodegenTypeKind::Array { element: scalar, length: 2 }),
             CodegenTypeMapping::new(
                 aggregate,
                 layout(8, four),
@@ -795,16 +714,9 @@ mod tests {
                 ),
             ),
             CodegenTypeMapping::new(union, layout(8, eight), CodegenTypeKind::union(scalar, [])),
-            CodegenTypeMapping::new_unsized(
-                unsized_slice,
-                CodegenTypeKind::UnsizedSlice { element: byte },
-            ),
+            CodegenTypeMapping::new_unsized(unsized_slice, CodegenTypeKind::UnsizedSlice { element: byte }),
             CodegenTypeMapping::new_unsized(unsized_trait_view, CodegenTypeKind::UnsizedTraitView),
-            CodegenTypeMapping::new(
-                intern_type(&store, TypeData::tuple([])),
-                layout(0, one),
-                CodegenTypeKind::Unit,
-            ),
+            CodegenTypeMapping::new(intern_type(&store, TypeData::tuple([])), layout(0, one), CodegenTypeKind::Unit),
         ];
 
         MappedTypeFixture {
@@ -830,8 +742,7 @@ mod tests {
             let request = fixture.request();
             let mut types = mapped_type_fixture();
 
-            let store =
-                SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
+            let store = SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
 
             let mut exact = Vec::new();
 
@@ -853,11 +764,7 @@ mod tests {
                         CodegenTypeKind::UnsignedInteger(bits)
                     };
 
-                    types.mappings.push(CodegenTypeMapping::new(
-                        ty,
-                        layout(bytes, alignment),
-                        kind,
-                    ));
+                    types.mappings.push(CodegenTypeMapping::new(ty, layout(bytes, alignment), kind));
 
                     exact.push((ty, width, bytes));
                 }
@@ -871,34 +778,22 @@ mod tests {
             let target_data = machine.target_data();
             let context = Context::create();
 
-            let mut llvm =
-                LlvmTypeMappings::new(&context, &mappings, request.target(), &target_data);
+            let mut llvm = LlvmTypeMappings::new(&context, &mappings, request.target(), &target_data);
 
             for (ty, width, bytes) in exact {
                 let mapped = llvm.map(ty).expect("fixture `map` call must succeed");
 
-                assert_eq!(
-                    mapped.into_int_type().get_bit_width(),
-                    u32::from(width),
-                    "{native:?}"
-                );
+                assert_eq!(mapped.into_int_type().get_bit_width(), u32::from(width), "{native:?}");
 
                 assert_eq!(target_data.get_store_size(&mapped), bytes, "{native:?}");
             }
         }
     }
 
-    fn combined_mappings(
-        request: bray_codegen::CodegenRequest<'_>,
-        types: &MappedTypeFixture,
-    ) -> CodegenMappings {
+    fn combined_mappings(request: bray_codegen::CodegenRequest<'_>, types: &MappedTypeFixture) -> CodegenMappings {
         let mappings = request.mappings();
 
-        let all_types = mappings
-            .types()
-            .iter()
-            .cloned()
-            .chain(types.mappings.iter().cloned());
+        let all_types = mappings.types().iter().cloned().chain(types.mappings.iter().cloned());
 
         CodegenMappings::new(
             request.unit(),

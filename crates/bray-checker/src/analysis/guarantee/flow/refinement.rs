@@ -3,8 +3,8 @@ use super::super::state::ExecutionState;
 use super::model::ExecutionFlowDomain;
 use crate::{CheckerRequestContext, ExecutionCondition};
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, Refinement, RefinementKind, SelectedPropagation,
-    SelectedPropagationBoundary, SemanticSelection, StorageProjection,
+    BoundExpression, BoundExpressionId, Refinement, RefinementKind, SelectedPropagation, SelectedPropagationBoundary,
+    SemanticSelection, StorageProjection,
 };
 use std::sync::Arc;
 
@@ -17,14 +17,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let mut changed = false;
 
         for refinement in refinements {
-            let RefinementKind::Pattern {
-                subject,
-                predicate,
-                access,
-                value,
-                ..
-            } = refinement.kind()
-            else {
+            let RefinementKind::Pattern { subject, predicate, access, value, .. } = refinement.kind() else {
                 continue;
             };
 
@@ -34,19 +27,13 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 .expect("checked pattern retains its subject")
                 .reached_type();
 
-            let Some((operator, expected)) = crate::execution_guarantees::pattern_value(
-                self.request.semantic_values(),
-                ty,
-                predicate,
-            ) else {
+            let Some((operator, expected)) =
+                crate::execution_guarantees::pattern_value(self.request.semantic_values(), ty, predicate)
+            else {
                 continue;
             };
 
-            let condition = ExecutionCondition::pattern(
-                self.storage_value(state, subject, access),
-                operator,
-                expected,
-            );
+            let condition = ExecutionCondition::pattern(self.storage_value(state, subject, access), operator, expected);
 
             if !state.ordinary_proof().can_assume(&condition, value) {
                 return false;
@@ -67,12 +54,16 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     pub(in crate::analysis::guarantee) fn refine_witnesses(&self, state: &mut ExecutionState) {
         state.refine_witnesses();
 
-        if self.dependencies.condition_references().is_empty() { return; }
+        if self.dependencies.condition_references().is_empty() {
+            return;
+        }
 
         let (trusted, ordinary, proofs) = (&mut state.trusted_assumptions, &state.assumptions, &state.proofs);
 
         state.witnesses.update_values(|_, witness| {
-            if !witness.available { return; }
+            if !witness.available {
+                return;
+            }
 
             let mut derived = Vec::new();
             let proof = proofs.proof(trusted, ordinary);
@@ -82,8 +73,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     continue;
                 }
 
-                let normalized = condition.with_reference_origins(
-                    self.request.semantic_values(), self.dependencies, ordinary);
+                let normalized =
+                    condition.with_reference_origins(self.request.semantic_values(), self.dependencies, ordinary);
 
                 if normalized != *condition {
                     derived.push((normalized, guarantee.witness, guarantee.addresses.clone()));
@@ -138,19 +129,12 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             AnalysisRefinement::InvocationVariant(invocation, variant) => {
                 Some((self.invocation_value(state, invocation).matches_variant(variant), true))
             }
-            AnalysisRefinement::PatternOutcome {
-                subject,
-                pattern,
-                value,
-            } => {
+            AnalysisRefinement::PatternOutcome { subject, pattern, value } => {
                 let meaning = self.pattern_conditions.get(&pattern)?;
 
                 Some((meaning.condition(&self.value(state, subject)), value))
             }
-            AnalysisRefinement::PropagationOutcome {
-                expression,
-                outcome,
-            } => {
+            AnalysisRefinement::PropagationOutcome { expression, outcome } => {
                 let bray_bound_tree::SemanticSelection::Propagation(selection) = self
                     .semantics
                     .selections()
@@ -160,22 +144,14 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     unreachable!("propagation edge requires a propagation selection")
                 };
 
-                let Some(BoundExpression::Structured(operation)) =
-                    self.request.view().expression(expression)
-                else {
+                let Some(BoundExpression::Structured(operation)) = self.request.view().expression(expression) else {
                     unreachable!("propagation edge requires a structured expression")
                 };
 
-                let subject = *operation
-                    .operands()
-                    .first()
-                    .expect("propagation retains its operand");
+                let subject = *operation.operands().first().expect("propagation retains its operand");
 
                 match outcome.variant(selection) {
-                    Some((variant, matches)) => Some((
-                        self.value(state, subject).matches_variant(variant),
-                        matches,
-                    )),
+                    Some((variant, matches)) => Some((self.value(state, subject).matches_variant(variant), matches)),
                     None => {
                         let (_, absent) = crate::execution_guarantees::pattern_value(
                             self.request.semantic_values(),
@@ -202,14 +178,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             _ => None,
         }
     }
-    pub(super) fn propagate_result(
-        &self,
-        state: &mut ExecutionState,
-        expression: BoundExpressionId,
-    ) {
-        let Some(SemanticSelection::Propagation(selection)) =
-            self.semantics.selections().expression(expression)
-        else {
+    pub(super) fn propagate_result(&self, state: &mut ExecutionState, expression: BoundExpressionId) {
+        let Some(SemanticSelection::Propagation(selection)) = self.semantics.selections().expression(expression) else {
             unreachable!("propagation edge retains its checked selection");
         };
 
@@ -224,26 +194,14 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 .expect("nullable propagation has an absence value")
                 .1
             }
-            SelectedPropagation::Result {
-                error_conversion,
-                error: (variant, field),
-                ..
-            } => {
-                let Some(BoundExpression::Structured(operation)) =
-                    self.request.view().expression(expression)
-                else {
+            SelectedPropagation::Result { error_conversion, error: (variant, field), .. } => {
+                let Some(BoundExpression::Structured(operation)) = self.request.view().expression(expression) else {
                     unreachable!("propagation retains its structured expression");
                 };
 
-                let subject = *operation
-                    .operands()
-                    .first()
-                    .expect("propagation retains its operand");
+                let subject = *operation.operands().first().expect("propagation retains its operand");
 
-                let projection = StorageProjection::ActiveUnionPayloadField {
-                    variant: *variant,
-                    field: *field,
-                };
+                let projection = StorageProjection::ActiveUnionPayloadField { variant: *variant, field: *field };
 
                 let payload = match error_conversion.target() {
                     bray_bound_tree::ConversionTarget::Identity
@@ -255,10 +213,12 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     }
                     // A value-changing conversion owns a new result. Its selected tag is known,
                     // but the source payload's properties do not automatically hold afterward.
-                    _ => ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expression)).project(projection),
+                    _ => ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expression))
+                        .project(projection),
                 };
 
-                ExecutionCondition::constructed(ExecutionCondition::new(crate::ExecutionConditionKind::Tagged(
+                ExecutionCondition::constructed(
+                    ExecutionCondition::new(crate::ExecutionConditionKind::Tagged(
                         *variant,
                         Arc::new(ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expression))),
                     )),
@@ -267,10 +227,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             }
         };
 
-        match selection
-            .boundary()
-            .expect("ordinary propagation retains its result boundary")
-        {
+        match selection.boundary().expect("ordinary propagation retains its result boundary") {
             SelectedPropagationBoundary::Callable => self.publish_return(state, value),
             SelectedPropagationBoundary::YieldRegion(_) => {
                 let target = self

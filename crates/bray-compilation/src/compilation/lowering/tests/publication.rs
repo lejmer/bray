@@ -6,54 +6,34 @@ use bray_symbols::{ProductKind, TypeData};
 
 use super::support::lowered_mir;
 use crate::test_support::{
-    compilation, compilation_with_sources_and_worker_budget, package_identity,
-    source_callable_body_key, source_input,
+    compilation, compilation_with_sources_and_worker_budget, package_identity, source_callable_body_key, source_input,
 };
 use crate::{
-    CancellationToken, Compilation, CompilationOptions, CompilationProfileConfiguration,
-    CompilationProfileMode, CompilationRequest, FactQueryError, QueryPriority, SelectedTarget,
-    WorkerBudget,
+    CancellationToken, Compilation, CompilationOptions, CompilationProfileConfiguration, CompilationProfileMode,
+    CompilationRequest, FactQueryError, QueryPriority, SelectedTarget, WorkerBudget,
 };
 
-const LOWERING_SOURCE: &str = concat!(
-    "module app;\n",
-    "func main() -> i32\n",
-    "{\n",
-    "    return 1;\n",
-    "}\n",
-);
+const LOWERING_SOURCE: &str = concat!("module app;\n", "func main() -> i32\n", "{\n", "    return 1;\n", "}\n",);
 
-const UPDATED_LOWERING_SOURCE: &str = concat!(
-    "module app;\n",
-    "func main() -> i32\n",
-    "{\n",
-    "    return 2;\n",
-    "}\n",
-);
+const UPDATED_LOWERING_SOURCE: &str =
+    concat!("module app;\n", "func main() -> i32\n", "{\n", "    return 2;\n", "}\n",);
 
 #[test]
 fn lowering_results_are_computed_lazily_and_published_once() {
     let request = lowering_request(LOWERING_SOURCE, 0, CompilationOptions::default())
-        .with_profile(CompilationProfileConfiguration::new(
-            CompilationProfileMode::Summary,
-        ));
+        .with_profile(CompilationProfileConfiguration::new(CompilationProfileMode::Summary));
 
     let compilation = Compilation::load(request).expect("the profiled source must load");
     let key = source_callable_body_key(&compilation);
 
-    assert_eq!(
-        compilation.state.lowered_units.is_published(&key),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.lowered_units.is_published(&key), Ok(false));
 
     let demand = || {
         assert!(!compilation.syntax_tree_result().diagnostics().has_errors());
         compilation.symbol_graph().expect("symbols must be available");
         assert!(!compilation.check_diagnostics().has_errors());
 
-        compilation
-            .lowered_unit(key.clone())
-            .expect("MIR must be available")
+        compilation.lowered_unit(key.clone()).expect("MIR must be available")
     };
 
     let evaluations = || {
@@ -81,11 +61,10 @@ fn lowering_results_are_computed_lazily_and_published_once() {
 
 #[test]
 fn lowering_is_deterministic_across_worker_widths() {
-    let parallel_budget = WorkerBudget::new(4)
-        .unwrap_or_else(|error| panic!("parallel worker budget must build: {error:?}"));
+    let parallel_budget =
+        WorkerBudget::new(4).unwrap_or_else(|error| panic!("parallel worker budget must build: {error:?}"));
 
-    let serial =
-        compilation_with_sources_and_worker_budget(&[LOWERING_SOURCE], WorkerBudget::serial());
+    let serial = compilation_with_sources_and_worker_budget(&[LOWERING_SOURCE], WorkerBudget::serial());
 
     let parallel = compilation_with_sources_and_worker_budget(&[LOWERING_SOURCE], parallel_budget);
 
@@ -112,10 +91,7 @@ fn lowering_is_deterministic_across_worker_widths() {
     assert_eq!(serial_mir.kind(), parallel_mir.kind());
     assert_eq!(serial_mir.entry(), parallel_mir.entry());
 
-    assert_eq!(
-        serial_mir.frame_descriptor(),
-        parallel_mir.frame_descriptor()
-    );
+    assert_eq!(serial_mir.frame_descriptor(), parallel_mir.frame_descriptor());
 
     assert_eq!(serial_mir.storages(), parallel_mir.storages());
     assert_eq!(serial_mir.values(), parallel_mir.values());
@@ -134,32 +110,18 @@ fn lowering_is_deterministic_across_worker_widths() {
     assert_eq!(serial_block.parameters(), parallel_block.parameters());
     assert_eq!(serial_block.operations(), parallel_block.operations());
 
-    assert_eq!(
-        serial_block.terminator().source(),
-        parallel_block.terminator().source()
-    );
+    assert_eq!(serial_block.terminator().source(), parallel_block.terminator().source());
 
     let (
         MirTerminatorKind::Return {
-            value:
-                Some(MirOperand::Constant {
-                    value: serial_value,
-                    ty: serial_type,
-                }),
+            value: Some(MirOperand::Constant { value: serial_value, ty: serial_type }),
             ..
         },
         MirTerminatorKind::Return {
-            value:
-                Some(MirOperand::Constant {
-                    value: parallel_value,
-                    ty: parallel_type,
-                }),
+            value: Some(MirOperand::Constant { value: parallel_value, ty: parallel_type }),
             ..
         },
-    ) = (
-        serial_block.terminator().kind(),
-        parallel_block.terminator().kind(),
-    )
+    ) = (serial_block.terminator().kind(), parallel_block.terminator().kind())
     else {
         panic!("simple lowering source must return one constant");
     };
@@ -212,15 +174,11 @@ fn cancelled_mir_requests_publish_no_partial_unit() {
 
     cancellation.cancel();
 
-    let result =
-        compilation.lowered_unit_with_priority(key.clone(), &cancellation, QueryPriority::Normal);
+    let result = compilation.lowered_unit_with_priority(key.clone(), &cancellation, QueryPriority::Normal);
 
     assert_eq!(result, Err(FactQueryError::Cancelled));
 
-    assert_eq!(
-        compilation.state.lowered_units.is_published(&key),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.lowered_units.is_published(&key), Ok(false));
 
     assert!(compilation.lowered_unit(key).is_ok());
 }
@@ -234,8 +192,7 @@ fn updated_snapshots_reuse_only_target_and_source_compatible_mir() {
         .lowered_unit(key.clone())
         .unwrap_or_else(|error| panic!("initial MIR must be available: {error:?}"));
 
-    let parallel = WorkerBudget::new(2)
-        .unwrap_or_else(|error| panic!("parallel worker budget must build: {error:?}"));
+    let parallel = WorkerBudget::new(2).unwrap_or_else(|error| panic!("parallel worker budget must build: {error:?}"));
 
     let worker_update = previous
         .updated(lowering_request(
@@ -253,8 +210,7 @@ fn updated_snapshots_reuse_only_target_and_source_compatible_mir() {
 
     let baseline = SelectedTarget::baseline();
 
-    let revised_target =
-        SelectedTarget::new(baseline.profile().clone(), RuntimeAbiVersion::new(1, 1));
+    let revised_target = SelectedTarget::new(baseline.profile().clone(), RuntimeAbiVersion::new(1, 1));
 
     let target_update = previous
         .updated(lowering_request(
@@ -271,11 +227,7 @@ fn updated_snapshots_reuse_only_target_and_source_compatible_mir() {
     assert!(!Arc::ptr_eq(&previous_mir, &target_mir));
 
     let source_update = previous
-        .updated(lowering_request(
-            UPDATED_LOWERING_SOURCE,
-            1,
-            CompilationOptions::default(),
-        ))
+        .updated(lowering_request(UPDATED_LOWERING_SOURCE, 1, CompilationOptions::default()))
         .unwrap_or_else(|error| panic!("source update must load: {error:?}"));
 
     let source_key = source_callable_body_key(&source_update);
@@ -292,9 +244,5 @@ fn lowering_compilation() -> Compilation {
 }
 
 fn lowering_request(source: &str, version: u32, options: CompilationOptions) -> CompilationRequest {
-    CompilationRequest::with_options(
-        package_identity(),
-        vec![source_input(source, version)],
-        options,
-    )
+    CompilationRequest::with_options(package_identity(), vec![source_input(source, version)], options)
 }

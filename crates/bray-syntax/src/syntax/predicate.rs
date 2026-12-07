@@ -1,8 +1,7 @@
 use super::expression::first_expression;
 use crate::node::{child_nodes, define_source_syntax_node};
 use crate::{
-    ExpressionSyntax, GenericParameterListSyntax, SyntaxKind, SyntaxToken, TypeExpressionSyntax,
-    TypedIdentifierSyntax,
+    ExpressionSyntax, GenericParameterListSyntax, SyntaxKind, SyntaxToken, TypeExpressionSyntax, TypedIdentifierSyntax,
 };
 
 define_source_syntax_node! {
@@ -34,8 +33,7 @@ define_source_syntax_node! {
 impl PredicateModifiersSyntax {
     /// Returns the first visibility modifier token.
     pub fn visibility_token(&self) -> Option<SyntaxToken> {
-        self.tokens()
-            .find(|token| token.kind().is_visibility_modifier())
+        self.tokens().find(|token| token.kind().is_visibility_modifier())
     }
 }
 
@@ -369,73 +367,50 @@ impl TraitPredicateMemberDeclarationSyntax {
 mod tests {
     use bray_source::{TextRange, TextSize};
 
-    use crate::test_support::{
-        snapshot as test_snapshot, token, token_expression_from_token, typed_identifier,
-    };
+    use crate::test_support::{snapshot as test_snapshot, token, token_expression_from_token, typed_identifier};
     use crate::{
-        ExpressionSyntax, PredicateDeclarationSyntax, PredicateModifiersSyntax,
-        PredicateParameterListSyntax, PredicateParameterSyntax, SyntaxKind, SyntaxText,
-        SyntaxTrivia, TraitPredicateMemberDeclarationSyntax, TraitPredicateMemberModifiersSyntax,
+        ExpressionSyntax, PredicateDeclarationSyntax, PredicateModifiersSyntax, PredicateParameterListSyntax,
+        PredicateParameterSyntax, SyntaxKind, SyntaxText, SyntaxTrivia, TraitPredicateMemberDeclarationSyntax,
+        TraitPredicateMemberModifiersSyntax,
     };
 
     #[test]
     fn predicate_declarations_store_modifiers_parameters_and_tail() {
-        let snapshot = test_snapshot(
-            "syntax-predicate-test",
-            "trusted predicate valid(value: Int) = value > 0;",
-        );
+        let snapshot = test_snapshot("syntax-predicate-test", "trusted predicate valid(value: Int) = value > 0;");
 
         let mut builder = PredicateDeclarationSyntax::builder(snapshot.clone(), TextSize::ZERO);
 
         builder.push_predicate_modifiers(predicate_modifiers(snapshot.clone()));
 
-        builder.push_predicate_keyword(
-            token(SyntaxKind::PredicateKeyword, 8, 17).with_trailing_trivia([
-                SyntaxTrivia::whitespace(TextRange::new(TextSize::new(17), TextSize::new(18))),
-            ]),
-        );
+        builder.push_predicate_keyword(token(SyntaxKind::PredicateKeyword, 8, 17).with_trailing_trivia([
+            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(17), TextSize::new(18))),
+        ]));
 
         builder.push_identifier_token(token(SyntaxKind::IdentifierToken, 18, 23));
         builder.push_predicate_parameter_list(predicate_parameter_list(snapshot.clone()));
 
-        builder.push_equals_token(
-            token(SyntaxKind::EqualsToken, 35, 36).with_trailing_trivia([
-                SyntaxTrivia::whitespace(TextRange::new(TextSize::new(36), TextSize::new(37))),
-            ]),
-        );
+        builder.push_equals_token(token(SyntaxKind::EqualsToken, 35, 36).with_trailing_trivia([
+            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(36), TextSize::new(37))),
+        ]));
 
         builder.push_expression(predicate_body_expression(snapshot.clone()));
         builder.push_semicolon_token(token(SyntaxKind::SemicolonToken, 46, 47));
 
         let declaration = builder.build();
 
-        assert_eq!(
-            declaration.full_text(),
-            "trusted predicate valid(value: Int) = value > 0;"
-        );
+        assert_eq!(declaration.full_text(), "trusted predicate valid(value: Int) = value > 0;");
 
         assert_eq!(
-            declaration
-                .predicate_modifiers()
-                .trusted_token()
-                .map(|token| token.kind()),
+            declaration.predicate_modifiers().trusted_token().map(|token| token.kind()),
             Some(SyntaxKind::TrustedKeyword)
         );
 
-        assert_eq!(
-            declaration
-                .predicate_parameter_list()
-                .predicate_parameters()
-                .count(),
-            1
-        );
+        assert_eq!(declaration.predicate_parameter_list().predicate_parameters().count(), 1);
 
         assert!(declaration.equals_token().is_some());
 
         assert_eq!(
-            declaration
-                .expression()
-                .map(|expression| expression.full_text()),
+            declaration.expression().map(|expression| expression.full_text()),
             Some(String::from("value > 0"))
         );
 
@@ -449,37 +424,27 @@ mod tests {
             "trusted predicate valid(value: Int) = value > 0;",
         );
 
-        let mut builder =
-            TraitPredicateMemberDeclarationSyntax::builder(snapshot.clone(), TextSize::ZERO);
+        let mut builder = TraitPredicateMemberDeclarationSyntax::builder(snapshot.clone(), TextSize::ZERO);
 
-        builder.push_trait_predicate_member_modifiers(trait_predicate_member_modifiers(
-            snapshot.clone(),
-        ));
+        builder.push_trait_predicate_member_modifiers(trait_predicate_member_modifiers(snapshot.clone()));
 
-        builder.push_predicate_keyword(
-            token(SyntaxKind::PredicateKeyword, 8, 17).with_trailing_trivia([
-                SyntaxTrivia::whitespace(TextRange::new(TextSize::new(17), TextSize::new(18))),
-            ]),
-        );
+        builder.push_predicate_keyword(token(SyntaxKind::PredicateKeyword, 8, 17).with_trailing_trivia([
+            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(17), TextSize::new(18))),
+        ]));
 
         builder.push_identifier_token(token(SyntaxKind::IdentifierToken, 18, 23));
         builder.push_predicate_parameter_list(predicate_parameter_list(snapshot.clone()));
 
-        builder.push_equals_token(
-            token(SyntaxKind::EqualsToken, 35, 36).with_trailing_trivia([
-                SyntaxTrivia::whitespace(TextRange::new(TextSize::new(36), TextSize::new(37))),
-            ]),
-        );
+        builder.push_equals_token(token(SyntaxKind::EqualsToken, 35, 36).with_trailing_trivia([
+            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(36), TextSize::new(37))),
+        ]));
 
         builder.push_expression(predicate_body_expression(snapshot.clone()));
         builder.push_semicolon_token(token(SyntaxKind::SemicolonToken, 46, 47));
 
         let declaration = builder.build();
 
-        assert_eq!(
-            declaration.full_text(),
-            "trusted predicate valid(value: Int) = value > 0;"
-        );
+        assert_eq!(declaration.full_text(), "trusted predicate valid(value: Int) = value > 0;");
 
         assert_eq!(
             declaration
@@ -489,20 +454,12 @@ mod tests {
             Some(SyntaxKind::TrustedKeyword)
         );
 
-        assert_eq!(
-            declaration
-                .predicate_parameter_list()
-                .predicate_parameters()
-                .count(),
-            1
-        );
+        assert_eq!(declaration.predicate_parameter_list().predicate_parameters().count(), 1);
 
         assert!(declaration.equals_token().is_some());
 
         assert_eq!(
-            declaration
-                .expression()
-                .map(|expression| expression.full_text()),
+            declaration.expression().map(|expression| expression.full_text()),
             Some(String::from("value > 0"))
         );
 
@@ -512,43 +469,32 @@ mod tests {
     fn predicate_modifiers(snapshot: bray_source::SourceSnapshot) -> PredicateModifiersSyntax {
         let mut builder = PredicateModifiersSyntax::builder(snapshot, TextSize::ZERO);
 
-        builder.push_trusted_token(
-            token(SyntaxKind::TrustedKeyword, 0, 7).with_trailing_trivia([
-                SyntaxTrivia::whitespace(TextRange::new(TextSize::new(7), TextSize::new(8))),
-            ]),
-        );
+        builder.push_trusted_token(token(SyntaxKind::TrustedKeyword, 0, 7).with_trailing_trivia([
+            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(7), TextSize::new(8))),
+        ]));
 
         builder.build()
     }
 
-    fn trait_predicate_member_modifiers(
-        snapshot: bray_source::SourceSnapshot,
-    ) -> TraitPredicateMemberModifiersSyntax {
+    fn trait_predicate_member_modifiers(snapshot: bray_source::SourceSnapshot) -> TraitPredicateMemberModifiersSyntax {
         let mut builder = TraitPredicateMemberModifiersSyntax::builder(snapshot, TextSize::ZERO);
 
-        builder.push_trusted_token(
-            token(SyntaxKind::TrustedKeyword, 0, 7).with_trailing_trivia([
-                SyntaxTrivia::whitespace(TextRange::new(TextSize::new(7), TextSize::new(8))),
-            ]),
-        );
+        builder.push_trusted_token(token(SyntaxKind::TrustedKeyword, 0, 7).with_trailing_trivia([
+            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(7), TextSize::new(8))),
+        ]));
 
         builder.build()
     }
 
-    fn predicate_parameter_list(
-        snapshot: bray_source::SourceSnapshot,
-    ) -> PredicateParameterListSyntax {
-        let mut builder =
-            PredicateParameterListSyntax::builder(snapshot.clone(), TextSize::new(23));
+    fn predicate_parameter_list(snapshot: bray_source::SourceSnapshot) -> PredicateParameterListSyntax {
+        let mut builder = PredicateParameterListSyntax::builder(snapshot.clone(), TextSize::new(23));
 
         builder.push_open_paren_token(token(SyntaxKind::OpenParenToken, 23, 24));
         builder.push_predicate_parameter(predicate_parameter(snapshot));
 
-        builder.push_close_paren_token(
-            token(SyntaxKind::CloseParenToken, 34, 35).with_trailing_trivia([
-                SyntaxTrivia::whitespace(TextRange::new(TextSize::new(35), TextSize::new(36))),
-            ]),
-        );
+        builder.push_close_paren_token(token(SyntaxKind::CloseParenToken, 34, 35).with_trailing_trivia([
+            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(35), TextSize::new(36))),
+        ]));
 
         builder.build()
     }
@@ -566,16 +512,14 @@ mod tests {
 
         builder.push_expression(token_expression_from_token(
             snapshot.clone(),
-            token(SyntaxKind::IdentifierToken, 37, 42).with_trailing_trivia([
-                SyntaxTrivia::whitespace(TextRange::new(TextSize::new(42), TextSize::new(43))),
-            ]),
+            token(SyntaxKind::IdentifierToken, 37, 42).with_trailing_trivia([SyntaxTrivia::whitespace(
+                TextRange::new(TextSize::new(42), TextSize::new(43)),
+            )]),
         ));
 
-        builder.push_operator_token(
-            token(SyntaxKind::GreaterToken, 43, 44).with_trailing_trivia([
-                SyntaxTrivia::whitespace(TextRange::new(TextSize::new(44), TextSize::new(45))),
-            ]),
-        );
+        builder.push_operator_token(token(SyntaxKind::GreaterToken, 43, 44).with_trailing_trivia([
+            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(44), TextSize::new(45))),
+        ]));
 
         builder.push_expression(token_expression_from_token(
             snapshot,

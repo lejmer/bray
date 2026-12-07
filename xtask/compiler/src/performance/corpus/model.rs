@@ -27,9 +27,8 @@ impl Workload {
         if self.id == "filesystem_reused_paths" {
             let windows = target.object_format() == bray_target::ObjectFormat::Coff;
 
-            let lengths = "bray-performance-path-a".len()
-                + "bray-performance-path-b".len()
-                + "bray-performance-path-dir".len();
+            let lengths =
+                "bray-performance-path-a".len() + "bray-performance-path-b".len() + "bray-performance-path-dir".len();
 
             let directory_length = "bray-performance-path-dir".len() as u64;
             let lengths = lengths as u64;
@@ -68,12 +67,21 @@ impl Workload {
 
         // Native path construction reserves its terminator once; filesystem calls reuse it.
         // UTF-8 construction copies the input, and reserving copies the encoded native text.
-        let terminator_reserve = if unit_bytes == 2 { 3 } else { 1 };
+        let terminator_reserve = if unit_bytes == 2 {
+            3
+        } else {
+            1
+        };
 
         Some(StorageExpectation {
             allocation_count: 3,
             allocated_bytes: 256 + 2 * path_bytes + terminator_reserve,
-            copied_bytes: path_bytes + if unit_bytes == 1 { path_bytes } else { 0 },
+            copied_bytes: path_bytes
+                + if unit_bytes == 1 {
+                    path_bytes
+                } else {
+                    0
+                },
         })
     }
 }
@@ -109,7 +117,10 @@ pub(in crate::performance) const NO_CALLBACK_RETENTION_CONTRACT: RetentionContra
 pub(in crate::performance) enum ExpectedOutput {
     Empty,
     Exact(&'static [u8]),
-    Repeated { byte: u8, count: u64 },
+    Repeated {
+        byte: u8,
+        count: u64,
+    },
 }
 
 #[derive(Clone, Copy)]

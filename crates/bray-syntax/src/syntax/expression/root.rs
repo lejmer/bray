@@ -3,8 +3,8 @@ use crate::node::{child_nodes, define_source_syntax_node};
 use crate::{
     CallOperationSyntax, CasePatternSyntax, ConversionOperationSyntax, ElementIndexOperationSyntax,
     GenericArgumentListSyntax, MemberAccessOperationSyntax, NullablePropagationOperationSyntax,
-    PrimaryExpressionSyntax, SliceIndexOperationSyntax, SyntaxKind, SyntaxToken,
-    TraitApplicationSyntax, TypeExpressionSyntax,
+    PrimaryExpressionSyntax, SliceIndexOperationSyntax, SyntaxKind, SyntaxToken, TraitApplicationSyntax,
+    TypeExpressionSyntax,
 };
 
 pub(in crate::syntax) fn first_expression(
@@ -12,14 +12,7 @@ pub(in crate::syntax) fn first_expression(
     node: &crate::green::GreenNode,
     start: bray_source::TextSize,
 ) -> Option<ExpressionSyntax> {
-    child_nodes(
-        source,
-        node,
-        start,
-        SyntaxKind::Expression,
-        ExpressionSyntax::from_green,
-    )
-    .next()
+    child_nodes(source, node, start, SyntaxKind::Expression, ExpressionSyntax::from_green).next()
 }
 
 define_source_syntax_node! {
@@ -164,8 +157,7 @@ impl ExpressionSyntax {
             return false;
         }
 
-        self.primary_expression()
-            .is_some_and(|primary| primary.is_block_shaped())
+        self.primary_expression().is_some_and(|primary| primary.is_block_shaped())
     }
 
     /// Returns the operator token when this expression is operator-shaped.

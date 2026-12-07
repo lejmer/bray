@@ -11,9 +11,7 @@ pub struct CompilerProfileMessageRenderer {
 impl CompilerProfileMessageRenderer {
     /// Creates a renderer for the selected locale.
     pub const fn new(locale: DiagnosticLocale) -> Self {
-        Self {
-            catalog: MessageCatalog::new(locale),
-        }
+        Self { catalog: MessageCatalog::new(locale) }
     }
 
     /// Creates an English renderer.
@@ -81,10 +79,7 @@ mod tests {
             },
             operations: Vec::new(),
             queries: Vec::new(),
-            metrics: vec![bray_profile::CompilationProfileMetric {
-                id: 1,
-                value: 90_000_000_000,
-            }],
+            metrics: vec![bray_profile::CompilationProfileMetric { id: 1, value: 90_000_000_000 }],
             runtime_artifacts: vec![bray_profile::CompilationProfileRuntimeArtifact {
                 identity: bray_profile::ProfileText::of(&crate::test_support::fixture("bray.runtime.host")),
                 bytes: 4_096,

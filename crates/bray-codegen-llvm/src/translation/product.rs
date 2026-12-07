@@ -30,9 +30,7 @@ pub(crate) fn control<'context>(
             builder,
             request.target(),
             descriptor.as_pointer_value(),
-            context
-                .i32_type()
-                .const_int(u64::from(operation.code()), false),
+            context.i32_type().const_int(u64::from(operation.code()), false),
         )?
         .into(),
     ))

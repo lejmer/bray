@@ -1,7 +1,7 @@
 use crate::node::{child_nodes, define_source_syntax_node};
 use crate::{
-    ArgumentListSyntax, BlockExpressionSyntax, ExpressionSyntax, IrrefutablePatternSyntax,
-    SyntaxKind, TypeAnnotationSyntax,
+    ArgumentListSyntax, BlockExpressionSyntax, ExpressionSyntax, IrrefutablePatternSyntax, SyntaxKind,
+    TypeAnnotationSyntax,
 };
 
 use super::root::first_expression;
@@ -304,9 +304,7 @@ mod tests {
         assert_eq!(expression.full_text(), "with item = value {}");
 
         assert_eq!(
-            expression
-                .expression()
-                .map(|expression| expression.full_text()),
+            expression.expression().map(|expression| expression.full_text()),
             Some(String::from("value "))
         );
     }

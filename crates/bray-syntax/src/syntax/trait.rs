@@ -28,8 +28,7 @@ define_source_syntax_node! {
 impl TraitModifiersSyntax {
     /// Returns the optional visibility modifier token.
     pub fn visibility_token(&self) -> Option<SyntaxToken> {
-        self.tokens()
-            .find(|token| token.kind().is_visibility_modifier())
+        self.tokens().find(|token| token.kind().is_visibility_modifier())
     }
 }
 
@@ -233,9 +232,7 @@ mod tests {
     use bray_source::{SourceSnapshot, TextSize};
 
     use crate::test_support::{keyword, snapshot as test_snapshot, token};
-    use crate::{
-        SyntaxKind, SyntaxText, TraitBodySyntax, TraitDeclarationSyntax, TraitModifiersSyntax,
-    };
+    use crate::{SyntaxKind, SyntaxText, TraitBodySyntax, TraitDeclarationSyntax, TraitModifiersSyntax};
 
     #[test]
     fn trait_declarations_store_modifiers_name_and_body() {
@@ -252,19 +249,13 @@ mod tests {
         assert_eq!(declaration.full_text(), "public trait Display {}");
 
         assert_eq!(
-            declaration
-                .trait_modifiers()
-                .visibility_token()
-                .map(|token| token.kind()),
+            declaration.trait_modifiers().visibility_token().map(|token| token.kind()),
             Some(SyntaxKind::PublicKeyword)
         );
 
         assert_eq!(declaration.trait_keyword().kind(), SyntaxKind::TraitKeyword);
 
-        assert_eq!(
-            declaration.identifier_token().kind(),
-            SyntaxKind::IdentifierToken
-        );
+        assert_eq!(declaration.identifier_token().kind(), SyntaxKind::IdentifierToken);
 
         assert_eq!(declaration.trait_body().full_text(), "{}");
     }

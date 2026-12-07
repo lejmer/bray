@@ -1,8 +1,8 @@
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    MirAsyncOperation, MirBlockKind, MirCleanupEdge, MirCleanupPhase, MirEdge, MirOperand,
-    MirOperationKind, MirPatternPredicate, MirPlace, MirProjectionKind, MirRuntimeReference,
-    MirSourceAnchor, MirStorageKind, MirStoreKind, MirTerminatorKind, MirUnitBuilder,
+    MirAsyncOperation, MirBlockKind, MirCleanupEdge, MirCleanupPhase, MirEdge, MirOperand, MirOperationKind,
+    MirPatternPredicate, MirPlace, MirProjectionKind, MirRuntimeReference, MirSourceAnchor, MirStorageKind,
+    MirStoreKind, MirTerminatorKind, MirUnitBuilder,
 };
 use bray_runtime_interface::RuntimeAbiRole;
 
@@ -23,19 +23,12 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
         let completion = symbols
             .unary_representation_argument(values, RepresentationRole::Task, task.ty())
-            .unwrap_or_else(|| {
-                panic!(
-                    "task type {:?} must provide its completion argument",
-                    task.ty()
-                )
-            });
+            .unwrap_or_else(|| panic!("task type {:?} must provide its completion argument", task.ty()));
 
         let result = symbols
             .unary_representation_type(values, RepresentationRole::RunResult, completion)
             .map_err(SyntheticLoweringError::SemanticValue)?
-            .unwrap_or_else(|| {
-                panic!("completion type {completion:?} must have a run-result representation")
-            });
+            .unwrap_or_else(|| panic!("completion type {completion:?} must have a run-result representation"));
 
         let representation = symbols
             .run_result_representation()
@@ -60,9 +53,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             )
             .map_err(|cause| self.capacity_error(cause))?;
 
-        let resolved = resolved
-            .result()
-            .expect("value-producing MIR operation must publish a result");
+        let resolved = resolved.result().expect("value-producing MIR operation must publish a result");
 
         let storage = builder
             .push_storage(source.clone(), MirStorageKind::Temporary, result)
@@ -100,9 +91,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
         // An unobserved child panic propagates from an ordinary exit and is
         // suppressed beneath an exit that is already panicking or cancelling.
-        let report = self
-            .context
-            .representation_type(RepresentationRole::PanicReport)?;
+        let report = self.context.representation_type(RepresentationRole::PanicReport)?;
 
         let report = place.project(
             MirProjectionKind::ActiveUnionPayloadField {
@@ -113,13 +102,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         );
 
         outcome
-            .retain_child_panic(
-                builder,
-                panicked,
-                source,
-                MirEdge::new(completed, []),
-                MirOperand::Move(report),
-            )
+            .retain_child_panic(builder, panicked, source, MirEdge::new(completed, []), MirOperand::Move(report))
             .map_err(|cause| self.capacity_error(cause))?;
 
         // The run result can own inactive futures. They receive their cancellation
@@ -175,11 +158,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             .check(builder, resolution, source, false)
             .map_err(|cause| self.capacity_error(cause))?;
 
-        builder.set_terminator(
-            resolution,
-            source.clone(),
-            MirTerminatorKind::Goto(MirEdge::new(completed, [])),
-        );
+        builder.set_terminator(resolution, source.clone(), MirTerminatorKind::Goto(MirEdge::new(completed, [])));
 
         Ok(completed)
     }

@@ -1,11 +1,6 @@
-use super::super::callable::{
-    CallableBodyBlockExpressionSyntax, CallableResultClauseSyntax, ParameterListSyntax,
-};
+use super::super::callable::{CallableBodyBlockExpressionSyntax, CallableResultClauseSyntax, ParameterListSyntax};
 use crate::node::define_source_syntax_node;
-use crate::{
-    EnsuresClauseSyntax, RequiresClauseSyntax, SyntaxKind, SyntaxToken, UsesClauseSyntax,
-    WithClauseSyntax,
-};
+use crate::{EnsuresClauseSyntax, RequiresClauseSyntax, SyntaxKind, SyntaxToken, UsesClauseSyntax, WithClauseSyntax};
 
 define_source_syntax_node! {
     /// Optional constructor member modifiers in source order.
@@ -36,8 +31,7 @@ define_source_syntax_node! {
 impl ConstructorMemberModifiersSyntax {
     /// Returns the optional visibility modifier token.
     pub fn visibility_token(&self) -> Option<SyntaxToken> {
-        self.tokens()
-            .find(|token| token.kind().is_visibility_modifier())
+        self.tokens().find(|token| token.kind().is_visibility_modifier())
     }
 }
 

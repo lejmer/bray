@@ -1,24 +1,19 @@
 use std::collections::BTreeSet;
 
-use crate::compilation::binder::{
-    BindingQueryResult, semantic_contract_binding_error as binding_contract,
-};
+use crate::compilation::binder::{BindingQueryResult, semantic_contract_binding_error as binding_contract};
 use bray_binder::{BindingError, BindingQueryContext, BindingQueryError, SymbolQueryProvider};
 use bray_bound_tree::{BoundSourceAnchor, BoundUnitKey, CheckedTemplate, CheckedTemplateKind};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
-    AnySymbolId, CallableParameterDefaultQuery, CallableParameterDefaultSurface,
-    CallableParameterDefaultTemplateQuery, CallableParameterDefaultValue,
-    CallableParameterSymbolId, CallableSignatureQuery, CheckedCallableParameterDefault,
-    CheckedStructFieldDefault, CheckedUnionPayloadDefault, ErrorCallableParameterDefault,
-    ErrorStructFieldDefault, ErrorUnionPayloadDefault, ExactSymbolId, GenericOwnerId,
-    GenericParameterSymbolId, RuntimeDefaultBehavior, RuntimeDefaultGenericContext,
-    RuntimeDefaultOwnership, RuntimeDefaultTemplateReference, StructFieldDefaultQuery,
-    StructFieldDefaultSurface, StructFieldDefaultTemplateQuery, StructFieldDefaultValue,
-    StructFieldSymbolId, SymbolQueryRequest, TrustedCapabilitySymbolId, TypeData, TypeId,
-    UnevaluatedDefaultTemplate, UnionPayloadDefaultSurface, UnionPayloadDefaultValue,
-    UnionPayloadFieldDefaultQuery, UnionPayloadFieldDefaultTemplateQuery,
-    UnionPayloadFieldSymbolId,
+    AnySymbolId, CallableParameterDefaultQuery, CallableParameterDefaultSurface, CallableParameterDefaultTemplateQuery,
+    CallableParameterDefaultValue, CallableParameterSymbolId, CallableSignatureQuery, CheckedCallableParameterDefault,
+    CheckedStructFieldDefault, CheckedUnionPayloadDefault, ErrorCallableParameterDefault, ErrorStructFieldDefault,
+    ErrorUnionPayloadDefault, ExactSymbolId, GenericOwnerId, GenericParameterSymbolId, RuntimeDefaultBehavior,
+    RuntimeDefaultGenericContext, RuntimeDefaultOwnership, RuntimeDefaultTemplateReference, StructFieldDefaultQuery,
+    StructFieldDefaultSurface, StructFieldDefaultTemplateQuery, StructFieldDefaultValue, StructFieldSymbolId,
+    SymbolQueryRequest, TrustedCapabilitySymbolId, TypeData, TypeId, UnevaluatedDefaultTemplate,
+    UnionPayloadDefaultSurface, UnionPayloadDefaultValue, UnionPayloadFieldDefaultQuery,
+    UnionPayloadFieldDefaultTemplateQuery, UnionPayloadFieldSymbolId,
 };
 
 use super::super::binding::CompilationSymbolQueryEvaluator;
@@ -26,9 +21,7 @@ use super::super::cache::CompilationSymbolSemantics;
 use super::super::environment::visible_generic_parameters;
 use super::super::imported::{imported_declaration_template, missing_imported_template};
 use super::dependency::extend_dependency_contract_with_statics;
-use super::lookup::{
-    callable_parameter, runtime_default_provider, struct_field, union_payload_field, union_variant,
-};
+use super::lookup::{callable_parameter, runtime_default_provider, struct_field, union_payload_field, union_variant};
 use super::shared::{checked_source_expression, syntax_diagnostics};
 use crate::compilation::binder::CompilationBindingContext;
 use crate::fact::SymbolQueryCache;
@@ -38,11 +31,7 @@ impl_declaration_body_query!(
     callable_parameter_defaults,
     bind_callable_parameter_default
 );
-impl_declaration_body_query!(
-    StructFieldDefaultQuery,
-    struct_field_defaults,
-    bind_struct_field_default
-);
+impl_declaration_body_query!(StructFieldDefaultQuery, struct_field_defaults, bind_struct_field_default);
 impl_declaration_body_query!(
     UnionPayloadFieldDefaultQuery,
     union_payload_field_defaults,
@@ -62,27 +51,19 @@ fn bind_callable_parameter_default(
     context: &CompilationBindingContext<'_>,
     owner: CallableParameterSymbolId,
 ) -> BindingQueryResult<DiagnosticResult<CheckedCallableParameterDefault>> {
-    let template = context.resolve_symbol_query(SymbolQueryRequest::<
-        CallableParameterDefaultTemplateQuery,
-    >::new(owner))?;
+    let template =
+        context.resolve_symbol_query(SymbolQueryRequest::<CallableParameterDefaultTemplateQuery>::new(owner))?;
 
-    let (default, diagnostics) = checked_runtime_default(
-        context,
-        owner.into(),
-        *template.value(),
-        template.diagnostics(),
-    )?
-    .into_parts();
+    let (default, diagnostics) =
+        checked_runtime_default(context, owner.into(), *template.value(), template.diagnostics())?.into_parts();
 
-    let provider =
-        bray_symbols::CallableParameterDefaultProviderSymbolId::try_from_any(default.provider)
-            .ok_or_else(|| unexpected_runtime_default_provider(owner.into(), default.provider))?;
+    let provider = bray_symbols::CallableParameterDefaultProviderSymbolId::try_from_any(default.provider)
+        .ok_or_else(|| unexpected_runtime_default_provider(owner.into(), default.provider))?;
 
     let parameter = callable_parameter(context, owner)?;
 
-    let signature = context.resolve_symbol_query(
-        SymbolQueryRequest::<CallableSignatureQuery>::new(parameter.owner()),
-    )?;
+    let signature =
+        context.resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(parameter.owner()))?;
 
     let earlier = signature
         .value()
@@ -91,10 +72,7 @@ fn bind_callable_parameter_default(
         .copied()
         .take(parameter.ordinal() as usize);
 
-    let receiver = signature
-        .value()
-        .receiver()
-        .map(|receiver| receiver.parameter());
+    let receiver = signature.value().receiver().map(|receiver| receiver.parameter());
 
     let value = if default.is_recovered {
         CallableParameterDefaultValue::Error(ErrorCallableParameterDefault)
@@ -119,17 +97,10 @@ fn bind_struct_field_default(
     context: &CompilationBindingContext<'_>,
     owner: StructFieldSymbolId,
 ) -> BindingQueryResult<DiagnosticResult<CheckedStructFieldDefault>> {
-    let template = context.resolve_symbol_query(SymbolQueryRequest::<
-        StructFieldDefaultTemplateQuery,
-    >::new(owner))?;
+    let template = context.resolve_symbol_query(SymbolQueryRequest::<StructFieldDefaultTemplateQuery>::new(owner))?;
 
-    let (default, diagnostics) = checked_runtime_default(
-        context,
-        owner.into(),
-        *template.value(),
-        template.diagnostics(),
-    )?
-    .into_parts();
+    let (default, diagnostics) =
+        checked_runtime_default(context, owner.into(), *template.value(), template.diagnostics())?.into_parts();
 
     let provider = bray_symbols::StructFieldDefaultProviderSymbolId::try_from_any(default.provider)
         .ok_or_else(|| unexpected_runtime_default_provider(owner.into(), default.provider))?;
@@ -155,21 +126,14 @@ fn bind_union_payload_field_default(
     context: &CompilationBindingContext<'_>,
     owner: UnionPayloadFieldSymbolId,
 ) -> BindingQueryResult<DiagnosticResult<CheckedUnionPayloadDefault>> {
-    let template = context.resolve_symbol_query(SymbolQueryRequest::<
-        UnionPayloadFieldDefaultTemplateQuery,
-    >::new(owner))?;
+    let template =
+        context.resolve_symbol_query(SymbolQueryRequest::<UnionPayloadFieldDefaultTemplateQuery>::new(owner))?;
 
-    let (default, diagnostics) = checked_runtime_default(
-        context,
-        owner.into(),
-        *template.value(),
-        template.diagnostics(),
-    )?
-    .into_parts();
+    let (default, diagnostics) =
+        checked_runtime_default(context, owner.into(), *template.value(), template.diagnostics())?.into_parts();
 
-    let provider =
-        bray_symbols::UnionPayloadDefaultProviderSymbolId::try_from_any(default.provider)
-            .ok_or_else(|| unexpected_runtime_default_provider(owner.into(), default.provider))?;
+    let provider = bray_symbols::UnionPayloadDefaultProviderSymbolId::try_from_any(default.provider)
+        .ok_or_else(|| unexpected_runtime_default_provider(owner.into(), default.provider))?;
 
     let value = if default.is_recovered {
         UnionPayloadDefaultValue::Error(ErrorUnionPayloadDefault)
@@ -197,8 +161,7 @@ fn checked_runtime_default(
     match template {
         UnevaluatedDefaultTemplate::Absent => Err(missing_runtime_default(owner)),
         UnevaluatedDefaultTemplate::Present(expression) => {
-            let provider = runtime_default_provider(context, owner)?
-                .ok_or_else(|| missing_runtime_default(owner))?;
+            let provider = runtime_default_provider(context, owner)?.ok_or_else(|| missing_runtime_default(owner))?;
 
             let key = context
                 .compilation()
@@ -243,21 +206,13 @@ fn checked_runtime_default(
             ))
         }
         UnevaluatedDefaultTemplate::Resolved => {
-            let provider = runtime_default_provider(context, owner)?
-                .ok_or_else(|| missing_runtime_default(owner))?;
+            let provider = runtime_default_provider(context, owner)?.ok_or_else(|| missing_runtime_default(owner))?;
 
-            let address =
-                context
-                    .imported_semantic_address(provider)?
-                    .ok_or(BindingQueryError::Binding(
-                        BindingError::SymbolRecordUnavailable(provider),
-                    ))?;
+            let address = context
+                .imported_semantic_address(provider)?
+                .ok_or(BindingQueryError::Binding(BindingError::SymbolRecordUnavailable(provider)))?;
 
-            let imported = imported_declaration_template(
-                context,
-                address,
-                CheckedTemplateKind::RuntimeDefault,
-            )?;
+            let imported = imported_declaration_template(context, address, CheckedTemplateKind::RuntimeDefault)?;
 
             let template_record = imported.value().as_ref().ok_or_else(|| {
                 missing_imported_template(
@@ -278,10 +233,7 @@ fn checked_runtime_default(
                     result,
                     generic_context,
                     behavior,
-                    template: RuntimeDefaultTemplateReference::Interface {
-                        interface: address.interface(),
-                        provider,
-                    },
+                    template: RuntimeDefaultTemplateReference::Interface { interface: address.interface(), provider },
                     is_recovered: diagnostics.has_errors(),
                 },
                 diagnostics,
@@ -306,24 +258,14 @@ impl crate::compilation::Compilation {
         })?;
 
         // Bound unit keys own their Arc-backed provider identity independently of the symbol graph.
-        let provider_key = self
-            .symbol_graph()?
-            .symbol_key(provider)
-            .cloned()
-            .ok_or_else(|| {
-                crate::compilation::SemanticQueryFailure::contract(
-                    crate::compilation::SemanticQueryContext::Symbol(provider),
-                    crate::compilation::SemanticQueryViolation::Missing(
-                        crate::compilation::SemanticDataKind::SymbolKey,
-                    ),
-                )
-            })?;
+        let provider_key = self.symbol_graph()?.symbol_key(provider).cloned().ok_or_else(|| {
+            crate::compilation::SemanticQueryFailure::contract(
+                crate::compilation::SemanticQueryContext::Symbol(provider),
+                crate::compilation::SemanticQueryViolation::Missing(crate::compilation::SemanticDataKind::SymbolKey),
+            )
+        })?;
 
-        BoundUnitKey::runtime_default(
-            provider_key,
-            BoundSourceAnchor::new(syntax, source.version()),
-        )
-        .ok_or_else(|| {
+        BoundUnitKey::runtime_default(provider_key, BoundSourceAnchor::new(syntax, source.version())).ok_or_else(|| {
             crate::compilation::SemanticQueryFailure::contract(
                 crate::compilation::SemanticQueryContext::Symbol(provider),
                 crate::compilation::SemanticQueryViolation::UnexpectedSymbolKind {
@@ -388,16 +330,12 @@ fn generic_context(
         return Ok(RuntimeDefaultGenericContext::NonGeneric);
     }
 
-    let generic_owner = GenericOwnerId::try_new(declaration).ok_or(BindingQueryError::Binding(
-        BindingError::GenericOwnerUnavailable(declaration),
-    ))?;
+    let generic_owner = GenericOwnerId::try_new(declaration)
+        .ok_or(BindingQueryError::Binding(BindingError::GenericOwnerUnavailable(declaration)))?;
 
-    let substitution = crate::compilation::substitution::identity_substitution(
-        context.semantic_values(),
-        generic_owner,
-        &parameters,
-    )
-    .map_err(crate::compilation::binder::symbol::binder_error)?;
+    let substitution =
+        crate::compilation::substitution::identity_substitution(context.semantic_values(), generic_owner, &parameters)
+            .map_err(crate::compilation::binder::symbol::binder_error)?;
 
     let context = RuntimeDefaultGenericContext::generic(parameters.iter().copied(), substitution);
 
@@ -440,17 +378,16 @@ fn runtime_default_behavior(
 ) -> BindingQueryResult<RuntimeDefaultBehavior> {
     let ownership = runtime_default_ownership(context, result);
 
-    let dependency =
-        extend_dependency_contract_with_statics(context, dependency, body.static_dependencies())?;
+    let dependency = extend_dependency_contract_with_statics(context, dependency, body.static_dependencies())?;
 
     Ok(RuntimeDefaultBehavior::new(
         ownership,
         body.effects()
             .iter()
             .map(|effect| bray_symbols::RuntimeDefaultEffectRequirement::new(effect.declaration())),
-        body.capabilities().iter().map(|capability| {
-            bray_symbols::RuntimeDefaultCapabilityRequirement::new(capability.declaration())
-        }),
+        body.capabilities()
+            .iter()
+            .map(|capability| bray_symbols::RuntimeDefaultCapabilityRequirement::new(capability.declaration())),
         body.trusted_capabilities()
             .iter()
             .copied()
@@ -496,9 +433,10 @@ fn imported_runtime_default_behavior(
             .effects()
             .iter()
             .map(|effect| bray_symbols::RuntimeDefaultEffectRequirement::new(*effect.declaration())),
-        behavior.capabilities().iter().map(|capability| {
-            bray_symbols::RuntimeDefaultCapabilityRequirement::new(*capability.declaration())
-        }),
+        behavior
+            .capabilities()
+            .iter()
+            .map(|capability| bray_symbols::RuntimeDefaultCapabilityRequirement::new(*capability.declaration())),
         trusted,
         behavior.lifecycle_obligations().iter().copied(),
         behavior.dependency_contract(),
@@ -506,10 +444,7 @@ fn imported_runtime_default_behavior(
     ))
 }
 
-fn runtime_default_ownership(
-    context: &CompilationBindingContext<'_>,
-    result: TypeId,
-) -> RuntimeDefaultOwnership {
+fn runtime_default_ownership(context: &CompilationBindingContext<'_>, result: TypeId) -> RuntimeDefaultOwnership {
     let result = context.semantic_values().type_data(result);
 
     match result {
@@ -518,10 +453,7 @@ fn runtime_default_ownership(
     }
 }
 
-fn checked_template_result(
-    owner: AnySymbolId,
-    template: &CheckedTemplate,
-) -> BindingQueryResult<TypeId> {
+fn checked_template_result(owner: AnySymbolId, template: &CheckedTemplate) -> BindingQueryResult<TypeId> {
     usize::try_from(template.result().raw())
         .ok()
         .and_then(|index| template.nodes().get(index))
@@ -529,9 +461,7 @@ fn checked_template_result(
         .ok_or_else(|| {
             binding_contract(
                 crate::compilation::SemanticQueryContext::Symbol(owner),
-                crate::compilation::SemanticQueryViolation::MissingCheckedTemplateNode(
-                    template.result(),
-                ),
+                crate::compilation::SemanticQueryViolation::MissingCheckedTemplateNode(template.result()),
             )
         })
 }
@@ -552,9 +482,7 @@ fn unexpected_runtime_default_provider(
 fn missing_runtime_default(owner: AnySymbolId) -> BindingQueryError<crate::fact::FactQueryError> {
     binding_contract(
         crate::compilation::SemanticQueryContext::Symbol(owner),
-        crate::compilation::SemanticQueryViolation::Missing(
-            crate::compilation::SemanticDataKind::RuntimeDefault,
-        ),
+        crate::compilation::SemanticQueryViolation::Missing(crate::compilation::SemanticDataKind::RuntimeDefault),
     )
 }
 
@@ -564,24 +492,16 @@ fn duplicate_generic_parameter(
 ) -> BindingQueryError<crate::fact::FactQueryError> {
     let mut distinct = BTreeSet::new();
 
-    let duplicate = parameters
-        .iter()
-        .copied()
-        .find(|parameter| !distinct.insert(*parameter));
+    let duplicate = parameters.iter().copied().find(|parameter| !distinct.insert(*parameter));
 
     let violation = duplicate.map_or(
         crate::compilation::SemanticQueryViolation::UnexpectedOrder(
             crate::compilation::SemanticDataKind::GenericSubstitution,
         ),
-        |parameter| {
-            crate::compilation::SemanticQueryViolation::DuplicateSymbol(parameter.into_any())
-        },
+        |parameter| crate::compilation::SemanticQueryViolation::DuplicateSymbol(parameter.into_any()),
     );
 
-    binding_contract(
-        crate::compilation::SemanticQueryContext::Symbol(declaration),
-        violation,
-    )
+    binding_contract(crate::compilation::SemanticQueryContext::Symbol(declaration), violation)
 }
 
 #[cfg(test)]
@@ -590,8 +510,8 @@ mod tests {
 
     use bray_symbols::{
         BorrowKind, CallableParameterDefaultValue, DependencyRequirementKind, RuntimeDefaultOwnership,
-        RuntimeDefaultProviderInput, RuntimeDefaultTemplateReference, StructFieldDefaultValue,
-        SymbolOrigin, UnionPayloadDefaultValue,
+        RuntimeDefaultProviderInput, RuntimeDefaultTemplateReference, StructFieldDefaultValue, SymbolOrigin,
+        UnionPayloadDefaultValue,
     };
 
     use super::super::super::test_support::assert_parameter_dependency_contract;
@@ -644,9 +564,7 @@ mod tests {
             parameter_default.diagnostics()
         );
 
-        let CallableParameterDefaultValue::Valid(parameter_surface) =
-            parameter_default.value().value()
-        else {
+        let CallableParameterDefaultValue::Valid(parameter_surface) = parameter_default.value().value() else {
             panic!("parameter default must be valid");
         };
 
@@ -703,8 +621,7 @@ mod tests {
 
         assert!(payload_default.diagnostics().is_empty());
 
-        let UnionPayloadDefaultValue::Valid(payload_surface) = payload_default.value().value()
-        else {
+        let UnionPayloadDefaultValue::Valid(payload_surface) = payload_default.value().value() else {
             panic!("union payload default must be valid");
         };
 
@@ -827,9 +744,7 @@ mod tests {
 
             let default = compilation
                 .callable_parameter_default(parameter.id())
-                .unwrap_or_else(|error| {
-                    panic!("borrowed parameter default must publish: {error:?}")
-                });
+                .unwrap_or_else(|error| panic!("borrowed parameter default must publish: {error:?}"));
 
             let CallableParameterDefaultValue::Valid(surface) = default.value().value() else {
                 panic!("borrowed parameter default must be valid");
@@ -857,12 +772,7 @@ mod tests {
 
     #[test]
     fn recovered_runtime_defaults_publish_error_values_with_diagnostics() {
-        let compilation = compilation(concat!(
-            "module app;\n",
-            "func broken(value: i32 = @value)\n",
-            "{\n",
-            "}\n",
-        ));
+        let compilation = compilation(concat!("module app;\n", "func broken(value: i32 = @value)\n", "{\n", "}\n",));
 
         let symbols = compilation
             .symbol_graph()
@@ -880,9 +790,6 @@ mod tests {
 
         assert!(default.diagnostics().has_errors());
 
-        assert!(matches!(
-            default.value().value(),
-            CallableParameterDefaultValue::Error(_)
-        ));
+        assert!(matches!(default.value().value(), CallableParameterDefaultValue::Error(_)));
     }
 }

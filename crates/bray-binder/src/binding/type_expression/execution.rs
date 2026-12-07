@@ -1,7 +1,5 @@
 use bray_symbols::ExecutionProperty;
-use bray_syntax::{
-    ExecutesClauseSyntax, SyntaxNodeView, SyntaxWalkControl, walk_direct_child_nodes,
-};
+use bray_syntax::{ExecutesClauseSyntax, SyntaxNodeView, SyntaxWalkControl, walk_direct_child_nodes};
 
 /// Reads directly declared execution properties without certifying the callable.
 /// Properties apply on the callable's required input domain. Guarded groups need

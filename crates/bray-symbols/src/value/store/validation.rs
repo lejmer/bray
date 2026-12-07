@@ -1,49 +1,51 @@
 use super::{
     super::{
-        ConstantTermData, ConstantValueData, ConstantValueKind, DependencyContractTemplateData,
-        DependencyRequirement, GenericSubstitutionId, SemanticValueStoreId, TypeData,
+        ConstantTermData, ConstantValueData, ConstantValueKind, DependencyContractTemplateData, DependencyRequirement,
+        GenericSubstitutionId, SemanticValueStoreId, TypeData,
     },
     table::SemanticTables,
 };
 use crate::{SemanticReference, SemanticValue, SymbolIds};
 
 /// Checks that every ID in a semantic value was issued by `store`.
-pub(super) fn validate_value<T: SemanticValue<SymbolIds>>(tables: &SemanticTables, store: SemanticValueStoreId, value: &T) {
-    value.references(|reference| {
-        match reference {
-            SemanticReference::Type(id) => {
-                tables.types.get(store, id);
-            }
-            SemanticReference::ConstantValue(id) => {
-                tables.constant_values.get(store, id);
-            }
-            SemanticReference::ConstantTerm(id) => {
-                tables.constant_terms.get(store, id);
-            }
-            SemanticReference::Substitution(id) => {
-                tables.substitutions.get(store, id);
-            }
-            SemanticReference::TraitApplication(id) => {
-                tables.trait_applications.get(store, id);
-            }
-            SemanticReference::DependencyContract(id) => {
-                tables.dependency_contracts.get(store, id);
-            }
-            SemanticReference::CallableInstance(id) => {
-                tables.callable_instances.get(store, id);
-            }
-            SemanticReference::ImplementationInstance(id) => {
-                tables.implementation_instances.get(store, id);
-            }
-            SemanticReference::StaticReference(id) => {
-                tables.statics.get(store, id);
-            }
-            SemanticReference::ImplementationRequirement(id) => {
-                tables.types.get(store, id.subject());
-                tables.trait_applications.get(store, id.trait_application());
-            }
-            SemanticReference::Symbol(_) => {}
+pub(super) fn validate_value<T: SemanticValue<SymbolIds>>(
+    tables: &SemanticTables,
+    store: SemanticValueStoreId,
+    value: &T,
+) {
+    value.references(|reference| match reference {
+        SemanticReference::Type(id) => {
+            tables.types.get(store, id);
         }
+        SemanticReference::ConstantValue(id) => {
+            tables.constant_values.get(store, id);
+        }
+        SemanticReference::ConstantTerm(id) => {
+            tables.constant_terms.get(store, id);
+        }
+        SemanticReference::Substitution(id) => {
+            tables.substitutions.get(store, id);
+        }
+        SemanticReference::TraitApplication(id) => {
+            tables.trait_applications.get(store, id);
+        }
+        SemanticReference::DependencyContract(id) => {
+            tables.dependency_contracts.get(store, id);
+        }
+        SemanticReference::CallableInstance(id) => {
+            tables.callable_instances.get(store, id);
+        }
+        SemanticReference::ImplementationInstance(id) => {
+            tables.implementation_instances.get(store, id);
+        }
+        SemanticReference::StaticReference(id) => {
+            tables.statics.get(store, id);
+        }
+        SemanticReference::ImplementationRequirement(id) => {
+            tables.types.get(store, id.subject());
+            tables.trait_applications.get(store, id.trait_application());
+        }
+        SemanticReference::Symbol(_) => {}
     });
 }
 
@@ -89,32 +91,48 @@ pub(super) fn validate_application(
     definition: crate::AnySymbolId,
     substitution: GenericSubstitutionId,
 ) {
-    let expected = super::super::GenericOwnerId::try_new(definition)
-        .expect("application definition must be a generic owner");
+    let expected =
+        super::super::GenericOwnerId::try_new(definition).expect("application definition must be a generic owner");
 
     let actual = tables.substitutions.get(store, substitution).owner();
 
     assert_eq!(actual, expected, "application substitution owner mismatch");
 }
 
-fn validate_captured_bindings(tables: &SemanticTables, store: SemanticValueStoreId,
+fn validate_captured_bindings(
+    tables: &SemanticTables,
+    store: SemanticValueStoreId,
     bindings: &[(crate::DependencySubject, crate::CapturedValueTemplate)],
 ) {
-    assert!(bindings.windows(2).all(|pair| pair[0].0 < pair[1].0), "outcome destinations are unique and ordered");
+    assert!(
+        bindings.windows(2).all(|pair| pair[0].0 < pair[1].0),
+        "outcome destinations are unique and ordered"
+    );
 
     for (_, value) in bindings {
         for node in value.nodes() {
             match node {
                 super::super::CapturedValueTemplate::Operation(operation, values) => {
-                    assert_eq!(operation.operand_count(), values.len(), "checked captured-value operation retains its operands");
+                    assert_eq!(
+                        operation.operand_count(),
+                        values.len(),
+                        "checked captured-value operation retains its operands"
+                    );
                 }
                 super::super::CapturedValueTemplate::Deferred { alternatives, unknown } => {
-                    assert!(!alternatives.is_empty() || *unknown, "a formed deferred value retains a feasible producer");
+                    assert!(
+                        !alternatives.is_empty() || *unknown,
+                        "a formed deferred value retains a feasible producer"
+                    );
 
                     for alternative in alternatives.iter() {
-                        assert!(alternative.owned_inputs.windows(2).all(|pair| pair[0] < pair[1])
-                            && alternative.owned_inputs.iter().all(|ordinal| ordinal.to_index().is_some_and(|index| index < alternative.captures.len())),
-                            "owned deferred inputs name distinct captured values");
+                        assert!(
+                            alternative.owned_inputs.windows(2).all(|pair| pair[0] < pair[1])
+                                && alternative.owned_inputs.iter().all(|ordinal| ordinal
+                                    .to_index()
+                                    .is_some_and(|index| index < alternative.captures.len())),
+                            "owned deferred inputs name distinct captured values"
+                        );
 
                         if let Some(call) = &alternative.call {
                             let crate::TypeData::Callable(signature) = tables.types.get(store, call.signature) else {
@@ -123,8 +141,11 @@ fn validate_captured_bindings(tables: &SemanticTables, store: SemanticValueStore
 
                             let required = signature.parameters().len() + usize::from(call.receiver.is_some());
 
-                            assert!(alternative.captures.len() == required || signature.is_variadic() && alternative.captures.len() >= required,
-                                "captured arguments match the selected deferred signature");
+                            assert!(
+                                alternative.captures.len() == required
+                                    || signature.is_variadic() && alternative.captures.len() >= required,
+                                "captured arguments match the selected deferred signature"
+                            );
                         }
                     }
                 }
@@ -142,15 +163,22 @@ pub(super) fn validate_dependency_template_data(
     validate_value(tables, store, data);
 
     for outcome in data.captured_values() {
-        assert!(outcome.carriers.windows(2).all(|pair| pair[0] < pair[1]), "outcome witness carriers are unique and ordered");
+        assert!(
+            outcome.carriers.windows(2).all(|pair| pair[0] < pair[1]),
+            "outcome witness carriers are unique and ordered"
+        );
+
         validate_captured_bindings(tables, store, &outcome.bindings);
     }
 
     for outcome in data.failure_outcomes().into_iter().flatten() {
-
-        assert!(outcome.writes.iter().all(|(destination, _)| matches!(destination.subject_root(),
-            crate::DependencySubjectRoot::Receiver | crate::DependencySubjectRoot::Parameter(_))),
-            "abnormal exits publish only caller-visible writes");
+        assert!(
+            outcome.writes.iter().all(|(destination, _)| matches!(
+                destination.subject_root(),
+                crate::DependencySubjectRoot::Receiver | crate::DependencySubjectRoot::Parameter(_)
+            )),
+            "abnormal exits publish only caller-visible writes"
+        );
 
         validate_captured_bindings(tables, store, &outcome.writes);
     }
@@ -169,47 +197,94 @@ pub(super) fn validate_dependency_template_data(
         );
     }
 
-    for owner in data.captured_values().iter().flat_map(|row| row.carriers.iter())
-        .filter_map(crate::DependencyWitnessCarrier::support).flat_map(crate::DependencyWitnessSupport::owner_subjects) {
-        assert!(matches!(owner.subject_root(),
-            crate::DependencySubjectRoot::Receiver | crate::DependencySubjectRoot::Parameter(_)
-            | crate::DependencySubjectRoot::Result | crate::DependencySubjectRoot::StaticInstance(..)),
-            "a portable witness owner has an exact external storage root");
+    for owner in data
+        .captured_values()
+        .iter()
+        .flat_map(|row| row.carriers.iter())
+        .filter_map(crate::DependencyWitnessCarrier::support)
+        .flat_map(crate::DependencyWitnessSupport::owner_subjects)
+    {
+        assert!(
+            matches!(
+                owner.subject_root(),
+                crate::DependencySubjectRoot::Receiver
+                    | crate::DependencySubjectRoot::Parameter(_)
+                    | crate::DependencySubjectRoot::Result
+                    | crate::DependencySubjectRoot::StaticInstance(..)
+            ),
+            "a portable witness owner has an exact external storage root"
+        );
     }
 
-    let storage_rows = data.captured_values().iter().map(|row| {
-        (row.references.as_ref(), row.stored_values.as_ref())
-    }).chain(data.failure_outcomes().into_iter().flatten().map(|row| {
-        (row.references.as_ref(), row.stored_values.as_ref())
-    }));
+    let storage_rows = data
+        .captured_values()
+        .iter()
+        .map(|row| (row.references.as_ref(), row.stored_values.as_ref()))
+        .chain(
+            data.failure_outcomes()
+                .into_iter()
+                .flatten()
+                .map(|row| (row.references.as_ref(), row.stored_values.as_ref())),
+        );
 
     for stored in storage_rows.clone().flat_map(|(_, stored)| stored) {
-        for (endpoint, destination) in std::iter::once((stored.destination(), true))
-            .chain(stored.sources().iter().map(|source| (source, false))) {
+        for (endpoint, destination) in
+            std::iter::once((stored.destination(), true)).chain(stored.sources().iter().map(|source| (source, false)))
+        {
             let root = endpoint.subject().subject_root();
 
-            assert!(matches!(root, crate::DependencySubjectRoot::Receiver | crate::DependencySubjectRoot::Parameter(_)
-                    | crate::DependencySubjectRoot::ProductStatic(_) | crate::DependencySubjectRoot::ExactThreadStatic(_)
-                    | crate::DependencySubjectRoot::StaticInstance(..))
-                || destination && matches!(root, crate::DependencySubjectRoot::Result),
-                "stored value {} has a nonphysical root: {root:?}", if destination { "destination" } else { "source" });
+            assert!(
+                matches!(
+                    root,
+                    crate::DependencySubjectRoot::Receiver
+                        | crate::DependencySubjectRoot::Parameter(_)
+                        | crate::DependencySubjectRoot::ProductStatic(_)
+                        | crate::DependencySubjectRoot::ExactThreadStatic(_)
+                        | crate::DependencySubjectRoot::StaticInstance(..)
+                ) || destination && matches!(root, crate::DependencySubjectRoot::Result),
+                "stored value {} has a nonphysical root: {root:?}",
+                if destination {
+                    "destination"
+                } else {
+                    "source"
+                }
+            );
 
-            assert!(u64::from(endpoint.dereferences()) <= crate::EXECUTION_CONDITION_WORK_LIMIT as u64,
-                "stored value {} borrow depth exceeds the work limit: {root:?}", if destination { "destination" } else { "source" });
+            assert!(
+                u64::from(endpoint.dereferences()) <= crate::EXECUTION_CONDITION_WORK_LIMIT as u64,
+                "stored value {} borrow depth exceeds the work limit: {root:?}",
+                if destination {
+                    "destination"
+                } else {
+                    "source"
+                }
+            );
         }
     }
 
-    assert!(data.cell_changes().all(crate::DependencyStorageEffect::is_cell_change), "an exit establishes only exact typed cell changes");
-    assert!(!data.effects().iter().any(crate::DependencyStorageEffect::is_discharge), "possible effects cannot establish a definite discharge");
+    assert!(
+        data.cell_changes().all(crate::DependencyStorageEffect::is_cell_change),
+        "an exit establishes only exact typed cell changes"
+    );
+
+    assert!(
+        !data.effects().iter().any(crate::DependencyStorageEffect::is_discharge),
+        "possible effects cannot establish a definite discharge"
+    );
 
     for effect in data.effects().iter().chain(data.cell_changes()) {
         assert!(effect.is_valid_route(), "invalid storage effect route: {effect:?}");
 
         if let crate::DependencyStorageEffect::Invocation(invocation) = effect {
             for (root, _) in invocation.inputs.iter() {
-                assert!(root.projections().is_empty() && matches!(root.subject_root(),
-                    crate::DependencySubjectRoot::Receiver | crate::DependencySubjectRoot::Parameter(_)),
-                    "a pending invocation binds whole callee inputs: {root:?}");
+                assert!(
+                    root.projections().is_empty()
+                        && matches!(
+                            root.subject_root(),
+                            crate::DependencySubjectRoot::Receiver | crate::DependencySubjectRoot::Parameter(_)
+                        ),
+                    "a pending invocation binds whole callee inputs: {root:?}"
+                );
             }
         }
     }
@@ -227,7 +302,10 @@ pub(super) fn validate_dependency_template_data(
         validate_dependency_variables(requirements, &mut Vec::new());
     }
 
-    let mut pending = data.requirements().iter().map(|item| (Output::Value, item))
+    let mut pending = data
+        .requirements()
+        .iter()
+        .map(|item| (Output::Value, item))
         .chain(reports.flatten().map(|item| (Output::CompletionReport, item)))
         .chain(abnormal_reports.flatten().map(|item| (Output::AbnormalReport, item)))
         .chain(data.synchronous_cleanup().iter().map(|item| (Output::SynchronousCleanup, item)))
@@ -244,10 +322,7 @@ pub(super) fn validate_dependency_template_data(
                 inputs,
                 ..
             } => {
-                assert!(
-                    inputs.is_empty(),
-                    "cleanup call edges carry no value dependencies"
-                );
+                assert!(inputs.is_empty(), "cleanup call edges carry no value dependencies");
 
                 true
             }
@@ -269,10 +344,7 @@ pub(super) fn validate_dependency_template_data(
             DependencyRequirement::CleanupDependencies { requirements, .. } => {
                 pending.extend(requirements.iter().map(|item| (output, item)));
             }
-            DependencyRequirement::FixedPoint {
-                definitions,
-                result,
-            } => {
+            DependencyRequirement::FixedPoint { definitions, result } => {
                 pending.extend(
                     definitions
                         .iter()
@@ -324,10 +396,7 @@ fn validate_dependency_variables(requirements: &[DependencyRequirement], scopes:
                     );
                 }
             }
-            DependencyRequirement::FixedPoint {
-                definitions,
-                result,
-            } => {
+            DependencyRequirement::FixedPoint { definitions, result } => {
                 scopes.push(definitions.len());
 
                 for definition in definitions.iter().chain(std::iter::once(result)) {
@@ -342,9 +411,7 @@ fn validate_dependency_variables(requirements: &[DependencyRequirement], scopes:
                     validate_dependency_variables(input.storage(), scopes);
                 }
             }
-            DependencyRequirement::Guarded(guarded) => {
-                validate_dependency_variables(guarded.requirements(), scopes)
-            }
+            DependencyRequirement::Guarded(guarded) => validate_dependency_variables(guarded.requirements(), scopes),
             DependencyRequirement::Direct { .. }
             | DependencyRequirement::SynchronousCleanup(_)
             | DependencyRequirement::SynchronousInputCleanup { .. }
@@ -365,9 +432,7 @@ mod tests {
             let variable = DependencyRequirement::variable(depth, SymbolOrdinal::new(ordinal));
             let graph = DependencyRequirement::fixed_point([vec![variable.clone()]], [variable]);
 
-            let result = std::panic::catch_unwind(|| {
-                super::validate_dependency_variables(&[graph], &mut Vec::new())
-            });
+            let result = std::panic::catch_unwind(|| super::validate_dependency_variables(&[graph], &mut Vec::new()));
 
             assert_eq!(result.is_ok(), valid);
         }

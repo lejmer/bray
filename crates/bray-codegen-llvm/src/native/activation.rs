@@ -2,10 +2,7 @@ use bray_codegen::{CodegenFailure, CodegenTarget};
 use inkwell::values::{BasicValueEnum, PointerValue};
 use inkwell::{AddressSpace, builder::Builder, context::Context, types::StructType};
 
-pub(crate) fn descriptor_type<'context>(
-    context: &'context Context,
-    target: &CodegenTarget,
-) -> StructType<'context> {
+pub(crate) fn descriptor_type<'context>(context: &'context Context, target: &CodegenTarget) -> StructType<'context> {
     let word = super::pointer_integer_type(context, target);
     let pointer = context.ptr_type(AddressSpace::default());
 
@@ -29,10 +26,7 @@ pub(crate) fn descriptor_type<'context>(
     )
 }
 
-pub(crate) fn header_type<'context>(
-    context: &'context Context,
-    target: &CodegenTarget,
-) -> StructType<'context> {
+pub(crate) fn header_type<'context>(context: &'context Context, target: &CodegenTarget) -> StructType<'context> {
     let word = super::pointer_integer_type(context, target);
     let records = context.struct_type(&[word.into(), word.into(), word.into()], false);
 
@@ -74,12 +68,7 @@ pub(crate) fn inactive_token<'context>(
     let word = super::pointer_integer_type(context, target);
 
     let header_offset = builder
-        .build_struct_gep(
-            descriptor_type(context, target),
-            descriptor,
-            1,
-            "frame.header.offset.slot",
-        )
+        .build_struct_gep(descriptor_type(context, target), descriptor, 1, "frame.header.offset.slot")
         .map_err(CodegenFailure::backend_library)?;
 
     let offset = builder
@@ -100,11 +89,7 @@ pub(crate) fn inactive_token<'context>(
         .map_err(CodegenFailure::backend_library)?;
 
     let lease = builder
-        .build_load(
-            crate::mapping::cleanup::lease_type(context, target),
-            header,
-            "frame.lease",
-        )
+        .build_load(crate::mapping::cleanup::lease_type(context, target), header, "frame.lease")
         .map_err(CodegenFailure::backend_library)?;
 
     let token = builder

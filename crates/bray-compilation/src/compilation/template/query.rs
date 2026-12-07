@@ -35,8 +35,7 @@ impl Compilation {
 
         let context = self.binding_context(cancellation)?;
 
-        let declared =
-            self.declared_value_type_templates_with_cancellation(key.clone(), cancellation)?;
+        let declared = self.declared_value_type_templates_with_cancellation(key.clone(), cancellation)?;
 
         let mut diagnostics = DiagnosticBag::new();
 
@@ -47,9 +46,8 @@ impl Compilation {
             cancellation,
         )?;
 
-        let result_dependencies =
-            crate::compilation::binder::expression_result_dependencies(&context, &key)
-                .map_err(crate::compilation::binder::binding_query_error)?;
+        let result_dependencies = crate::compilation::binder::expression_result_dependencies(&context, &key)
+            .map_err(crate::compilation::binder::binding_query_error)?;
 
         let patterns = self.patterns_with_cancellation(key.clone(), cancellation)?;
 
@@ -90,9 +88,7 @@ impl Compilation {
         let mut constant_eligible = false;
 
         if key.kind() == bray_bound_tree::BoundUnitKind::RuntimeDefault {
-            constant_eligible = !self
-                .check_predicate_eligibility(&key, cancellation)?
-                .has_errors();
+            constant_eligible = !self.check_predicate_eligibility(&key, cancellation)?.has_errors();
 
             for property in [
                 bray_checker::ExecutionProperty::Pure,
@@ -117,12 +113,7 @@ impl Compilation {
 
         let total = properties.contains(&bray_checker::ExecutionProperty::Total);
 
-        let may_unwind = !total
-            && self
-                .unwind_behavior(key.clone(), cancellation)?
-                .result()
-                .value()
-                .may_unwind();
+        let may_unwind = !total && self.unwind_behavior(key.clone(), cancellation)?.result().value().may_unwind();
 
         let cancellation_behavior = if total {
             bray_symbols::CurrentRunCancellation::NotEntered
@@ -144,10 +135,9 @@ impl Compilation {
                 .iter()
                 .map(|requirement| bray_bound_tree::CheckedTemplateTrustedObligation::new((*requirement).into())),
             bray_bound_tree::CheckedTemplateExecution::new(
-                behavior
-                    .execution_requirements()
-                    .iter()
-                    .map(|requirement| bray_bound_tree::CheckedTemplateExecutionRequirement::new(requirement.declaration())),
+                behavior.execution_requirements().iter().map(|requirement| {
+                    bray_bound_tree::CheckedTemplateExecutionRequirement::new(requirement.declaration())
+                }),
                 cancellation_behavior,
             )
             .with_certification(properties, constant_eligible, may_unwind),
@@ -166,8 +156,7 @@ impl Compilation {
         }
 
         if key.is_static_initializer() {
-            let certified =
-                self.certified_execution_with_cancellation(key.clone(), cancellation)?;
+            let certified = self.certified_execution_with_cancellation(key.clone(), cancellation)?;
 
             diagnostics.add_range(certified.result().diagnostics().iter().cloned());
 
@@ -181,10 +170,7 @@ impl Compilation {
         {
             bray_checker::ExecutionObligation::Termination
         } else {
-            bray_checker::ExecutionObligation::Property(
-                bray_checker::ExecutionProperty::Total,
-                None,
-            )
+            bray_checker::ExecutionObligation::Property(bray_checker::ExecutionProperty::Total, None)
         };
 
         let execution = if matches!(
@@ -195,25 +181,19 @@ impl Compilation {
                 | bray_bound_tree::BoundUnitKind::Constraint
         ) || (matches!(
             key.kind(),
-            bray_bound_tree::BoundUnitKind::CallableBody
-                | bray_bound_tree::BoundUnitKind::AnonymousCallable
+            bray_bound_tree::BoundUnitKind::CallableBody | bray_bound_tree::BoundUnitKind::AnonymousCallable
         )) {
             Some(self.execution_candidates_with_cancellation(key.clone(), cancellation)?)
         } else {
             None
         };
 
-        let execution = execution.as_ref().and_then(|execution| {
-            execution
-                .result()
-                .value()
-                .get(&execution_goal)
-                .map(std::sync::Arc::as_ref)
-        });
+        let execution = execution
+            .as_ref()
+            .and_then(|execution| execution.result().value().get(&execution_goal).map(std::sync::Arc::as_ref));
 
         let postconditions = if kind == CheckedTemplateKind::ConstantCallableBody {
-            let (postconditions, errors) =
-                self.constant_postconditions(&key, cancellation)?.into_parts();
+            let (postconditions, errors) = self.constant_postconditions(&key, cancellation)?.into_parts();
 
             diagnostics.add_range(errors);
 
@@ -248,10 +228,7 @@ impl Compilation {
         )?;
 
         Ok(DiagnosticResult::new(
-            Some(SourceTemplate {
-                template,
-                postconditions: postconditions.into(),
-            }),
+            Some(SourceTemplate { template, postconditions: postconditions.into() }),
             diagnostics,
         ))
     }

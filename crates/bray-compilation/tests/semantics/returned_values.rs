@@ -74,10 +74,7 @@ fn returned_nullable_sequence_borrows_reject_local_storage() {
         .storage_flow(key)
         .expect("local nullable sequence escape publishes its diagnostic");
 
-    assert_goal_state_diagnostic_kind(
-        flow.diagnostics(),
-        DiagnosticKind::CheckingEscapingStorageDependency,
-    );
+    assert_goal_state_diagnostic_kind(flow.diagnostics(), DiagnosticKind::CheckingEscapingStorageDependency);
 }
 
 #[test]
@@ -567,23 +564,17 @@ fn returned_values_reject_local_storage_dependencies() {
         let compilation = compilation(source);
         let key = source_function_body_key(&compilation, "bad");
 
-        let flow = compilation
-            .storage_flow(key)
-            .expect("storage flow must publish");
+        let flow = compilation.storage_flow(key).expect("storage flow must publish");
 
         assert!(
             flow.diagnostics()
                 .iter()
-                .any(|diagnostic| diagnostic.kind()
-                    == DiagnosticKind::CheckingEscapingStorageDependency),
+                .any(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingEscapingStorageDependency),
             "{source}: {:?}",
             flow.diagnostics()
         );
 
-        assert_goal_state_diagnostic_kind(
-            flow.diagnostics(),
-            DiagnosticKind::CheckingEscapingStorageDependency,
-        );
+        assert_goal_state_diagnostic_kind(flow.diagnostics(), DiagnosticKind::CheckingEscapingStorageDependency);
     }
 }
 
@@ -1003,15 +994,9 @@ fn returned_values_preserve_caller_storage_and_owned_results() {
 
         let key = source_function_body_key(&compilation, "good");
 
-        let flow = compilation
-            .storage_flow(key)
-            .expect("storage flow must publish");
+        let flow = compilation.storage_flow(key).expect("storage flow must publish");
 
-        assert!(
-            !flow.diagnostics().has_errors(),
-            "{source}: {:?}",
-            flow.diagnostics()
-        );
+        assert!(!flow.diagnostics().has_errors(), "{source}: {:?}", flow.diagnostics());
     }
 }
 
@@ -1061,10 +1046,7 @@ fn unknown_returned_borrow_keeps_every_possible_input_protected() {
 
         let application = compilation(&source);
 
-        assert_goal_state_diagnostic_kind(
-            application.check_diagnostics(),
-            DiagnosticKind::CheckingConflictingBorrow,
-        );
+        assert_goal_state_diagnostic_kind(application.check_diagnostics(), DiagnosticKind::CheckingConflictingBorrow);
     }
 }
 
@@ -1138,10 +1120,7 @@ fn reading_through_a_stored_reference_retains_its_loan() {
     "#,
     );
 
-    assert_goal_state_diagnostic_kind(
-        application.check_diagnostics(),
-        DiagnosticKind::CheckingConflictingBorrow,
-    );
+    assert_goal_state_diagnostic_kind(application.check_diagnostics(), DiagnosticKind::CheckingConflictingBorrow);
 }
 
 #[test]
@@ -1242,10 +1221,7 @@ fn normal_exit_references_follow_constructed_fields_and_nullable_conversion() {
 fn normal_exit_references_keep_original_stored_inputs() {
     for (body, expected_parameter) in [
         ("return holder.reference;", 0),
-        (
-            "holder.reference = replacement; return holder.reference;",
-            1,
-        ),
+        ("holder.reference = replacement; return holder.reference;", 1),
         (
             "let original = holder.reference; holder.reference = replacement; return original;",
             0,
@@ -1265,31 +1241,20 @@ fn normal_exit_references_keep_original_stored_inputs() {
 
         let flow = crate::test_support::source_function_storage_flow(&application, "returned");
 
-        assert!(
-            !flow.diagnostics().has_errors(),
-            "{source}\n{:?}",
-            flow.diagnostics()
-        );
+        assert!(!flow.diagnostics().has_errors(), "{source}\n{:?}", flow.diagnostics());
 
-        let borrows = flow
-            .value()
-            .dependencies()
-            .borrows();
+        let borrows = flow.value().dependencies().borrows();
 
         let references = borrows
             .iter()
-            .filter(|relation| {
-                relation.exit().subject_root() == bray_symbols::DependencySubjectRoot::Result
-            })
+            .filter(|relation| relation.exit().subject_root() == bray_symbols::DependencySubjectRoot::Result)
             .collect::<Vec<_>>();
 
         assert_eq!(references.len(), 1, "{source}\n{references:?}");
 
         assert_eq!(
             references[0].entry().expect("input origin").subject_root(),
-            bray_symbols::DependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(
-                expected_parameter
-            )),
+            bray_symbols::DependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(expected_parameter)),
             "{source}"
         );
     }
@@ -1373,9 +1338,7 @@ fn mutation_observations_preserve_siblings_and_exclusive_input_referents() {
             continue;
         }
 
-        let Some(bray_bound_tree::StorageIdentity::Parameter(parameter)) =
-            storage.identity(path.root)
-        else {
+        let Some(bray_bound_tree::StorageIdentity::Parameter(parameter)) = storage.identity(path.root) else {
             continue;
         };
 
@@ -1396,10 +1359,7 @@ fn mutation_observations_preserve_siblings_and_exclusive_input_referents() {
             .expect("fixture `member_name` call must succeed");
 
         if field_name.as_str() == "first" && parameter.ordinal() == 0 {
-            assert!(
-                accesses.contains_key(&access),
-                "the changed component is invalidated: {path:?}"
-            );
+            assert!(accesses.contains_key(&access), "the changed component is invalidated: {path:?}");
 
             checked_mutated = true;
             continue;
@@ -1410,10 +1370,7 @@ fn mutation_observations_preserve_siblings_and_exclusive_input_referents() {
         }
 
         if parameter.ordinal() == 0 {
-            assert!(
-                !accesses.contains_key(&access),
-                "same referent sibling is disjoint: {path:?}"
-            );
+            assert!(!accesses.contains_key(&access), "same referent sibling is disjoint: {path:?}");
 
             checked_left = true;
         } else {
@@ -1504,10 +1461,7 @@ fn anonymous_returned_borrows_reject_local_storage() {
 
     let diagnostics = application.check_diagnostics();
 
-    assert_goal_state_diagnostic_kind(
-        diagnostics,
-        DiagnosticKind::CheckingEscapingStorageDependency,
-    );
+    assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingEscapingStorageDependency);
 }
 
 #[test]
@@ -1534,10 +1488,7 @@ fn mutable_callable_values_do_not_reuse_the_initial_anonymous_body() {
 
     let diagnostics = application.check_diagnostics();
 
-    assert_goal_state_diagnostic_kind(
-        diagnostics,
-        DiagnosticKind::CheckingEscapingStorageDependency,
-    );
+    assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingEscapingStorageDependency);
 }
 
 #[test]
@@ -1557,16 +1508,11 @@ fn construction_inputs_preserve_exact_nullable_reference_origins() {
 
         assert!(!flow.diagnostics().has_errors(), "{source}\n{flow:#?}");
 
-        let borrows = flow
-            .value()
-            .dependencies()
-            .borrows();
+        let borrows = flow.value().dependencies().borrows();
 
         let references = borrows
             .iter()
-            .filter(|relation| {
-                relation.exit().subject_root() == bray_symbols::DependencySubjectRoot::Result
-            })
+            .filter(|relation| relation.exit().subject_root() == bray_symbols::DependencySubjectRoot::Result)
             .collect::<Vec<_>>();
 
         assert_eq!(references.len(), 1, "{source}\n{references:?}");
@@ -1576,11 +1522,7 @@ fn construction_inputs_preserve_exact_nullable_reference_origins() {
             bray_symbols::DependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(0))
         );
 
-        assert_eq!(
-            references[0].exit().projections().len(),
-            depth,
-            "{source}\n{references:?}"
-        );
+        assert_eq!(references[0].exit().projections().len(), depth, "{source}\n{references:?}");
     }
 }
 
@@ -1613,10 +1555,7 @@ fn rejected_local_storage_escapes_stay_with_the_returning_body() {
 
     let bad = crate::test_support::source_function_storage_flow(&compilation, "bad");
 
-    assert_goal_state_diagnostic_kind(
-        bad.diagnostics(),
-        DiagnosticKind::CheckingEscapingStorageDependency,
-    );
+    assert_goal_state_diagnostic_kind(bad.diagnostics(), DiagnosticKind::CheckingEscapingStorageDependency);
 
     let caller = crate::test_support::source_function_storage_flow(&compilation, "caller");
 

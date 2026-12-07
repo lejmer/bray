@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{BoundExpression, BoundExpressionId, CheckedExpressionTypes};
 use bray_symbols::{
-    ConstantTermData, ConstantTermId, GenericArgument, GenericParameterSymbolId,
-    GenericSubstitutionId, TypeData, TypeId,
+    ConstantTermData, ConstantTermId, GenericArgument, GenericParameterSymbolId, GenericSubstitutionId, TypeData,
+    TypeId,
 };
 
 use crate::{CallableCandidate, CheckerRequestContext, CheckerUnitView};
@@ -28,9 +28,7 @@ where
         );
     };
 
-    let callable = request
-        .semantic_values()
-        .type_data(candidate.callable_type());
+    let callable = request.semantic_values().type_data(candidate.callable_type());
 
     let TypeData::Callable(callable) = callable else {
         panic!(
@@ -68,7 +66,10 @@ where
 
         let expected = match request.semantic_values().type_data(parameter.ty()) {
             TypeData::Nullable(contained)
-                if !matches!(request.semantic_values().type_data(actual.ty()), TypeData::Nullable(_)) => *contained,
+                if !matches!(request.semantic_values().type_data(actual.ty()), TypeData::Nullable(_)) =>
+            {
+                *contained
+            }
             _ => parameter.ty(),
         };
 
@@ -118,15 +119,8 @@ impl<'request, C> GenericArgumentInference<'request, C>
 where
     C: CheckerRequestContext + ?Sized,
 {
-    fn new(
-        request: CheckerUnitView<'request, C>,
-        inferable: BTreeSet<GenericParameterSymbolId>,
-    ) -> Self {
-        Self {
-            request,
-            inferable,
-            arguments: BTreeMap::new(),
-        }
+    fn new(request: CheckerUnitView<'request, C>, inferable: BTreeSet<GenericParameterSymbolId>) -> Self {
+        Self { request, inferable, arguments: BTreeMap::new() }
     }
 
     fn infer_type(&mut self, expected: TypeId, actual: TypeId) -> bool {
@@ -159,51 +153,28 @@ where
             ) if expected_definition == actual_definition => {
                 self.infer_substitution(*expected_substitution, *actual_substitution)
             }
-            (TypeData::Tuple(expected), TypeData::Tuple(actual))
-                if expected.len() == actual.len() =>
-            {
+            (TypeData::Tuple(expected), TypeData::Tuple(actual)) if expected.len() == actual.len() => {
                 self.infer_types(expected, actual)
             }
             (
-                TypeData::Array {
-                    element: expected_element,
-                    length: expected_length,
-                },
-                TypeData::Array {
-                    element: actual_element,
-                    length: actual_length,
-                },
+                TypeData::Array { element: expected_element, length: expected_length },
+                TypeData::Array { element: actual_element, length: actual_length },
             ) => {
                 self.infer_type(*expected_element, *actual_element)
                     && self.infer_constant(*expected_length, *actual_length)
             }
             (TypeData::Slice(expected), TypeData::Slice(actual))
             | (TypeData::Generator(expected), TypeData::Generator(actual))
-            | (TypeData::Nullable(expected), TypeData::Nullable(actual)) => {
-                self.infer_type(*expected, *actual)
-            }
+            | (TypeData::Nullable(expected), TypeData::Nullable(actual)) => self.infer_type(*expected, *actual),
             (
-                TypeData::Borrow {
-                    kind: expected_kind,
-                    target: expected_target,
-                },
-                TypeData::Borrow {
-                    kind: actual_kind,
-                    target: actual_target,
-                },
+                TypeData::Borrow { kind: expected_kind, target: expected_target },
+                TypeData::Borrow { kind: actual_kind, target: actual_target },
             ) if expected_kind == actual_kind => self.infer_type(*expected_target, *actual_target),
             (
-                TypeData::OwnedIndirection {
-                    storage: expected_storage,
-                    target: expected_target,
-                },
-                TypeData::OwnedIndirection {
-                    storage: actual_storage,
-                    target: actual_target,
-                },
+                TypeData::OwnedIndirection { storage: expected_storage, target: expected_target },
+                TypeData::OwnedIndirection { storage: actual_storage, target: actual_target },
             ) => {
-                self.infer_type(*expected_storage, *actual_storage)
-                    && self.infer_type(*expected_target, *actual_target)
+                self.infer_type(*expected_storage, *actual_storage) && self.infer_type(*expected_target, *actual_target)
             }
             (TypeData::Callable(expected), TypeData::Callable(actual))
                 if expected.parameters().len() == actual.parameters().len()
@@ -239,20 +210,10 @@ where
         true
     }
 
-    fn infer_substitution(
-        &mut self,
-        expected: GenericSubstitutionId,
-        actual: GenericSubstitutionId,
-    ) -> bool {
-        let expected = self
-            .request
-            .semantic_values()
-            .generic_substitution_data(expected);
+    fn infer_substitution(&mut self, expected: GenericSubstitutionId, actual: GenericSubstitutionId) -> bool {
+        let expected = self.request.semantic_values().generic_substitution_data(expected);
 
-        let actual = self
-            .request
-            .semantic_values()
-            .generic_substitution_data(actual);
+        let actual = self.request.semantic_values().generic_substitution_data(actual);
 
         if expected.bindings().len() != actual.bindings().len() {
             return false;
@@ -260,9 +221,7 @@ where
 
         for (expected, actual) in expected.bindings().iter().zip(actual.bindings()) {
             let matches = match (expected.argument(), actual.argument()) {
-                (GenericArgument::Type(expected), GenericArgument::Type(actual)) => {
-                    self.infer_type(expected, actual)
-                }
+                (GenericArgument::Type(expected), GenericArgument::Type(actual)) => self.infer_type(expected, actual),
                 (GenericArgument::Constant(expected), GenericArgument::Constant(actual)) => {
                     self.infer_constant(expected, actual)
                 }
@@ -315,9 +274,7 @@ mod tests {
 
     use super::GenericArgumentInference;
     use crate::CheckerUnitView;
-    use crate::test_support::{
-        TestCheckerContext, callable_entry, expression_unit, semantic_values,
-    };
+    use crate::test_support::{TestCheckerContext, callable_entry, expression_unit, semantic_values};
 
     #[test]
     fn nested_named_types_infer_open_type_arguments() {
@@ -336,8 +293,7 @@ mod tests {
 
         let named_parameter = GenericTypeParameterSymbolId::from_symbol_id(SymbolId::new(1_003));
 
-        let definition =
-            NamedTypeSymbolId::Struct(StructSymbolId::from_symbol_id(SymbolId::new(1_004)));
+        let definition = NamedTypeSymbolId::Struct(StructSymbolId::from_symbol_id(SymbolId::new(1_004)));
 
         let expected_argument = values
             .intern_type(TypeData::TypeParameter(target_parameter))
@@ -373,17 +329,11 @@ mod tests {
             .unwrap_or_else(|error| panic!("actual substitution must intern: {error:?}"));
 
         let expected = values
-            .intern_type(TypeData::Named {
-                definition,
-                substitution: expected_substitution,
-            })
+            .intern_type(TypeData::Named { definition, substitution: expected_substitution })
             .unwrap_or_else(|error| panic!("expected named type must intern: {error:?}"));
 
         let actual = values
-            .intern_type(TypeData::Named {
-                definition,
-                substitution: actual_substitution,
-            })
+            .intern_type(TypeData::Named { definition, substitution: actual_substitution })
             .unwrap_or_else(|error| panic!("actual named type must intern: {error:?}"));
 
         let target = GenericParameterSymbolId::Type(target_parameter);
@@ -391,9 +341,6 @@ mod tests {
 
         assert!(inference.infer_type(expected, actual));
 
-        assert_eq!(
-            inference.arguments.get(&target),
-            Some(&GenericArgument::Type(actual_argument))
-        );
+        assert_eq!(inference.arguments.get(&target), Some(&GenericArgument::Type(actual_argument)));
     }
 }

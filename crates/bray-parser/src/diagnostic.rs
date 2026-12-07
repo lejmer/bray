@@ -5,11 +5,7 @@ use bray_diagnostics::{
 use bray_source::{SourceSnapshot, SourceSpan, TextSize};
 use bray_syntax::{SyntaxKind, SyntaxToken};
 
-pub(crate) fn expected_token(
-    snapshot: &SourceSnapshot,
-    expected: SyntaxKind,
-    actual: &SyntaxToken,
-) -> Diagnostic {
+pub(crate) fn expected_token(snapshot: &SourceSnapshot, expected: SyntaxKind, actual: &SyntaxToken) -> Diagnostic {
     let span = SourceSpan::empty(snapshot.source_id(), actual.start());
 
     let mut diagnostic = expected_token_at(
@@ -27,11 +23,7 @@ pub(crate) fn expected_token(
     diagnostic
 }
 
-pub(crate) fn expected_operator(
-    snapshot: &SourceSnapshot,
-    expected: SyntaxKind,
-    actual: &SyntaxToken,
-) -> Diagnostic {
+pub(crate) fn expected_operator(snapshot: &SourceSnapshot, expected: SyntaxKind, actual: &SyntaxToken) -> Diagnostic {
     expected_token_at(
         snapshot,
         expected,
@@ -64,27 +56,17 @@ pub(crate) fn unexpected_token(snapshot: &SourceSnapshot, actual: &SyntaxToken) 
     diagnostic(span, DiagnosticKind::SyntaxUnexpectedToken)
         .with_arg(actual_arg.clone())
         .with_optional_arg(token_text_arg(snapshot, actual))
-        .with_label(
-            DiagnosticLabel::primary(DiagnosticLabelKind::UnexpectedToken, span)
-                .with_arg(actual_arg),
-        )
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnexpectedToken, span).with_arg(actual_arg))
 }
 
-pub(crate) fn unexpected_eof(
-    snapshot: &SourceSnapshot,
-    expected: SyntaxKind,
-    eof: &SyntaxToken,
-) -> Diagnostic {
+pub(crate) fn unexpected_eof(snapshot: &SourceSnapshot, expected: SyntaxKind, eof: &SyntaxToken) -> Diagnostic {
     let span = SourceSpan::empty(snapshot.source_id(), eof.start());
     let expected_arg = DiagnosticArg::expected_syntax_kind(expected);
 
     let mut diagnostic = diagnostic(span, DiagnosticKind::SyntaxUnexpectedEof)
         .with_arg(expected_arg)
         .with_arg(DiagnosticArg::actual_syntax_kind(eof.kind()))
-        .with_label(DiagnosticLabel::primary(
-            DiagnosticLabelKind::UnexpectedEof,
-            span,
-        ));
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnexpectedEof, span));
 
     if let Some(suggestion) = insertion_suggestion(expected, span) {
         diagnostic = diagnostic.with_suggestion(suggestion);
@@ -101,10 +83,7 @@ pub(crate) fn expected_expression(snapshot: &SourceSnapshot, actual: &SyntaxToke
         .with_arg(expected_arg.clone())
         .with_arg(DiagnosticArg::actual_syntax_kind(actual.kind()))
         .with_optional_arg(token_text_arg(snapshot, actual))
-        .with_label(
-            DiagnosticLabel::primary(DiagnosticLabelKind::ExpectedExpression, span)
-                .with_arg(expected_arg),
-        )
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ExpectedExpression, span).with_arg(expected_arg))
 }
 
 pub(crate) fn nesting_limit_exceeded(
@@ -117,10 +96,7 @@ pub(crate) fn nesting_limit_exceeded(
 
     diagnostic(span, DiagnosticKind::SyntaxNestingLimitExceeded)
         .with_arg(DiagnosticArg::maximum_count(maximum_depth))
-        .with_label(DiagnosticLabel::primary(
-            DiagnosticLabelKind::NestingLimitExceeded,
-            span,
-        ))
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::NestingLimitExceeded, span))
 }
 
 pub(crate) fn invalid_directive_target(
@@ -133,10 +109,7 @@ pub(crate) fn invalid_directive_target(
 
     diagnostic(span, DiagnosticKind::SyntaxInvalidDirectiveTarget)
         .with_arg(DiagnosticArg::directive_kind(directive_kind))
-        .with_label(DiagnosticLabel::primary(
-            DiagnosticLabelKind::InvalidDeclaration,
-            span,
-        ))
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidDeclaration, span))
 }
 
 fn diagnostic(span: SourceSpan, kind: DiagnosticKind) -> Diagnostic {
@@ -152,9 +125,10 @@ fn token_text_arg(snapshot: &SourceSnapshot, token: &SyntaxToken) -> Option<Diag
         return None;
     }
 
-    Some(DiagnosticArg::token_text(
-        bray_diagnostics::DiagnosticSnippet::from_source(snapshot, token.range()),
-    ))
+    Some(DiagnosticArg::token_text(bray_diagnostics::DiagnosticSnippet::from_source(
+        snapshot,
+        token.range(),
+    )))
 }
 
 fn insertion_suggestion(expected: SyntaxKind, span: SourceSpan) -> Option<DiagnosticSuggestion> {
@@ -177,30 +151,22 @@ mod tests {
     use bray_testing::test_source_snapshot as snapshot;
 
     use super::{
-        expected_expression, expected_token, invalid_directive_target, nesting_limit_exceeded,
-        unexpected_eof,
+        expected_expression, expected_token, invalid_directive_target, nesting_limit_exceeded, unexpected_eof,
     };
 
     #[test]
     fn unexpected_condition_operator_does_not_suggest_inserting_before_it() {
         let snapshot = snapshot("||");
 
-        let token = SyntaxToken::new(
-            SyntaxKind::PipePipeToken,
-            TextRange::new(TextSize::ZERO, TextSize::new(2)),
-        );
+        let token = SyntaxToken::new(SyntaxKind::PipePipeToken, TextRange::new(TextSize::ZERO, TextSize::new(2)));
 
-        let diagnostic =
-            super::expected_operator(&snapshot, SyntaxKind::AmpersandAmpersandToken, &token);
+        let diagnostic = super::expected_operator(&snapshot, SyntaxKind::AmpersandAmpersandToken, &token);
 
         assert_eq!(diagnostic.kind(), DiagnosticKind::SyntaxExpectedToken);
 
         assert_eq!(
             diagnostic.primary_span(),
-            Some(bray_source::SourceSpan::new(
-                snapshot.source_id(),
-                token.range()
-            ))
+            Some(bray_source::SourceSpan::new(snapshot.source_id(), token.range()))
         );
 
         assert!(diagnostic.suggestions().is_empty());
@@ -208,17 +174,13 @@ mod tests {
         assert!(
             diagnostic
                 .args()
-                .contains(&DiagnosticArg::expected_syntax_kind(
-                    SyntaxKind::AmpersandAmpersandToken
-                ))
+                .contains(&DiagnosticArg::expected_syntax_kind(SyntaxKind::AmpersandAmpersandToken))
         );
 
         assert!(
             diagnostic
                 .args()
-                .contains(&DiagnosticArg::actual_syntax_kind(
-                    SyntaxKind::PipePipeToken
-                ))
+                .contains(&DiagnosticArg::actual_syntax_kind(SyntaxKind::PipePipeToken))
         );
     }
 
@@ -226,10 +188,7 @@ mod tests {
     fn expected_token_diagnostic_uses_an_insertion_point_span() {
         let snapshot = snapshot("main");
 
-        let token = SyntaxToken::new(
-            SyntaxKind::IdentifierToken,
-            TextRange::new(TextSize::ZERO, TextSize::new(4)),
-        );
+        let token = SyntaxToken::new(SyntaxKind::IdentifierToken, TextRange::new(TextSize::ZERO, TextSize::new(4)));
 
         let diagnostic = expected_token(&snapshot, SyntaxKind::FuncKeyword, &token);
 
@@ -237,10 +196,7 @@ mod tests {
 
         assert_eq!(
             diagnostic.primary_span(),
-            Some(bray_source::SourceSpan::empty(
-                snapshot.source_id(),
-                TextSize::ZERO
-            ))
+            Some(bray_source::SourceSpan::empty(snapshot.source_id(), TextSize::ZERO))
         );
 
         assert_eq!(
@@ -263,10 +219,7 @@ mod tests {
             panic!("expected one insertion edit: {suggestion:?}");
         };
 
-        assert_eq!(
-            edit.span(),
-            diagnostic.primary_span().expect("test span exists")
-        );
+        assert_eq!(edit.span(), diagnostic.primary_span().expect("test span exists"));
 
         assert_eq!(edit.replacement(), "func");
     }
@@ -282,10 +235,7 @@ mod tests {
 
         assert_eq!(
             diagnostic.primary_span(),
-            Some(bray_source::SourceSpan::empty(
-                snapshot.source_id(),
-                TextSize::new(4)
-            ))
+            Some(bray_source::SourceSpan::empty(snapshot.source_id(), TextSize::new(4)))
         );
 
         let [suggestion] = diagnostic.suggestions() else {
@@ -299,10 +249,7 @@ mod tests {
     fn non_fixed_expected_syntax_is_actionable_without_an_insertion() {
         let snapshot = snapshot("value");
 
-        let token = SyntaxToken::new(
-            SyntaxKind::IdentifierToken,
-            TextRange::new(TextSize::ZERO, TextSize::new(5)),
-        );
+        let token = SyntaxToken::new(SyntaxKind::IdentifierToken, TextRange::new(TextSize::ZERO, TextSize::new(5)));
 
         let expected = expected_token(&snapshot, SyntaxKind::Expression, &token);
 
@@ -320,18 +267,11 @@ mod tests {
     fn invalid_directive_targets_cover_the_directive_name() {
         let snapshot = snapshot("@link");
 
-        let marker = SyntaxToken::new(
-            SyntaxKind::AtToken,
-            TextRange::new(TextSize::ZERO, TextSize::new(1)),
-        );
+        let marker = SyntaxToken::new(SyntaxKind::AtToken, TextRange::new(TextSize::ZERO, TextSize::new(1)));
 
-        let name = SyntaxToken::new(
-            SyntaxKind::IdentifierToken,
-            TextRange::new(TextSize::new(1), TextSize::new(5)),
-        );
+        let name = SyntaxToken::new(SyntaxKind::IdentifierToken, TextRange::new(TextSize::new(1), TextSize::new(5)));
 
-        let diagnostic =
-            invalid_directive_target(&snapshot, &marker, &name, SyntaxKind::LinkDirective);
+        let diagnostic = invalid_directive_target(&snapshot, &marker, &name, SyntaxKind::LinkDirective);
 
         assert_eq!(
             diagnostic.primary_span(),
@@ -341,10 +281,7 @@ mod tests {
             ))
         );
 
-        assert_eq!(
-            diagnostic.kind(),
-            DiagnosticKind::SyntaxInvalidDirectiveTarget
-        );
+        assert_eq!(diagnostic.kind(), DiagnosticKind::SyntaxInvalidDirectiveTarget);
 
         bray_testing::assert_goal_state_diagnostic(&diagnostic);
     }
@@ -353,10 +290,7 @@ mod tests {
     fn expected_expression_diagnostic_covers_the_actual_token() {
         let snapshot = snapshot("@value");
 
-        let token = SyntaxToken::new(
-            SyntaxKind::AtToken,
-            TextRange::new(TextSize::ZERO, TextSize::new(1)),
-        );
+        let token = SyntaxToken::new(SyntaxKind::AtToken, TextRange::new(TextSize::ZERO, TextSize::new(1)));
 
         let diagnostic = expected_expression(&snapshot, &token);
 
@@ -387,17 +321,11 @@ mod tests {
     fn nesting_limit_diagnostic_keeps_the_limit_typed() {
         let snapshot = snapshot("(");
 
-        let token = SyntaxToken::new(
-            SyntaxKind::OpenParenToken,
-            TextRange::new(TextSize::ZERO, TextSize::new(1)),
-        );
+        let token = SyntaxToken::new(SyntaxKind::OpenParenToken, TextRange::new(TextSize::ZERO, TextSize::new(1)));
 
         let diagnostic = nesting_limit_exceeded(&snapshot, &token, 128);
 
-        assert_eq!(
-            diagnostic.kind(),
-            DiagnosticKind::SyntaxNestingLimitExceeded
-        );
+        assert_eq!(diagnostic.kind(), DiagnosticKind::SyntaxNestingLimitExceeded);
 
         assert_eq!(
             diagnostic.args(),

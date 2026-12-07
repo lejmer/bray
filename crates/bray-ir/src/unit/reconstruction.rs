@@ -3,8 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_mir_construction::MirConstructionCapability;
 
 use crate::{
-    MirBlockId, MirCapacityError, MirFrameDescriptor, MirOperationId, MirStorageId,
-    MirTerminatorKind, MirUnit, MirUnitBuilder, MirValueId, MirValueOrigin,
+    MirBlockId, MirCapacityError, MirFrameDescriptor, MirOperationId, MirStorageId, MirTerminatorKind, MirUnit,
+    MirUnitBuilder, MirValueId, MirValueOrigin,
 };
 
 use super::local_id_remap::{MirLocalIdMapping, remap_operation, remap_terminator};
@@ -58,13 +58,11 @@ impl MirReconstructionMappings {
 
 impl MirLocalIdMapping for MirReconstructionMappings {
     fn block(&self, old: MirBlockId) -> MirBlockId {
-        MirReconstructionMappings::block(self, old)
-            .expect("surviving MIR must not reference a removed block")
+        MirReconstructionMappings::block(self, old).expect("surviving MIR must not reference a removed block")
     }
 
     fn storage(&self, old: MirStorageId) -> MirStorageId {
-        MirReconstructionMappings::storage(self, old)
-            .expect("surviving MIR must not reference removed storage")
+        MirReconstructionMappings::storage(self, old).expect("surviving MIR must not reference removed storage")
     }
 
     fn value(&self, old: MirValueId) -> MirValueId {
@@ -74,8 +72,7 @@ impl MirLocalIdMapping for MirReconstructionMappings {
             source = *next;
         }
 
-        MirReconstructionMappings::value(self, source)
-            .expect("surviving MIR must not reference a removed value")
+        MirReconstructionMappings::value(self, source).expect("surviving MIR must not reference a removed value")
     }
 }
 
@@ -87,9 +84,7 @@ pub fn reconstruct_reachable(
     capability: MirConstructionCapability,
     unit: &MirUnit,
 ) -> Result<(MirUnit, MirReconstructionMappings), MirCapacityError> {
-    reconstruct_with_edits(
-        capability,
-        unit, &BTreeMap::new(), &BTreeSet::new(), &BTreeMap::new())
+    reconstruct_with_edits(capability, unit, &BTreeMap::new(), &BTreeSet::new(), &BTreeMap::new())
 }
 
 /// Rebuilds a unit after replacing terminators and omitting proven dead operations.
@@ -104,26 +99,16 @@ pub fn reconstruct_with_edits(
     omitted_operations: &BTreeSet<MirOperationId>,
     value_aliases: &BTreeMap<MirValueId, MirValueId>,
 ) -> Result<(MirUnit, MirReconstructionMappings), MirCapacityError> {
-    assert!(
-        unit.is_valid(),
-        "MIR reconstruction requires a valid unit: {:#?}",
-        unit.key()
-    );
+    assert!(unit.is_valid(), "MIR reconstruction requires a valid unit: {:#?}", unit.key());
 
     let retained_blocks = retained_blocks(unit, terminators, omitted_operations);
     let operation_owners = operation_owners(unit);
 
-    let retained_operations = retained_operations(
-        unit,
-        &retained_blocks,
-        &operation_owners,
-        omitted_operations,
-    );
+    let retained_operations = retained_operations(unit, &retained_blocks, &operation_owners, omitted_operations);
 
     let retained_values = retained_values(unit, &retained_blocks, &retained_operations);
 
-    let retained_storages =
-        retained_storages(unit, &retained_blocks, &retained_operations, terminators);
+    let retained_storages = retained_storages(unit, &retained_blocks, &retained_operations, terminators);
 
     let mut mappings = build_mappings(
         unit,
@@ -137,10 +122,7 @@ pub fn reconstruct_with_edits(
 
     let reconstructed = rebuild_unit(unit, &mappings, &operation_owners, terminators)?;
 
-    assert!(
-        reconstructed.is_valid(),
-        "MIR reconstruction must produce a valid unit"
-    );
+    assert!(reconstructed.is_valid(), "MIR reconstruction must produce a valid unit");
 
     Ok((reconstructed, mappings))
 }
@@ -170,13 +152,7 @@ fn retained_blocks(
         );
     }
 
-    reachable_with_edits(
-        unit,
-        pending,
-        terminators,
-        omitted_operations,
-        &BTreeMap::new(),
-    )
+    reachable_with_edits(unit, pending, terminators, omitted_operations, &BTreeMap::new())
 }
 
 /// Returns the closed MIR blocks reachable from explicit entries and established handoff edges.
@@ -197,10 +173,7 @@ pub fn reachable_blocks(
     .enumerate()
     .filter(|&(_index, retained)| retained)
     .map(|(index, _retained)| {
-        MirBlockId::from_slot(
-            unit.unit(),
-            u32::try_from(index).expect("allocated block slot fits u32"),
-        )
+        MirBlockId::from_slot(unit.unit(), u32::try_from(index).expect("allocated block slot fits u32"))
     })
     .collect()
 }
@@ -215,13 +188,7 @@ fn reachable_with_edits(
     let mut retained = vec![false; unit.blocks().len()];
 
     while let Some(block) = pending.pop() {
-        let index = local_index(
-            unit,
-            block.unit(),
-            block.to_index(),
-            retained.len(),
-            "block",
-        );
+        let index = local_index(unit, block.unit(), block.to_index(), retained.len(), "block");
 
         if retained[index] {
             continue;
@@ -233,11 +200,7 @@ fn reachable_with_edits(
             pending.extend(successors);
         }
 
-        for operation in unit
-            .block(block)
-            .expect("reachable MIR block must resolve")
-            .operations()
-        {
+        for operation in unit.block(block).expect("reachable MIR block must resolve").operations() {
             if omitted_operations.contains(operation) {
                 continue;
             }
@@ -248,12 +211,9 @@ fn reachable_with_edits(
                 .for_each_retained_block(|entry| pending.push(entry));
         }
 
-        let terminator = terminators.get(&block).unwrap_or_else(|| {
-            unit.block(block)
-                .expect("reachable MIR block must resolve")
-                .terminator()
-                .kind()
-        });
+        let terminator = terminators
+            .get(&block)
+            .unwrap_or_else(|| unit.block(block).expect("reachable MIR block must resolve").terminator().kind());
 
         terminator.for_each_successor(|successor| pending.push(successor));
     }
@@ -283,19 +243,12 @@ fn retained_values(unit: &MirUnit, blocks: &[bool], operations: &[bool]) -> Vec<
         .iter()
         .map(|value| match value.origin() {
             MirValueOrigin::BlockParameter(block) => {
-                let index =
-                    local_index(unit, block.unit(), block.to_index(), blocks.len(), "block");
+                let index = local_index(unit, block.unit(), block.to_index(), blocks.len(), "block");
 
                 blocks[index]
             }
             MirValueOrigin::Operation(operation) => {
-                let index = local_index(
-                    unit,
-                    operation.unit(),
-                    operation.to_index(),
-                    operations.len(),
-                    "operation",
-                );
+                let index = local_index(unit, operation.unit(), operation.to_index(), operations.len(), "operation");
 
                 operations[index]
             }
@@ -317,20 +270,11 @@ fn retained_storages(
         }
 
         for operation in block.operations() {
-            if !operations[local_index(
-                unit,
-                operation.unit(),
-                operation.to_index(),
-                operations.len(),
-                "operation",
-            )] {
+            if !operations[local_index(unit, operation.unit(), operation.to_index(), operations.len(), "operation")] {
                 continue;
             }
 
-            let kind = unit
-                .operation(*operation)
-                .expect("surviving MIR operation must resolve")
-                .kind();
+            let kind = unit.operation(*operation).expect("surviving MIR operation must resolve").kind();
 
             for_each_operation_storage(kind, |storage| {
                 retain_storage(unit, &mut retained, storage);
@@ -342,9 +286,7 @@ fn retained_storages(
             u32::try_from(block_index).expect("validated MIR block slot must fit its identity"),
         );
 
-        let terminator = terminators
-            .get(&block_id)
-            .unwrap_or_else(|| block.terminator().kind());
+        let terminator = terminators.get(&block_id).unwrap_or_else(|| block.terminator().kind());
 
         for_each_terminator_storage(terminator, |storage| {
             retain_storage(unit, &mut retained, storage);
@@ -368,13 +310,7 @@ fn retained_storages(
 }
 
 fn retain_storage(unit: &MirUnit, retained: &mut [bool], storage: MirStorageId) {
-    let index = local_index(
-        unit,
-        storage.unit(),
-        storage.to_index(),
-        retained.len(),
-        "storage",
-    );
+    let index = local_index(unit, storage.unit(), storage.to_index(), retained.len(), "storage");
 
     retained[index] = true;
 }
@@ -389,9 +325,7 @@ fn build_mappings(
     MirReconstructionMappings {
         unit: unit.unit(),
         blocks: compact_mapping(blocks, |slot| MirBlockId::from_slot(unit.unit(), slot)),
-        operations: compact_mapping(operations, |slot| {
-            MirOperationId::from_slot(unit.unit(), slot)
-        }),
+        operations: compact_mapping(operations, |slot| MirOperationId::from_slot(unit.unit(), slot)),
         storages: compact_mapping(storages, |slot| MirStorageId::from_slot(unit.unit(), slot)),
         values: compact_mapping(values, |slot| MirValueId::from_slot(unit.unit(), slot)),
         aliases: BTreeMap::new(),
@@ -410,9 +344,7 @@ fn compact_mapping<T>(retained: &[bool], from_slot: impl Fn(u32) -> T) -> Vec<Op
 
             let mapped = from_slot(next);
 
-            next = next
-                .checked_add(1)
-                .expect("validated MIR table size must fit local identities");
+            next = next.checked_add(1).expect("validated MIR table size must fit local identities");
 
             Some(mapped)
         })
@@ -443,11 +375,7 @@ fn rebuild_unit(
             continue;
         };
 
-        let actual = builder.push_storage(
-            storage.source().clone(),
-            storage.kind().clone(),
-            storage.ty(),
-        )?;
+        let actual = builder.push_storage(storage.source().clone(), storage.kind().clone(), storage.ty())?;
 
         assert_eq!(actual, expected, "MIR storage reconstruction order changed");
     }
@@ -475,28 +403,12 @@ fn rebuild_unit(
                 assert_eq!(actual, expected, "MIR value reconstruction order changed");
             }
             MirValueOrigin::Operation(operation) => {
-                let stop = operation
-                    .to_index()
-                    .expect("validated MIR operation must have a local slot");
+                let stop = operation.to_index().expect("validated MIR operation must have a local slot");
 
-                push_operations_before(
-                    unit,
-                    mappings,
-                    operation_owners,
-                    &mut builder,
-                    &mut next_operation,
-                    stop,
-                )?;
+                push_operations_before(unit, mappings, operation_owners, &mut builder, &mut next_operation, stop)?;
 
-                let commit = push_operation(
-                    unit,
-                    mappings,
-                    operation_owners,
-                    &mut builder,
-                    stop,
-                    Some(value.ty()),
-                )?
-                .expect("operation defining a surviving MIR value must be retained");
+                let commit = push_operation(unit, mappings, operation_owners, &mut builder, stop, Some(value.ty()))?
+                    .expect("operation defining a surviving MIR value must be retained");
 
                 assert_eq!(
                     commit.result(),
@@ -523,10 +435,7 @@ fn rebuild_unit(
             continue;
         };
 
-        let mut kind = terminators
-            .get(&old)
-            .unwrap_or_else(|| block.terminator().kind())
-            .clone();
+        let mut kind = terminators.get(&old).unwrap_or_else(|| block.terminator().kind()).clone();
 
         remap_terminator(&mut kind, mappings);
 
@@ -557,13 +466,7 @@ fn operation_owners(unit: &MirUnit) -> Vec<MirBlockId> {
 
     for (block, body) in unit.blocks_with_ids() {
         for operation in body.operations() {
-            let index = local_index(
-                unit,
-                operation.unit(),
-                operation.to_index(),
-                owners.len(),
-                "operation",
-            );
+            let index = local_index(unit, operation.unit(), operation.to_index(), owners.len(), "operation");
 
             assert!(
                 owners[index].replace(block).is_none(),
@@ -629,11 +532,7 @@ fn push_operation(
         result_type,
     )?;
 
-    assert_eq!(
-        commit.operation(),
-        expected,
-        "MIR operation reconstruction order changed"
-    );
+    assert_eq!(commit.operation(), expected, "MIR operation reconstruction order changed");
 
     Ok(Some(commit))
 }
@@ -645,13 +544,7 @@ fn operation_id(unit: &MirUnit, index: usize) -> MirOperationId {
     )
 }
 
-fn local_index(
-    unit: &MirUnit,
-    owner: crate::MirUnitId,
-    index: Option<usize>,
-    length: usize,
-    kind: &str,
-) -> usize {
+fn local_index(unit: &MirUnit, owner: crate::MirUnitId, index: Option<usize>, length: usize, kind: &str) -> usize {
     assert_eq!(owner, unit.unit(), "MIR {kind} belongs to another unit");
 
     let index = index.unwrap_or_else(|| panic!("MIR {kind} has no valid slot"));
@@ -666,20 +559,16 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
     use bray_bound_tree::{
-        InlineAssemblyContract, InlineAssemblyOperand, InlineAssemblyOperandKind,
-        MAX_INLINE_ASSEMBLY_OPERANDS,
+        InlineAssemblyContract, InlineAssemblyOperand, InlineAssemblyOperandKind, MAX_INLINE_ASSEMBLY_OPERANDS,
     };
-    use bray_runtime_interface::{
-        ProtectedAsyncFrameId, ProtectedFrameAbiVersions, RuntimeAbiRole, RuntimeAbiVersion,
-    };
+    use bray_runtime_interface::{ProtectedAsyncFrameId, ProtectedFrameAbiVersions, RuntimeAbiRole, RuntimeAbiVersion};
     use bray_testing::test_bound_unit;
 
     use super::{reconstruct_reachable, reconstruct_with_edits};
     use crate::{
-        MirAsyncOperation, MirBlockKind, MirCleanupEdge, MirCleanupPhase, MirEdge,
-        MirFrameDescriptor, MirFrameState, MirFrameStateId, MirImmediateValue,
-        MirInlineAssemblyTerminator, MirOperand, MirOperationKind, MirPlace, MirRuntimeReference,
-        MirStorageKind, MirStoreKind, MirSuspensionKind, MirTerminatorKind, MirUnaryOperator,
+        MirAsyncOperation, MirBlockKind, MirCleanupEdge, MirCleanupPhase, MirEdge, MirFrameDescriptor, MirFrameState,
+        MirFrameStateId, MirImmediateValue, MirInlineAssemblyTerminator, MirOperand, MirOperationKind, MirPlace,
+        MirRuntimeReference, MirStorageKind, MirStoreKind, MirSuspensionKind, MirTerminatorKind, MirUnaryOperator,
         MirUnit, MirUnitBuilder, MirUnitKind,
     };
 
@@ -687,11 +576,9 @@ mod tests {
     fn unchanged_reconstruction_preserves_loops_joins_and_source_mapping() {
         let (unit, _) = ordinary_unit(false);
 
-        let (reconstructed, mappings) = reconstruct_reachable(
-            bray_mir_construction::MirConstructionCapability::obtain(),
-            &unit,
-        )
-            .unwrap_or_else(|error| panic!("test MIR must reconstruct: {error:?}"));
+        let (reconstructed, mappings) =
+            reconstruct_reachable(bray_mir_construction::MirConstructionCapability::obtain(), &unit)
+                .unwrap_or_else(|error| panic!("test MIR must reconstruct: {error:?}"));
 
         assert_eq!(reconstructed, unit);
 
@@ -726,11 +613,9 @@ mod tests {
             .expect("test unit must contain a live operation after a dead operation")
             .0;
 
-        let (reconstructed, mappings) = reconstruct_reachable(
-            bray_mir_construction::MirConstructionCapability::obtain(),
-            &unit,
-        )
-            .unwrap_or_else(|error| panic!("test MIR must reconstruct: {error:?}"));
+        let (reconstructed, mappings) =
+            reconstruct_reachable(bray_mir_construction::MirConstructionCapability::obtain(), &unit)
+                .unwrap_or_else(|error| panic!("test MIR must reconstruct: {error:?}"));
 
         assert!(reconstructed.is_valid());
         assert_eq!(reconstructed.blocks().len(), unit.blocks().len() - 1);
@@ -745,10 +630,7 @@ mod tests {
 
         assert_eq!(
             mappings.operation(old_live_operation),
-            reconstructed
-                .operations_with_ids()
-                .next()
-                .map(|pair| pair.0)
+            reconstructed.operations_with_ids().next().map(|pair| pair.0)
         );
     }
 
@@ -769,15 +651,14 @@ mod tests {
             MirTerminatorKind::Goto(MirEdge::new(*exit, [MirOperand::Value(header_value)])),
         )]);
 
-        let (rewritten, mappings) =
-            reconstruct_with_edits(
-                bray_mir_construction::MirConstructionCapability::obtain(),
-                &unit,
-                &terminators,
-                &BTreeSet::new(),
-                &BTreeMap::new(),
-            )
-                .expect("edited MIR must reconstruct");
+        let (rewritten, mappings) = reconstruct_with_edits(
+            bray_mir_construction::MirConstructionCapability::obtain(),
+            &unit,
+            &terminators,
+            &BTreeSet::new(),
+            &BTreeMap::new(),
+        )
+        .expect("edited MIR must reconstruct");
 
         assert!(rewritten.is_valid());
         assert_eq!(rewritten.blocks().len(), 3);
@@ -790,11 +671,7 @@ mod tests {
     fn omitted_operation_removes_its_unused_storage() {
         let (unit, _) = ordinary_unit(false);
 
-        let operation = unit
-            .operations_with_ids()
-            .next()
-            .expect("body has a store")
-            .0;
+        let operation = unit.operations_with_ids().next().expect("body has a store").0;
 
         let storage = unit.storages_with_ids().next().expect("body has storage").0;
 
@@ -831,10 +708,7 @@ mod tests {
 
         let operation = MirOperationKind::Unary {
             operator: MirUnaryOperator::Not,
-            operand: MirOperand::Immediate {
-                value: MirImmediateValue::Boolean(false),
-                ty,
-            },
+            operand: MirOperand::Immediate { value: MirImmediateValue::Boolean(false), ty },
         };
 
         let first = builder
@@ -849,9 +723,7 @@ mod tests {
             entry,
             source,
             MirTerminatorKind::Return {
-                value: Some(MirOperand::Value(
-                    second.result().expect("duplicate has a result"),
-                )),
+                value: Some(MirOperand::Value(second.result().expect("duplicate has a result"))),
                 report: None,
             },
         );
@@ -879,19 +751,12 @@ mod tests {
         let MirTerminatorKind::Return {
             value: Some(MirOperand::Value(returned)),
             report: None,
-        } = rewritten
-            .block(rewritten.entry())
-            .expect("entry exists")
-            .terminator()
-            .kind()
+        } = rewritten.block(rewritten.entry()).expect("entry exists").terminator().kind()
         else {
             panic!("rebuilt return must use a value");
         };
 
-        assert_eq!(
-            Some(*returned),
-            mappings.value(first.result().expect("first has a result"))
-        );
+        assert_eq!(Some(*returned), mappings.value(first.result().expect("first has a result")));
     }
 
     #[test]
@@ -911,21 +776,14 @@ mod tests {
 
         let cancellation = push_block(&mut builder, source.clone(), MirBlockKind::CleanupBroadcast);
 
-        let lifecycle = push_block(
-            &mut builder,
-            source.clone(),
-            MirBlockKind::LifecycleResolution,
-        );
+        let lifecycle = push_block(&mut builder, source.clone(), MirBlockKind::LifecycleResolution);
 
         builder.set_terminator(
             entry,
             source.clone(),
             MirTerminatorKind::Panic {
                 report: immediate(ty),
-                cleanup: MirCleanupEdge::new(
-                    MirCleanupPhase::TaskCancellation,
-                    MirEdge::new(cancellation, []),
-                ),
+                cleanup: MirCleanupEdge::new(MirCleanupPhase::TaskCancellation, MirEdge::new(cancellation, [])),
             },
         );
 
@@ -938,14 +796,7 @@ mod tests {
             )),
         );
 
-        builder.set_terminator(
-            lifecycle,
-            source,
-            MirTerminatorKind::Return {
-                value: None,
-                report: None,
-            },
-        );
+        builder.set_terminator(lifecycle, source, MirTerminatorKind::Return { value: None, report: None });
 
         assert_round_trip(builder.finish(entry));
     }
@@ -986,10 +837,9 @@ mod tests {
             5,
         ));
 
-        let contract = InlineAssemblyContract::try_new(
-            constant, constant, constant, constant, constant, operands, 1, "", "label",
-        )
-        .unwrap_or_else(|| panic!("test assembly contract must validate"));
+        let contract =
+            InlineAssemblyContract::try_new(constant, constant, constant, constant, constant, operands, 1, "", "label")
+                .unwrap_or_else(|| panic!("test assembly contract must validate"));
 
         builder.set_terminator(
             entry,
@@ -1014,14 +864,7 @@ mod tests {
             },
         );
 
-        builder.set_terminator(
-            alternate,
-            source,
-            MirTerminatorKind::Return {
-                value: None,
-                report: None,
-            },
-        );
+        builder.set_terminator(alternate, source, MirTerminatorKind::Return { value: None, report: None });
 
         assert_round_trip(builder.finish(entry));
     }
@@ -1049,19 +892,12 @@ mod tests {
         builder.set_terminator(
             broadcast,
             source.clone(),
-            MirTerminatorKind::Return {
-                value: None,
-                report: None,
-            },
+            MirTerminatorKind::Return { value: None, report: None },
         );
 
         let cancellation = push_block(&mut builder, source.clone(), MirBlockKind::CleanupBroadcast);
 
-        let lifecycle = push_block(
-            &mut builder,
-            source.clone(),
-            MirBlockKind::LifecycleResolution,
-        );
+        let lifecycle = push_block(&mut builder, source.clone(), MirBlockKind::LifecycleResolution);
 
         let storage = builder
             .push_storage(source.clone(), MirStorageKind::CurrentFrame, ty)
@@ -1089,31 +925,18 @@ mod tests {
                 payload: None,
                 resume_state: MirFrameStateId::new(1),
                 resume: MirEdge::new(resume, []),
-                cancellation: MirCleanupEdge::new(
-                    MirCleanupPhase::TaskCancellation,
-                    MirEdge::new(cancellation, []),
-                ),
+                cancellation: MirCleanupEdge::new(MirCleanupPhase::TaskCancellation, MirEdge::new(cancellation, [])),
                 registration: MirRuntimeReference::new(RuntimeAbiRole::SuspensionRegistration, abi),
                 wake: MirRuntimeReference::new(RuntimeAbiRole::Wake, abi),
             },
         );
 
-        builder.set_terminator(
-            resume,
-            source.clone(),
-            MirTerminatorKind::Return {
-                value: None,
-                report: None,
-            },
-        );
+        builder.set_terminator(resume, source.clone(), MirTerminatorKind::Return { value: None, report: None });
 
         builder.set_terminator(
             external_resume,
             source.clone(),
-            MirTerminatorKind::Return {
-                value: None,
-                report: None,
-            },
+            MirTerminatorKind::Return { value: None, report: None },
         );
 
         builder.set_terminator(
@@ -1128,26 +951,19 @@ mod tests {
         builder.set_terminator(
             lifecycle,
             source.clone(),
-            MirTerminatorKind::Return {
-                value: None,
-                report: None,
-            },
+            MirTerminatorKind::Return { value: None, report: None },
         );
 
         let completion = builder
             .push_storage(source.clone(), MirStorageKind::FrameCompletion, ty)
             .unwrap_or_else(|error| panic!("result storage must be valid: {error:?}"));
 
-        let retained_broadcast =
-            push_block(&mut builder, source.clone(), MirBlockKind::CleanupBroadcast);
+        let retained_broadcast = push_block(&mut builder, source.clone(), MirBlockKind::CleanupBroadcast);
 
         builder.set_terminator(
             retained_broadcast,
             source.clone(),
-            MirTerminatorKind::Return {
-                value: None,
-                report: None,
-            },
+            MirTerminatorKind::Return { value: None, report: None },
         );
 
         let retained_storage = builder
@@ -1156,8 +972,8 @@ mod tests {
 
         let place = crate::MirPlace::new(storage, [], ty);
 
-        let collection = crate::MirCleanupCollection::new(place.clone(), place.clone())
-            .with_retention(Some(std::sync::Arc::new(
+        let collection =
+            crate::MirCleanupCollection::new(place.clone(), place.clone()).with_retention(Some(std::sync::Arc::new(
                 crate::MirFrameRetention::new(retained_broadcast, [], [retained_storage])
                     .with_affinity(bray_runtime_interface::ProtectedFrameAffinity::MainThread),
             )));
@@ -1166,10 +982,7 @@ mod tests {
             .push_operation(
                 lifecycle,
                 source.clone(),
-                MirOperationKind::Quiesce {
-                    place,
-                    collection: Some(Box::new(collection)),
-                },
+                MirOperationKind::Quiesce { place, collection: Some(Box::new(collection)) },
                 None,
             )
             .expect("fixture operation must fit its identity space")
@@ -1182,16 +995,8 @@ mod tests {
             ty,
             Some(MirFrameStateId::new(2)),
             [
-                MirFrameState::new(
-                    MirFrameStateId::new(0),
-                    entry,
-                    crate::MirFrameRetention::new(entry, [], []),
-                ),
-                MirFrameState::new(
-                    MirFrameStateId::new(1),
-                    resume,
-                    crate::MirFrameRetention::new(resume, [], []),
-                ),
+                MirFrameState::new(MirFrameStateId::new(0), entry, crate::MirFrameRetention::new(entry, [], [])),
+                MirFrameState::new(MirFrameStateId::new(1), resume, crate::MirFrameRetention::new(resume, [], [])),
                 MirFrameState::new(
                     MirFrameStateId::new(2),
                     external_resume,
@@ -1241,8 +1046,7 @@ mod tests {
 
         let entry = push_block(&mut builder, source.clone(), MirBlockKind::Ordinary);
 
-        let dead = with_dead_block
-            .then(|| push_block(&mut builder, source.clone(), MirBlockKind::Ordinary));
+        let dead = with_dead_block.then(|| push_block(&mut builder, source.clone(), MirBlockKind::Ordinary));
 
         let header = push_block(&mut builder, source.clone(), MirBlockKind::Ordinary);
         let body = push_block(&mut builder, source.clone(), MirBlockKind::Ordinary);
@@ -1267,14 +1071,7 @@ mod tests {
 
             push_store(&mut builder, dead, source.clone(), storage, ty);
 
-            builder.set_terminator(
-                dead,
-                source.clone(),
-                MirTerminatorKind::Return {
-                    value: None,
-                    report: None,
-                },
-            );
+            builder.set_terminator(dead, source.clone(), MirTerminatorKind::Return { value: None, report: None });
         }
 
         let live_storage = builder
@@ -1339,10 +1136,7 @@ mod tests {
     }
 
     fn immediate(ty: bray_symbols::TypeId) -> MirOperand {
-        MirOperand::Immediate {
-            value: MirImmediateValue::Unit,
-            ty,
-        }
+        MirOperand::Immediate { value: MirImmediateValue::Unit, ty }
     }
 
     fn push_block(
@@ -1358,11 +1152,9 @@ mod tests {
     fn assert_round_trip(unit: MirUnit) {
         assert!(unit.is_valid());
 
-        let (reconstructed, _) = reconstruct_reachable(
-            bray_mir_construction::MirConstructionCapability::obtain(),
-            &unit,
-        )
-            .unwrap_or_else(|error| panic!("test MIR must reconstruct: {error:?}"));
+        let (reconstructed, _) =
+            reconstruct_reachable(bray_mir_construction::MirConstructionCapability::obtain(), &unit)
+                .unwrap_or_else(|error| panic!("test MIR must reconstruct: {error:?}"));
 
         assert_eq!(reconstructed, unit);
     }

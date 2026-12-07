@@ -63,16 +63,10 @@ fn replacement_plans_capture_old_state_after_rhs_transfers() {
             "{source}"
         );
 
-        let lowered = compilation
-            .lowered_unit(key)
-            .expect("fixture callable must lower successfully");
+        let lowered = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
 
         assert!(
-            lowered
-                .value()
-                .as_ref()
-                .and_then(|unit| unit.mir())
-                .is_some(),
+            lowered.value().as_ref().and_then(|unit| unit.mir()).is_some(),
             "{source}: {lowered:?}"
         );
     }
@@ -99,16 +93,10 @@ fn replacement_lowering_covers_borrowed_projected_and_nullable_destinations() {
 
         let key = source_function_body_key(&compilation, "probe");
 
-        let lowered = compilation
-            .lowered_unit(key)
-            .expect("fixture callable must lower successfully");
+        let lowered = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
 
         assert!(
-            lowered
-                .value()
-                .as_ref()
-                .and_then(|unit| unit.mir())
-                .is_some(),
+            lowered.value().as_ref().and_then(|unit| unit.mir()).is_some(),
             "{source}: {lowered:?}"
         );
     }

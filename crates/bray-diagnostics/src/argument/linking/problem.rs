@@ -2,9 +2,7 @@ use super::super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue};
 
 impl DiagnosticArg {
     /// Creates an exact native optimization report problem argument.
-    pub const fn link_optimization_report_problem(
-        problem: DiagnosticLinkOptimizationReportProblem,
-    ) -> Self {
+    pub const fn link_optimization_report_problem(problem: DiagnosticLinkOptimizationReportProblem) -> Self {
         Self::new(
             DiagnosticArgName::LinkOptimizationReportProblem,
             DiagnosticArgValue::LinkOptimizationReportProblem(problem),

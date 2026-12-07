@@ -1,7 +1,7 @@
 use bray_codegen::ArtifactContent;
 use bray_emitter::{
-    ArtifactContribution, ArtifactKind, ArtifactProducer, ArtifactPublisher, EmissionPlan,
-    OutputSinkResolver, PublicationValidator,
+    ArtifactContribution, ArtifactKind, ArtifactProducer, ArtifactPublisher, EmissionPlan, OutputSinkResolver,
+    PublicationValidator,
 };
 use bray_package_interface::PackageImplementationArtifactBuildError;
 
@@ -29,16 +29,15 @@ pub(super) fn package_implementation_contribution(
 
     artifact.verify_all().map_err(|cause| match cause {
         bray_package_interface::PackageNativeArtifactError::Validation(cause) => {
-            ProductEmissionErrorKind::from(
-                PackageImplementationArtifactBuildError::InvalidArtifact(cause),
-            )
+            ProductEmissionErrorKind::from(PackageImplementationArtifactBuildError::InvalidArtifact(cause))
         }
         bray_package_interface::PackageNativeArtifactError::Index(
             bray_native_artifact::NativeIndexError::SizeLimitExceeded,
         ) => ProductEmissionErrorKind::NativeIndexSizeLimitExceeded,
-        bray_package_interface::PackageNativeArtifactError::Index(
-            bray_native_artifact::NativeIndexError::Read { path, kind },
-        ) => ProductEmissionErrorKind::NativeRead { path, kind },
+        bray_package_interface::PackageNativeArtifactError::Index(bray_native_artifact::NativeIndexError::Read {
+            path,
+            kind,
+        }) => ProductEmissionErrorKind::NativeRead { path, kind },
         cause => {
             panic!("compiler-produced package implementation authentication failed: {cause:?}")
         }
@@ -85,9 +84,7 @@ impl From<PackageImplementationArtifactBuildError> for ProductEmissionErrorKind 
             {
                 Self::PackageImplementationValidation(cause)
             }
-            _ => panic!(
-                "compiler-produced package implementation violates its checked export contract: {error:?}"
-            ),
+            _ => panic!("compiler-produced package implementation violates its checked export contract: {error:?}"),
         }
     }
 }
@@ -101,8 +98,7 @@ pub(super) fn test_catalog_contribution(
         .find(|artifact| artifact.id().kind() == ArtifactKind::TestCatalog)
         .ok_or(ProductEmissionErrorKind::MissingTestCatalogArtifact)?;
 
-    let content = ArtifactContent::try_memory(catalog)
-        .map_err(ProductEmissionErrorKind::TestCatalogContent)?;
+    let content = ArtifactContent::try_memory(catalog).map_err(ProductEmissionErrorKind::TestCatalogContent)?;
 
     Ok(ArtifactContribution::new(
         planned.id().clone(),
@@ -131,17 +127,14 @@ pub(super) fn publisher<'operation>(
 #[cfg(test)]
 mod tests {
     use bray_package_interface::{
-        InterfaceMalformedCause, InterfaceSectionTag, InterfaceValidationContext,
-        InterfaceValidationError, InterfaceValidationField,
-        PackageImplementationArtifactBuildError,
+        InterfaceMalformedCause, InterfaceSectionTag, InterfaceValidationContext, InterfaceValidationError,
+        InterfaceValidationField, PackageImplementationArtifactBuildError,
     };
 
     #[test]
     fn implementation_publication_retains_operational_allocation_context() {
         let error = InterfaceValidationError::AllocationUnavailable {
-            context: InterfaceValidationContext::Section(
-                InterfaceSectionTag::SemanticRecordDirectory,
-            ),
+            context: InterfaceValidationContext::Section(InterfaceSectionTag::SemanticRecordDirectory),
             field: InterfaceValidationField::Template,
             requested: 42,
         };
@@ -158,21 +151,13 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(
-        expected = "compiler-produced package implementation violates its checked export contract"
-    )]
+    #[should_panic(expected = "compiler-produced package implementation violates its checked export contract")]
     fn malformed_compiler_template_fails_at_publication() {
-        let _ = super::ProductEmissionErrorKind::from(
-            PackageImplementationArtifactBuildError::InvalidBody(
-                InterfaceValidationError::Malformed {
-                    context: InterfaceValidationContext::Section(
-                        InterfaceSectionTag::SemanticRecordDirectory,
-                    ),
-                    cause: InterfaceMalformedCause::InvalidValue {
-                        field: InterfaceValidationField::Template,
-                    },
-                },
-            ),
-        );
+        let _ = super::ProductEmissionErrorKind::from(PackageImplementationArtifactBuildError::InvalidBody(
+            InterfaceValidationError::Malformed {
+                context: InterfaceValidationContext::Section(InterfaceSectionTag::SemanticRecordDirectory),
+                cause: InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::Template },
+            },
+        ));
     }
 }

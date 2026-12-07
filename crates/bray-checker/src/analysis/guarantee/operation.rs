@@ -1,8 +1,7 @@
 use bray_bound_tree::{
-    BoundCallResult, BoundExpression, BoundExpressionId, BoundReferenceTarget,
-    BoundStructuredExpressionKind, CheckedMemoryOperations, CheckedSemanticSelections,
-    OperatorTarget, SelectedConversion, SelectedOperation, SemanticSelection, StorageIdentity,
-    StoragePlan, StorageProjection,
+    BoundCallResult, BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundStructuredExpressionKind,
+    CheckedMemoryOperations, CheckedSemanticSelections, OperatorTarget, SelectedConversion, SelectedOperation,
+    SemanticSelection, StorageIdentity, StoragePlan, StorageProjection,
 };
 use bray_symbols::AnySymbolId;
 
@@ -49,10 +48,7 @@ pub(super) fn check_expression<C: CheckerRequestContext + ?Sized>(
 
     if let Some(operation) = memory.operation(expression) {
         if goal == ExecutionGoal::NoUnwind
-            && matches!(
-                operation.kind(),
-                bray_bound_tree::CheckedMemoryOperationKind::AtomicWait { .. }
-            )
+            && matches!(operation.kind(), bray_bound_tree::CheckedMemoryOperationKind::AtomicWait { .. })
         {
             let Some(SemanticSelection::Call(call)) = selections.expression(expression) else {
                 panic!("checked atomic wait retains its selected call");
@@ -104,22 +100,13 @@ pub(super) fn check_expression<C: CheckerRequestContext + ?Sized>(
         }
         Some(SemanticSelection::Propagation(propagation)) => {
             if let Some(conversion) = propagation.error_conversion()
-                && !collect_conversion_dependencies(
-                    conversion,
-                    property,
-                    expression.into(),
-                    dependencies,
-                )
+                && !collect_conversion_dependencies(conversion, property, expression.into(), dependencies)
             {
                 return false;
             }
         }
         Some(SemanticSelection::StaticReference(reference)) => {
-            return static_access_preserves_execution(
-                request,
-                reference.template().declaration(),
-                property,
-            );
+            return static_access_preserves_execution(request, reference.template().declaration(), property);
         }
         _ => {}
     }
@@ -146,14 +133,10 @@ pub(super) fn check_expression<C: CheckerRequestContext + ?Sized>(
             }
             _ => true,
         },
-        BoundExpression::Structured(expression)
-            if expression.kind() == BoundStructuredExpressionKind::Panic =>
-        {
+        BoundExpression::Structured(expression) if expression.kind() == BoundStructuredExpressionKind::Panic => {
             property == ExecutionProperty::Total
         }
-        BoundExpression::Structured(_)
-        | BoundExpression::For(_)
-        | BoundExpression::Generator(_) => true,
+        BoundExpression::Structured(_) | BoundExpression::For(_) | BoundExpression::Generator(_) => true,
         BoundExpression::Call(_)
         | BoundExpression::Unary(_)
         | BoundExpression::Binary(_)
@@ -205,10 +188,7 @@ pub(super) fn check_storage_accesses<C: CheckerRequestContext + ?Sized>(
             };
 
             let target = match call.dispatch() {
-                Some(dispatch) => crate::ExecutionDependencyTarget::Requirement {
-                    callable: call.callable(),
-                    dispatch,
-                },
+                Some(dispatch) => crate::ExecutionDependencyTarget::Requirement { callable: call.callable(), dispatch },
                 None => bray_bound_tree::BoundCallableTarget::Declaration(call.callable()).into(),
             };
 
@@ -249,8 +229,7 @@ fn check_operation(
     let mut calls = Vec::new();
     let mut defaults = Vec::new();
 
-    let resolved =
-        crate::behavior::collect_operation_behavior(operation, None, &mut calls, &mut defaults);
+    let resolved = crate::behavior::collect_operation_behavior(operation, None, &mut calls, &mut defaults);
 
     if !resolved {
         return false;
@@ -314,9 +293,7 @@ pub(super) fn invocation_dependency(
     invocation: bray_bound_tree::BoundExecutionSite,
     property: ExecutionProperty,
 ) -> ExecutionDependency {
-    let selection = invocation
-        .expression()
-        .and_then(|expression| selections.expression(expression));
+    let selection = invocation.expression().and_then(|expression| selections.expression(expression));
 
     let target = match (invocation, selection) {
         (bray_bound_tree::BoundExecutionSite::Node(_), Some(SemanticSelection::Call(call))) => {
@@ -328,35 +305,25 @@ pub(super) fn invocation_dependency(
                 .expect("invocation dependency retains its selected callable");
 
             let dispatch = match selection {
-                Some(SemanticSelection::Operation(operation)) => {
-                    match operation.operator_target() {
-                        Some(OperatorTarget::TraitConstraint { dispatch, .. }) => Some(dispatch),
-                        _ => match operation {
-                            SelectedOperation::Index {
-                                target:
-                                    bray_bound_tree::IndexTarget::TraitConstraint { dispatch, .. },
-                                ..
-                            } => Some(*dispatch),
-                            SelectedOperation::Conversion(conversion) => {
-                                match conversion.target() {
-                                    bray_bound_tree::ConversionTarget::TraitConstraint {
-                                        dispatch,
-                                        ..
-                                    } => Some(*dispatch),
-                                    _ => None,
-                                }
-                            }
+                Some(SemanticSelection::Operation(operation)) => match operation.operator_target() {
+                    Some(OperatorTarget::TraitConstraint { dispatch, .. }) => Some(dispatch),
+                    _ => match operation {
+                        SelectedOperation::Index {
+                            target: bray_bound_tree::IndexTarget::TraitConstraint { dispatch, .. },
+                            ..
+                        } => Some(*dispatch),
+                        SelectedOperation::Conversion(conversion) => match conversion.target() {
+                            bray_bound_tree::ConversionTarget::TraitConstraint { dispatch, .. } => Some(*dispatch),
                             _ => None,
                         },
-                    }
-                }
+                        _ => None,
+                    },
+                },
                 _ => None,
             };
 
             match dispatch {
-                Some(dispatch) => {
-                    crate::ExecutionDependencyTarget::Requirement { callable, dispatch }
-                }
+                Some(dispatch) => crate::ExecutionDependencyTarget::Requirement { callable, dispatch },
                 None => bray_bound_tree::BoundCallableTarget::Declaration(callable).into(),
             }
         }
@@ -367,8 +334,7 @@ pub(super) fn invocation_dependency(
         obligation: if property == ExecutionProperty::Total
             && matches!(
                 invocation,
-                bray_bound_tree::BoundExecutionSite::Iterate(_)
-                    | bray_bound_tree::BoundExecutionSite::Next(_)
+                bray_bound_tree::BoundExecutionSite::Iterate(_) | bray_bound_tree::BoundExecutionSite::Next(_)
             ) {
             crate::ExecutionObligation::Termination
         } else {
@@ -401,8 +367,10 @@ pub(super) fn check_cleanup_admission<C: CheckerRequestContext + ?Sized>(
         // Backing secures an asynchronous or result-carrying exit and fails independently.
         if matches!(exit, bray_bound_tree::BoundCallResult::LazyFuture(_))
             || matches!(scoped.enter_result(), bray_bound_tree::BoundCallResult::LazyFuture(_))
-            || request.available_compiler_known_symbols()
-                .result_payloads(request.semantic_values(), exit.completion_type()).is_some()
+            || request
+                .available_compiler_known_symbols()
+                .result_payloads(request.semantic_values(), exit.completion_type())
+                .is_some()
         {
             return Ok(None);
         }
@@ -424,22 +392,14 @@ pub(super) fn check_cleanup_admission<C: CheckerRequestContext + ?Sized>(
 
     let constructed = matches!(expressions.selections().expression(expression), Some(SemanticSelection::Operation(operation)) if matches!(operation, SelectedOperation::Construction(_)) || matches!(operation, SelectedOperation::Member(member) if matches!(member.member(), bray_symbols::AnySymbolId::UnionVariant(_))));
 
-    let republished = bray_bound_tree::storage_expression_republishes_destructor_receiver(
-        request.unit(),
-        storage,
-        expression,
-    );
+    let republished =
+        bray_bound_tree::storage_expression_republishes_destructor_receiver(request.unit(), storage, expression);
 
     if !constructed && republished.is_none() {
         return Ok(None);
     }
 
-    let Some(ty) = republished.or_else(|| {
-        expressions
-            .types()
-            .expression(expression)
-            .map(|entry| entry.ty())
-    }) else {
+    let Some(ty) = republished.or_else(|| expressions.types().expression(expression).map(|entry| entry.ty())) else {
         return Ok(Some(false));
     };
 
@@ -469,11 +429,7 @@ pub(super) fn check_input<C: CheckerRequestContext + ?Sized>(
     property: ExecutionProperty,
     dependencies: &mut Vec<ExecutionDependency>,
 ) -> bool {
-    let bray_bound_tree::BoundExecutionSite::CallInput {
-        expression,
-        ordinal,
-    } = invocation
-    else {
+    let bray_bound_tree::BoundExecutionSite::CallInput { expression, ordinal } = invocation else {
         panic!("input execution checking has its exact occurrence");
     };
 
@@ -481,9 +437,7 @@ pub(super) fn check_input<C: CheckerRequestContext + ?Sized>(
         .expression(expression)
         .expect("input execution retains its selected invocation");
 
-    let input = selection
-        .input(ordinal)
-        .expect("input execution retains its exact input");
+    let input = selection.input(ordinal).expect("input execution retains its exact input");
 
     let valid = if let Some(provider) = input.default_provider() {
         dependencies.push(ExecutionDependency {

@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundStructuredExpressionKind,
-    BoundUnit, CheckedSemanticSelections, SelectedOperation, SemanticSelection, StorageProjection,
+    BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundStructuredExpressionKind, BoundUnit,
+    CheckedSemanticSelections, SelectedOperation, SemanticSelection, StorageProjection,
 };
 use bray_symbols::{AnyLocalSymbolId, DependencyProjection, SymbolOrdinal};
 
@@ -66,11 +66,7 @@ impl<'a> AssignedValue<'a> {
 }
 
 impl AssignmentInputs {
-    pub(super) fn new(
-        unit: &BoundUnit,
-        selections: &CheckedSemanticSelections,
-        inputs: &super::ValueInputs,
-    ) -> Self {
+    pub(super) fn new(unit: &BoundUnit, selections: &CheckedSemanticSelections, inputs: &super::ValueInputs) -> Self {
         if !unit
             .tree()
             .expressions()
@@ -83,9 +79,7 @@ impl AssignmentInputs {
             .tree()
             .expressions()
             .filter_map(|(id, _)| {
-                let places = value_places(unit, selections, inputs, id)
-                    .into_iter()
-                    .collect::<Vec<_>>();
+                let places = value_places(unit, selections, inputs, id).into_iter().collect::<Vec<_>>();
 
                 (!places.is_empty()).then_some((id, places))
             })
@@ -104,10 +98,10 @@ impl AssignmentInputs {
 
             for (root, path) in places.get(destination).into_iter().flatten() {
                 // Each storage root owns its alternatives once, independently of its read count.
-                by_root.entry(*root).or_default().push(Assignment {
-                    value: *value,
-                    destination: path.to_vec(),
-                });
+                by_root
+                    .entry(*root)
+                    .or_default()
+                    .push(Assignment { value: *value, destination: path.to_vec() });
             }
         }
 
@@ -120,36 +114,22 @@ impl AssignmentInputs {
         Self { places, by_root }
     }
 
-    pub(super) fn values(
-        &self,
-        expression: BoundExpressionId,
-    ) -> impl Iterator<Item = AssignedValue<'_>> {
-        self.places
-            .get(&expression)
-            .into_iter()
-            .flatten()
-            .flat_map(|(root, read)| {
-                self.by_root
-                    .get(root)
-                    .into_iter()
-                    .flatten()
-                    .filter_map(move |assignment| {
-                        let compatible =
-                            !assignment
-                                .destination
-                                .iter()
-                                .zip(read)
-                                .any(|(left, right)| {
-                                    left.is_some() && right.is_some() && left != right
-                                });
+    pub(super) fn values(&self, expression: BoundExpressionId) -> impl Iterator<Item = AssignedValue<'_>> {
+        self.places.get(&expression).into_iter().flatten().flat_map(|(root, read)| {
+            self.by_root.get(root).into_iter().flatten().filter_map(move |assignment| {
+                let compatible = !assignment
+                    .destination
+                    .iter()
+                    .zip(read)
+                    .any(|(left, right)| left.is_some() && right.is_some() && left != right);
 
-                        compatible.then_some(AssignedValue {
-                            value: assignment.value,
-                            read,
-                            destination: &assignment.destination,
-                        })
-                    })
+                compatible.then_some(AssignedValue {
+                    value: assignment.value,
+                    read,
+                    destination: &assignment.destination,
+                })
             })
+        })
     }
 }
 
@@ -195,16 +175,12 @@ pub(super) fn value_places(
                 continue;
             }
             Some(BoundExpression::MemberAccess(member)) => {
-                member_projection(unit, selections, expression)
-                    .map(|projection| (member.receiver(), Some(projection)))
+                member_projection(unit, selections, expression).map(|projection| (member.receiver(), Some(projection)))
             }
             Some(BoundExpression::TraitQualifiedMember(member)) => {
-                member_projection(unit, selections, expression)
-                    .map(|projection| (member.receiver(), Some(projection)))
+                member_projection(unit, selections, expression).map(|projection| (member.receiver(), Some(projection)))
             }
-            Some(BoundExpression::Structured(value))
-                if value.kind() == BoundStructuredExpressionKind::ElementIndex =>
-            {
+            Some(BoundExpression::Structured(value)) if value.kind() == BoundStructuredExpressionKind::ElementIndex => {
                 value.operands().first().map(|source| (*source, None))
             }
             _ => None,
@@ -258,9 +234,7 @@ pub(super) fn member_projection(
     selections: &CheckedSemanticSelections,
     expression: BoundExpressionId,
 ) -> Option<DependencyProjection> {
-    if let Some(SemanticSelection::Operation(SelectedOperation::Member(member))) =
-        selections.expression(expression)
-    {
+    if let Some(SemanticSelection::Operation(SelectedOperation::Member(member))) = selections.expression(expression) {
         return match member.projection()? {
             StorageProjection::ProductField(field) => Some(DependencyProjection::ProductField(field)),
             StorageProjection::ActiveUnionPayloadField { variant, field } => {
@@ -272,9 +246,9 @@ pub(super) fn member_projection(
 
     match unit.tree().expression(expression) {
         Some(BoundExpression::MemberAccess(member)) => match member.selector() {
-            Some(bray_bound_tree::BoundMemberSelector::TupleElement(index)) => Some(
-                DependencyProjection::TupleElement(SymbolOrdinal::new(*index)),
-            ),
+            Some(bray_bound_tree::BoundMemberSelector::TupleElement(index)) => {
+                Some(DependencyProjection::TupleElement(SymbolOrdinal::new(*index)))
+            }
             _ => None,
         },
         _ => None,
@@ -286,17 +260,13 @@ mod tests {
     use super::{AssignedValue, AssignmentInputs};
     use crate::dependency::ValueInputs;
     use crate::test_support::{
-        checked_expression_types, error_type, expression_unit, push_expression,
-        unselected_name_expression,
+        checked_expression_types, error_type, expression_unit, push_expression, unselected_name_expression,
     };
     use bray_bound_tree::{
-        BoundAssignmentExpression, BoundAssignmentOperator, BoundExpression, BoundNameExpression,
-        BoundReferenceTarget, BoundUnitId, CheckedPatterns, CheckedSemanticSelections,
-        ExpressionTypeResult, ExpressionTypeStatus,
+        BoundAssignmentExpression, BoundAssignmentOperator, BoundExpression, BoundNameExpression, BoundReferenceTarget,
+        BoundUnitId, CheckedPatterns, CheckedSemanticSelections, ExpressionTypeResult, ExpressionTypeStatus,
     };
-    use bray_symbols::{
-        AnySymbolId, DependencyProjection, FunctionSymbolId, SymbolId, SymbolOrdinal,
-    };
+    use bray_symbols::{AnySymbolId, DependencyProjection, FunctionSymbolId, SymbolId, SymbolOrdinal};
 
     #[test]
     fn read_only_bodies_do_not_retain_assignment_places() {
@@ -313,8 +283,8 @@ mod tests {
                 ExpressionTypeResult::new(error_type(), ExpressionTypeStatus::Valid),
             );
 
-            let selections = CheckedSemanticSelections::try_new(&unit, &types, [])
-                .expect("read-only selections must build");
+            let selections =
+                CheckedSemanticSelections::try_new(&unit, &types, []).expect("read-only selections must build");
 
             let patterns = CheckedPatterns::new(unit.unit(), unit.key().kind(), [], [], [], []);
             let inputs = ValueInputs::new(&unit, &selections, &patterns);
@@ -351,9 +321,9 @@ mod tests {
                     tree,
                     BoundExpression::Name(BoundNameExpression::new(
                         origin,
-                        BoundReferenceTarget::Surface(AnySymbolId::from(
-                            FunctionSymbolId::from_symbol_id(SymbolId::new(1)),
-                        )),
+                        BoundReferenceTarget::Surface(AnySymbolId::from(FunctionSymbolId::from_symbol_id(
+                            SymbolId::new(1),
+                        ))),
                         None,
                         false,
                         bray_symbols::NameAccess::Local,
@@ -369,8 +339,7 @@ mod tests {
                 ExpressionTypeResult::new(error_type(), ExpressionTypeStatus::Valid),
             );
 
-            let selections = CheckedSemanticSelections::try_new(&unit, &types, [])
-                .expect("test selections must build");
+            let selections = CheckedSemanticSelections::try_new(&unit, &types, []).expect("test selections must build");
 
             let patterns = CheckedPatterns::new(unit.unit(), unit.key().kind(), [], [], [], []);
             let inputs = ValueInputs::new(&unit, &selections, &patterns);
@@ -406,11 +375,7 @@ mod tests {
         ];
 
         for (read, destination, path, expected) in cases {
-            let assigned = AssignedValue {
-                value,
-                read: &read,
-                destination: &destination,
-            };
+            let assigned = AssignedValue { value, read: &read, destination: &destination };
 
             assert_eq!(assigned.project(&path).map(|(_, path)| path), expected);
         }

@@ -42,11 +42,7 @@ fn borrowed_trait_view_forms_and_dispatches() {
 
     let checked = crate::test_support::source_function_lowering(&compilation, "main");
 
-    assert!(
-        !checked.diagnostics().has_errors(),
-        "{:?}",
-        checked.diagnostics()
-    );
+    assert!(!checked.diagnostics().has_errors(), "{:?}", checked.diagnostics());
 
     assert!(checked.value().is_some());
 }
@@ -178,11 +174,7 @@ fn borrowed_trait_view_forms_at_argument_and_return_boundaries() {
     for name in ["erase", "exercise"] {
         let lowered = crate::test_support::source_function_lowering(&compilation, name);
 
-        assert!(
-            lowered.value().is_some(),
-            "{name}: {:?}",
-            lowered.diagnostics()
-        );
+        assert!(lowered.value().is_some(), "{name}: {:?}", lowered.diagnostics());
     }
 }
 
@@ -718,14 +710,25 @@ fn borrowed_trait_view_preserves_parameter_preconditions() {
 
     let lowered = crate::test_support::source_function_lowering(&application, "read");
 
-    let mir = lowered.value().as_ref().and_then(|unit| unit.mir()).expect("read retains its MIR");
+    let mir = lowered
+        .value()
+        .as_ref()
+        .and_then(|unit| unit.mir())
+        .expect("read retains its MIR");
+
     let reached = bray_ir::reachable_blocks(mir, [mir.entry()], &Default::default());
 
-    let operations = || reached.iter().flat_map(|id| mir.block(*id).expect("reached block exists").operations())
-        .map(|id| mir.operation(*id).expect("reached block retains its operations").kind());
+    let operations = || {
+        reached
+            .iter()
+            .flat_map(|id| mir.block(*id).expect("reached block exists").operations())
+            .map(|id| mir.operation(*id).expect("reached block retains its operations").kind())
+    };
 
-    assert!(operations().any(|operation| matches!(operation, bray_ir::MirOperationKind::Call(call)
-        if matches!(call.target(), bray_ir::MirCallTarget::Indirect { .. }))));
+    assert!(
+        operations().any(|operation| matches!(operation, bray_ir::MirOperationKind::Call(call)
+        if matches!(call.target(), bray_ir::MirCallTarget::Indirect { .. })))
+    );
 
     assert!(operations().any(|operation| matches!(operation, bray_ir::MirOperationKind::PanicReport(_))));
 }
@@ -918,11 +921,7 @@ fn borrowed_trait_view_forms_inside_contextual_containers() {
 
         let lowered = crate::test_support::source_function_lowering(&application, "exercise");
 
-        assert!(
-            lowered.value().is_some(),
-            "{statement}: {:?}",
-            lowered.diagnostics()
-        );
+        assert!(lowered.value().is_some(), "{statement}: {:?}", lowered.diagnostics());
     }
 }
 

@@ -10,8 +10,8 @@ use bray_symbols::{PackageIdentity, ProductIdentity};
 use crate::native_test_report::{NativeOutcome, NativeTestReport};
 
 pub(super) fn retained(workspace: &Path, case: &str) -> Result<RetainedProductGeneration, String> {
-    let directory = ManagedOutputDirectory::try_new("native/release/composition")
-        .ok_or("invalid composition output directory")?;
+    let directory =
+        ManagedOutputDirectory::try_new("native/release/composition").ok_or("invalid composition output directory")?;
 
     let product = ProductIdentity::try_new(
         PackageIdentity::try_new("composition").ok_or("invalid composition package")?,
@@ -34,19 +34,14 @@ pub(super) fn validate(
     no_build: bool,
 ) -> Result<NativeTestReport, String> {
     if !output.status.success() {
-        let diagnostics: serde_json::Value =
-            serde_json::from_slice(&output.stdout).map_err(|error| {
-                format!(
-                    "composition {case}: command output: {error}\n{}",
-                    xtask::command::failure(case, output)
-                )
-            })?;
+        let diagnostics: serde_json::Value = serde_json::from_slice(&output.stdout).map_err(|error| {
+            format!(
+                "composition {case}: command output: {error}\n{}",
+                xtask::command::failure(case, output)
+            )
+        })?;
 
-        if diagnostics
-            .get("has_errors")
-            .and_then(serde_json::Value::as_bool)
-            == Some(true)
-        {
+        if diagnostics.get("has_errors").and_then(serde_json::Value::as_bool) == Some(true) {
             return Err(format!(
                 "composition {case}: production command failed\n{}",
                 xtask::command::failure(case, output)
@@ -68,21 +63,18 @@ pub(super) fn validate(
     Ok(report)
 }
 
-fn validate_structure(
-    report: &NativeTestReport,
-    case: &str,
-    no_build: bool,
-    succeeded: bool,
-) -> Result<(), String> {
-    let failure =
-        || format!("composition {case}: report structure does not match the selected case");
+fn validate_structure(report: &NativeTestReport, case: &str, no_build: bool, succeeded: bool) -> Result<(), String> {
+    let failure = || format!("composition {case}: report structure does not match the selected case");
 
     let expects_error = case == "typed-error";
-    let discovered = if case == "selected-entry" { 2 } else { 1 };
 
-    if report
-        .duration_nanoseconds
-        .is_some_and(|duration| duration > 60_000_000_000)
+    let discovered = if case == "selected-entry" {
+        2
+    } else {
+        1
+    };
+
+    if report.duration_nanoseconds.is_some_and(|duration| duration > 60_000_000_000)
         || report.format != 1
         || succeeded == expects_error
         || report.selection.discovered != discovered
@@ -107,15 +99,11 @@ fn validate_structure(
 
     let module = case.replace('-', "_");
 
-    if test
-        .duration_nanoseconds
-        .is_some_and(|duration| duration > 60_000_000_000)
+    if test.duration_nanoseconds.is_some_and(|duration| duration > 60_000_000_000)
         || product.package != "composition"
         || product.product != case
         || test.identity != format!("composition/{case}::composition.{module}.run")
-        || ![&test.stdout, &test.stderr]
-            .iter()
-            .all(|stream| stream.captured_exactly(&[]))
+        || ![&test.stdout, &test.stderr].iter().all(|stream| stream.captured_exactly(&[]))
     {
         return Err(failure());
     }
@@ -135,25 +123,19 @@ fn validate_catalog(report: &NativeTestReport, workspace: &Path, case: &str) -> 
         .artifact_path(ArtifactKind::TestCatalog, 0)
         .ok_or("composition catalog is absent")?;
 
-    let bytes = std::fs::read(catalog_path)
-        .map_err(|error| xtask::workspace::io_error("read", catalog_path, error))?;
+    let bytes = std::fs::read(catalog_path).map_err(|error| xtask::workspace::io_error("read", catalog_path, error))?;
 
     let (catalog, digest) = bray_test_protocol::decode_test_catalog(&bytes)
         .map_err(|error| format!("composition {case}: catalog decode: {error:?}"))?;
 
     match (&test.outcome, expects_error) {
         (NativeOutcome::Passed, false) => {}
-        (
-            NativeOutcome::ReturnedError {
-                error_type,
-                formatted_value,
-            },
-            true,
-        ) if catalog.entries().iter().any(|entry| {
-            entry
-                .error_type()
-                .is_some_and(|expected| expected.as_str() == error_type)
-        }) && formatted_value.is_none() => {}
+        (NativeOutcome::ReturnedError { error_type, formatted_value }, true)
+            if catalog
+                .entries()
+                .iter()
+                .any(|entry| entry.error_type().is_some_and(|expected| expected.as_str() == error_type))
+                && formatted_value.is_none() => {}
         _ => return Err(failure()),
     }
 
@@ -170,8 +152,7 @@ fn validate_catalog(report: &NativeTestReport, workspace: &Path, case: &str) -> 
         || catalog.entries().len() != discovered
         || bray_base::lowercase_hex(&digest.bytes()) != product.catalog_digest
         || !report.build.products.iter().any(|product| {
-            product.product == format!("composition/{case}")
-                && product.generation == retained.identity().to_hex()
+            product.product == format!("composition/{case}") && product.generation == retained.identity().to_hex()
         })
     {
         return Err(failure());
@@ -180,10 +161,7 @@ fn validate_catalog(report: &NativeTestReport, workspace: &Path, case: &str) -> 
     Ok(())
 }
 
-pub(super) fn same_generation(
-    first: &NativeTestReport,
-    rerun: &NativeTestReport,
-) -> Result<(), String> {
+pub(super) fn same_generation(first: &NativeTestReport, rerun: &NativeTestReport) -> Result<(), String> {
     let generations = |report: &NativeTestReport| {
         report
             .build
@@ -193,12 +171,9 @@ pub(super) fn same_generation(
             .collect::<Vec<_>>()
     };
 
-    if generations(first) != generations(rerun)
-        || first.products[0].catalog_digest != rerun.products[0].catalog_digest
+    if generations(first) != generations(rerun) || first.products[0].catalog_digest != rerun.products[0].catalog_digest
     {
-        return Err(
-            "composition retained rerun changed the product or catalog identity".to_owned(),
-        );
+        return Err("composition retained rerun changed the product or catalog identity".to_owned());
     }
 
     Ok(())
@@ -275,10 +250,7 @@ mod tests {
             ("/products/0/tests/0/stderr/bytes", json!([1])),
             ("/products/0/tests/0/stdout/truncated", json!(true)),
             ("/products/0/tests/0/stderr/discarded_byte_count", json!(1)),
-            (
-                "/products/0/tests/0/stdout/failure",
-                json!({"kind": "read"}),
-            ),
+            ("/products/0/tests/0/stdout/failure", json!({"kind": "read"})),
             ("/duration_nanoseconds", json!(60_000_000_001_u64)),
         ] {
             let mut altered = valid.clone();
@@ -286,9 +258,7 @@ mod tests {
             if pointer == "/duration_nanoseconds" {
                 altered["duration_nanoseconds"] = replacement;
             } else {
-                *altered
-                    .pointer_mut(pointer)
-                    .expect("fixture `pointer_mut` call must succeed") = replacement;
+                *altered.pointer_mut(pointer).expect("fixture `pointer_mut` call must succeed") = replacement;
             }
 
             let report = serde_json::from_value(altered).expect("fixture JSON must deserialize");

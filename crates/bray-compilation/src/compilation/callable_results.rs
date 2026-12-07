@@ -288,10 +288,7 @@ fn callable_results_invalidate_execution_certificates() {
 
     assert!(proof.value().properties.is_empty());
 
-    assert_goal_state_diagnostic_kind(
-        proof.diagnostics(),
-        DiagnosticKind::CheckingCallableResultRequired,
-    );
+    assert_goal_state_diagnostic_kind(proof.diagnostics(), DiagnosticKind::CheckingCallableResultRequired);
 }
 
 #[test]
@@ -343,21 +340,11 @@ fn callable_results_preserve_caught_cleanup_exits() {
 
     let rejected = compilation(source);
 
-    assert_goal_state_diagnostic_kind(
-        rejected.check_diagnostics(),
-        DiagnosticKind::CheckingCallableResultRequired,
-    );
+    assert_goal_state_diagnostic_kind(rejected.check_diagnostics(), DiagnosticKind::CheckingCallableResultRequired);
 
-    let completed = compilation(&source.replace(
-        "            };",
-        "            };\n            return false;",
-    ));
+    let completed = compilation(&source.replace("            };", "            };\n            return false;"));
 
-    assert!(
-        completed.check_diagnostics().is_empty(),
-        "{:?}",
-        completed.check_diagnostics()
-    );
+    assert!(completed.check_diagnostics().is_empty(), "{:?}", completed.check_diagnostics());
 }
 
 #[test]
@@ -489,10 +476,7 @@ fn callable_results_preserve_surviving_partial_cleanup() {
         "#,
     );
 
-    assert_goal_state_diagnostic_kind(
-        compilation.check_diagnostics(),
-        DiagnosticKind::CheckingCallableResultRequired,
-    );
+    assert_goal_state_diagnostic_kind(compilation.check_diagnostics(), DiagnosticKind::CheckingCallableResultRequired);
 }
 
 #[test]
@@ -588,9 +572,7 @@ fn callable_results_refine_cleanup_after_resolved_branches() {
     for name in ["literal", "exhaustive", "nested"] {
         let key = crate::test_support::source_function_body_key(&compilation, name);
 
-        let lowered = compilation
-            .lowered_unit(key)
-            .expect("fixture callable must lower successfully");
+        let lowered = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
 
         let mir = crate::test_support::lowered_mir(&lowered);
 
@@ -598,10 +580,7 @@ fn callable_results_refine_cleanup_after_resolved_branches() {
             mir.blocks().iter().all(|block| {
                 !matches!(
                     block.terminator().kind(),
-                    bray_ir::MirTerminatorKind::Return {
-                        value: None,
-                        report: None
-                    }
+                    bray_ir::MirTerminatorKind::Return { value: None, report: None }
                 )
             }),
             "{name}"
@@ -628,10 +607,7 @@ fn caught_owned_results_consume_the_success_operand() {
         "#,
     );
 
-    assert_goal_state_diagnostic_kind(
-        compilation.check_diagnostics(),
-        DiagnosticKind::CheckingUseOfMovedStorage,
-    );
+    assert_goal_state_diagnostic_kind(compilation.check_diagnostics(), DiagnosticKind::CheckingUseOfMovedStorage);
 }
 
 #[test]
@@ -658,10 +634,7 @@ fn admission_failure_can_reach_enclosing_cleanup_catch() {
         "#,
     );
 
-    assert_goal_state_diagnostic_kind(
-        compilation.check_diagnostics(),
-        DiagnosticKind::CheckingCallableResultRequired,
-    );
+    assert_goal_state_diagnostic_kind(compilation.check_diagnostics(), DiagnosticKind::CheckingCallableResultRequired);
 }
 
 #[test]
@@ -693,9 +666,7 @@ fn lowered_constant_paths_do_not_request_unreachable_cleanup() {
 
         let key = crate::test_support::source_function_body_key(&compilation, "caller");
 
-        let lowered = compilation
-            .lowered_unit(key)
-            .expect("fixture callable must lower successfully");
+        let lowered = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
 
         assert!(
             lowered

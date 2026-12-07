@@ -1,24 +1,19 @@
 use bray_diagnostics::{
-    Diagnostic, DiagnosticBag, DiagnosticEmissionCodegenFailure, DiagnosticEmissionFailure,
-    DiagnosticFailureField, DiagnosticFailureValue, DiagnosticIoErrorKind,
-    DiagnosticPackageInterfaceFailure,
+    Diagnostic, DiagnosticBag, DiagnosticEmissionCodegenFailure, DiagnosticEmissionFailure, DiagnosticFailureField,
+    DiagnosticFailureValue, DiagnosticIoErrorKind, DiagnosticPackageInterfaceFailure,
 };
 use bray_emitter::BackendContributionMergeErrorKind;
 use bray_symbols::ProductIdentity;
 use bray_target::TargetIdentity;
 
 use super::common::{
-    codegen_unit_identity, diagnostic_backend_artifact, emission_failure_diagnostic,
-    emission_failure_diagnostics,
+    codegen_unit_identity, diagnostic_backend_artifact, emission_failure_diagnostic, emission_failure_diagnostics,
 };
 use super::evaluation::{diagnostic_evaluation_failure, query_failure_diagnostics};
 use super::model::ProductEmissionErrorKind;
-use crate::compilation::product::{
-    codegen_preparation_failure_kind, native_product_preparation_diagnostic,
-};
+use crate::compilation::product::{codegen_preparation_failure_kind, native_product_preparation_diagnostic};
 use crate::compilation::{
-    CodegenPreparationError, EmissionCodegenError, EmissionCodegenErrorKind,
-    PackageInterfaceExportError,
+    CodegenPreparationError, EmissionCodegenError, EmissionCodegenErrorKind, PackageInterfaceExportError,
 };
 use crate::fact::FactQueryError;
 
@@ -40,11 +35,7 @@ pub(super) fn codegen_failure_diagnostics(
             let failure = codegen_preparation_failure_kind(error)
                 .unwrap_or_else(|| unreachable!("query and diagnostic failures return above"));
 
-            return DiagnosticBag::single(native_product_preparation_diagnostic(
-                failure,
-                product,
-                target,
-            ));
+            return DiagnosticBag::single(native_product_preparation_diagnostic(failure, product, target));
         }
         EmissionCodegenErrorKind::Generation { unit, .. } => {
             DiagnosticEmissionCodegenFailure::Generation(codegen_unit_identity(unit))
@@ -74,28 +65,22 @@ fn contribution_merge_failure_diagnostics(
                 error: DiagnosticIoErrorKind::from(*kind),
             }
         }
-        BackendContributionMergeErrorKind::LengthMismatch {
-            artifact,
-            expected,
-            actual,
-        } => DiagnosticEmissionCodegenFailure::MergeLengthMismatch {
-            artifact: diagnostic_backend_artifact(artifact),
-            expected: *expected,
-            actual: *actual,
-        },
-        BackendContributionMergeErrorKind::DigestMismatch {
-            artifact,
-            expected,
-            actual,
-        } => DiagnosticEmissionCodegenFailure::MergeDigestMismatch {
-            artifact: diagnostic_backend_artifact(artifact),
-            expected: expected.diagnostic_digest(),
-            actual: actual.diagnostic_digest(),
-        },
+        BackendContributionMergeErrorKind::LengthMismatch { artifact, expected, actual } => {
+            DiagnosticEmissionCodegenFailure::MergeLengthMismatch {
+                artifact: diagnostic_backend_artifact(artifact),
+                expected: *expected,
+                actual: *actual,
+            }
+        }
+        BackendContributionMergeErrorKind::DigestMismatch { artifact, expected, actual } => {
+            DiagnosticEmissionCodegenFailure::MergeDigestMismatch {
+                artifact: diagnostic_backend_artifact(artifact),
+                expected: expected.diagnostic_digest(),
+                actual: actual.diagnostic_digest(),
+            }
+        }
         BackendContributionMergeErrorKind::InvalidContent(artifact) => {
-            DiagnosticEmissionCodegenFailure::MergeInvalidContent(diagnostic_backend_artifact(
-                artifact,
-            ))
+            DiagnosticEmissionCodegenFailure::MergeInvalidContent(diagnostic_backend_artifact(artifact))
         }
     };
 
@@ -108,11 +93,9 @@ pub(super) fn package_interface_failure_diagnostics(
     target: &TargetIdentity,
 ) -> Option<DiagnosticBag> {
     let diagnostic = match kind {
-        ProductEmissionErrorKind::PackageInterfaceUnavailable => package_failure_diagnostic(
-            DiagnosticPackageInterfaceFailure::Unavailable,
-            product,
-            target,
-        ),
+        ProductEmissionErrorKind::PackageInterfaceUnavailable => {
+            package_failure_diagnostic(DiagnosticPackageInterfaceFailure::Unavailable, product, target)
+        }
         ProductEmissionErrorKind::PackageInterface(error) => {
             package_interface_export_failure_diagnostic(error, product, target)?
         }
@@ -133,11 +116,7 @@ fn package_failure_diagnostic(
     product: &ProductIdentity,
     target: &TargetIdentity,
 ) -> Diagnostic {
-    emission_failure_diagnostic(
-        DiagnosticEmissionFailure::PackageInterface(failure),
-        product,
-        target,
-    )
+    emission_failure_diagnostic(DiagnosticEmissionFailure::PackageInterface(failure), product, target)
 }
 
 fn package_interface_export_failure_diagnostic(
@@ -148,14 +127,8 @@ fn package_interface_export_failure_diagnostic(
     let diagnostic = match error {
         PackageInterfaceExportError::Cancelled
         | PackageInterfaceExportError::Query(FactQueryError::Cancelled)
-        | PackageInterfaceExportError::ConstantCallableEvaluation {
-            cause: FactQueryError::Cancelled,
-            ..
-        }
-        | PackageInterfaceExportError::ExecutableTemplateEvaluation {
-            cause: FactQueryError::Cancelled,
-            ..
-        }
+        | PackageInterfaceExportError::ConstantCallableEvaluation { cause: FactQueryError::Cancelled, .. }
+        | PackageInterfaceExportError::ExecutableTemplateEvaluation { cause: FactQueryError::Cancelled, .. }
         | PackageInterfaceExportError::FragmentCoordination(FactQueryError::Cancelled) => {
             return None;
         }
@@ -174,20 +147,14 @@ fn package_interface_export_failure_diagnostic(
             product,
             target,
         ),
-        PackageInterfaceExportError::InvalidCompilationCause(cause) => package_failure_diagnostic(
-            package_interface_invalid_compilation_cause(cause),
-            product,
-            target,
-        ),
-        PackageInterfaceExportError::SemanticValueStoreCreate(_) => package_failure_diagnostic(
-            DiagnosticPackageInterfaceFailure::SemanticValueStoreCreate,
-            product,
-            target,
-        ),
+        PackageInterfaceExportError::InvalidCompilationCause(cause) => {
+            package_failure_diagnostic(package_interface_invalid_compilation_cause(cause), product, target)
+        }
+        PackageInterfaceExportError::SemanticValueStoreCreate(_) => {
+            package_failure_diagnostic(DiagnosticPackageInterfaceFailure::SemanticValueStoreCreate, product, target)
+        }
         PackageInterfaceExportError::SemanticValueStore(error) => package_failure_diagnostic(
-            DiagnosticPackageInterfaceFailure::SemanticValue(
-                crate::fact::diagnostic_semantic_value_failure(*error),
-            ),
+            DiagnosticPackageInterfaceFailure::SemanticValue(crate::fact::diagnostic_semantic_value_failure(*error)),
             product,
             target,
         ),
@@ -253,10 +220,7 @@ fn package_interface_invalid_compilation_cause(
         Cause::Capacity { field, actual } => (
             "invalid_compilation_capacity",
             vec![
-                DiagnosticFailureField::new(
-                    "field",
-                    DiagnosticFailureValue::Key(field),
-                ),
+                DiagnosticFailureField::new("field", DiagnosticFailureValue::Key(field)),
                 DiagnosticFailureField::new("actual", DiagnosticFailureValue::Natural(*actual)),
             ]
             .into_boxed_slice(),
@@ -280,13 +244,13 @@ fn package_interface_invalid_compilation_cause(
                 }
             },
             match cause {
-                bray_runtime_interface::RuntimeRequirementsMergeError::FrameAbiMismatch(
-                    operation,
-                ) => vec![DiagnosticFailureField::new(
-                    "operation",
-                    DiagnosticFailureValue::Key(operation.as_str()),
-                )]
-                .into_boxed_slice(),
+                bray_runtime_interface::RuntimeRequirementsMergeError::FrameAbiMismatch(operation) => {
+                    vec![DiagnosticFailureField::new(
+                        "operation",
+                        DiagnosticFailureValue::Key(operation.as_str()),
+                    )]
+                    .into_boxed_slice()
+                }
                 _ => Vec::new().into_boxed_slice(),
             },
         ),
@@ -325,8 +289,8 @@ mod tests {
         let product = ProductIdentity::try_new(package, "library")
             .unwrap_or_else(|| panic!("test product identity must be valid"));
 
-        let target = TargetIdentity::try_new("test-target")
-            .unwrap_or_else(|| panic!("test target identity must be valid"));
+        let target =
+            TargetIdentity::try_new("test-target").unwrap_or_else(|| panic!("test target identity must be valid"));
 
         (product, target)
     }
@@ -344,17 +308,12 @@ mod tests {
                 declaration: declaration.clone(),
                 cause: FactQueryError::Cancelled,
             },
-            PackageInterfaceExportError::ExecutableTemplateEvaluation {
-                declaration,
-                cause: FactQueryError::Cancelled,
-            },
+            PackageInterfaceExportError::ExecutableTemplateEvaluation { declaration, cause: FactQueryError::Cancelled },
             PackageInterfaceExportError::FragmentCoordination(FactQueryError::Cancelled),
         ];
 
         for error in errors {
-            assert!(
-                package_interface_export_failure_diagnostic(&error, &product, &target).is_none()
-            );
+            assert!(package_interface_export_failure_diagnostic(&error, &product, &target).is_none());
         }
     }
 
@@ -362,11 +321,10 @@ mod tests {
     fn package_interface_query_coordination_uses_the_evaluation_diagnostic_boundary() {
         let (product, target) = identities();
 
-        let error = PackageInterfaceExportError::Query(FactQueryError::from(
-            FactRuntimeFailure::UnitSourceCapacityExhausted {
+        let error =
+            PackageInterfaceExportError::Query(FactQueryError::from(FactRuntimeFailure::UnitSourceCapacityExhausted {
                 source_count: usize::MAX,
-            },
-        ));
+            }));
 
         assert!(package_interface_export_failure_diagnostic(&error, &product, &target).is_some());
     }
@@ -385,20 +343,19 @@ mod tests {
     fn package_evaluation_mir_capacity_failures_do_not_invent_source_context() {
         let (product, target) = identities();
 
-        let capacity_failure =
-            || FactQueryError::MirCapacity(bray_ir::MirCapacityError::IdentityCapacityExceeded);
+        let capacity_failure = || FactQueryError::MirCapacity(bray_ir::MirCapacityError::IdentityCapacityExceeded);
 
         let errors = [
             PackageInterfaceExportError::ConstantCallableEvaluation {
-                declaration: DiagnosticInterfaceSymbolIdentity::Package(
-                    bray_testing::diagnostic_name("example.package"),
-                ),
+                declaration: DiagnosticInterfaceSymbolIdentity::Package(bray_testing::diagnostic_name(
+                    "example.package",
+                )),
                 cause: capacity_failure(),
             },
             PackageInterfaceExportError::ExecutableTemplateEvaluation {
-                declaration: DiagnosticInterfaceSymbolIdentity::Package(
-                    bray_testing::diagnostic_name("example.package"),
-                ),
+                declaration: DiagnosticInterfaceSymbolIdentity::Package(bray_testing::diagnostic_name(
+                    "example.package",
+                )),
                 cause: capacity_failure(),
             },
         ];
@@ -414,21 +371,17 @@ mod tests {
             assert!(diagnostic.labels().is_empty());
 
             assert!(diagnostic.args().iter().any(|arg| {
-                let DiagnosticArgValue::EmissionFailure(
-                    DiagnosticEmissionFailure::PackageInterface(failure),
-                ) = arg.value()
+                let DiagnosticArgValue::EmissionFailure(DiagnosticEmissionFailure::PackageInterface(failure)) =
+                    arg.value()
                 else {
                     return false;
                 };
 
                 match failure {
-                    DiagnosticPackageInterfaceFailure::ConstantCallableEvaluation {
-                        cause, ..
+                    DiagnosticPackageInterfaceFailure::ConstantCallableEvaluation { cause, .. }
+                    | DiagnosticPackageInterfaceFailure::ExecutableTemplateEvaluation { cause, .. } => {
+                        cause == &expected_cause
                     }
-                    | DiagnosticPackageInterfaceFailure::ExecutableTemplateEvaluation {
-                        cause,
-                        ..
-                    } => cause == &expected_cause,
                     _ => false,
                 }
             }));

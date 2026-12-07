@@ -24,20 +24,12 @@ impl DiagnosticSuggestion {
 
     /// Creates a machine-applicable correction from one exact source edit.
     pub fn machine_edit(kind: DiagnosticSuggestionKind, edit: DiagnosticSourceEdit) -> Self {
-        Self::one_edit(
-            kind,
-            DiagnosticSuggestionApplicability::MachineApplicable,
-            edit,
-        )
+        Self::one_edit(kind, DiagnosticSuggestionApplicability::MachineApplicable, edit)
     }
 
     /// Creates a correction requiring user judgment from one plausible source edit.
     pub fn maybe_edit(kind: DiagnosticSuggestionKind, edit: DiagnosticSourceEdit) -> Self {
-        Self::one_edit(
-            kind,
-            DiagnosticSuggestionApplicability::MaybeApplicable,
-            edit,
-        )
+        Self::one_edit(kind, DiagnosticSuggestionApplicability::MaybeApplicable, edit)
     }
 
     fn one_edit(
@@ -71,19 +63,11 @@ impl DiagnosticSuggestion {
 
         edits.sort_unstable_by_key(|edit| edit.span());
 
-        if edits
-            .windows(2)
-            .any(|pair| edits_overlap(&pair[0], &pair[1]))
-        {
+        if edits.windows(2).any(|pair| edits_overlap(&pair[0], &pair[1])) {
             return Err(DiagnosticSuggestionBuildError::OverlappingEdits);
         }
 
-        Ok(Self {
-            kind,
-            applicability,
-            edits,
-            args: Vec::new(),
-        })
+        Ok(Self { kind, applicability, edits, args: Vec::new() })
     }
 
     /// Adds one typed message argument.
@@ -143,10 +127,7 @@ pub struct DiagnosticSourceEdit {
 impl DiagnosticSourceEdit {
     /// Creates an edit replacing `span` with exact Bray source text.
     pub fn new(span: SourceSpan, replacement: impl Into<String>) -> Self {
-        Self {
-            span,
-            replacement: replacement.into(),
-        }
+        Self { span, replacement: replacement.into() }
     }
 
     /// Returns the source range replaced by this edit.
@@ -215,8 +196,8 @@ mod tests {
     use bray_source::{SourceId, SourceSpan, TextRange, TextSize};
 
     use super::{
-        DiagnosticSourceEdit, DiagnosticSuggestion, DiagnosticSuggestionApplicability,
-        DiagnosticSuggestionBuildError, DiagnosticSuggestionKind,
+        DiagnosticSourceEdit, DiagnosticSuggestion, DiagnosticSuggestionApplicability, DiagnosticSuggestionBuildError,
+        DiagnosticSuggestionKind,
     };
 
     #[test]
@@ -274,10 +255,7 @@ mod tests {
     fn manual_guidance_is_the_only_edit_free_suggestion() {
         let guidance = DiagnosticSuggestion::manual(DiagnosticSuggestionKind::FormatSource);
 
-        assert_eq!(
-            guidance.applicability(),
-            DiagnosticSuggestionApplicability::Manual
-        );
+        assert_eq!(guidance.applicability(), DiagnosticSuggestionApplicability::Manual);
 
         assert!(guidance.edits().is_empty());
 
@@ -293,10 +271,7 @@ mod tests {
 
     fn edit(source: SourceId, start: u32, end: u32, replacement: &str) -> DiagnosticSourceEdit {
         DiagnosticSourceEdit::new(
-            SourceSpan::new(
-                source,
-                TextRange::new(TextSize::new(start), TextSize::new(end)),
-            ),
+            SourceSpan::new(source, TextRange::new(TextSize::new(start), TextSize::new(end))),
             replacement,
         )
     }

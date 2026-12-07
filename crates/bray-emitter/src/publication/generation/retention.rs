@@ -10,8 +10,8 @@ use super::reader::PublishedGenerationReadError;
 use super::reference::{GenerationReference, GenerationReferenceEntry, decode_revision};
 use super::transaction::{GENERATION_MANIFEST, MANIFEST_REVISION, PUBLISHED_REFERENCE};
 use crate::storage::{
-    ManagedStore, StorageLease, check_cancelled, children, managed_directory_exists,
-    read_owned_file, remove_owned_tree, require_directory,
+    ManagedStore, StorageLease, check_cancelled, children, managed_directory_exists, read_owned_file,
+    remove_owned_tree, require_directory,
 };
 use crate::{ManagedArtifactPath, StorageError, StorageErrorKind, StorageOperation};
 
@@ -19,9 +19,7 @@ pub(super) fn read_manifest(
     store: &Path,
     entry: &GenerationReferenceEntry,
 ) -> Result<GenerationManifest, StorageError> {
-    let locator = entry
-        .locator()
-        .map_err(|error| error.into_storage_error(store))?;
+    let locator = entry.locator().map_err(|error| error.into_storage_error(store))?;
 
     let generation = store.join(locator.to_hex());
 
@@ -30,21 +28,14 @@ pub(super) fn read_manifest(
     let path = generation.join(GENERATION_MANIFEST);
     let bytes = read_owned_file(&path)?;
 
-    let identity = entry
-        .identity()
-        .map_err(|error| error.into_storage_error(&path))?;
+    let identity = entry.identity().map_err(|error| error.into_storage_error(&path))?;
 
     let actual = *blake3::hash(&bytes).as_bytes();
 
     if actual != identity.as_bytes() {
         let digest = |bytes| {
-            bray_codegen::ArtifactDigest::try_new(
-                bray_codegen::ArtifactDigestAlgorithm::Blake3,
-                bytes,
-            )
-            .ok_or_else(|| {
-                PublishedGenerationReadError::InvalidGenerationReference.into_storage_error(&path)
-            })
+            bray_codegen::ArtifactDigest::try_new(bray_codegen::ArtifactDigestAlgorithm::Blake3, bytes)
+                .ok_or_else(|| PublishedGenerationReadError::InvalidGenerationReference.into_storage_error(&path))
         };
 
         return Err(StorageError::new(
@@ -59,22 +50,12 @@ pub(super) fn read_manifest(
     decode_manifest(&path, &bytes)
 }
 
-pub(super) fn read_unreferenced_manifest(
-    directory: &Path,
-) -> Result<Option<GenerationManifest>, StorageError> {
+pub(super) fn read_unreferenced_manifest(directory: &Path) -> Result<Option<GenerationManifest>, StorageError> {
     let path = directory.join(GENERATION_MANIFEST);
 
     let bytes = match read_owned_file(&path) {
         Ok(bytes) => bytes,
-        Err(error)
-            if matches!(
-                error.kind(),
-                StorageErrorKind::Io {
-                    cause: std::io::ErrorKind::NotFound,
-                    ..
-                }
-            ) =>
-        {
+        Err(error) if matches!(error.kind(), StorageErrorKind::Io { cause: std::io::ErrorKind::NotFound, .. }) => {
             return Ok(None);
         }
         Err(error) => return Err(error),
@@ -87,10 +68,7 @@ fn decode_manifest(path: &Path, bytes: &[u8]) -> Result<GenerationManifest, Stor
     let revision = decode_revision(bytes).map_err(|error| StorageError::json(path, error))?;
 
     if revision != MANIFEST_REVISION {
-        return Err(
-            PublishedGenerationReadError::UnsupportedManifestRevision(revision)
-                .into_storage_error(path),
-        );
+        return Err(PublishedGenerationReadError::UnsupportedManifestRevision(revision).into_storage_error(path));
     }
 
     let manifest: GenerationManifest =
@@ -113,8 +91,8 @@ pub(crate) fn maintain_product(
 
     let reference_path = store.join(PUBLISHED_REFERENCE);
 
-    let reference = GenerationReference::read(&reference_path)
-        .map_err(|error| error.into_storage_error(&reference_path))?;
+    let reference =
+        GenerationReference::read(&reference_path).map_err(|error| error.into_storage_error(&reference_path))?;
 
     let current_paths = reference
         .as_ref()
@@ -125,8 +103,7 @@ pub(crate) fn maintain_product(
                     .into_iter()
                     .map(|artifact| {
                         ManagedArtifactPath::try_new(artifact.published_path).ok_or_else(|| {
-                            PublishedGenerationReadError::InvalidArtifact
-                                .into_storage_error(&reference_path)
+                            PublishedGenerationReadError::InvalidArtifact.into_storage_error(&reference_path)
                         })
                     })
                     .collect::<Result<Vec<_>, _>>()
@@ -203,8 +180,9 @@ pub(super) fn remove_public_file(root: &Path, relative: &Path) -> Result<(), Sto
     let path = root.join(relative);
 
     match std::fs::symlink_metadata(&path) {
-        Ok(metadata) if metadata.file_type().is_file() => std::fs::remove_file(&path)
-            .map_err(|error| StorageError::io(&path, StorageOperation::Remove, error)),
+        Ok(metadata) if metadata.file_type().is_file() => {
+            std::fs::remove_file(&path).map_err(|error| StorageError::io(&path, StorageOperation::Remove, error))
+        }
         Ok(_) => Err(StorageError::new(&path, StorageErrorKind::UnsafePath)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(error) => Err(StorageError::io(&path, StorageOperation::Inspect, error)),

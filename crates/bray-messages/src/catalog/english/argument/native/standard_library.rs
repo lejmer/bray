@@ -7,31 +7,17 @@ pub(crate) const fn format_english_standard_library_manifest_problem(
         DiagnosticStandardLibraryManifestProblem::Malformed => "malformed JSON or schema",
         DiagnosticStandardLibraryManifestProblem::NonCanonicalEncoding => "non-canonical encoding",
         DiagnosticStandardLibraryManifestProblem::InvalidDigest => "invalid digest",
-        DiagnosticStandardLibraryManifestProblem::InvalidInterfaceArtifact => {
-            "invalid interface artifact"
-        }
-        DiagnosticStandardLibraryManifestProblem::InvalidImplementationArtifact => {
-            "invalid implementation artifact"
-        }
-        DiagnosticStandardLibraryManifestProblem::InvalidTargetArtifact => {
-            "artifact outside its target directory"
-        }
-        DiagnosticStandardLibraryManifestProblem::InvalidArtifactPath => {
-            "non-canonical artifact path"
-        }
+        DiagnosticStandardLibraryManifestProblem::InvalidInterfaceArtifact => "invalid interface artifact",
+        DiagnosticStandardLibraryManifestProblem::InvalidImplementationArtifact => "invalid implementation artifact",
+        DiagnosticStandardLibraryManifestProblem::InvalidTargetArtifact => "artifact outside its target directory",
+        DiagnosticStandardLibraryManifestProblem::InvalidArtifactPath => "non-canonical artifact path",
         DiagnosticStandardLibraryManifestProblem::MissingArtifact => "missing required artifact",
         DiagnosticStandardLibraryManifestProblem::DuplicateArtifact => "duplicate artifact record",
-        DiagnosticStandardLibraryManifestProblem::DuplicateArtifactPath => {
-            "duplicate artifact path"
-        }
+        DiagnosticStandardLibraryManifestProblem::DuplicateArtifactPath => "duplicate artifact path",
         DiagnosticStandardLibraryManifestProblem::MissingTarget => "missing target inventory",
         DiagnosticStandardLibraryManifestProblem::DuplicateTarget => "duplicate target inventory",
-        DiagnosticStandardLibraryManifestProblem::InvalidIdentity => {
-            "invalid standard library identity"
-        }
-        DiagnosticStandardLibraryManifestProblem::InvalidNativeLink => {
-            "invalid native link requirement"
-        }
+        DiagnosticStandardLibraryManifestProblem::InvalidIdentity => "invalid standard library identity",
+        DiagnosticStandardLibraryManifestProblem::InvalidNativeLink => "invalid native link requirement",
         DiagnosticStandardLibraryManifestProblem::InvalidPlatformServices => {
             "native support library does not identify its operations"
         }
@@ -41,16 +27,12 @@ pub(crate) const fn format_english_standard_library_manifest_problem(
         DiagnosticStandardLibraryManifestProblem::InvalidNativeArtifact(cause) => {
             format_english_native_artifact_problem(cause)
         }
-        DiagnosticStandardLibraryManifestProblem::NativeDemandUnresolved => {
-            "native unit demand has no provider"
-        }
+        DiagnosticStandardLibraryManifestProblem::NativeDemandUnresolved => "native unit demand has no provider",
         DiagnosticStandardLibraryManifestProblem::NativeProviderConflict => {
             "native units contain conflicting strong providers"
         }
         DiagnosticStandardLibraryManifestProblem::BundleDigestMismatch => "bundle digest mismatch",
-        DiagnosticStandardLibraryManifestProblem::LengthExceeded => {
-            "value exceeds the manifest size limit"
-        }
+        DiagnosticStandardLibraryManifestProblem::LengthExceeded => "value exceeds the manifest size limit",
     }
 }
 
@@ -90,9 +72,7 @@ pub(super) const fn format_english_native_artifact_problem(
 
 #[cfg(test)]
 mod tests {
-    use bray_diagnostics::{
-        DiagnosticNativeArtifactCause, DiagnosticStandardLibraryManifestProblem,
-    };
+    use bray_diagnostics::{DiagnosticNativeArtifactCause, DiagnosticStandardLibraryManifestProblem};
 
     use super::format_english_standard_library_manifest_problem;
 

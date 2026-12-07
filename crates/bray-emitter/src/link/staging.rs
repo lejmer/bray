@@ -11,8 +11,8 @@ use tempfile::{Builder, TempDir};
 
 use crate::artifact::content::{open_content, validate_staged_content};
 use crate::{
-    ArtifactContribution, ArtifactId, ArtifactKind, ArtifactProducer, EmissionPlan, OutputSink,
-    PlannedArtifact, PlannedArtifactDestination,
+    ArtifactContribution, ArtifactId, ArtifactKind, ArtifactProducer, EmissionPlan, OutputSink, PlannedArtifact,
+    PlannedArtifactDestination,
 };
 
 const LINK_TRANSACTION_PREFIX: &str = ".bray-link-transaction-";
@@ -43,10 +43,7 @@ impl LinkStaging {
         let operation = managed_operation(plan, cancellation)?;
         let contributions = contributions_by_id(contributions)?;
 
-        let transaction_owner = plan
-            .artifacts()
-            .first()
-            .ok_or(LinkStagingError::MissingArtifacts)?;
+        let transaction_owner = plan.artifacts().first().ok_or(LinkStagingError::MissingArtifacts)?;
 
         let transaction = Builder::new()
             .prefix(LINK_TRANSACTION_PREFIX)
@@ -106,13 +103,8 @@ impl LinkStaging {
             };
 
             // The typed output record outlives this borrow from the immutable plan.
-            let output = LinkOutputStaging::try_new(
-                planned.id().clone(),
-                kind,
-                path.to_path_buf(),
-                path_key,
-            )
-            .map_err(|_| LinkStagingError::InvalidStagingPath(planned.id().clone()))?;
+            let output = LinkOutputStaging::try_new(planned.id().clone(), kind, path.to_path_buf(), path_key)
+                .map_err(|_| LinkStagingError::InvalidStagingPath(planned.id().clone()))?;
 
             outputs.push(output);
         }
@@ -147,17 +139,9 @@ impl LinkStaging {
 
         let path = self._transaction.path().join(name);
 
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&path)
-            .map_err(|error| {
-                LinkStagingError::Storage(Box::new(crate::StorageError::io(
-                    &path,
-                    crate::StorageOperation::Create,
-                    error,
-                )))
-            })?;
+        let mut file = OpenOptions::new().write(true).create_new(true).open(&path).map_err(|error| {
+            LinkStagingError::Storage(Box::new(crate::StorageError::io(&path, crate::StorageOperation::Create, error)))
+        })?;
 
         for chunk in bytes.chunks(64 * 1024) {
             if cancellation.is_cancelled() {
@@ -174,11 +158,7 @@ impl LinkStaging {
         }
 
         file.flush().map_err(|error| {
-            LinkStagingError::Storage(Box::new(crate::StorageError::io(
-                &path,
-                crate::StorageOperation::Flush,
-                error,
-            )))
+            LinkStagingError::Storage(Box::new(crate::StorageError::io(&path, crate::StorageOperation::Flush, error)))
         })?;
 
         Ok(path)
@@ -293,63 +273,44 @@ fn stage_input(
         .write(true)
         .create_new(true)
         .open(&path)
-        .map_err(|error| LinkStagingError::Create {
-            artifact: artifact.clone(),
-            kind: error.kind(),
-        })?;
+        .map_err(|error| LinkStagingError::Create { artifact: artifact.clone(), kind: error.kind() })?;
 
     if cancellation.is_cancelled() {
         return Err(LinkStagingError::Cancelled);
     }
 
-    let mut reader =
-        open_content(contribution.content()).map_err(|kind| LinkStagingError::Read {
-            artifact: artifact.clone(),
-            kind,
-        })?;
+    let mut reader = open_content(contribution.content())
+        .map_err(|kind| LinkStagingError::Read { artifact: artifact.clone(), kind })?;
 
-    crate::artifact::content::copy_reader(&mut reader, &mut staging, cancellation).map_err(
+    crate::artifact::content::copy_reader(&mut reader, &mut staging, cancellation).map_err(|error| {
+        use crate::artifact::content::ContentCopyError;
+
+        match error {
+            ContentCopyError::Cancelled => LinkStagingError::Cancelled,
+            ContentCopyError::Read(kind) => LinkStagingError::Read { artifact: artifact.clone(), kind },
+            ContentCopyError::Write(kind) => LinkStagingError::Write { artifact: artifact.clone(), kind },
+        }
+    })?;
+
+    if cancellation.is_cancelled() {
+        return Err(LinkStagingError::Cancelled);
+    }
+
+    staging
+        .flush()
+        .map_err(|error| LinkStagingError::Flush { artifact, kind: error.kind() })?;
+
+    validate_staged_content(&path, contribution.content().byte_len(), contribution.digest(), cancellation).map_err(
         |error| {
-            use crate::artifact::content::ContentCopyError;
+            let error = crate::StorageError::content(&path, error);
 
-            match error {
-                ContentCopyError::Cancelled => LinkStagingError::Cancelled,
-                ContentCopyError::Read(kind) => LinkStagingError::Read {
-                    artifact: artifact.clone(),
-                    kind,
-                },
-                ContentCopyError::Write(kind) => LinkStagingError::Write {
-                    artifact: artifact.clone(),
-                    kind,
-                },
+            if matches!(error.kind(), crate::StorageErrorKind::Cancelled) {
+                LinkStagingError::Cancelled
+            } else {
+                LinkStagingError::Storage(Box::new(error))
             }
         },
     )?;
-
-    if cancellation.is_cancelled() {
-        return Err(LinkStagingError::Cancelled);
-    }
-
-    staging.flush().map_err(|error| LinkStagingError::Flush {
-        artifact,
-        kind: error.kind(),
-    })?;
-
-    validate_staged_content(
-        &path,
-        contribution.content().byte_len(),
-        contribution.digest(),
-        cancellation,
-    )
-    .map_err(|error| {
-        let error = crate::StorageError::content(&path, error);
-
-        if matches!(error.kind(), crate::StorageErrorKind::Cancelled) {
-            LinkStagingError::Cancelled
-        } else {
-            LinkStagingError::Storage(Box::new(error))
-        }
-    })?;
 
     Ok(path)
 }
@@ -363,13 +324,9 @@ fn reserve_output(
         return Err(LinkStagingError::Cancelled);
     }
 
-    let PlannedArtifactDestination::Publish(OutputSink::ManagedFilesystem { artifact, .. }) =
-        planned.destination()
+    let PlannedArtifactDestination::Publish(OutputSink::ManagedFilesystem { artifact, .. }) = planned.destination()
     else {
-        panic!(
-            "planning publishes linked artifact {:?} to managed storage",
-            planned.id()
-        );
+        panic!("planning publishes linked artifact {:?} to managed storage", planned.id());
     };
 
     let suffix = artifact
@@ -397,11 +354,7 @@ fn reserve_output(
 }
 
 fn transaction_input_name(artifact: &ArtifactId) -> String {
-    let mut name = format!(
-        "input-{}-{}",
-        artifact.kind().machine_key(),
-        artifact.ordinal()
-    );
+    let mut name = format!("input-{}-{}", artifact.kind().machine_key(), artifact.ordinal());
 
     if artifact.kind() == ArtifactKind::BackendBitcode {
         name.push_str(".bc");
@@ -417,9 +370,7 @@ fn managed_operation(
     let root = plan
         .published_artifacts()
         .find_map(|artifact| match artifact.destination() {
-            PlannedArtifactDestination::Publish(OutputSink::ManagedFilesystem { root, .. }) => {
-                Some(root)
-            }
+            PlannedArtifactDestination::Publish(OutputSink::ManagedFilesystem { root, .. }) => Some(root),
             _ => None,
         })
         .expect("planning publishes linked artifacts to managed storage");
@@ -474,10 +425,7 @@ pub struct StagedArtifact {
 
 impl StagedArtifact {
     /// Creates a completed staged artifact when its filesystem path is nonempty.
-    pub fn try_new(
-        artifact: ArtifactId,
-        path: impl Into<PathBuf>,
-    ) -> Result<Self, StagedArtifactBuildError> {
+    pub fn try_new(artifact: ArtifactId, path: impl Into<PathBuf>) -> Result<Self, StagedArtifactBuildError> {
         let path = path.into();
 
         if path.as_os_str().is_empty() {
@@ -528,12 +476,7 @@ impl LinkOutputStaging {
             return Err(LinkOutputStagingBuildError::EmptyPath);
         }
 
-        Ok(Self {
-            artifact,
-            kind,
-            path,
-            path_key,
-        })
+        Ok(Self { artifact, kind, path, path_key })
     }
 
     /// Returns the planned artifact that will receive the linked bytes.
@@ -569,20 +512,18 @@ mod tests {
     use std::sync::Mutex;
 
     use bray_codegen::{
-        ArtifactContent, ArtifactDigest, ArtifactDigestAlgorithm, AssemblySyntaxKind,
-        BackendSerializationOptions, DebugInformationMode, DebugInformationOutputMode,
-        LinkableArtifactKind,
+        ArtifactContent, ArtifactDigest, ArtifactDigestAlgorithm, AssemblySyntaxKind, BackendSerializationOptions,
+        DebugInformationMode, DebugInformationOutputMode, LinkableArtifactKind,
     };
 
     use super::{LinkStaging, linked_kind};
     use crate::test_support::{
-        backend_capabilities, backend_identity, codegen_unit_key, executable_host_contract,
-        product_identity, target_identity, target_output_description,
+        backend_capabilities, backend_identity, codegen_unit_key, executable_host_contract, product_identity,
+        target_identity, target_output_description,
     };
     use crate::{
-        ArtifactContribution, ArtifactKind, ArtifactRequirement, BackendEmissionPolicy,
-        EmissionBackend, EmissionPlanner, EmissionRequest, ReplacementPolicy, RequestedArtifact,
-        RequestedArtifactDestination,
+        ArtifactContribution, ArtifactKind, ArtifactRequirement, BackendEmissionPolicy, EmissionBackend,
+        EmissionPlanner, EmissionRequest, ReplacementPolicy, RequestedArtifact, RequestedArtifactDestination,
     };
 
     #[test]
@@ -616,8 +557,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("imported unit must stage: {error:?}"));
 
         assert_eq!(
-            std::fs::read(&imported_path)
-                .unwrap_or_else(|error| panic!("imported unit must be readable: {error:?}")),
+            std::fs::read(&imported_path).unwrap_or_else(|error| panic!("imported unit must be readable: {error:?}")),
             b"precompiled bytes",
         );
 
@@ -631,17 +571,13 @@ mod tests {
             )
             .unwrap_or_else(|error| panic!("opaque archive must stage: {error:?}"));
 
-        assert_eq!(
-            archive_path.extension().and_then(std::ffi::OsStr::to_str),
-            Some("lib")
-        );
+        assert_eq!(archive_path.extension().and_then(std::ffi::OsStr::to_str), Some("lib"));
 
         let output_path = first.outputs()[0].path().to_owned();
         let output_key = first.outputs()[0].path_key().clone();
 
         assert_eq!(
-            std::fs::read(&input_path)
-                .unwrap_or_else(|error| panic!("staged input must be readable: {error:?}")),
+            std::fs::read(&input_path).unwrap_or_else(|error| panic!("staged input must be readable: {error:?}")),
             b"object bytes",
         );
 
@@ -656,17 +592,13 @@ mod tests {
         assert_eq!(input_path.parent(), output_directory.parent());
 
         for output in first.outputs() {
-            let planned = plan
-                .artifact(output.artifact())
-                .expect("fixture `artifact` call must succeed");
+            let planned = plan.artifact(output.artifact()).expect("fixture `artifact` call must succeed");
 
             let destination = match planned.destination() {
-                crate::PlannedArtifactDestination::Publish(crate::OutputSink::Filesystem(path)) => {
-                    path.clone()
-                }
-                crate::PlannedArtifactDestination::Publish(
-                    crate::OutputSink::ManagedFilesystem { artifact, .. },
-                ) => artifact.to_path_buf(),
+                crate::PlannedArtifactDestination::Publish(crate::OutputSink::Filesystem(path)) => path.clone(),
+                crate::PlannedArtifactDestination::Publish(crate::OutputSink::ManagedFilesystem {
+                    artifact, ..
+                }) => artifact.to_path_buf(),
                 _ => panic!("filesystem fixture has a published output name"),
             };
 
@@ -680,22 +612,13 @@ mod tests {
         let second = LinkStaging::prepare(&plan, [contribution], &never_cancelled)
             .unwrap_or_else(|error| panic!("second link staging must complete: {error:?}"));
 
-        assert_eq!(
-            first.inputs()[0].path().file_name(),
-            second.inputs()[0].path().file_name()
-        );
+        assert_eq!(first.inputs()[0].path().file_name(), second.inputs()[0].path().file_name());
 
-        assert_eq!(
-            first.outputs()[0].path().file_name(),
-            second.outputs()[0].path().file_name()
-        );
+        assert_eq!(first.outputs()[0].path().file_name(), second.outputs()[0].path().file_name());
 
         assert_ne!(first.outputs()[0].path(), second.outputs()[0].path());
 
-        assert_eq!(
-            first.outputs()[0].path_key(),
-            second.outputs()[0].path_key()
-        );
+        assert_eq!(first.outputs()[0].path_key(), second.outputs()[0].path_key());
 
         assert_eq!(first.outputs()[0].path_key(), &output_key);
 
@@ -707,34 +630,19 @@ mod tests {
         assert!(second.inputs()[0].path().exists());
         assert!(!second.outputs()[0].path().exists());
 
-        assert!(
-            second.outputs()[0]
-                .path()
-                .parent()
-                .is_some_and(std::path::Path::exists)
-        );
+        assert!(second.outputs()[0].path().parent().is_some_and(std::path::Path::exists));
     }
 
     #[test]
     fn link_staging_marks_bitcode_for_compiler_driver_classification() {
         let directory = bray_testing::temporary_directory();
 
-        let plan = linked_plan_with_linkable(
-            directory.path().to_owned(),
-            LinkableArtifactKind::BackendBitcode,
-        );
+        let plan = linked_plan_with_linkable(directory.path().to_owned(), LinkableArtifactKind::BackendBitcode);
 
-        let staging = LinkStaging::prepare(
-            &plan,
-            [staged_contribution(&plan, b"bitcode bytes")],
-            &never_cancelled,
-        )
-        .unwrap_or_else(|error| panic!("bitcode link staging must complete: {error:?}"));
+        let staging = LinkStaging::prepare(&plan, [staged_contribution(&plan, b"bitcode bytes")], &never_cancelled)
+            .unwrap_or_else(|error| panic!("bitcode link staging must complete: {error:?}"));
 
-        assert_eq!(
-            staging.inputs()[0].path().extension(),
-            Some(std::ffi::OsStr::new("bc"))
-        );
+        assert_eq!(staging.inputs()[0].path().extension(), Some(std::ffi::OsStr::new("bc")));
     }
 
     #[test]
@@ -787,7 +695,9 @@ mod tests {
             Err(super::LinkStagingError::Cancelled)
         ));
 
-        let transaction = observed.into_inner().expect("private link observation must be available")
+        let transaction = observed
+            .into_inner()
+            .expect("private link observation must be available")
             .expect("cancellation must occur after the link transaction is created");
 
         assert!(!transaction.exists());
@@ -797,13 +707,9 @@ mod tests {
             ..crate::StorageSelection::default()
         };
 
-        let rows = crate::inspect_storage(
-            directory.path(),
-            &selection,
-            crate::StoragePolicy::default(),
-            &never_cancelled,
-        )
-        .expect("fixture storage must be inspectable");
+        let rows =
+            crate::inspect_storage(directory.path(), &selection, crate::StoragePolicy::default(), &never_cancelled)
+                .expect("fixture storage must be inspectable");
 
         assert!(
             rows.iter()
@@ -814,14 +720,9 @@ mod tests {
             .expect("fixture storage cleanup must succeed");
 
         assert!(
-            crate::inspect_storage(
-                directory.path(),
-                &selection,
-                crate::StoragePolicy::default(),
-                &never_cancelled
-            )
-            .expect("fixture storage must be inspectable")
-            .is_empty()
+            crate::inspect_storage(directory.path(), &selection, crate::StoragePolicy::default(), &never_cancelled)
+                .expect("fixture storage must be inspectable")
+                .is_empty()
         );
     }
 
@@ -842,12 +743,8 @@ mod tests {
         let digest = ArtifactDigest::try_new(ArtifactDigestAlgorithm::Blake3, [0_u8; 32])
             .unwrap_or_else(|| panic!("test digest must be valid"));
 
-        let contribution = ArtifactContribution::new(
-            planned.id().clone(),
-            planned.producer().clone(),
-            content,
-            Some(digest.clone()),
-        );
+        let contribution =
+            ArtifactContribution::new(planned.id().clone(), planned.producer().clone(), content, Some(digest.clone()));
 
         let error = LinkStaging::prepare(&plan, [contribution], &never_cancelled)
             .expect_err("invalid staged contribution must fail storage validation");
@@ -910,12 +807,7 @@ mod tests {
         let content = ArtifactContent::try_memory(bytes)
             .unwrap_or_else(|error| panic!("test contribution must be valid: {error:?}"));
 
-        ArtifactContribution::new(
-            planned.id().clone(),
-            planned.producer().clone(),
-            content,
-            None,
-        )
+        ArtifactContribution::new(planned.id().clone(), planned.producer().clone(), content, None)
     }
 
     fn never_cancelled() -> bool {

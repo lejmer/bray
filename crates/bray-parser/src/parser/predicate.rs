@@ -1,8 +1,8 @@
 use bray_syntax::{
-    ExpressionSyntax, PredicateDeclarationSyntax, PredicateDeclarationSyntaxBuilder,
-    PredicateModifiersSyntax, PredicateParameterListSyntax, PredicateParameterListSyntaxBuilder,
-    PredicateParameterSyntax, SyntaxKind, SyntaxToken, TraitPredicateMemberDeclarationSyntax,
-    TraitPredicateMemberDeclarationSyntaxBuilder, TraitPredicateMemberModifiersSyntax,
+    ExpressionSyntax, PredicateDeclarationSyntax, PredicateDeclarationSyntaxBuilder, PredicateModifiersSyntax,
+    PredicateParameterListSyntax, PredicateParameterListSyntaxBuilder, PredicateParameterSyntax, SyntaxKind,
+    SyntaxToken, TraitPredicateMemberDeclarationSyntax, TraitPredicateMemberDeclarationSyntaxBuilder,
+    TraitPredicateMemberModifiersSyntax,
 };
 
 use super::member::MEMBER_KEYWORD_RECOVERY_KINDS;
@@ -61,16 +61,12 @@ impl Parser {
         builder.build()
     }
 
-    pub(super) fn parse_trait_predicate_member_declaration(
-        &mut self,
-    ) -> TraitPredicateMemberDeclarationSyntax {
+    pub(super) fn parse_trait_predicate_member_declaration(&mut self) -> TraitPredicateMemberDeclarationSyntax {
         let start = self.peek().full_range().start();
 
-        let mut builder =
-            TraitPredicateMemberDeclarationSyntax::builder(self.syntax_source(), start);
+        let mut builder = TraitPredicateMemberDeclarationSyntax::builder(self.syntax_source(), start);
 
-        builder
-            .push_trait_predicate_member_modifiers(self.parse_trait_predicate_member_modifiers());
+        builder.push_trait_predicate_member_modifiers(self.parse_trait_predicate_member_modifiers());
 
         builder.push_predicate_keyword(self.expect(SyntaxKind::PredicateKeyword));
         builder.push_identifier_token(self.parse_identifier());
@@ -150,8 +146,7 @@ impl Parser {
 
             let mut at_body_boundary = Parser::at_predicate_body_boundary;
 
-            builder
-                .push_expression(self.parse_non_assignment_expression_until(&mut at_body_boundary));
+            builder.push_expression(self.parse_non_assignment_expression_until(&mut at_body_boundary));
         }
 
         self.recover_until_predicate_declaration_end(builder);
@@ -159,8 +154,7 @@ impl Parser {
     }
 
     fn at_predicate_parameter_type_boundary(&mut self) -> bool {
-        self.at_any(&PREDICATE_PARAMETER_TYPE_BOUNDARY_KINDS)
-            || self.at_probable_predicate_parameter_start()
+        self.at_any(&PREDICATE_PARAMETER_TYPE_BOUNDARY_KINDS) || self.at_probable_predicate_parameter_start()
     }
 
     fn at_probable_predicate_parameter_start(&mut self) -> bool {
@@ -296,18 +290,12 @@ mod tests {
         );
 
         assert_eq!(
-            declaration
-                .predicate_modifiers()
-                .visibility_token()
-                .map(|token| token.kind()),
+            declaration.predicate_modifiers().visibility_token().map(|token| token.kind()),
             Some(SyntaxKind::PublicKeyword)
         );
 
         assert_eq!(
-            declaration
-                .predicate_modifiers()
-                .trusted_token()
-                .map(|token| token.kind()),
+            declaration.predicate_modifiers().trusted_token().map(|token| token.kind()),
             Some(SyntaxKind::TrustedKeyword)
         );
 
@@ -320,19 +308,14 @@ mod tests {
         assert_eq!(generic_parameter_list.generic_type_parameters().count(), 1);
         assert_eq!(generic_parameter_list.generic_const_parameters().count(), 1);
 
-        assert_eq!(
-            parameter.identifier_token().kind(),
-            SyntaxKind::IdentifierToken
-        );
+        assert_eq!(parameter.identifier_token().kind(), SyntaxKind::IdentifierToken);
 
         assert_eq!(parameter.type_expression().full_text(), "T");
         assert_eq!(parameter.skipped_syntax().count(), 0);
         assert!(declaration.equals_token().is_some());
 
         assert_eq!(
-            declaration
-                .expression()
-                .map(|expression| expression.full_text()),
+            declaration.expression().map(|expression| expression.full_text()),
             Some(String::from("value > 0"))
         );
 
@@ -352,10 +335,7 @@ mod tests {
             panic!("expected one block module declaration: {modules:?}");
         };
 
-        let declarations = module
-            .module_body()
-            .predicate_declarations()
-            .collect::<Vec<_>>();
+        let declarations = module.module_body().predicate_declarations().collect::<Vec<_>>();
 
         let [declaration] = declarations.as_slice() else {
             panic!("expected one predicate declaration: {declarations:?}");
@@ -402,13 +382,7 @@ mod tests {
             1
         );
 
-        assert_eq!(
-            union_declaration
-                .union_body()
-                .predicate_declarations()
-                .count(),
-            1
-        );
+        assert_eq!(union_declaration.union_body().predicate_declarations().count(), 1);
 
         assert!(result.diagnostics().is_empty());
     }
@@ -436,13 +410,9 @@ mod tests {
 
         let body = declaration.trait_body();
 
-        let predicates = body
-            .trait_predicate_member_declarations()
-            .collect::<Vec<_>>();
+        let predicates = body.trait_predicate_member_declarations().collect::<Vec<_>>();
 
-        let callables = body
-            .trait_callable_member_declarations()
-            .collect::<Vec<_>>();
+        let callables = body.trait_callable_member_declarations().collect::<Vec<_>>();
 
         let [required_predicate, defaulted_predicate] = predicates.as_slice() else {
             panic!("expected two trait predicate members: {predicates:?}");
@@ -454,10 +424,7 @@ mod tests {
 
         assert_eq!(source_unit.full_text(), source);
 
-        assert_eq!(
-            required_predicate.full_text(),
-            "trusted predicate ready(); "
-        );
+        assert_eq!(required_predicate.full_text(), "trusted predicate ready(); ");
 
         assert_eq!(
             required_predicate
@@ -469,17 +436,12 @@ mod tests {
 
         assert!(required_predicate.equals_token().is_none());
 
-        assert_eq!(
-            defaulted_predicate.full_text(),
-            "predicate positive(value: Int) = value > 0; "
-        );
+        assert_eq!(defaulted_predicate.full_text(), "predicate positive(value: Int) = value > 0; ");
 
         assert!(defaulted_predicate.equals_token().is_some());
 
         assert_eq!(
-            defaulted_predicate
-                .expression()
-                .map(|expression| expression.full_text()),
+            defaulted_predicate.expression().map(|expression| expression.full_text()),
             Some(String::from("value > 0"))
         );
 
@@ -504,13 +466,9 @@ mod tests {
 
         let body = declaration.trait_body();
 
-        let predicates = body
-            .trait_predicate_member_declarations()
-            .collect::<Vec<_>>();
+        let predicates = body.trait_predicate_member_declarations().collect::<Vec<_>>();
 
-        let callables = body
-            .trait_callable_member_declarations()
-            .collect::<Vec<_>>();
+        let callables = body.trait_callable_member_declarations().collect::<Vec<_>>();
 
         let [predicate] = predicates.as_slice() else {
             panic!("expected one trait predicate member: {predicates:?}");
@@ -591,10 +549,7 @@ mod tests {
             panic!("expected one predicate declaration: {predicates:?}");
         };
 
-        let parameters = predicate
-            .predicate_parameter_list()
-            .predicate_parameters()
-            .collect::<Vec<_>>();
+        let parameters = predicate.predicate_parameter_list().predicate_parameters().collect::<Vec<_>>();
 
         let [parameter] = parameters.as_slice() else {
             panic!("expected one predicate parameter: {parameters:?}");
@@ -602,10 +557,7 @@ mod tests {
 
         assert_eq!(source_unit.full_text(), source);
 
-        assert_eq!(
-            parameter.type_expression().full_text(),
-            "func(value: Int) -> Bool"
-        );
+        assert_eq!(parameter.type_expression().full_text(), "func(value: Int) -> Bool");
 
         assert!(result.diagnostics().is_empty());
     }

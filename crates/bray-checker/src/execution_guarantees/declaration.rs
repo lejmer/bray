@@ -1,20 +1,17 @@
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel,
-    DiagnosticLabelKind, DiagnosticResult, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
+    DiagnosticResult, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_syntax::{
-    ExecutesClauseSyntax, SyntaxKind, SyntaxNodeView, SyntaxWalkControl, SyntaxWalkEvent,
-    walk_syntax_node,
+    ExecutesClauseSyntax, SyntaxKind, SyntaxNodeView, SyntaxWalkControl, SyntaxWalkEvent, walk_syntax_node,
 };
 
 use super::{DeclaredExecutionProperty, ExecutionDeclaration, ExecutionDomain, ExecutionProperty};
 
 /// Reads execution obligations and entry domains without certifying their implementations.
-pub fn declared_execution_properties(
-    declaration: SyntaxNodeView<'_>,
-) -> DiagnosticResult<ExecutionDeclaration> {
+pub fn declared_execution_properties(declaration: SyntaxNodeView<'_>) -> DiagnosticResult<ExecutionDeclaration> {
     let mut result = ExecutionDeclaration::default();
     let mut diagnostics = DiagnosticBag::new();
     let mut domains = vec![ExecutionDomain::default()];
@@ -33,9 +30,7 @@ pub fn declared_execution_properties(
             };
 
             match node.kind() {
-                SyntaxKind::RequiresClause if domain.guards.is_empty() => {
-                    result.requirements.push(anchor)
-                }
+                SyntaxKind::RequiresClause if domain.guards.is_empty() => result.requirements.push(anchor),
                 SyntaxKind::EnsuresClause => domain.postconditions.push(anchor),
                 SyntaxKind::ExecutesClause => {
                     result.clauses.push(anchor);
@@ -48,10 +43,7 @@ pub fn declared_execution_properties(
 
                     guards.push(anchor);
 
-                    domains.push(ExecutionDomain {
-                        guards,
-                        ..ExecutionDomain::default()
-                    });
+                    domains.push(ExecutionDomain { guards, ..ExecutionDomain::default() });
 
                     return SyntaxWalkControl::Continue;
                 }
@@ -98,10 +90,7 @@ fn read_properties(
                     SeverityKind::Error,
                 )
                 .with_primary_span(source)
-                .with_label(DiagnosticLabel::primary(
-                    DiagnosticLabelKind::InvalidDeclaration,
-                    source,
-                ))
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidDeclaration, source))
                 .with_arg(DiagnosticArg::spelling(
                     bray_diagnostics::DiagnosticArgName::ReferencedName,
                     bray_diagnostics::DiagnosticSnippet::from_source(node.source(), token.range()),

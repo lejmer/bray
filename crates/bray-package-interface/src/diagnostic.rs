@@ -199,9 +199,13 @@ pub enum InterfaceUtf8Failure {
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum InterfaceMalformedCause {
     /// A required value was absent.
-    Missing { field: InterfaceValidationField },
+    Missing {
+        field: InterfaceValidationField,
+    },
     /// A value failed its domain constructor or shape contract.
-    InvalidValue { field: InterfaceValidationField },
+    InvalidValue {
+        field: InterfaceValidationField,
+    },
     /// A closed wire discriminant was unknown.
     InvalidDiscriminant {
         field: InterfaceValidationField,
@@ -254,7 +258,10 @@ pub enum InterfaceMalformedCause {
         alignment: u64,
     },
     /// A byte range overflowed its stable representation.
-    RangeOverflow { offset: u64, length: u64 },
+    RangeOverflow {
+        offset: u64,
+        length: u64,
+    },
     /// Two independently declared byte ranges overlap.
     RangeOverlap {
         offset: u64,
@@ -282,19 +289,34 @@ pub enum InterfaceCompressionFailure {
     /// Frame-length inspection failed.
     FrameLength,
     /// The frame contains trailing or missing encoded bytes.
-    FrameLengthMismatch { expected: u64, actual: u64 },
+    FrameLengthMismatch {
+        expected: u64,
+        actual: u64,
+    },
     /// Frame content-size inspection failed.
     ContentSize,
     /// Declared decoded size disagreed with the frame.
-    ContentSizeMismatch { expected: u64, actual: Option<u64> },
+    ContentSizeMismatch {
+        expected: u64,
+        actual: Option<u64>,
+    },
     /// Required frame-header byte was absent.
-    MissingHeaderByte { offset: u64 },
+    MissingHeaderByte {
+        offset: u64,
+    },
     /// Frame-header flags violate the deterministic encoding contract.
-    InvalidHeaderFlags { descriptor: u8 },
+    InvalidHeaderFlags {
+        descriptor: u8,
+    },
     /// Frame window arithmetic overflowed.
-    WindowSizeOverflow { descriptor: u8 },
+    WindowSizeOverflow {
+        descriptor: u8,
+    },
     /// Frame window exceeds the configured validation ceiling.
-    WindowSizeExceeded { actual: u64, maximum: u64 },
+    WindowSizeExceeded {
+        actual: u64,
+        maximum: u64,
+    },
     /// Decompression library initialization failed.
     DecoderInitialization,
     /// Bounded decoder configuration failed.
@@ -302,7 +324,10 @@ pub enum InterfaceCompressionFailure {
     /// Section decompression failed.
     Decoding,
     /// Decoded bytes disagree with the committed length.
-    DecodedLengthMismatch { expected: u64, actual: u64 },
+    DecodedLengthMismatch {
+        expected: u64,
+        actual: u64,
+    },
 }
 
 /// Structural or resource failure found while validating an untrusted package interface.
@@ -546,13 +571,12 @@ impl InterfaceValidationError {
 #[cfg(test)]
 mod tests {
     use bray_diagnostics::{
-        DiagnosticArg, DiagnosticArgName, DiagnosticId, DiagnosticInterfaceLimit,
-        DiagnosticInterfaceValidationFailure, DiagnosticKind, SeverityKind,
+        DiagnosticArg, DiagnosticArgName, DiagnosticId, DiagnosticInterfaceLimit, DiagnosticInterfaceValidationFailure,
+        DiagnosticKind, SeverityKind,
     };
 
     use super::{
-        InterfaceMalformedCause, InterfaceValidationContext, InterfaceValidationError,
-        InterfaceValidationField,
+        InterfaceMalformedCause, InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField,
     };
     use crate::{
         InterfaceArtifactHash, InterfaceFormatRevision, InterfaceLanguageRevision, InterfaceLimit,
@@ -567,9 +591,7 @@ mod tests {
                 DiagnosticKind::InterfaceInvalidMagic,
             ),
             (
-                InterfaceValidationError::UnsupportedFormatRevision {
-                    actual: InterfaceFormatRevision::new(9),
-                },
+                InterfaceValidationError::UnsupportedFormatRevision { actual: InterfaceFormatRevision::new(9) },
                 DiagnosticKind::InterfaceUnsupportedFormatRevision,
             ),
             (
@@ -599,9 +621,7 @@ mod tests {
             (
                 InterfaceValidationError::Malformed {
                     context: InterfaceValidationContext::Header,
-                    cause: InterfaceMalformedCause::InvalidValue {
-                        field: InterfaceValidationField::RequiredFlags,
-                    },
+                    cause: InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::RequiredFlags },
                 },
                 DiagnosticKind::InterfaceValidationFailed,
             ),
@@ -637,10 +657,7 @@ mod tests {
             assert_eq!(diagnostic.severity(), SeverityKind::Error);
             assert_eq!(diagnostic.args().len(), 1);
 
-            assert_eq!(
-                diagnostic.args()[0].name(),
-                DiagnosticArgName::InterfaceValidationFailure
-            );
+            assert_eq!(diagnostic.args()[0].name(), DiagnosticArgName::InterfaceValidationFailure);
         }
     }
 

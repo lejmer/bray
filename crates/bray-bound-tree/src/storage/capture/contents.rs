@@ -1,6 +1,6 @@
-use std::collections::{BTreeMap, BTreeSet};
 use crate::{BoundExecutionSite, BoundExpressionId, StorageTarget as Target};
 use bray_symbols::TypeId;
+use std::collections::{BTreeMap, BTreeSet};
 
 type Origins = BTreeSet<BoundExpressionId>;
 
@@ -25,7 +25,9 @@ pub struct StorageContents {
 
 impl StorageContents {
     pub fn is_initialized(&self, ty: TypeId) -> bool {
-        self.initialized.get(&ty).is_some_and(|state| *state != Initialization::Consumed)
+        self.initialized
+            .get(&ty)
+            .is_some_and(|state| *state != Initialization::Consumed)
     }
 
     pub fn has_initialization(&self) -> bool {
@@ -42,9 +44,14 @@ impl StorageContents {
     }
 
     pub fn observe_initialized(&mut self, ty: TypeId) {
-        self.initialized.entry(ty).and_modify(|state| {
-            if *state == Initialization::Consumed { *state = Initialization::Observed; }
-        }).or_insert(Initialization::Observed);
+        self.initialized
+            .entry(ty)
+            .and_modify(|state| {
+                if *state == Initialization::Consumed {
+                    *state = Initialization::Observed;
+                }
+            })
+            .or_insert(Initialization::Observed);
     }
 
     pub fn record_write(&mut self, ty: TypeId) {
@@ -59,7 +66,9 @@ impl StorageContents {
 
     /// Types whose duties have already been transferred from this exact cell.
     pub fn consumed_types(&self) -> impl Iterator<Item = TypeId> + '_ {
-        self.initialized.iter().filter_map(|(&ty, state)| (*state == Initialization::Consumed).then_some(ty))
+        self.initialized
+            .iter()
+            .filter_map(|(&ty, state)| (*state == Initialization::Consumed).then_some(ty))
     }
 
     pub fn clear_initialization(&mut self) -> bool {
@@ -72,7 +81,11 @@ impl StorageContents {
 
     pub fn retain_initialization(&mut self, preserve_consumption: bool, mut retain: impl FnMut(TypeId) -> bool) {
         self.initialized.retain(|ty, state| {
-            if *state == Initialization::Consumed { preserve_consumption } else { retain(*ty) }
+            if *state == Initialization::Consumed {
+                preserve_consumption
+            } else {
+                retain(*ty)
+            }
         });
     }
 
@@ -102,10 +115,9 @@ impl StorageContents {
         let previous_type = self.storage_type;
 
         match (self.storage_type, incoming.storage_type) {
-            (Some(left), Some(right)) => assert_eq!(
-                left, right,
-                "one physical storage path has one declared type: {target:?}"
-            ),
+            (Some(left), Some(right)) => {
+                assert_eq!(left, right, "one physical storage path has one declared type: {target:?}")
+            }
             (None, Some(ty)) => self.storage_type = Some(ty),
             _ => {}
         }

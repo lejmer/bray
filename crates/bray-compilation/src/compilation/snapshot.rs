@@ -21,8 +21,8 @@ impl Compilation {
             return Ok(updated);
         }
 
-        let updated_state = Arc::get_mut(&mut updated.state)
-            .unwrap_or_else(|| panic!("new compilation state must be uniquely owned"));
+        let updated_state =
+            Arc::get_mut(&mut updated.state).unwrap_or_else(|| panic!("new compilation state must be uniquely owned"));
 
         reuse_resolved_queries(&self.state, updated_state);
 
@@ -34,18 +34,15 @@ impl Compilation {
     /// Package, target, dependency-interface, and export inputs remain unchanged.
     /// The current snapshot remains independently usable.
     pub fn updated_sources(&self, sources: Vec<SourceInput>) -> Result<Self, CompilationLoadError> {
-        let mut request = CompilationRequest::with_options(
-            self.state.package_identity.clone(),
-            sources,
-            self.state.options.clone(),
-        )
-        .with_dependency_interfaces(
-            self.state
-                .dependency_interfaces
-                .iter()
-                .filter(|input| !input.is_standard_library())
-                .cloned(),
-        );
+        let mut request =
+            CompilationRequest::with_options(self.state.package_identity.clone(), sources, self.state.options.clone())
+                .with_dependency_interfaces(
+                    self.state
+                        .dependency_interfaces
+                        .iter()
+                        .filter(|input| !input.is_standard_library())
+                        .cloned(),
+                );
 
         if self.state.package_source_authority.is_standard_library() {
             request = request.with_standard_library_source_authority();
@@ -56,8 +53,7 @@ impl Compilation {
             request = request.with_standard_library_root(resolver.root().clone());
         }
 
-        request =
-            request.with_native_implementations(self.state.native_implementations.iter().cloned());
+        request = request.with_native_implementations(self.state.native_implementations.iter().cloned());
 
         if let Some(export) = self.state.package_interface_export.clone() {
             request = request.with_package_interface_export(export);
@@ -76,10 +72,7 @@ impl Compilation {
     }
 }
 
-fn reuse_resolved_queries(
-    previous: &super::state::CompilationState,
-    updated: &mut super::state::CompilationState,
-) {
+fn reuse_resolved_queries(previous: &super::state::CompilationState, updated: &mut super::state::CompilationState) {
     updated.sources = shared_sources(&previous.sources, &updated.sources);
 
     fork_semantic_values(previous, updated);
@@ -88,9 +81,7 @@ fn reuse_resolved_queries(
     let profile = updated.fact_runtime.profile_session();
     let inputs = updated.fact_runtime.input_snapshot();
 
-    let (runtime, reusable) = previous
-        .fact_runtime
-        .updated(worker_budget, inputs, profile);
+    let (runtime, reusable) = previous.fact_runtime.updated(worker_budget, inputs, profile);
 
     updated.fact_runtime = runtime;
 
@@ -140,10 +131,7 @@ fn reuse_resolved_queries(
     reuse_mapped_cells(previous, updated, &reusable);
 }
 
-fn fork_semantic_values(
-    previous: &super::state::CompilationState,
-    updated: &mut super::state::CompilationState,
-) {
+fn fork_semantic_values(previous: &super::state::CompilationState, updated: &mut super::state::CompilationState) {
     let Some(Ok(previous_store)) = previous.semantic_values.get() else {
         return;
     };
@@ -181,61 +169,34 @@ fn reuse_fixed_cells(
 
     reuse!(syntax_tree_result, CompilationFactKey::SyntaxTree);
 
-    reuse!(
-        declaration_table_result,
-        CompilationFactKey::DeclarationTable
-    );
+    reuse!(declaration_table_result, CompilationFactKey::DeclarationTable);
 
     reuse!(product_source_graph, CompilationFactKey::ProductSourceGraph);
 
     reuse!(product_semantics, CompilationFactKey::ProductSemantics);
 
-    reuse!(
-        discovery_symbol_graph,
-        CompilationFactKey::DiscoverySymbolGraph
-    );
+    reuse!(discovery_symbol_graph, CompilationFactKey::DiscoverySymbolGraph);
 
     reuse!(symbol_graph, CompilationFactKey::SymbolGraph);
 
-    reuse!(
-        imported_symbol_skeleton,
-        CompilationFactKey::ImportedSymbolSkeleton
-    );
+    reuse!(imported_symbol_skeleton, CompilationFactKey::ImportedSymbolSkeleton);
 
-    reuse!(
-        imported_diagnostics,
-        CompilationFactKey::ImportedDiagnostics
-    );
+    reuse!(imported_diagnostics, CompilationFactKey::ImportedDiagnostics);
 
-    reuse!(
-        implementation_index,
-        CompilationFactKey::ImplementationHeaderIndex
-    );
+    reuse!(implementation_index, CompilationFactKey::ImplementationHeaderIndex);
 
-    reuse!(
-        implementation_coherence,
-        CompilationFactKey::ImplementationCoherence
-    );
+    reuse!(implementation_coherence, CompilationFactKey::ImplementationCoherence);
 
-    reuse!(
-        callable_overload_validation,
-        CompilationFactKey::CallableOverloadValidation
-    );
+    reuse!(callable_overload_validation, CompilationFactKey::CallableOverloadValidation);
 
-    reuse!(
-        foreign_callable_validation,
-        CompilationFactKey::ForeignCallableValidation
-    );
+    reuse!(foreign_callable_validation, CompilationFactKey::ForeignCallableValidation);
 
     reuse!(
         type_associated_implementation_index,
         CompilationFactKey::TypeAssociatedImplementationIndex
     );
 
-    reuse!(
-        semantic_diagnostics,
-        CompilationFactKey::SemanticDiagnostics
-    );
+    reuse!(semantic_diagnostics, CompilationFactKey::SemanticDiagnostics);
 
     reuse!(
         imported_standard_library_recognition,
@@ -281,9 +242,7 @@ fn reuse_mapped_cells(
         CompilationFactKey::CallableTypeDirectives(*key)
     });
 
-    reuse!(test_discoveries, |key| {
-        CompilationFactKey::TestDiscovery(key.clone())
-    });
+    reuse!(test_discoveries, |key| { CompilationFactKey::TestDiscovery(key.clone()) });
 
     reuse!(foreign_callable_contracts, |key| {
         CompilationFactKey::ForeignCallableContract(*key)
@@ -293,9 +252,7 @@ fn reuse_mapped_cells(
         CompilationFactKey::ForeignStaticContract(*key)
     });
 
-    reuse!(imported_semantics, |key| {
-        CompilationFactKey::ImportedSemanticRecord(*key)
-    });
+    reuse!(imported_semantics, |key| { CompilationFactKey::ImportedSemanticRecord(*key) });
 
     reuse!(imported_constant_callable_bodies, |key| {
         CompilationFactKey::ImportedConstantCallableBody(*key)
@@ -333,9 +290,7 @@ fn reuse_mapped_cells(
         CompilationFactKey::ImplementationSelection(*key)
     });
 
-    reuse!(iteration_sources, |key| {
-        CompilationFactKey::IterationSource(key.clone())
-    });
+    reuse!(iteration_sources, |key| { CompilationFactKey::IterationSource(key.clone()) });
 
     reuse!(native_products, |key| {
         CompilationFactKey::NativeProduct(Arc::new(key.clone()))
@@ -353,17 +308,13 @@ fn reuse_mapped_cells(
         CompilationFactKey::CodegenArtifact(Arc::new(key.clone()))
     });
 
-    reuse!(optimized_mir, |key| {
-        CompilationFactKey::OptimizedMir(Arc::new(key.clone()))
-    });
+    reuse!(optimized_mir, |key| { CompilationFactKey::OptimizedMir(Arc::new(key.clone())) });
 
     updated.symbol_semantics = previous.symbol_semantics.updated(reusable);
     updated.discovery_symbol_semantics = previous.discovery_symbol_semantics.updated(reusable);
     updated.source_outputs = previous.source_outputs.updated(reusable);
 
-    reuse!(bound_units, |key| CompilationFactKey::BoundUnit(
-        key.clone()
-    ));
+    reuse!(bound_units, |key| CompilationFactKey::BoundUnit(key.clone()));
 
     reuse!(declared_value_type_templates, |key| {
         CompilationFactKey::DeclaredValueTypeTemplates(key.clone())
@@ -381,26 +332,15 @@ fn reuse_mapped_cells(
         CompilationFactKey::ExpressionSemantics(key.clone())
     });
 
-    reuse!(checked_patterns, |key| {
-        CompilationFactKey::CheckedPatterns(key.clone())
-    });
+    reuse!(checked_patterns, |key| { CompilationFactKey::CheckedPatterns(key.clone()) });
 
-    reuse!(storage_plans, |key| {
-        CompilationFactKey::StoragePlan(key.clone())
-    });
+    reuse!(storage_plans, |key| { CompilationFactKey::StoragePlan(key.clone()) });
 
-    reuse!(memory_operations, |key| {
-        CompilationFactKey::MemoryOperations(key.clone())
-    });
+    reuse!(memory_operations, |key| { CompilationFactKey::MemoryOperations(key.clone()) });
 
-    reuse!(
-        unwind_candidates,
-        |key| CompilationFactKey::UnwindCandidate(key.clone())
-    );
+    reuse!(unwind_candidates, |key| CompilationFactKey::UnwindCandidate(key.clone()));
 
-    reuse!(unwind_behavior, |key| CompilationFactKey::UnwindBehavior(
-        key.clone()
-    ));
+    reuse!(unwind_behavior, |key| CompilationFactKey::UnwindBehavior(key.clone()));
 
     reuse!(execution_candidates, |key| {
         CompilationFactKey::ExecutionCandidates(key.clone())
@@ -410,25 +350,19 @@ fn reuse_mapped_cells(
         CompilationFactKey::ConstantBodyTemplate(key.clone())
     });
 
-    reuse!(cleanup_completion, |key| {
-        CompilationFactKey::CleanupCompletion(key.clone())
-    });
+    reuse!(cleanup_completion, |key| { CompilationFactKey::CleanupCompletion(key.clone()) });
 
     reuse!(certified_execution, |key| {
         CompilationFactKey::CertifiedExecution(key.clone())
     });
 
-    reuse!(body_semantics, |key| {
-        CompilationFactKey::BodySemantics(key.clone())
-    });
+    reuse!(body_semantics, |key| { CompilationFactKey::BodySemantics(key.clone()) });
 
     reuse!(checked_body_behaviors, |key| {
         CompilationFactKey::CheckedBodyBehavior(key.clone())
     });
 
-    reuse!(lowered_units, |key| {
-        CompilationFactKey::LoweredUnit(key.clone())
-    });
+    reuse!(lowered_units, |key| { CompilationFactKey::LoweredUnit(key.clone()) });
 
     reuse!(symbolic_constant_terms, |key| {
         CompilationFactKey::SymbolicConstantTerm(key.clone())
@@ -521,26 +455,16 @@ mod tests {
         let updated = previous
             .updated(request(
                 [
-                    source(
-                        10,
-                        1,
-                        "module app.changed;\n\nconst value: i32 = 2_000_000;\n",
-                    ),
+                    source(10, 1, "module app.changed;\n\nconst value: i32 = 2_000_000;\n"),
                     source(11, 0, STABLE_FUNCTION),
                 ],
                 options(ProductKind::Library, SelectedTarget::baseline()),
             ))
             .unwrap_or_else(|error| panic!("updated compilation must load: {error:?}"));
 
-        assert!(
-            !previous.state.source_unit_syntax[0]
-                .shares_storage_with(&updated.state.source_unit_syntax[0])
-        );
+        assert!(!previous.state.source_unit_syntax[0].shares_storage_with(&updated.state.source_unit_syntax[0]));
 
-        assert!(
-            previous.state.source_unit_syntax[1]
-                .shares_storage_with(&updated.state.source_unit_syntax[1])
-        );
+        assert!(previous.state.source_unit_syntax[1].shares_storage_with(&updated.state.source_unit_syntax[1]));
 
         let previous_source = previous
             .source(SourceId::new(1))
@@ -554,15 +478,9 @@ mod tests {
 
         assert!(Arc::ptr_eq(&previous_source, &updated_source));
 
-        assert!(
-            !previous.state.declaration_chunks[0]
-                .shares_storage_with(&updated.state.declaration_chunks[0])
-        );
+        assert!(!previous.state.declaration_chunks[0].shares_storage_with(&updated.state.declaration_chunks[0]));
 
-        assert!(
-            previous.state.declaration_chunks[1]
-                .shares_storage_with(&updated.state.declaration_chunks[1])
-        );
+        assert!(previous.state.declaration_chunks[1].shares_storage_with(&updated.state.declaration_chunks[1]));
 
         assert!(
             !previous
@@ -593,11 +511,7 @@ mod tests {
         let updated = previous
             .updated(request(
                 [
-                    source(
-                        10,
-                        1,
-                        "module app.changed;\n\nconst value: i32 = 1;\nconst other: i32 = 2;\n",
-                    ),
+                    source(10, 1, "module app.changed;\n\nconst value: i32 = 1;\nconst other: i32 = 2;\n"),
                     source(11, 0, STABLE_FUNCTION),
                 ],
                 options(ProductKind::Library, SelectedTarget::baseline()),
@@ -622,20 +536,14 @@ mod tests {
             )
             .with_standard_library_root(root.clone()),
         )
-        .unwrap_or_else(|error| {
-            panic!("compilation must retain root discovery diagnostics: {error:?}")
-        });
+        .unwrap_or_else(|error| panic!("compilation must retain root discovery diagnostics: {error:?}"));
 
         let updated = previous
             .updated_sources(vec![source(10, 1, "module app;\n")])
             .unwrap_or_else(|error| panic!("updated compilation must load: {error:?}"));
 
         assert_eq!(
-            updated
-                .state
-                .standard_library
-                .as_ref()
-                .map(|resolver| resolver.root()),
+            updated.state.standard_library.as_ref().map(|resolver| resolver.root()),
             Some(&root)
         );
 
@@ -656,10 +564,8 @@ mod tests {
     fn updated_source_snapshots_preserve_native_dependencies_without_semantic_imports() {
         let directory = bray_testing::temporary_directory();
 
-        let artifact = bray_package_interface::PackageArtifactInput::file(
-            directory.path().join("native.brayimpl"),
-            None,
-        );
+        let artifact =
+            bray_package_interface::PackageArtifactInput::file(directory.path().join("native.brayimpl"), None);
 
         let previous = Compilation::load(
             request(
@@ -711,10 +617,7 @@ mod tests {
 
         assert_ne!(previous_store.id(), updated_store.id());
 
-        assert_eq!(
-            updated_store.type_data(inherited),
-            &TypeData::Error
-        );
+        assert_eq!(updated_store.type_data(inherited), &TypeData::Error);
     }
 
     #[test]
@@ -727,8 +630,8 @@ mod tests {
             .liveness(stable_unit.clone())
             .unwrap_or_else(|error| panic!("previous body semantics must build: {error:?}"));
 
-        let parallel = WorkerBudget::new(2)
-            .unwrap_or_else(|error| panic!("parallel worker budget must build: {error:?}"));
+        let parallel =
+            WorkerBudget::new(2).unwrap_or_else(|error| panic!("parallel worker budget must build: {error:?}"));
 
         let updated = previous
             .updated(request(
@@ -801,10 +704,7 @@ mod tests {
         let default_limits = SemanticAnalysisLimits::default();
 
         let recursion_options = options(ProductKind::Library, SelectedTarget::baseline())
-            .with_semantic_analysis_limits(SemanticAnalysisLimits::new(
-                32,
-                default_limits.pairwise_comparisons(),
-            ));
+            .with_semantic_analysis_limits(SemanticAnalysisLimits::new(32, default_limits.pairwise_comparisons()));
 
         let recursion_updated = previous
             .updated(request([source(10, 0, source_text)], recursion_options))
@@ -814,10 +714,7 @@ mod tests {
             !previous
                 .state
                 .declared_type_representations
-                .shares_cell_with(
-                    &recursion_updated.state.declared_type_representations,
-                    &subject
-                )
+                .shares_cell_with(&recursion_updated.state.declared_type_representations, &subject)
         );
 
         assert!(
@@ -835,10 +732,7 @@ mod tests {
         );
 
         let comparison_options = options(ProductKind::Library, SelectedTarget::baseline())
-            .with_semantic_analysis_limits(SemanticAnalysisLimits::new(
-                default_limits.recursion_depth(),
-                64,
-            ));
+            .with_semantic_analysis_limits(SemanticAnalysisLimits::new(default_limits.recursion_depth(), 64));
 
         let comparison_updated = previous
             .updated(request([source(10, 0, source_text)], comparison_options))
@@ -848,10 +742,7 @@ mod tests {
             previous
                 .state
                 .declared_type_representations
-                .shares_cell_with(
-                    &comparison_updated.state.declared_type_representations,
-                    &subject
-                )
+                .shares_cell_with(&comparison_updated.state.declared_type_representations, &subject)
         );
 
         assert!(
@@ -869,13 +760,11 @@ mod tests {
         );
 
         assert!(
-            previous.state.source_unit_syntax[0]
-                .shares_storage_with(&recursion_updated.state.source_unit_syntax[0])
+            previous.state.source_unit_syntax[0].shares_storage_with(&recursion_updated.state.source_unit_syntax[0])
         );
 
         assert!(
-            previous.state.source_unit_syntax[0]
-                .shares_storage_with(&comparison_updated.state.source_unit_syntax[0])
+            previous.state.source_unit_syntax[0].shares_storage_with(&comparison_updated.state.source_unit_syntax[0])
         );
     }
 
@@ -888,8 +777,7 @@ mod tests {
 
         let baseline = SelectedTarget::baseline();
 
-        let revised_target =
-            SelectedTarget::new(baseline.profile().clone(), RuntimeAbiVersion::new(1, 1));
+        let revised_target = SelectedTarget::new(baseline.profile().clone(), RuntimeAbiVersion::new(1, 1));
 
         let updated = previous
             .updated(request(
@@ -898,20 +786,14 @@ mod tests {
             ))
             .unwrap_or_else(|error| panic!("updated compilation must load: {error:?}"));
 
-        assert!(
-            previous.state.source_unit_syntax[0]
-                .shares_storage_with(&updated.state.source_unit_syntax[0])
-        );
+        assert!(previous.state.source_unit_syntax[0].shares_storage_with(&updated.state.source_unit_syntax[0]));
 
         assert_eq!(
             previous.selected_target().target().runtime_abi(),
             bray_runtime_interface::EXECUTION_ABI_VERSION
         );
 
-        assert_eq!(
-            updated.selected_target().target().runtime_abi(),
-            RuntimeAbiVersion::new(1, 1)
-        );
+        assert_eq!(updated.selected_target().target().runtime_abi(), RuntimeAbiVersion::new(1, 1));
     }
 
     #[test]
@@ -930,15 +812,9 @@ mod tests {
             ))
             .unwrap_or_else(|error| panic!("updated compilation must load: {error:?}"));
 
-        assert!(
-            previous.state.source_unit_syntax[0]
-                .shares_storage_with(&updated.state.source_unit_syntax[0])
-        );
+        assert!(previous.state.source_unit_syntax[0].shares_storage_with(&updated.state.source_unit_syntax[0]));
 
-        assert_eq!(
-            previous.state.selected_target,
-            updated.state.selected_target
-        );
+        assert_eq!(previous.state.selected_target, updated.state.selected_target);
 
         assert!(
             !previous
@@ -972,11 +848,8 @@ mod tests {
                     .map(|result| result.source_unit().full_text())
             });
 
-            [previous, updated].map(|request| {
-                request
-                    .join()
-                    .unwrap_or_else(|_| panic!("snapshot request must not panic"))
-            })
+            [previous, updated]
+                .map(|request| request.join().unwrap_or_else(|_| panic!("snapshot request must not panic")))
         });
 
         assert_eq!(
@@ -1001,17 +874,11 @@ mod tests {
             ))
             .unwrap_or_else(|error| panic!("updated compilation must load: {error:?}"));
 
-        assert_eq!(
-            updated.state.source_unit_syntax[0].storage_reference_count(),
-            2
-        );
+        assert_eq!(updated.state.source_unit_syntax[0].storage_reference_count(), 2);
 
         drop(previous);
 
-        assert_eq!(
-            updated.state.source_unit_syntax[0].storage_reference_count(),
-            1
-        );
+        assert_eq!(updated.state.source_unit_syntax[0].storage_reference_count(), 1);
 
         let newest = updated
             .updated(request(
@@ -1022,24 +889,15 @@ mod tests {
 
         drop(updated);
 
-        assert_eq!(
-            newest.state.source_unit_syntax[0].storage_reference_count(),
-            1
-        );
+        assert_eq!(newest.state.source_unit_syntax[0].storage_reference_count(), 1);
     }
 
     fn compilation<const N: usize>(sources: [SourceInput; N]) -> Compilation {
-        Compilation::load(request(
-            sources,
-            options(ProductKind::Library, SelectedTarget::baseline()),
-        ))
-        .unwrap_or_else(|error| panic!("test compilation must load: {error:?}"))
+        Compilation::load(request(sources, options(ProductKind::Library, SelectedTarget::baseline())))
+            .unwrap_or_else(|error| panic!("test compilation must load: {error:?}"))
     }
 
-    fn request(
-        sources: impl IntoIterator<Item = SourceInput>,
-        options: CompilationOptions,
-    ) -> CompilationRequest {
+    fn request(sources: impl IntoIterator<Item = SourceInput>, options: CompilationOptions) -> CompilationRequest {
         CompilationRequest::with_options(package_identity(), sources.into_iter().collect(), options)
     }
 

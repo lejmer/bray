@@ -1,9 +1,7 @@
 use bray_bound_tree::BoundOperator;
 use bray_symbols::{ConstantBinaryOperation, ConstantUnaryOperation};
 
-pub(crate) const fn unary_term_operation(
-    operation: BoundOperator,
-) -> Option<ConstantUnaryOperation> {
+pub(crate) const fn unary_term_operation(operation: BoundOperator) -> Option<ConstantUnaryOperation> {
     match operation {
         BoundOperator::Add => Some(ConstantUnaryOperation::Identity),
         BoundOperator::Subtract => Some(ConstantUnaryOperation::Negate),
@@ -30,9 +28,7 @@ pub(crate) const fn unary_term_operation(
     }
 }
 
-pub(crate) const fn binary_term_operation(
-    operation: BoundOperator,
-) -> Option<ConstantBinaryOperation> {
+pub(crate) const fn binary_term_operation(operation: BoundOperator) -> Option<ConstantBinaryOperation> {
     match operation {
         BoundOperator::LogicalOr => Some(ConstantBinaryOperation::LogicalOr),
         BoundOperator::LogicalAnd => Some(ConstantBinaryOperation::LogicalAnd),
@@ -53,9 +49,7 @@ pub(crate) const fn binary_term_operation(
         BoundOperator::Divide => Some(ConstantBinaryOperation::Divide),
         BoundOperator::Remainder => Some(ConstantBinaryOperation::Remainder),
         BoundOperator::Exponentiate => Some(ConstantBinaryOperation::Exponentiate),
-        BoundOperator::MatrixMultiply | BoundOperator::BitwiseNot | BoundOperator::LogicalNot => {
-            None
-        }
+        BoundOperator::MatrixMultiply | BoundOperator::BitwiseNot | BoundOperator::LogicalNot => None,
     }
 }
 
@@ -70,16 +64,12 @@ pub(crate) fn unary_operator(operation: ConstantUnaryOperation) -> bray_bound_tr
         | ConstantUnaryOperation::DescriptorObservation
         | ConstantUnaryOperation::ValueDescriptorObservation
         | ConstantUnaryOperation::EntryCondition => {
-            panic!(
-                "execution condition qualifiers must be handled before numeric operator evaluation"
-            )
+            panic!("execution condition qualifiers must be handled before numeric operator evaluation")
         }
     }
 }
 
-pub(crate) fn binary_operator(
-    operation: ConstantBinaryOperation,
-) -> bray_bound_tree::BoundOperator {
+pub(crate) fn binary_operator(operation: ConstantBinaryOperation) -> bray_bound_tree::BoundOperator {
     match operation {
         ConstantBinaryOperation::Add => bray_bound_tree::BoundOperator::Add,
         ConstantBinaryOperation::Subtract => bray_bound_tree::BoundOperator::Subtract,

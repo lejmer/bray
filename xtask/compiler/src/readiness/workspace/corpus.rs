@@ -20,12 +20,9 @@ pub(in crate::readiness) struct RustWorkspace {
 
 impl RustWorkspace {
     pub(in crate::readiness) fn load(root: PathBuf) -> Result<Self, String> {
-        let root = root.canonicalize().map_err(|error| {
-            format!(
-                "could not resolve readiness workspace {}: {error}",
-                root.display()
-            )
-        })?;
+        let root = root
+            .canonicalize()
+            .map_err(|error| format!("could not resolve readiness workspace {}: {error}", root.display()))?;
 
         let dependencies = CargoMetadata::load(&root)?;
         let mut paths = Vec::new();
@@ -50,31 +47,24 @@ impl RustWorkspace {
             let contents = std::fs::read_to_string(&path)
                 .map_err(|error| format!("could not read {}: {error}", path.display()))?;
 
-            let file = syn::parse_file(&contents)
-                .map_err(|error| format!("could not parse {relative}: {error}"))?;
+            let file = syn::parse_file(&contents).map_err(|error| format!("could not parse {relative}: {error}"))?;
 
             for item in &file.items {
                 let syn::Item::Enum(item) = item else {
                     continue;
                 };
 
-                enums.entry(item.ident.to_string()).or_default().extend(
-                    item.variants
-                        .iter()
-                        .map(|variant| variant.ident.to_string()),
-                );
+                enums
+                    .entry(item.ident.to_string())
+                    .or_default()
+                    .extend(item.variants.iter().map(|variant| variant.ident.to_string()));
             }
 
             if relative.starts_with("crates/bray-parser/") {
                 parser_sources.insert(relative.clone(), file);
             } else {
-                SourceCollector::new(
-                    &relative,
-                    source_module_path(&relative),
-                    &mut tests,
-                    &mut parser_functions,
-                )
-                .visit_file(&file);
+                SourceCollector::new(&relative, source_module_path(&relative), &mut tests, &mut parser_functions)
+                    .visit_file(&file);
             }
 
             files.insert(relative, contents);
@@ -85,13 +75,7 @@ impl RustWorkspace {
         if !parser_sources.is_empty() {
             let package = dependencies.package(&root.join("crates/bray-parser/Cargo.toml"))?;
 
-            collect_parser_sources(
-                &root,
-                package.targets(),
-                &parser_sources,
-                &mut tests,
-                &mut parser_functions,
-            )?;
+            collect_parser_sources(&root, package.targets(), &parser_sources, &mut tests, &mut parser_functions)?;
         }
 
         for variants in enums.values_mut() {
@@ -125,18 +109,12 @@ impl RustWorkspace {
         &self.parser_functions
     }
 
-    pub(in crate::readiness) fn executable_test_names(
-        &self,
-        category: &str,
-    ) -> Result<BTreeSet<&str>, String> {
+    pub(in crate::readiness) fn executable_test_names(&self, category: &str) -> Result<BTreeSet<&str>, String> {
         self.tests
             .iter()
             .map(|test| {
                 if test.path().is_empty() || test.body().is_empty() {
-                    Err(format!(
-                        "executable {category} test {} has no source body",
-                        test.name()
-                    ))
+                    Err(format!("executable {category} test {} has no source body", test.name()))
                 } else {
                     Ok(test.name())
                 }
@@ -152,44 +130,29 @@ impl RustWorkspace {
     }
 
     pub(in crate::readiness) fn contains_source(&self, anchor: &str) -> bool {
-        self.files
-            .values()
-            .any(|contents| contents.contains(anchor))
+        self.files.values().any(|contents| contents.contains(anchor))
     }
 
-    pub(in crate::readiness) fn read_fixture<T: DeserializeOwned>(
-        &self,
-        name: &str,
-    ) -> Result<T, String> {
-        let path = self
-            .root
-            .join("xtask")
-            .join("fixtures")
-            .join("readiness")
-            .join(name);
+    pub(in crate::readiness) fn read_fixture<T: DeserializeOwned>(&self, name: &str) -> Result<T, String> {
+        let path = self.root.join("xtask").join("fixtures").join("readiness").join(name);
 
-        let contents = std::fs::read_to_string(&path)
-            .map_err(|error| format!("could not read {}: {error}", path.display()))?;
+        let contents =
+            std::fs::read_to_string(&path).map_err(|error| format!("could not read {}: {error}", path.display()))?;
 
-        serde_json::from_str(&contents)
-            .map_err(|error| format!("could not decode {}: {error}", path.display()))
+        serde_json::from_str(&contents).map_err(|error| format!("could not decode {}: {error}", path.display()))
     }
 
     pub(in crate::readiness) fn read_text(&self, relative: &str) -> Result<String, String> {
         let path = self.root.join(relative);
 
-        std::fs::read_to_string(&path)
-            .map_err(|error| format!("could not read {}: {error}", path.display()))
+        std::fs::read_to_string(&path).map_err(|error| format!("could not read {}: {error}", path.display()))
     }
 
     pub(in crate::readiness) fn dependencies(&self) -> &CargoMetadata {
         &self.dependencies
     }
 
-    pub(in crate::readiness) fn package_dependencies(
-        &self,
-        relative: &str,
-    ) -> Result<&PackageDependencies, String> {
+    pub(in crate::readiness) fn package_dependencies(&self, relative: &str) -> Result<&PackageDependencies, String> {
         self.dependencies.package(&self.root.join(relative))
     }
 }
@@ -197,11 +160,7 @@ impl RustWorkspace {
 pub(in crate::readiness) fn is_fixture_anchor(value: &str) -> bool {
     let value = value.trim();
 
-    !value.is_empty()
-        && !matches!(
-            value.to_ascii_lowercase().as_str(),
-            "n/a" | "none" | "pending" | "tbd" | "todo"
-        )
+    !value.is_empty() && !matches!(value.to_ascii_lowercase().as_str(), "n/a" | "none" | "pending" | "tbd" | "todo")
 }
 
 pub(in crate::readiness) fn require_ordered_names<'name>(
@@ -214,9 +173,7 @@ pub(in crate::readiness) fn require_ordered_names<'name>(
     if actual == expected {
         Ok(())
     } else {
-        Err(format!(
-            "{category} drifted: expected {expected:?}, found {actual:?}"
-        ))
+        Err(format!("{category} drifted: expected {expected:?}, found {actual:?}"))
     }
 }
 
@@ -236,9 +193,7 @@ pub(in crate::readiness) fn require_unique_names<'name>(
     if unique == expected {
         Ok(())
     } else {
-        Err(format!(
-            "{category} drifted: expected {expected:?}, found {unique:?}"
-        ))
+        Err(format!("{category} drifted: expected {expected:?}, found {unique:?}"))
     }
 }
 
@@ -256,15 +211,11 @@ pub(in crate::readiness) fn require_executable_source_contracts<'row>(
         }
 
         if !is_fixture_anchor(production) || !workspace.contains_source(production) {
-            return Err(format!(
-                "missing {category} production anchor for {name}: {production}"
-            ));
+            return Err(format!("missing {category} production anchor for {name}: {production}"));
         }
 
         if !is_fixture_anchor(test) || !tests.contains(test) {
-            return Err(format!(
-                "missing executable {category} test for {name}: {test}"
-            ));
+            return Err(format!("missing executable {category} test for {name}: {test}"));
         }
     }
 
@@ -275,9 +226,7 @@ pub(in crate::readiness) fn require_executable_source_contracts<'row>(
 pub(super) mod tests {
     use super::RustWorkspace;
 
-    pub(in crate::readiness) fn dependency_workspace(
-        packages: &[(&str, &str)],
-    ) -> (tempfile::TempDir, RustWorkspace) {
+    pub(in crate::readiness) fn dependency_workspace(packages: &[(&str, &str)]) -> (tempfile::TempDir, RustWorkspace) {
         let directory = xtask::workspace::temporary_directory();
 
         // A name with a slash is a package directory outside `crates/`, named by its last component.
@@ -342,13 +291,7 @@ pub(super) mod tests {
     fn parser_anchors_follow_cargo_targets_module_inclusion_and_logical_names() {
         for (declaration, manifest, production, test, valid) in [
             ("", "", "parse_root", "orphan::source_case", false),
-            (
-                "mod orphan;",
-                "",
-                "orphan::parse_source",
-                "orphan::source_case",
-                true,
-            ),
+            ("mod orphan;", "", "orphan::parse_source", "orphan::source_case", true),
             ("", "", "orphan::parse_source", "root_case", false),
             (
                 "#[path = \"orphan.rs\"] mod renamed;",
@@ -364,20 +307,8 @@ pub(super) mod tests {
                 "renamed::source_case",
                 true,
             ),
-            (
-                "mod nested;",
-                "",
-                "parse_root",
-                "nested::child::source_case",
-                true,
-            ),
-            (
-                "mod separate;",
-                "",
-                "parse_root",
-                "separate::child::source_case",
-                true,
-            ),
+            ("mod nested;", "", "parse_root", "nested::child::source_case", true),
+            ("mod separate;", "", "parse_root", "separate::child::source_case", true),
             (
                 "mod inline { mod child; }",
                 "",
@@ -385,27 +316,9 @@ pub(super) mod tests {
                 "inline::child::source_case",
                 true,
             ),
-            (
-                "#[cfg(not(test))] mod orphan;",
-                "",
-                "parse_root",
-                "orphan::source_case",
-                false,
-            ),
-            (
-                "#[cfg(any())] mod orphan;",
-                "",
-                "orphan::parse_source",
-                "root_case",
-                false,
-            ),
-            (
-                "mod orphan;",
-                "[lib]\ntest = false",
-                "parse_root",
-                "orphan::source_case",
-                false,
-            ),
+            ("#[cfg(not(test))] mod orphan;", "", "parse_root", "orphan::source_case", false),
+            ("#[cfg(any())] mod orphan;", "", "orphan::parse_source", "root_case", false),
+            ("mod orphan;", "[lib]\ntest = false", "parse_root", "orphan::source_case", false),
             (
                 "",
                 "[[test]]\nname = \"literal_cases\"\npath = \"tests/different_filename.rs\"",
@@ -420,13 +333,7 @@ pub(super) mod tests {
                 "different_filename::source_case",
                 false,
             ),
-            (
-                "",
-                "",
-                "parse_root",
-                "different_filename::source_case",
-                false,
-            ),
+            ("", "", "parse_root", "different_filename::source_case", false),
         ] {
             let directory = xtask::workspace::temporary_directory();
             let root = directory.path();
@@ -450,18 +357,12 @@ pub(super) mod tests {
                     "crates/bray-parser/src/orphan.rs",
                     "pub fn parse_source() {}\n#[test] fn source_case() {}".to_owned(),
                 ),
-                (
-                    "crates/bray-parser/src/nested/mod.rs",
-                    "mod child;".to_owned(),
-                ),
+                ("crates/bray-parser/src/nested/mod.rs", "mod child;".to_owned()),
                 (
                     "crates/bray-parser/src/nested/child.rs",
                     "#[test] fn source_case() {}".to_owned(),
                 ),
-                (
-                    "crates/bray-parser/src/separate.rs",
-                    "mod child;".to_owned(),
-                ),
+                ("crates/bray-parser/src/separate.rs", "mod child;".to_owned()),
                 (
                     "crates/bray-parser/src/separate/child.rs",
                     "#[test] fn source_case() {}".to_owned(),
@@ -474,10 +375,7 @@ pub(super) mod tests {
                     "crates/bray-parser/tests/different_filename.rs",
                     "#[test] fn source_case() {}".to_owned(),
                 ),
-                (
-                    "docs/language/syntax-grammar.ebnf",
-                    "source = identifier ;".to_owned(),
-                ),
+                ("docs/language/syntax-grammar.ebnf", "source = identifier ;".to_owned()),
                 (
                     "crates/bray-parser/tests/fixtures/parser-coverage.md",
                     format!("| `source` | `{production}` | `{test}` |"),
@@ -487,8 +385,7 @@ pub(super) mod tests {
             for (path, source) in sources {
                 let path = root.join(path);
 
-                std::fs::create_dir_all(path.parent().expect("fixture parent"))
-                    .expect("fixture directory");
+                std::fs::create_dir_all(path.parent().expect("fixture parent")).expect("fixture directory");
 
                 std::fs::write(path, source).expect("module fixture source");
             }
@@ -505,10 +402,7 @@ pub(super) mod tests {
             if let Err(error) = result {
                 assert!(error.contains("source"), "{error}");
 
-                assert!(
-                    error.contains(production) || error.contains(test),
-                    "{error}"
-                );
+                assert!(error.contains(production) || error.contains(test), "{error}");
             }
         }
     }

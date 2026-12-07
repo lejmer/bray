@@ -43,9 +43,7 @@ pub struct LanguageServerMessageRenderer {
 impl LanguageServerMessageRenderer {
     /// Creates a renderer for the selected locale.
     pub const fn new(locale: DiagnosticLocale) -> Self {
-        Self {
-            catalog: MessageCatalog::new(locale),
-        }
+        Self { catalog: MessageCatalog::new(locale) }
     }
 
     /// Creates an English renderer.

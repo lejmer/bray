@@ -33,14 +33,18 @@ struct Header {
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum DirectiveLayout {
     Inline,
-    OwnLines { indented: bool },
+    OwnLines {
+        indented: bool,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum ParameterGroup {
     Closed,
     Parameters,
-    Result { indented: bool },
+    Result {
+        indented: bool,
+    },
 }
 
 impl Headers {
@@ -62,11 +66,7 @@ impl Headers {
     ) {
         let kind = node.kind();
 
-        if is_header_body(kind)
-            && self
-                .innermost_depth()
-                .is_some_and(|owner| owner + 1 == depth)
-        {
+        if is_header_body(kind) && self.innermost_depth().is_some_and(|owner| owner + 1 == depth) {
             self.close_innermost(writer);
         }
 
@@ -114,9 +114,7 @@ impl Headers {
 
         let header = self.headers.pop();
 
-        if header
-            .is_some_and(|header| header.directives == DirectiveLayout::OwnLines { indented: true })
-        {
+        if header.is_some_and(|header| header.directives == DirectiveLayout::OwnLines { indented: true }) {
             writer.decrease_indent();
         }
     }
@@ -138,9 +136,9 @@ impl Headers {
     /// Returns whether a token whose parent sits at `parent_depth` belongs to
     /// the parameter list of the innermost header's callable.
     pub(super) fn is_callable_parameter_list(&self, parent_depth: usize) -> bool {
-        self.headers.last().is_some_and(|header| {
-            header.callable && header.open && header.depth + 1 == parent_depth
-        })
+        self.headers
+            .last()
+            .is_some_and(|header| header.callable && header.open && header.depth + 1 == parent_depth)
     }
 
     /// Keeps a callable's parameter list and result clause in one group.
@@ -172,11 +170,7 @@ impl Headers {
     pub(super) fn begin_clause(&mut self, writer: &mut FormatWriter) {
         let indentation = self.indentation;
 
-        let Some((header, enclosing)) = self
-            .headers
-            .split_last_mut()
-            .filter(|(header, _)| header.open)
-        else {
+        let Some((header, enclosing)) = self.headers.split_last_mut().filter(|(header, _)| header.open) else {
             return;
         };
 

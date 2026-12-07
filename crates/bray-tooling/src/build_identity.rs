@@ -1,6 +1,6 @@
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind,
-    DiagnosticProjectSelectionProblem, DiagnosticReusableBuildIdentityPart, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticProjectSelectionProblem,
+    DiagnosticReusableBuildIdentityPart, SeverityKind,
 };
 use bray_emitter::ProductBuildIdentityPart;
 
@@ -9,16 +9,10 @@ const fn diagnostic_part(part: ProductBuildIdentityPart) -> DiagnosticReusableBu
         ProductBuildIdentityPart::Inputs => DiagnosticReusableBuildIdentityPart::Inputs,
         ProductBuildIdentityPart::Compiler => DiagnosticReusableBuildIdentityPart::Compiler,
         ProductBuildIdentityPart::Toolchain => DiagnosticReusableBuildIdentityPart::Toolchain,
-        ProductBuildIdentityPart::StandardLibrary => {
-            DiagnosticReusableBuildIdentityPart::StandardLibrary
-        }
+        ProductBuildIdentityPart::StandardLibrary => DiagnosticReusableBuildIdentityPart::StandardLibrary,
         ProductBuildIdentityPart::Runtime => DiagnosticReusableBuildIdentityPart::Runtime,
-        ProductBuildIdentityPart::CatalogProtocol => {
-            DiagnosticReusableBuildIdentityPart::CatalogProtocol
-        }
-        ProductBuildIdentityPart::RunnerProtocol => {
-            DiagnosticReusableBuildIdentityPart::RunnerProtocol
-        }
+        ProductBuildIdentityPart::CatalogProtocol => DiagnosticReusableBuildIdentityPart::CatalogProtocol,
+        ProductBuildIdentityPart::RunnerProtocol => DiagnosticReusableBuildIdentityPart::RunnerProtocol,
     }
 }
 

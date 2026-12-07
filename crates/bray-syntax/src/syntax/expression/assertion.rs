@@ -90,21 +90,11 @@ mod tests {
         builder.push_assert_keyword(keyword(SyntaxKind::AssertKeyword, 0, 6, false));
         builder.push_open_paren_token(keyword(SyntaxKind::OpenParenToken, 6, 7, false));
 
-        builder.push_expression(token_expression(
-            snapshot.clone(),
-            SyntaxKind::IdentifierToken,
-            7,
-            9,
-        ));
+        builder.push_expression(token_expression(snapshot.clone(), SyntaxKind::IdentifierToken, 7, 9));
 
         builder.push_comma_token(keyword(SyntaxKind::CommaToken, 9, 10, true));
 
-        builder.push_expression(token_expression(
-            snapshot.clone(),
-            SyntaxKind::IdentifierToken,
-            11,
-            18,
-        ));
+        builder.push_expression(token_expression(snapshot.clone(), SyntaxKind::IdentifierToken, 11, 18));
 
         builder.push_close_paren_token(keyword(SyntaxKind::CloseParenToken, 18, 19, false));
 
@@ -113,16 +103,12 @@ mod tests {
         assert_eq!(expression.full_text(), "assert(ok, message)");
 
         assert_eq!(
-            expression
-                .condition_expression()
-                .map(|expression| expression.full_text()),
+            expression.condition_expression().map(|expression| expression.full_text()),
             Some(String::from("ok"))
         );
 
         assert_eq!(
-            expression
-                .message_expression()
-                .map(|expression| expression.full_text()),
+            expression.message_expression().map(|expression| expression.full_text()),
             Some(String::from("message"))
         );
     }

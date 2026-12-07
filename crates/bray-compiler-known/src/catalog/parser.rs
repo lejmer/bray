@@ -1,22 +1,17 @@
 use std::sync::Arc;
 
 use bray_parser::LexerTokenSource;
-use bray_source::{
-    SourceId, SourceIdentity, SourceOrigin, SourceSnapshot, SourceVersion, TextRange,
-};
+use bray_source::{SourceId, SourceIdentity, SourceOrigin, SourceSnapshot, SourceVersion, TextRange};
 use bray_syntax::{SyntaxKind, SyntaxToken};
 
-use super::diagnostic::{
-    CatalogDiagnostic, CatalogDiagnosticKind, CatalogEntryKind, CatalogExpectation,
-};
+use super::diagnostic::{CatalogDiagnostic, CatalogDiagnosticKind, CatalogEntryKind, CatalogExpectation};
 use super::entry::{
-    Anchored, ParsedCatalogSource, ParsedDeclaration, ParsedDeclarationField,
-    ParsedDeclarationIdentity, ParsedEntry, ParsedScope, ParsedScopeLocation, ParsedValue,
-    ParsedValueField,
+    Anchored, ParsedCatalogSource, ParsedDeclaration, ParsedDeclarationField, ParsedDeclarationIdentity, ParsedEntry,
+    ParsedScope, ParsedScopeLocation, ParsedValue, ParsedValueField,
 };
 use super::{
-    CatalogDeclarationSurface, CatalogKind, CatalogSource, CatalogSourceAnchor,
-    CatalogTokenSpelling, CatalogTypeSurface,
+    CatalogDeclarationSurface, CatalogKind, CatalogSource, CatalogSourceAnchor, CatalogTokenSpelling,
+    CatalogTypeSurface,
 };
 use crate::CatalogGrammarRevision;
 
@@ -53,9 +48,7 @@ const SUPPORTED_CATALOG_GRAMMARS: &[CatalogGrammar] = &[CatalogGrammar {
     parse_body: CatalogParser::parse_revision_1_body,
 }];
 
-pub(super) fn parse_catalog_source(
-    source: CatalogSource,
-) -> (Option<ParsedCatalogSource>, Vec<CatalogDiagnostic>) {
+pub(super) fn parse_catalog_source(source: CatalogSource) -> (Option<ParsedCatalogSource>, Vec<CatalogDiagnostic>) {
     let snapshot = match source_snapshot(source) {
         Ok(snapshot) => snapshot,
         Err(diagnostic) => return (None, vec![diagnostic]),
@@ -108,9 +101,7 @@ impl CatalogParser {
         else {
             self.diagnostics.push(CatalogDiagnostic::new(
                 declared_revision.anchor,
-                CatalogDiagnosticKind::UnsupportedCatalogRevision {
-                    revision: declared_revision.value,
-                },
+                CatalogDiagnosticKind::UnsupportedCatalogRevision { revision: declared_revision.value },
             ));
 
             return None;
@@ -210,10 +201,7 @@ impl CatalogParser {
 
         self.tokens.consume();
 
-        Some(Anchored::new(
-            CatalogGrammarRevision::new(revision),
-            self.anchor(token.range()),
-        ))
+        Some(Anchored::new(CatalogGrammarRevision::new(revision), self.anchor(token.range())))
     }
 
     fn parse_scope(&mut self) -> Option<ParsedScope> {
@@ -238,11 +226,7 @@ impl CatalogParser {
 
         self.expect_kind(SyntaxKind::CloseBraceToken, CatalogExpectation::CloseBrace)?;
 
-        Some(ParsedScope {
-            key,
-            location,
-            entries,
-        })
+        Some(ParsedScope { key, location, entries })
     }
 
     fn parse_scope_location(&mut self) -> Option<Anchored<ParsedScopeLocation>> {
@@ -251,10 +235,7 @@ impl CatalogParser {
         let first_text = self.token_text(&first);
 
         if first_text.as_ref() == AMBIENT_WORD && !self.at(SyntaxKind::DotToken) {
-            return Some(Anchored::new(
-                ParsedScopeLocation::Ambient,
-                self.anchor(first.range()),
-            ));
+            return Some(Anchored::new(ParsedScopeLocation::Ambient, self.anchor(first.range())));
         }
 
         let mut end = first.end();
@@ -323,15 +304,9 @@ impl CatalogParser {
         let spelling = self.token_text(&field);
 
         match spelling.as_ref() {
-            KIND_WORD => self
-                .parse_identifier_field(KIND_WORD)
-                .map(ParsedDeclarationField::Kind),
-            OWNER_WORD => self
-                .parse_identifier_field(OWNER_WORD)
-                .map(ParsedDeclarationField::Owner),
-            IDENTITY_WORD => self
-                .parse_declaration_identity()
-                .map(ParsedDeclarationField::Identity),
+            KIND_WORD => self.parse_identifier_field(KIND_WORD).map(ParsedDeclarationField::Kind),
+            OWNER_WORD => self.parse_identifier_field(OWNER_WORD).map(ParsedDeclarationField::Owner),
+            IDENTITY_WORD => self.parse_declaration_identity().map(ParsedDeclarationField::Identity),
             AVAILABILITY_WORD => self
                 .parse_identifier_field(AVAILABILITY_WORD)
                 .map(ParsedDeclarationField::Availability),
@@ -353,9 +328,7 @@ impl CatalogParser {
                 let anchor = self.parse_braced_fragment()?;
                 let surface = CatalogDeclarationSurface(anchor);
 
-                Some(ParsedDeclarationField::Surface(Anchored::new(
-                    surface, anchor,
-                )))
+                Some(ParsedDeclarationField::Surface(Anchored::new(surface, anchor)))
             }
             _ => {
                 if is_catalog_word(&field) {
@@ -407,10 +380,7 @@ impl CatalogParser {
 
                 self.tokens.consume();
 
-                Anchored::new(
-                    ParsedDeclarationIdentity::Ordinal(value),
-                    self.anchor(ordinal.range()),
-                )
+                Anchored::new(ParsedDeclarationIdentity::Ordinal(value), self.anchor(ordinal.range()))
             }
             _ => {
                 self.diagnostics.push(CatalogDiagnostic::new(
@@ -560,10 +530,7 @@ impl CatalogParser {
     fn parse_stable_key(&mut self) -> Option<Anchored<Arc<str>>> {
         let token = self.consume_identifier(CatalogExpectation::StableKey)?;
 
-        Some(Anchored::new(
-            self.token_text(&token),
-            self.anchor(token.range()),
-        ))
+        Some(Anchored::new(self.token_text(&token), self.anchor(token.range())))
     }
 
     fn expect_word(&mut self, word: &'static str) -> Option<SyntaxToken> {
@@ -590,11 +557,7 @@ impl CatalogParser {
         None
     }
 
-    fn expect_kind(
-        &mut self,
-        kind: SyntaxKind,
-        expected: CatalogExpectation,
-    ) -> Option<SyntaxToken> {
+    fn expect_kind(&mut self, kind: SyntaxKind, expected: CatalogExpectation) -> Option<SyntaxToken> {
         let token = self.peek();
 
         if token.kind() == kind {
@@ -632,22 +595,15 @@ impl CatalogParser {
     }
 
     fn synchronize_to_entry(&mut self) {
-        while !matches!(
-            self.peek().kind(),
-            SyntaxKind::CloseBraceToken | SyntaxKind::EndOfFileToken
-        ) && !self.at_word(DECLARATION_WORD)
+        while !matches!(self.peek().kind(), SyntaxKind::CloseBraceToken | SyntaxKind::EndOfFileToken)
+            && !self.at_word(DECLARATION_WORD)
             && !self.at_word(VALUE_WORD)
         {
             self.tokens.consume();
         }
     }
 
-    fn record_unknown_field(
-        &mut self,
-        entry: CatalogEntryKind,
-        token: &SyntaxToken,
-        spelling: Arc<str>,
-    ) {
+    fn record_unknown_field(&mut self, entry: CatalogEntryKind, token: &SyntaxToken, spelling: Arc<str>) {
         self.diagnostics.push(CatalogDiagnostic::new(
             self.anchor(token.range()),
             CatalogDiagnosticKind::UnknownField { entry, spelling },
@@ -658,21 +614,15 @@ impl CatalogParser {
         let kind = if token.kind() == SyntaxKind::EndOfFileToken {
             CatalogDiagnosticKind::UnexpectedEndOfFile { expected }
         } else {
-            CatalogDiagnosticKind::UnexpectedToken {
-                expected,
-                actual: token.kind(),
-            }
+            CatalogDiagnosticKind::UnexpectedToken { expected, actual: token.kind() }
         };
 
-        self.diagnostics
-            .push(CatalogDiagnostic::new(self.anchor(token.range()), kind));
+        self.diagnostics.push(CatalogDiagnostic::new(self.anchor(token.range()), kind));
     }
 
     fn record_lexical_diagnostics(&mut self) {
         for diagnostic in self.tokens.diagnostics() {
-            let range = diagnostic
-                .primary_span()
-                .map_or(TextRange::EMPTY, |span| span.range());
+            let range = diagnostic.primary_span().map_or(TextRange::EMPTY, |span| span.range());
 
             self.diagnostics.push(CatalogDiagnostic::new(
                 self.anchor(range),
@@ -703,10 +653,7 @@ impl CatalogParser {
     }
 
     fn anchor(&self, range: TextRange) -> CatalogSourceAnchor {
-        CatalogSourceAnchor {
-            source: self.source.id(),
-            range,
-        }
+        CatalogSourceAnchor { source: self.source.id(), range }
     }
 }
 
@@ -715,22 +662,10 @@ fn source_snapshot(source: CatalogSource) -> Result<SourceSnapshot, CatalogDiagn
     let identity = SourceIdentity::new(source.id().raw());
     let origin = SourceOrigin::generated(source.relative_path());
 
-    SourceSnapshot::new(
-        source_id,
-        identity,
-        origin,
-        SourceVersion::new(0),
-        source.text(),
-    )
-    .map_err(|error| {
+    SourceSnapshot::new(source_id, identity, origin, SourceVersion::new(0), source.text()).map_err(|error| {
         CatalogDiagnostic::new(
-            CatalogSourceAnchor {
-                source: source.id(),
-                range: TextRange::EMPTY,
-            },
-            CatalogDiagnosticKind::SourceTooLarge {
-                bytes: error.bytes(),
-            },
+            CatalogSourceAnchor { source: source.id(), range: TextRange::EMPTY },
+            CatalogDiagnosticKind::SourceTooLarge { bytes: error.bytes() },
         )
     })
 }
@@ -743,9 +678,7 @@ fn is_catalog_word(token: &SyntaxToken) -> bool {
 mod tests {
     use super::parse_catalog_source;
     use crate::catalog::diagnostic::{CatalogDiagnosticKind, CatalogEntryKind, CatalogExpectation};
-    use crate::catalog::entry::{
-        ParsedDeclarationField, ParsedEntry, ParsedScopeLocation, ParsedValueField,
-    };
+    use crate::catalog::entry::{ParsedDeclarationField, ParsedEntry, ParsedScopeLocation, ParsedValueField};
     use crate::catalog::{CatalogKind, CatalogSource, CatalogSourceId};
 
     #[test]
@@ -782,10 +715,7 @@ mod tests {
         assert_eq!(parsed.scopes.len(), 1);
         assert_eq!(parsed.scopes[0].key.value.as_ref(), "Ambient");
 
-        assert_eq!(
-            parsed.scopes[0].location.value,
-            ParsedScopeLocation::Ambient
-        );
+        assert_eq!(parsed.scopes[0].location.value, ParsedScopeLocation::Ambient);
 
         assert_eq!(parsed.scopes[0].entries.len(), 2);
 
@@ -803,10 +733,7 @@ mod tests {
             _ => None,
         });
 
-        assert_eq!(
-            surface_text(text, surface),
-            Some(" trusted func read() -> u8; ")
-        );
+        assert_eq!(surface_text(text, surface), Some(" trusted func read() -> u8; "));
 
         assert_eq!(operation, Some("PlainConversion"));
 
@@ -863,17 +790,13 @@ mod tests {
 
         assert!(diagnostics.iter().any(|diagnostic| matches!(
             diagnostic.kind(),
-            CatalogDiagnosticKind::UnexpectedToken {
-                expected: CatalogExpectation::Word("revision"),
-                ..
-            }
+            CatalogDiagnosticKind::UnexpectedToken { expected: CatalogExpectation::Word("revision"), .. }
         )));
     }
 
     #[test]
     fn parser_rejects_unsupported_catalog_revisions() {
-        let (parsed, diagnostics) =
-            parse_catalog_source(source("catalog compiler_known revision 2;"));
+        let (parsed, diagnostics) = parse_catalog_source(source("catalog compiler_known revision 2;"));
 
         assert_eq!(parsed, None);
         assert_eq!(diagnostics.len(), 1);
@@ -909,10 +832,7 @@ mod tests {
 
     #[test]
     fn parser_rejects_unknown_top_level_constructs() {
-        let text = concat!(
-            "catalog compiler_known revision 1;\n",
-            "extension Experimental {}\n",
-        );
+        let text = concat!("catalog compiler_known revision 1;\n", "extension Experimental {}\n",);
 
         let (parsed, diagnostics) = parse_catalog_source(source(text));
 
@@ -920,10 +840,7 @@ mod tests {
 
         assert!(diagnostics.iter().any(|diagnostic| matches!(
             diagnostic.kind(),
-            CatalogDiagnosticKind::UnexpectedToken {
-                expected: CatalogExpectation::Word("scope"),
-                ..
-            }
+            CatalogDiagnosticKind::UnexpectedToken { expected: CatalogExpectation::Word("scope"), .. }
         )));
     }
 
@@ -1006,12 +923,11 @@ mod tests {
 
         assert_eq!(parsed, None);
 
-        assert!(diagnostics.iter().any(|diagnostic| {
-            matches!(
-                diagnostic.kind(),
-                CatalogDiagnosticKind::UnexpectedEndOfFile { .. }
-            )
-        }));
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| { matches!(diagnostic.kind(), CatalogDiagnosticKind::UnexpectedEndOfFile { .. }) })
+        );
     }
 
     fn source(text: &'static str) -> CatalogSource {
@@ -1023,10 +939,7 @@ mod tests {
         )
     }
 
-    fn surface_text(
-        text: &str,
-        surface: Option<crate::catalog::CatalogDeclarationSurface>,
-    ) -> Option<&str> {
+    fn surface_text(text: &str, surface: Option<crate::catalog::CatalogDeclarationSurface>) -> Option<&str> {
         surface.and_then(|surface| surface.anchor().range().slice_str(text))
     }
 }

@@ -9,18 +9,12 @@ use bray_target::NativeTarget;
 use bray_tooling::load_llvm_compilation;
 
 use super::command::{CommandError, Package, RuntimeArchiveKind};
-use super::smoke::{
-    command_output, compile_c_smoke, component_archives, native_links, standard_library,
-};
+use super::smoke::{command_output, compile_c_smoke, component_archives, native_links, standard_library};
 
 const PRODUCT_SOURCE: &str = include_str!("../../../fixtures/runtime-entry-product.bray");
 const DRIVER_SOURCE: &str = include_str!("../../../fixtures/runtime-entry-smoke.c");
 
-pub(super) fn smoke_test(
-    package: &Package,
-    target: NativeTarget,
-    directory: &Path,
-) -> Result<(), CommandError> {
+pub(super) fn smoke_test(package: &Package, target: NativeTarget, directory: &Path) -> Result<(), CommandError> {
     let product = emit_product(package, target, directory)?;
 
     let mut archives = component_archives(
@@ -61,27 +55,19 @@ pub(super) fn smoke_test(
         )));
     }
 
-    let contents =
-        std::fs::read_to_string(&map).map_err(|error| CommandError::read(&map, error))?;
+    let contents = std::fs::read_to_string(&map).map_err(|error| CommandError::read(&map, error))?;
 
-    super::smoke::audit_link_symbols(
-        &contents,
-        &[],
-        &["__rust_alloc", "__rust_dealloc", "rust_eh_personality"],
-    )
-    .map_err(CommandError::EntrySmoke)?;
+    super::smoke::audit_link_symbols(&contents, &[], &["__rust_alloc", "__rust_dealloc", "rust_eh_personality"])
+        .map_err(CommandError::EntrySmoke)?;
 
     report_measurement(&output.stdout)
 }
 
 fn report_measurement(output: &[u8]) -> Result<(), CommandError> {
-    let text = std::str::from_utf8(output).map_err(|error| {
-        CommandError::EntrySmoke(format!("entry measurement is not UTF-8: {error}"))
-    })?;
+    let text = std::str::from_utf8(output)
+        .map_err(|error| CommandError::EntrySmoke(format!("entry measurement is not UTF-8: {error}")))?;
 
-    let line = text
-        .strip_suffix("\r\n")
-        .or_else(|| text.strip_suffix('\n'));
+    let line = text.strip_suffix("\r\n").or_else(|| text.strip_suffix('\n'));
 
     let seconds = line
         .and_then(|line| line.strip_prefix("foreign_entry iterations=100000 clock_seconds="))
@@ -93,24 +79,15 @@ fn report_measurement(output: &[u8]) -> Result<(), CommandError> {
         )));
     }
 
-    println!(
-        "{}",
-        line.expect("validated measurement has exactly one line")
-    );
+    println!("{}", line.expect("validated measurement has exactly one line"));
 
     Ok(())
 }
 
-fn emit_product(
-    runtime: &Package,
-    target: NativeTarget,
-    directory: &Path,
-) -> Result<PathBuf, CommandError> {
-    let package = PackageIdentity::try_new("bray.runtime.entry.smoke")
-        .expect("fixture package identity is valid");
+fn emit_product(runtime: &Package, target: NativeTarget, directory: &Path) -> Result<PathBuf, CommandError> {
+    let package = PackageIdentity::try_new("bray.runtime.entry.smoke").expect("fixture package identity is valid");
 
-    let product = ProductIdentity::try_new(package.clone(), "library")
-        .expect("fixture product identity is valid");
+    let product = ProductIdentity::try_new(package.clone(), "library").expect("fixture product identity is valid");
 
     let source = SourceInput::virtual_text(
         SourceIdentity::new(0),
@@ -128,16 +105,14 @@ fn emit_product(
             SelectedTarget::for_native(target),
         )
         .with_native_link_inputs([bray_symbols::NativeLinkRequirement::new(
-            bray_base::NonEmptySharedStr::try_new("entry_driver")
-                .expect("fixture link name is valid"),
+            bray_base::NonEmptySharedStr::try_new("entry_driver").expect("fixture link name is valid"),
             bray_symbols::NativeLinkKind::Static,
         )]),
     )
     .with_standard_library_root(standard_library(target)?);
 
-    let compilation = load_llvm_compilation(request).map_err(|error| {
-        CommandError::EntrySmoke(format!("could not load generated entry product: {error:?}"))
-    })?;
+    let compilation = load_llvm_compilation(request)
+        .map_err(|error| CommandError::EntrySmoke(format!("could not load generated entry product: {error:?}")))?;
 
     let diagnostics = compilation.check_diagnostics();
 
@@ -149,26 +124,13 @@ fn emit_product(
 
     let output = directory.join("runtime-entry-product");
 
-    crate::native_product::emit_library(
-        &compilation,
-        product.clone(),
-        target,
-        &runtime.metadata,
-        &output,
-    )
-    .map_err(CommandError::EntrySmoke)?;
+    crate::native_product::emit_library(&compilation, product.clone(), target, &runtime.metadata, &output)
+        .map_err(CommandError::EntrySmoke)?;
 
-    let destination =
-        crate::native_product::managed_destination(&output).map_err(CommandError::EntrySmoke)?;
+    let destination = crate::native_product::managed_destination(&output).map_err(CommandError::EntrySmoke)?;
 
-    let artifact =
-        resolve_published_artifact(destination, &product, ArtifactKind::StaticLibrary, 0).map_err(
-            |error| {
-                CommandError::EntrySmoke(format!(
-                    "could not resolve generated entry product: {error:?}"
-                ))
-            },
-        )?;
+    let artifact = resolve_published_artifact(destination, &product, ArtifactKind::StaticLibrary, 0)
+        .map_err(|error| CommandError::EntrySmoke(format!("could not resolve generated entry product: {error:?}")))?;
 
     Ok(artifact.path().to_path_buf())
 }

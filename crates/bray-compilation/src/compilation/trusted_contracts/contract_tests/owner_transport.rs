@@ -1,7 +1,7 @@
-use bray_diagnostics::{DiagnosticKind};
-use crate::compilation::result_dependencies::{source_function_dependencies};
-use crate::test_support::compilation;
 use super::fixtures::{assert_lowers_without_errors, production_sync_compilation};
+use crate::compilation::result_dependencies::source_function_dependencies;
+use crate::test_support::compilation;
+use bray_diagnostics::DiagnosticKind;
 
 #[test]
 fn ownership_composition_accepts_complete_transport() {
@@ -14,22 +14,21 @@ fn ownership_composition_accepts_complete_transport() {
 
 #[test]
 fn ownership_composition_rejects_fabricated_authority() {
-    let source = include_str!("../../../../../../xtask/fixtures/native-execution/ownership-transitions.bray")
-        .replace("owner = acquire()", r#"owner = Owner
+    let source = include_str!("../../../../../../xtask/fixtures/native-execution/ownership-transitions.bray").replace(
+        "owner = acquire()",
+        r#"owner = Owner
         {
             marker = Marker
             {
             },
             value = 7
-        }"#);
+        }"#,
+    );
 
     let compilation = compilation(&source);
     let diagnostics = compilation.check_diagnostics();
 
-    bray_testing::assert_goal_state_diagnostic_kind(
-        diagnostics,
-        DiagnosticKind::CheckingTrustedObligationNotProven,
-    );
+    bray_testing::assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingTrustedObligationNotProven);
 }
 
 #[test]
@@ -38,20 +37,34 @@ fn extracted_owned_fields_outlive_their_replaced_storage() {
 
     for deferred in [false, true] {
         for route in ["known", "unknown", "overwrite", "loop", "mutated"] {
-            let asynchronous = if deferred { "async " } else { "" };
+            let asynchronous = if deferred {
+                "async "
+            } else {
+                ""
+            };
 
             let take = |name: &str, choice: &str| {
                 let call = format!("trusted take_owned_report(&mut reports, {choice})");
 
-                if deferred { format!("let pending_{name} = {call};\nlet mut {name} = await pending_{name};") }
-                else { format!("let mut {name} = {call};") }
+                if deferred {
+                    format!("let pending_{name} = {call};\nlet mut {name} = await pending_{name};")
+                } else {
+                    format!("let mut {name} = {call};")
+                }
             };
 
             let first = take("previous", "false");
 
             let body = match route {
                 "known" | "unknown" => {
-                    let incoming = take("incoming", if route == "known" { "true" } else { "choice" });
+                    let incoming = take(
+                        "incoming",
+                        if route == "known" {
+                            "true"
+                        } else {
+                            "choice"
+                        },
+                    );
 
                     format!("{first}\n{incoming}\nconsume_report(incoming);\nconsume_report(previous);")
                 }
@@ -60,7 +73,8 @@ fn extracted_owned_fields_outlive_their_replaced_storage() {
                 "loop" => {
                     let current = take("current", "choice");
 
-                    format!(r#"
+                    format!(
+                        r#"
                         let mut previous: ScalarReport? = none;
                         let mut turn: u32 = 0;
 
@@ -92,12 +106,14 @@ fn extracted_owned_fields_outlive_their_replaced_storage() {
                             {{
                             }}
                         }}
-                    "#)
+                    "#
+                    )
                 }
                 _ => unreachable!(),
             };
 
-            let source = format!(r#"
+            let source = format!(
+                r#"
                 trusted module app;
 
                 using std.memory;
@@ -170,14 +186,20 @@ fn extracted_owned_fields_outlive_their_replaced_storage() {
                     let mut reports = make_reports();
                     {body}
                 }}
-            "#);
+            "#
+            );
 
             let application = crate::test_support::production_standard_library_compilation(
-                crate::SelectedTarget::baseline(), &source);
+                crate::SelectedTarget::baseline(),
+                &source,
+            );
 
             let published = source_function_dependencies(&application, "take_owned_report");
 
-            assert!(!published.owned_result().is_empty(), "the fixture must publish checked extraction lineage: {published:?}");
+            assert!(
+                !published.owned_result().is_empty(),
+                "the fixture must publish checked extraction lineage: {published:?}"
+            );
 
             let checked = crate::test_support::source_function_lowering(&application, "caller");
 
@@ -188,7 +210,10 @@ fn extracted_owned_fields_outlive_their_replaced_storage() {
             }
 
             if !valid && checked.diagnostics().has_errors() {
-                bray_testing::assert_goal_state_diagnostic_kind(checked.diagnostics(), DiagnosticKind::CheckingTrustedObligationNotProven);
+                bray_testing::assert_goal_state_diagnostic_kind(
+                    checked.diagnostics(),
+                    DiagnosticKind::CheckingTrustedObligationNotProven,
+                );
             }
         }
     }
@@ -254,11 +279,7 @@ fn transparent_predicate_getters_preserve_the_contained_owner() {
 
         let checked = crate::test_support::source_function_lowering(&application, "forward");
 
-        assert_eq!(
-            !checked.diagnostics().has_errors(),
-            valid,
-            "{source}: {checked:#?}"
-        );
+        assert_eq!(!checked.diagnostics().has_errors(), valid, "{source}: {checked:#?}");
     }
 }
 
@@ -303,8 +324,16 @@ fn physical_entry_origin_does_not_erase_a_local_lifetime_anchor() {
                 {}
             }}
         "#,
-            if inside { observe } else { "" },
-            if inside { "" } else { observe }
+            if inside {
+                observe
+            } else {
+                ""
+            },
+            if inside {
+                ""
+            } else {
+                observe
+            }
         );
 
         let application = production_sync_compilation(&source);
@@ -407,10 +436,19 @@ fn consuming_copyable_receivers_move_authority_and_retire_the_source() {
     for (operation, failure) in [
         ("let choice: u32? = none; trusted ticket.redeem(choice);", None),
         ("let choice: u32 = 1; trusted ticket.redeem(choice);", None),
-        ("let choice: u32? = none; trusted ticket.redeem(choice); observe(&ticket);", Some(DiagnosticKind::CheckingUseOfMovedStorage)),
-        ("copy_ticket(ticket);", Some(DiagnosticKind::CheckingTrustedWitnessTransferNotProven)),
+        (
+            "let choice: u32? = none; trusted ticket.redeem(choice); observe(&ticket);",
+            Some(DiagnosticKind::CheckingUseOfMovedStorage),
+        ),
+        (
+            "copy_ticket(ticket);",
+            Some(DiagnosticKind::CheckingTrustedWitnessTransferNotProven),
+        ),
         ("let choice: u32 = 1; accept(choice);", None),
-        ("let nested: Holder<u32> = { value = 1 }; require_nested(nested);", Some(DiagnosticKind::CheckingNoApplicableCandidate)),
+        (
+            "let nested: Holder<u32> = { value = 1 }; require_nested(nested);",
+            Some(DiagnosticKind::CheckingNoApplicableCandidate),
+        ),
     ] {
         let source = r#"
             trusted module app;
@@ -473,7 +511,8 @@ fn consuming_copyable_receivers_move_authority_and_retire_the_source() {
 
                 OPERATION
             }
-        "#.replace("OPERATION", operation);
+        "#
+        .replace("OPERATION", operation);
 
         let application = compilation(&source);
         let diagnostics = application.check_diagnostics();

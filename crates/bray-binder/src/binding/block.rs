@@ -1,13 +1,12 @@
 use bray_bound_tree::{
-    BoundBlock, BoundBlockId, BoundBlockItem, BoundExpressionId, BoundLocalBinding,
-    BoundLocalConstant, BoundReferenceTarget, BoundTypeReference,
+    BoundBlock, BoundBlockId, BoundBlockItem, BoundExpressionId, BoundLocalBinding, BoundLocalConstant,
+    BoundReferenceTarget, BoundTypeReference,
 };
 use bray_declarations::SyntaxAnchor;
 use bray_symbols::{LocalScopeBoundary, LocalScopeId, SymbolOrdinal, TypeId};
 use bray_syntax::{
-    BlockExpressionSyntax, ConstantDeclarationSyntax, ExpressionSyntax,
-    GeneratorIterationExpressionSyntax, LocalBindingDeclarationSyntax, SourceSyntaxNode,
-    TypeExpressionSyntax,
+    BlockExpressionSyntax, ConstantDeclarationSyntax, ExpressionSyntax, GeneratorIterationExpressionSyntax,
+    LocalBindingDeclarationSyntax, SourceSyntaxNode, TypeExpressionSyntax,
 };
 
 use super::BindingResult;
@@ -60,9 +59,7 @@ where
         syntax: &BlockExpressionSyntax,
         operations: &mut impl BlockBindingOperations<C>,
     ) -> BindingResult<BoundBlockId, C::UpstreamError> {
-        self.bind_transaction(|binder| {
-            binder.bind_block_transaction(parent_scope, syntax, operations, true)
-        })
+        self.bind_transaction(|binder| binder.bind_block_transaction(parent_scope, syntax, operations, true))
     }
 
     pub(crate) fn bind_non_yielding_block(
@@ -71,9 +68,7 @@ where
         syntax: &BlockExpressionSyntax,
         operations: &mut impl BlockBindingOperations<C>,
     ) -> BindingResult<BoundBlockId, C::UpstreamError> {
-        self.bind_transaction(|binder| {
-            binder.bind_block_transaction(parent_scope, syntax, operations, false)
-        })
+        self.bind_transaction(|binder| binder.bind_block_transaction(parent_scope, syntax, operations, false))
     }
 
     fn bind_block_transaction(
@@ -92,8 +87,8 @@ where
             syntax.open_brace_token().range().end(),
         )?;
 
-        let target = captures_yield
-            .then(|| ControlTarget::new(ControlTargetKind::Block, SyntaxAnchor::from_node(syntax)));
+        let target =
+            captures_yield.then(|| ControlTarget::new(ControlTargetKind::Block, SyntaxAnchor::from_node(syntax)));
 
         if let Some(target) = target {
             self.push_control_target(target);
@@ -133,10 +128,7 @@ where
             return Err(super::BindingError::ControlTargetMismatch);
         }
 
-        let is_recovered = syntax.is_recovered()
-            || items
-                .iter()
-                .any(|item| bound_block_item_is_recovered(self, item));
+        let is_recovered = syntax.is_recovered() || items.iter().any(|item| bound_block_item_is_recovered(self, item));
 
         let block = BoundBlock::new(self.source_origin(syntax), items, is_recovered);
 
@@ -156,8 +148,7 @@ where
         let inferred_bytes = syntax.type_annotation().is_some_and(|annotation| {
             let ty = annotation.type_expression();
 
-            ty.path().is_some_and(|path| is_bytes_type_path(&path))
-                && ty.generic_argument_lists().next().is_none()
+            ty.path().is_some_and(|path| is_bytes_type_path(&path)) && ty.generic_argument_lists().next().is_none()
         });
 
         let declared_type = match syntax.type_annotation() {
@@ -165,22 +156,18 @@ where
                 SyntaxAnchor::from_node(&annotation.type_expression()),
                 None,
             )),
-            Some(annotation) => {
-                operations.bind_type_expression(self, scope, Some(&annotation.type_expression()))?
-            }
+            Some(annotation) => operations.bind_type_expression(self, scope, Some(&annotation.type_expression()))?,
             None => None,
         };
 
         let initializer = operations.bind_expression(self, scope, syntax.expression().as_ref())?;
 
-        let input_type = declared_type
-            .and_then(BoundTypeReference::ty)
-            .unwrap_or_else(|| {
-                self.unit_view()
-                    .expression(initializer)
-                    .and_then(bray_bound_tree::BoundExpression::ty)
-                    .unwrap_or_else(|| operations.error_type())
-            });
+        let input_type = declared_type.and_then(BoundTypeReference::ty).unwrap_or_else(|| {
+            self.unit_view()
+                .expression(initializer)
+                .and_then(bray_bound_tree::BoundExpression::ty)
+                .unwrap_or_else(|| operations.error_type())
+        });
 
         let context = operations.path_context(self, scope)?;
 
@@ -213,9 +200,7 @@ where
     ) -> BindingResult<BoundLocalConstant, C::UpstreamError> {
         let declared_type = operations
             .bind_type_expression(self, scope, Some(&syntax.type_expression()))?
-            .unwrap_or_else(|| {
-                BoundTypeReference::new(SyntaxAnchor::from_node(&syntax.type_expression()), None)
-            });
+            .unwrap_or_else(|| BoundTypeReference::new(SyntaxAnchor::from_node(&syntax.type_expression()), None));
 
         let initializer = operations.bind_expression(self, scope, syntax.expression().as_ref())?;
 
@@ -273,9 +258,7 @@ where
 
 #[cfg(test)]
 mod tests {
-    use bray_bound_tree::{
-        BoundBlockItem, BoundErrorExpression, BoundExpression, BoundNodeOrigin, BoundTypeReference,
-    };
+    use bray_bound_tree::{BoundBlockItem, BoundErrorExpression, BoundExpression, BoundNodeOrigin, BoundTypeReference};
     use bray_declarations::SyntaxAnchor;
     use bray_symbols::{LocalScopeBoundary, TypeId};
     use bray_syntax::{ExpressionSyntax, GeneratorIterationExpressionSyntax, TypeExpressionSyntax};
@@ -324,10 +307,7 @@ mod tests {
 
         assert_eq!(operations.visible_names, vec![(0, 0), (1, 0), (1, 1)]);
 
-        assert_eq!(
-            operations.control_targets,
-            vec![ControlTargetKind::Block; 3]
-        );
+        assert_eq!(operations.control_targets, vec![ControlTargetKind::Block; 3]);
 
         let Some(scope) = result
             .unit()
@@ -350,10 +330,7 @@ mod tests {
             panic!("typed local binding must retain its type reference");
         };
 
-        assert_eq!(
-            declared_type.syntax().syntax_kind(),
-            bray_syntax::SyntaxKind::TypeExpression
-        );
+        assert_eq!(declared_type.syntax().syntax_kind(), bray_syntax::SyntaxKind::TypeExpression);
 
         let BoundBlockItem::LocalConstant(constant) = &block.items()[1] else {
             panic!("second item must remain a local constant");
@@ -370,10 +347,7 @@ mod tests {
 
         assert_eq!(pattern.bindings().len(), 1);
 
-        assert_eq!(
-            pattern.mode(),
-            bray_bound_tree::BoundPatternMode::Declaration
-        );
+        assert_eq!(pattern.mode(), bray_bound_tree::BoundPatternMode::Declaration);
     }
 
     #[test]
@@ -508,10 +482,7 @@ mod tests {
                 panic!("shadowing diagnostic must retain one prior definition: {diagnostic:?}");
             };
 
-            assert_eq!(
-                prior.kind(),
-                bray_diagnostics::DiagnosticRelatedLocationKind::FirstDeclaration
-            );
+            assert_eq!(prior.kind(), bray_diagnostics::DiagnosticRelatedLocationKind::FirstDeclaration);
 
             assert!(Some(prior.span()) != diagnostic.primary_span());
         }
@@ -582,8 +553,7 @@ mod tests {
                 |syntax| binder.source_origin(syntax),
             );
 
-            let expression =
-                BoundExpression::Error(BoundErrorExpression::new(origin, self.error_type));
+            let expression = BoundExpression::Error(BoundErrorExpression::new(origin, self.error_type));
 
             let expression = binder
                 .unit_mut()
@@ -615,9 +585,7 @@ mod tests {
             _scope: bray_symbols::LocalScopeId,
             syntax: Option<&TypeExpressionSyntax>,
         ) -> BindingResult<Option<BoundTypeReference>, C::UpstreamError> {
-            Ok(syntax.map(|syntax| {
-                BoundTypeReference::new(SyntaxAnchor::from_node(syntax), Some(self.error_type))
-            }))
+            Ok(syntax.map(|syntax| BoundTypeReference::new(SyntaxAnchor::from_node(syntax), Some(self.error_type))))
         }
 
         fn error_type(&self) -> TypeId {

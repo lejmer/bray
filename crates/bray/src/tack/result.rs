@@ -14,11 +14,7 @@ pub struct TackRunResult {
 }
 
 impl TackRunResult {
-    pub(crate) fn new(
-        exit_code: ExitCode,
-        diagnostics: DiagnosticBag,
-        output_format: OutputFormat,
-    ) -> Self {
+    pub(crate) fn new(exit_code: ExitCode, diagnostics: DiagnosticBag, output_format: OutputFormat) -> Self {
         Self {
             exit_code,
             diagnostics,

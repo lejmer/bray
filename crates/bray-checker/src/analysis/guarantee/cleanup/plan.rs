@@ -1,12 +1,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use bray_bound_tree::{BoundReferenceTarget, StorageAccessId, StoragePath, StoragePlan, StorageReferencePath, StorageReferenceStep};
+use bray_bound_tree::{
+    BoundReferenceTarget, StorageAccessId, StoragePath, StoragePlan, StorageReferencePath, StorageReferenceStep,
+};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{CallableInstanceData, DependencyFailureKind, TypeAssociatedLifecycleSlot, TypeData, TypeId};
 
 use crate::{
-    CheckerQueryError, CheckerRequestContext, CheckerUnitView, ExecutionCondition, ExecutionPlace,
-    TrustedCallContract,
+    CheckerQueryError, CheckerRequestContext, CheckerUnitView, ExecutionCondition, ExecutionPlace, TrustedCallContract,
 };
 
 #[derive(Clone, Debug, Default, Eq, Hash, PartialEq)]
@@ -15,14 +16,10 @@ pub(crate) struct Plan {
     pub(crate) expression_cleanup_calls:
         BTreeMap<bray_bound_tree::BoundExpressionId, BTreeSet<bray_bound_tree::BodyBehaviorCall>>,
     suspending: BTreeSet<StorageAccessId>,
-    pub(in crate::analysis::guarantee) future_capture_cleanup: BTreeMap<
-        bray_bound_tree::BoundExpressionId,
-        Vec<TypeId>,
-    >,
-    pub(crate) scoped_quiescence:
-        BTreeMap<bray_bound_tree::StorageScope, bray_bound_tree::BoundExpressionId>,
-    pub(in crate::analysis) requirements:
-        std::sync::Arc<crate::asynchronous::StorageCleanupRequirements>,
+    pub(in crate::analysis::guarantee) future_capture_cleanup:
+        BTreeMap<bray_bound_tree::BoundExpressionId, Vec<TypeId>>,
+    pub(crate) scoped_quiescence: BTreeMap<bray_bound_tree::StorageScope, bray_bound_tree::BoundExpressionId>,
+    pub(in crate::analysis) requirements: std::sync::Arc<crate::asynchronous::StorageCleanupRequirements>,
     pub(super) steps: BTreeMap<StorageAccessId, Vec<Step>>,
     pub(in crate::analysis) lifecycles: BTreeMap<(TypeId, TypeAssociatedLifecycleSlot), Lifecycle>,
 }
@@ -92,8 +89,12 @@ pub(in crate::analysis) struct Lifecycle {
 }
 
 impl Plan {
-    pub(in crate::analysis) fn storage_scope(&self, identity: bray_bound_tree::StorageIdentityId) -> Option<bray_bound_tree::StorageScope> {
-        self.requirements.get(identity)
+    pub(in crate::analysis) fn storage_scope(
+        &self,
+        identity: bray_bound_tree::StorageIdentityId,
+    ) -> Option<bray_bound_tree::StorageScope> {
+        self.requirements
+            .get(identity)
             .and_then(bray_bound_tree::AsyncStorageRequirement::owner)
     }
 
@@ -106,9 +107,13 @@ impl Plan {
 
     pub(in crate::analysis::guarantee) fn repeats_action(&self, action: bray_bound_tree::StorageCleanupAction) -> bool {
         action.kind != bray_bound_tree::StorageCleanupActionKind::Broadcast
-            && self.steps.get(&action.access).into_iter().flatten().skip(action.part).any(|step| {
-                step.selection().repeat_from.is_some_and(|first| first <= action.part)
-            })
+            && self
+                .steps
+                .get(&action.access)
+                .into_iter()
+                .flatten()
+                .skip(action.part)
+                .any(|step| step.selection().repeat_from.is_some_and(|first| first <= action.part))
     }
 
     pub(in crate::analysis) fn fallible_scope_owners<'a>(
@@ -118,7 +123,8 @@ impl Plan {
         scope: bray_bound_tree::StorageScope,
     ) -> impl Iterator<Item = bray_bound_tree::StorageIdentityId> + 'a {
         self.requirements.scope_candidates(scope).filter(move |&identity| {
-            storage.root_access(identity)
+            storage
+                .root_access(identity)
                 .is_none_or(|access| !self.has_infallible_cleanup(dependencies, access))
         })
     }
@@ -141,7 +147,8 @@ impl Plan {
 
                 // Finalization can produce a typed incident independently of call failure.
                 !self.lifecycles.contains_key(&(ty, TypeAssociatedLifecycleSlot::Finalizer))
-                    && destructor.is_infallible_destructor(&dependencies.lifecycle_dependencies()[&destructor.call.callable])
+                    && destructor
+                        .is_infallible_destructor(&dependencies.lifecycle_dependencies()[&destructor.call.callable])
             })
         })
     }
@@ -152,10 +159,7 @@ impl Plan {
             .map(|lifecycle| lifecycle.call.clone())
     }
 
-    pub(crate) fn asynchronous_scopes(
-        &self,
-        storage: &StoragePlan,
-    ) -> BTreeSet<bray_bound_tree::StorageScope> {
+    pub(crate) fn asynchronous_scopes(&self, storage: &StoragePlan) -> BTreeSet<bray_bound_tree::StorageScope> {
         self.requirements
             .entries()
             .iter()
@@ -203,10 +207,7 @@ impl Plan {
             .flat_map(|ty| self.lifecycle_calls(ty))
     }
 
-    fn lifecycle_calls(
-        &self,
-        ty: TypeId,
-    ) -> impl Iterator<Item = bray_bound_tree::BodyBehaviorCall> + '_ {
+    fn lifecycle_calls(&self, ty: TypeId) -> impl Iterator<Item = bray_bound_tree::BodyBehaviorCall> + '_ {
         [
             TypeAssociatedLifecycleSlot::Finalizer,
             TypeAssociatedLifecycleSlot::Destructor,
@@ -214,9 +215,7 @@ impl Plan {
         .into_iter()
         .filter_map(move |slot| self.lifecycles.get(&(ty, slot)))
         .map(|lifecycle| {
-            let phase = if lifecycle.call.result.execution()
-                == bray_symbols::CallableExecution::Asynchronous
-            {
+            let phase = if lifecycle.call.result.execution() == bray_symbols::CallableExecution::Asynchronous {
                 bray_bound_tree::BodyBehaviorPhase::DeferredExecution
             } else {
                 bray_bound_tree::BodyBehaviorPhase::Invocation
@@ -229,18 +228,15 @@ impl Plan {
         })
     }
 
-    pub(in crate::analysis) fn represented_paths(
-        &self,
-    ) -> impl Iterator<Item = &bray_bound_tree::StoragePath> {
+    pub(in crate::analysis) fn represented_paths(&self) -> impl Iterator<Item = &bray_bound_tree::StoragePath> {
         self.steps.values().flatten().filter_map(|step| step.selection().target())
     }
 
-    pub(in crate::analysis) fn owner_roots(
-        &self,
-    ) -> impl Iterator<Item = bray_bound_tree::StorageIdentityId> + '_ {
-        self.steps.values().flatten().filter_map(|step| {
-            step.selection().owner.as_ref().map(|path| path.root)
-        })
+    pub(in crate::analysis) fn owner_roots(&self) -> impl Iterator<Item = bray_bound_tree::StorageIdentityId> + '_ {
+        self.steps
+            .values()
+            .flatten()
+            .filter_map(|step| step.selection().owner.as_ref().map(|path| path.root))
     }
 
     pub(in crate::analysis) fn reporting_accesses<'a>(
@@ -262,18 +258,21 @@ impl Plan {
                     .into_iter()
                     .filter_map(|slot| self.lifecycles.get(&(*ty, slot)))
                     .any(|lifecycle| {
-                        let contract =
-                            &dependencies.lifecycle_dependencies()[&lifecycle.call.callable];
+                        let contract = &dependencies.lifecycle_dependencies()[&lifecycle.call.callable];
 
-                        contract.captured_values().iter().filter_map(|outcome| outcome.report.as_deref())
-                    .chain(contract.failure_outcomes().into_iter().flatten().filter_map(|row| row.report.as_deref()))
+                        contract
+                            .captured_values()
+                            .iter()
+                            .filter_map(|outcome| outcome.report.as_deref())
+                            .chain(
+                                contract
+                                    .failure_outcomes()
+                                    .into_iter()
+                                    .flatten()
+                                    .filter_map(|row| row.report.as_deref()),
+                            )
                             .any(|requirements| !requirements.is_empty())
-                            || (lifecycle
-                                .call
-                                .callable
-                                .definition()
-                                .callable_symbol()
-                                .kind()
+                            || (lifecycle.call.callable.definition().callable_symbol().kind()
                                 == bray_symbols::SymbolKind::Finalizer
                                 && !contract.requirements().is_empty())
                     })
@@ -282,9 +281,7 @@ impl Plan {
         })
     }
 
-    pub(in crate::analysis) fn callees(
-        &self,
-    ) -> impl Iterator<Item = bray_symbols::CallableSymbolId> + '_ {
+    pub(in crate::analysis) fn callees(&self) -> impl Iterator<Item = bray_symbols::CallableSymbolId> + '_ {
         self.cleanup_callees.iter().copied()
     }
 
@@ -298,12 +295,9 @@ impl Plan {
         let mut references = BTreeMap::new();
 
         for lifecycle in self.lifecycles.values() {
-            if let std::collections::btree_map::Entry::Vacant(entry) =
-                references.entry(lifecycle.call.callable)
-            {
-                let template = request.callable_result_dependencies(
-                    lifecycle.call.callable.definition().callable_symbol(),
-                )?;
+            if let std::collections::btree_map::Entry::Vacant(entry) = references.entry(lifecycle.call.callable) {
+                let template =
+                    request.callable_result_dependencies(lifecycle.call.callable.definition().callable_symbol())?;
 
                 let template = crate::dependency::resolved_result_template(
                     request,
@@ -332,13 +326,21 @@ impl Plan {
 
         prepared.requirements = cleanup_shapes.storage_requirements(storage)?;
 
-        let abandoned = graph.operations().iter().filter_map(|operation| {
-            let crate::analysis::AnalysisOperationKind::ScopeExit {
-                scope: bray_bound_tree::StorageScope::AbandonedTransfer { value, .. }, ..
-            } = operation.kind() else { return None; };
+        let abandoned = graph
+            .operations()
+            .iter()
+            .filter_map(|operation| {
+                let crate::analysis::AnalysisOperationKind::ScopeExit {
+                    scope: bray_bound_tree::StorageScope::AbandonedTransfer { value, .. },
+                    ..
+                } = operation.kind()
+                else {
+                    return None;
+                };
 
-            Some(value)
-        }).collect::<BTreeSet<_>>();
+                Some(value)
+            })
+            .collect::<BTreeSet<_>>();
 
         let mut accesses = storage
             .identity_entries()
@@ -350,15 +352,13 @@ impl Plan {
                     return None;
                 }
 
-                Some((
-                    storage.root_access(identity)?,
-                    storage.storage_type(identity)?,
-                ))
+                Some((storage.root_access(identity)?, storage.storage_type(identity)?))
             })
             .collect::<BTreeMap<_, _>>();
 
         for access in prepared.requirements.replacement_accesses() {
-            let ty = storage.access(access)
+            let ty = storage
+                .access(access)
                 .expect("replacement retains its checked access")
                 .reached_type();
 
@@ -368,9 +368,7 @@ impl Plan {
         let mut types = BTreeSet::new();
 
         for (access, ty) in accesses {
-            let reached = storage
-                .access(access)
-                .expect("checked cleanup retains its storage access");
+            let reached = storage.access(access).expect("checked cleanup retains its storage access");
 
             if cleanup_shapes.requires_suspension(ty)? {
                 prepared.suspending.insert(access);
@@ -381,11 +379,8 @@ impl Plan {
                 ty,
                 reached.source(),
                 storage.root_identity(access).is_some_and(|identity| {
-                    bray_bound_tree::storage_identity_is_destructor_receiver(
-                        request.unit(),
-                        storage,
-                        identity,
-                    ) && storage.is_root_access(access)
+                    bray_bound_tree::storage_identity_is_destructor_receiver(request.unit(), storage, identity)
+                        && storage.is_root_access(access)
                 }),
             )?;
 
@@ -395,9 +390,14 @@ impl Plan {
 
             let mut steps = Vec::new();
 
-            crate::asynchronous::visit_cleanup_parts(request.semantic_values(), &parts, |ty, part, indices, repeat| {
-                    let phases = part.map_or(bray_bound_tree::AsyncCleanupPhases::CancellationThenLifecycle,
-                        bray_bound_tree::StorageCleanupPart::phases);
+            crate::asynchronous::visit_cleanup_parts(
+                request.semantic_values(),
+                &parts,
+                |ty, part, indices, repeat| {
+                    let phases = part.map_or(
+                        bray_bound_tree::AsyncCleanupPhases::CancellationThenLifecycle,
+                        bray_bound_tree::StorageCleanupPart::phases,
+                    );
 
                     let mut selection = cleanup_selection(request.semantic_values(), storage, access, part, indices);
 
@@ -432,7 +432,8 @@ impl Plan {
                     steps.push(step);
 
                     Ok::<(), CheckerQueryError<C::UpstreamError>>(())
-            })?;
+                },
+            )?;
 
             if parts.is_empty() {
                 // Opaque native cleanup has no represented lifecycle whose effects we can apply.
@@ -454,13 +455,7 @@ impl Plan {
             prepared.steps.insert(access, steps);
         }
 
-        let input_parts = super::inputs::parts(
-            cleanup_shapes,
-            request,
-            expressions,
-            &mut types,
-            &mut diagnostics,
-        )?;
+        let input_parts = super::inputs::parts(cleanup_shapes, request, expressions, &mut types, &mut diagnostics)?;
 
         let future_results = expressions.selections().entries().iter().filter_map(|entry| {
             let bray_bound_tree::SemanticSelection::Call(call) = entry.selection() else {
@@ -473,13 +468,24 @@ impl Plan {
             }
         });
 
-        prepared.cleanup_callees = crate::dependency::cleanup_callees(request,
-            types.iter().copied().chain(prepared.opaque_types()).chain(input_parts.keys().copied()).chain(future_results))?;
+        prepared.cleanup_callees = crate::dependency::cleanup_callees(
+            request,
+            types
+                .iter()
+                .copied()
+                .chain(prepared.opaque_types())
+                .chain(input_parts.keys().copied())
+                .chain(future_results),
+        )?;
 
         prepared.prepare_lifecycles(request, types, &mut diagnostics)?;
 
-        prepared.cleanup_callees.extend(prepared.lifecycles.values()
-            .map(|lifecycle| lifecycle.call.callable.definition().callable_symbol()));
+        prepared.cleanup_callees.extend(
+            prepared
+                .lifecycles
+                .values()
+                .map(|lifecycle| lifecycle.call.callable.definition().callable_symbol()),
+        );
 
         let mut input_cleanup = BTreeMap::new();
 
@@ -488,9 +494,9 @@ impl Plan {
                 let calls = parts
                     .into_iter()
                     .filter(|(_, projection)| {
-                        projection.as_ref().is_none_or(|part| {
-                            part.release().is_none() && part.phases().includes_lifecycle()
-                        })
+                        projection
+                            .as_ref()
+                            .is_none_or(|part| part.release().is_none() && part.phases().includes_lifecycle())
                     })
                     .flat_map(|(part, _)| prepared.lifecycle_calls(part))
                     .collect();
@@ -507,11 +513,7 @@ impl Plan {
             &input_cleanup,
         );
 
-        prepared.select_buffer_cleanup(
-            expressions.selections(),
-            request.semantic_values(),
-            &input_cleanup,
-        );
+        prepared.select_buffer_cleanup(expressions.selections(), request.semantic_values(), &input_cleanup);
 
         prepared.select_scoped_quiescence(cleanup_shapes, request, expressions, graph)?;
         prepared.select_future_cleanup(cleanup_shapes, request, expressions.selections())?;
@@ -550,7 +552,9 @@ impl Plan {
                 )
                 .expect("selected lifecycle contract uses checked semantic terms");
 
-                request.context().classify_trusted_completion(&mut lifecycle.contract, diagnostics)?;
+                request
+                    .context()
+                    .classify_trusted_completion(&mut lifecycle.contract, diagnostics)?;
 
                 self.lifecycles.insert((ty, slot), lifecycle);
             }
@@ -617,24 +621,26 @@ fn lifecycle(
 
     let behavior = callable.phase_behaviors().invocation();
 
-    let completion = callable
-        .phase_behaviors()
-        .deferred_execution()
-        .unwrap_or(behavior);
+    let completion = callable.phase_behaviors().deferred_execution().unwrap_or(behavior);
 
     // Failed finalizer attempts can still be followed by destruction.
     let completes = callable.execution() == bray_symbols::CallableExecution::Synchronous
         && (!behavior.may_unwind()
-            || behavior.execution_properties().contains(&bray_symbols::ExecutionProperty::Total));
+            || behavior
+                .execution_properties()
+                .contains(&bray_symbols::ExecutionProperty::Total));
 
-    let contract = TrustedCallContract::try_from_phases(values, symbols, behavior, completion, completes,
-        |predicate| predicate.condition().map(|term| crate::execution_condition_from_term(values, term, &references))
-            .transpose().map(|condition| condition.unwrap_or_else(ExecutionCondition::unknown)))?;
+    let contract =
+        TrustedCallContract::try_from_phases(values, symbols, behavior, completion, completes, |predicate| {
+            predicate
+                .condition()
+                .map(|term| crate::execution_condition_from_term(values, term, &references))
+                .transpose()
+                .map(|condition| condition.unwrap_or_else(ExecutionCondition::unknown))
+        })?;
 
     Ok(Lifecycle {
-        call: bray_bound_tree::LifecycleCallable::from_signature(
-            values, symbols, target, signature,
-        )?,
+        call: bray_bound_tree::LifecycleCallable::from_signature(values, symbols, target, signature)?,
         receiver: BoundReferenceTarget::Surface(
             signature
                 .receiver()
@@ -692,26 +698,23 @@ fn cleanup_selection(
 
                 Some(StorageProjection::OwnedTarget)
             }
-            StorageCleanupProjectionKind::ArrayElements(_) => Some(indices.next().map_or(
-                StorageProjection::AnyElement, StorageProjection::ElementFromStart,
-            )),
+            StorageCleanupProjectionKind::ArrayElements(_) => Some(
+                indices
+                    .next()
+                    .map_or(StorageProjection::AnyElement, StorageProjection::ElementFromStart),
+            ),
             _ => None,
         };
 
-        let payload = component.map(|component| {
-            StoragePath {
-                root: path.root,
-                projections: path.projections.iter().copied().chain([component]).collect(),
-            }
+        let payload = component.map(|component| StoragePath {
+            root: path.root,
+            projections: path.projections.iter().copied().chain([component]).collect(),
         });
 
         if let Some(predicate) = predicate {
-            let (operator, expected) = crate::execution_guarantees::pattern_value(
-                values,
-                projection.source_type(),
-                predicate,
-            )
-            .expect("cleanup presence guards have checked pattern values");
+            let (operator, expected) =
+                crate::execution_guarantees::pattern_value(values, projection.source_type(), predicate)
+                    .expect("cleanup presence guards have checked pattern values");
 
             guards.push(SelectionGuard {
                 subject: path.clone(),
@@ -730,5 +733,10 @@ fn cleanup_selection(
 
     let route = StorageReferencePath::new(path.projections[base..].into(), steps.into());
 
-    Selection { owner: Some(path), route: Some(route), guards, ..Selection::default() }
+    Selection {
+        owner: Some(path),
+        route: Some(route),
+        guards,
+        ..Selection::default()
+    }
 }

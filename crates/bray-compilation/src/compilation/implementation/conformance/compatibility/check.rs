@@ -5,14 +5,12 @@ use std::collections::BTreeMap;
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
-    CallableContractClause, CallableContractSet, CallableContractsQuery,
-    CallableParameterTypeTemplate, CallablePhaseBehavior, CallableSignatureQuery,
-    CallableSignatureTemplate, CallableSymbolId, CallableTypeTemplate, ConstantTermData,
-    GenericArgument, GenericConstParameterDeclaredTypeQuery, GenericConstraintsQuery,
-    GenericDeclarationTemplateQuery, GenericOwnerId, GenericParameterSymbolId,
-    GenericSubstitutionData, GenericSubstitutionId, PredicateDefinitionSymbolId,
-    PredicateSignatureTemplateQuery, RuntimeDefaultPresence, SymbolQueryRequest,
-    TraitApplicationId, TraitMemberFulfillmentId, TraitMemberRequirementId,
+    CallableContractClause, CallableContractSet, CallableContractsQuery, CallableParameterTypeTemplate,
+    CallablePhaseBehavior, CallableSignatureQuery, CallableSignatureTemplate, CallableSymbolId, CallableTypeTemplate,
+    ConstantTermData, GenericArgument, GenericConstParameterDeclaredTypeQuery, GenericConstraintsQuery,
+    GenericDeclarationTemplateQuery, GenericOwnerId, GenericParameterSymbolId, GenericSubstitutionData,
+    GenericSubstitutionId, PredicateDefinitionSymbolId, PredicateSignatureTemplateQuery, RuntimeDefaultPresence,
+    SymbolQueryRequest, TraitApplicationId, TraitMemberFulfillmentId, TraitMemberRequirementId,
     TraitTypeFulfillmentValueQuery, TypeData, TypeExpressionTemplate,
 };
 
@@ -21,13 +19,12 @@ use crate::fact::FactQueryError;
 
 use super::constraint::{constraints_are_compatible, substitute_requirement_trait_application};
 use super::mismatch::{
-    CallableBehaviorComponent, CallableBehaviorPhase, CallableContractClauseCategory,
-    CallableContractMismatch, CallableContractSurface, GenericParameterCategory,
-    GenericSurfaceMismatch, TraitFulfillmentMismatch,
+    CallableBehaviorComponent, CallableBehaviorPhase, CallableContractClauseCategory, CallableContractMismatch,
+    CallableContractSurface, GenericParameterCategory, GenericSurfaceMismatch, TraitFulfillmentMismatch,
 };
 use super::types::{
-    dependency_contracts_are_compatible, phase_dependencies_are_compatible,
-    substitute_requirement_type, type_templates_are_compatible,
+    dependency_contracts_are_compatible, phase_dependencies_are_compatible, substitute_requirement_type,
+    type_templates_are_compatible,
 };
 
 macro_rules! resolve_query {
@@ -41,18 +38,14 @@ macro_rules! resolve_query {
         result
     }};
 }
-pub(in crate::compilation::implementation::conformance) struct CompatibilityContext<
-    'binding_context,
-    'compilation,
-> {
+pub(in crate::compilation::implementation::conformance) struct CompatibilityContext<'binding_context, 'compilation> {
     symbols: &'binding_context bray_symbols::SymbolGraph,
     imported: Option<&'binding_context bray_symbols::ImportedSymbolSkeleton>,
     values: &'binding_context bray_symbols::SemanticValueStore,
     binding_context: &'binding_context CompilationBindingContext<'compilation>,
     subject: bray_symbols::TypeId,
     trait_application: TraitApplicationId,
-    type_bindings:
-        &'binding_context BTreeMap<bray_symbols::TraitTypeMemberSymbolId, TypeExpressionTemplate>,
+    type_bindings: &'binding_context BTreeMap<bray_symbols::TraitTypeMemberSymbolId, TypeExpressionTemplate>,
 }
 
 impl<'binding_context, 'compilation> CompatibilityContext<'binding_context, 'compilation> {
@@ -63,10 +56,7 @@ impl<'binding_context, 'compilation> CompatibilityContext<'binding_context, 'com
         binding_context: &'binding_context CompilationBindingContext<'compilation>,
         subject: bray_symbols::TypeId,
         trait_application: TraitApplicationId,
-        type_bindings: &'binding_context BTreeMap<
-            bray_symbols::TraitTypeMemberSymbolId,
-            TypeExpressionTemplate,
-        >,
+        type_bindings: &'binding_context BTreeMap<bray_symbols::TraitTypeMemberSymbolId, TypeExpressionTemplate>,
     ) -> Self {
         Self {
             symbols,
@@ -92,16 +82,11 @@ pub(in crate::compilation::implementation::conformance) fn fulfillment_is_compat
     let type_bindings = context.type_bindings;
 
     match (requirement, fulfillment) {
-        (
-            TraitMemberRequirementId::Callable(requirement),
-            TraitMemberFulfillmentId::Callable(fulfillment),
-        ) => callable_is_compatible(context, requirement.into(), fulfillment.into(), diagnostics),
-        (
-            TraitMemberRequirementId::Constant(requirement),
-            TraitMemberFulfillmentId::Constant(fulfillment),
-        ) => {
-            let fulfillment_context =
-                fulfillment_self_context(binding_context, fulfillment.into())?;
+        (TraitMemberRequirementId::Callable(requirement), TraitMemberFulfillmentId::Callable(fulfillment)) => {
+            callable_is_compatible(context, requirement.into(), fulfillment.into(), diagnostics)
+        }
+        (TraitMemberRequirementId::Constant(requirement), TraitMemberFulfillmentId::Constant(fulfillment)) => {
+            let fulfillment_context = fulfillment_self_context(binding_context, fulfillment.into())?;
 
             let requirement = resolve_query!(
                 binding_context,
@@ -128,46 +113,32 @@ pub(in crate::compilation::implementation::conformance) fn fulfillment_is_compat
                 type_bindings,
             )?;
 
-            Ok(
-                (!compatible).then(|| TraitFulfillmentMismatch::ConstantType {
-                    required: requirement.value().clone(),
-                    provided: fulfillment.value().clone(),
-                }),
-            )
+            Ok((!compatible).then(|| TraitFulfillmentMismatch::ConstantType {
+                required: requirement.value().clone(),
+                provided: fulfillment.value().clone(),
+            }))
         }
         (TraitMemberRequirementId::Type(_), TraitMemberFulfillmentId::Type(fulfillment)) => {
-            let value = resolve_query!(
-                binding_context,
-                diagnostics,
-                TraitTypeFulfillmentValueQuery,
-                fulfillment
-            );
+            let value = resolve_query!(binding_context, diagnostics, TraitTypeFulfillmentValueQuery, fulfillment);
 
-            Ok(
-                (value.value().resolved_type().is_none() && value.diagnostics().has_errors())
-                    .then_some(TraitFulfillmentMismatch::TypeValueUnavailable),
-            )
+            Ok((value.value().resolved_type().is_none() && value.diagnostics().has_errors())
+                .then_some(TraitFulfillmentMismatch::TypeValueUnavailable))
         }
-        (
-            TraitMemberRequirementId::Predicate(requirement),
-            TraitMemberFulfillmentId::Predicate(fulfillment),
-        ) => predicate_is_compatible(context, requirement.into(), fulfillment.into(), diagnostics),
-        (
-            TraitMemberRequirementId::Finalizer(requirement),
-            TraitMemberFulfillmentId::Finalizer(fulfillment),
-        ) => callable_is_compatible(context, requirement.into(), fulfillment.into(), diagnostics),
-        (
-            TraitMemberRequirementId::Destructor(requirement),
-            TraitMemberFulfillmentId::Destructor(fulfillment),
-        ) => callable_is_compatible(context, requirement.into(), fulfillment.into(), diagnostics),
-        (
-            TraitMemberRequirementId::ScopeEnter(requirement),
-            TraitMemberFulfillmentId::ScopeEnter(fulfillment),
-        ) => callable_is_compatible(context, requirement.into(), fulfillment.into(), diagnostics),
-        (
-            TraitMemberRequirementId::ScopeExit(requirement),
-            TraitMemberFulfillmentId::ScopeExit(fulfillment),
-        ) => callable_is_compatible(context, requirement.into(), fulfillment.into(), diagnostics),
+        (TraitMemberRequirementId::Predicate(requirement), TraitMemberFulfillmentId::Predicate(fulfillment)) => {
+            predicate_is_compatible(context, requirement.into(), fulfillment.into(), diagnostics)
+        }
+        (TraitMemberRequirementId::Finalizer(requirement), TraitMemberFulfillmentId::Finalizer(fulfillment)) => {
+            callable_is_compatible(context, requirement.into(), fulfillment.into(), diagnostics)
+        }
+        (TraitMemberRequirementId::Destructor(requirement), TraitMemberFulfillmentId::Destructor(fulfillment)) => {
+            callable_is_compatible(context, requirement.into(), fulfillment.into(), diagnostics)
+        }
+        (TraitMemberRequirementId::ScopeEnter(requirement), TraitMemberFulfillmentId::ScopeEnter(fulfillment)) => {
+            callable_is_compatible(context, requirement.into(), fulfillment.into(), diagnostics)
+        }
+        (TraitMemberRequirementId::ScopeExit(requirement), TraitMemberFulfillmentId::ScopeExit(fulfillment)) => {
+            callable_is_compatible(context, requirement.into(), fulfillment.into(), diagnostics)
+        }
         _ => Ok(Some(TraitFulfillmentMismatch::MemberCategory)),
     }
 }
@@ -201,19 +172,9 @@ fn callable_is_compatible(
     let type_bindings = context.type_bindings;
     let fulfillment_context = fulfillment_self_context(binding_context, fulfillment.into_any())?;
 
-    let requirement_signature = resolve_query!(
-        binding_context,
-        diagnostics,
-        CallableSignatureQuery,
-        requirement
-    );
+    let requirement_signature = resolve_query!(binding_context, diagnostics, CallableSignatureQuery, requirement);
 
-    let fulfillment_signature = resolve_query!(
-        binding_context,
-        diagnostics,
-        CallableSignatureQuery,
-        fulfillment
-    );
+    let fulfillment_signature = resolve_query!(binding_context, diagnostics, CallableSignatureQuery, fulfillment);
 
     let (generic_mismatch, generic_substitution) = generic_surfaces_are_compatible(
         values,
@@ -230,27 +191,13 @@ fn callable_is_compatible(
         return Ok(Some(TraitFulfillmentMismatch::Generic(mismatch)));
     }
 
-    let requirement_type = callable_type_template(
-        values,
-        requirement.into_any(),
-        requirement_signature.value(),
-    )?;
+    let requirement_type = callable_type_template(values, requirement.into_any(), requirement_signature.value())?;
 
-    let fulfillment_type = callable_type_template(
-        values,
-        fulfillment.into_any(),
-        fulfillment_signature.value(),
-    )?;
+    let fulfillment_type = callable_type_template(values, fulfillment.into_any(), fulfillment_signature.value())?;
 
-    let required_receiver = requirement_signature
-        .value()
-        .receiver()
-        .map(|receiver| receiver.mode());
+    let required_receiver = requirement_signature.value().receiver().map(|receiver| receiver.mode());
 
-    let provided_receiver = fulfillment_signature
-        .value()
-        .receiver()
-        .map(|receiver| receiver.mode());
+    let provided_receiver = fulfillment_signature.value().receiver().map(|receiver| receiver.mode());
 
     if required_receiver != provided_receiver {
         return Ok(Some(TraitFulfillmentMismatch::Receiver {
@@ -287,21 +234,19 @@ fn callable_is_compatible(
         }));
     }
 
-    let storage_constructor =
-        bray_compiler_known::CompilerKnownDeclarationKey::try_new("StorageCreate")
-            .and_then(|key| {
-                binding_context
-                    .compilation()
-                    .available_compiler_known_symbols()
-                    .declaration_symbol::<bray_symbols::TraitCallableMemberSymbolId>(&key)
-            })
-            .is_some_and(|member| requirement == member.into());
+    let storage_constructor = bray_compiler_known::CompilerKnownDeclarationKey::try_new("StorageCreate")
+        .and_then(|key| {
+            binding_context
+                .compilation()
+                .available_compiler_known_symbols()
+                .declaration_symbol::<bray_symbols::TraitCallableMemberSymbolId>(&key)
+        })
+        .is_some_and(|member| requirement == member.into());
 
     // Storage construction retains the required value prefix and declares policy-specific
     // arguments on the fulfillment. Ordinary trait callables still require identical arity.
     if requirement_type.parameters().len() != fulfillment_type.parameters().len()
-        && (!storage_constructor
-            || fulfillment_type.parameters().len() < requirement_type.parameters().len())
+        && (!storage_constructor || fulfillment_type.parameters().len() < requirement_type.parameters().len())
     {
         return Ok(Some(TraitFulfillmentMismatch::CallableParameterCount {
             required: requirement_type.parameters().len(),
@@ -426,19 +371,9 @@ fn callable_type_template(
                 .parameter_type_templates(values)
                 .map_err(|cause| callable_signature_error(callable, cause))?;
 
-            let parameters =
-                callable_data
-                    .parameters()
-                    .iter()
-                    .zip(parameter_types)
-                    .map(|(parameter, ty)| {
-                        CallableParameterTypeTemplate::new(
-                            parameter.name().clone(),
-                            parameter.position(),
-                            parameter.mode(),
-                            ty,
-                        )
-                    });
+            let parameters = callable_data.parameters().iter().zip(parameter_types).map(|(parameter, ty)| {
+                CallableParameterTypeTemplate::new(parameter.name().clone(), parameter.position(), parameter.mode(), ty)
+            });
 
             Ok(CallableTypeTemplate::new(
                 parameters,
@@ -482,13 +417,7 @@ fn generic_surfaces_are_compatible(
     fulfillment: bray_symbols::AnySymbolId,
     type_bindings: &BTreeMap<bray_symbols::TraitTypeMemberSymbolId, TypeExpressionTemplate>,
     diagnostics: &mut DiagnosticBag,
-) -> Result<
-    (
-        Option<GenericSurfaceMismatch>,
-        Option<GenericSubstitutionId>,
-    ),
-    FactQueryError,
-> {
+) -> Result<(Option<GenericSurfaceMismatch>, Option<GenericSubstitutionId>), FactQueryError> {
     let fulfillment_context = fulfillment_self_context(binding_context, fulfillment)?;
 
     let Some(requirement_owner) = GenericOwnerId::try_new(requirement) else {
@@ -499,19 +428,9 @@ fn generic_surfaces_are_compatible(
         return Ok((Some(GenericSurfaceMismatch::FulfillmentIsNotGeneric), None));
     };
 
-    let requirement = resolve_query!(
-        binding_context,
-        diagnostics,
-        GenericDeclarationTemplateQuery,
-        requirement_owner
-    );
+    let requirement = resolve_query!(binding_context, diagnostics, GenericDeclarationTemplateQuery, requirement_owner);
 
-    let fulfillment = resolve_query!(
-        binding_context,
-        diagnostics,
-        GenericDeclarationTemplateQuery,
-        fulfillment_owner
-    );
+    let fulfillment = resolve_query!(binding_context, diagnostics, GenericDeclarationTemplateQuery, fulfillment_owner);
 
     if requirement.value().parameters().len() != fulfillment.value().parameters().len() {
         return Ok((
@@ -570,12 +489,10 @@ fn generic_surfaces_are_compatible(
         requirement.value().parameters().iter().copied(),
         arguments,
     )
-    .map_err(
-        |cause| crate::compilation::SemanticQueryFailure::GenericSubstitution {
-            owner: Some(requirement_owner),
-            cause,
-        },
-    )?;
+    .map_err(|cause| crate::compilation::SemanticQueryFailure::GenericSubstitution {
+        owner: Some(requirement_owner),
+        cause,
+    })?;
 
     let substitution = values
         .intern_generic_substitution(substitution)
@@ -588,10 +505,8 @@ fn generic_surfaces_are_compatible(
         .zip(fulfillment.value().parameters())
         .enumerate()
     {
-        let (
-            GenericParameterSymbolId::Const(requirement),
-            GenericParameterSymbolId::Const(fulfillment),
-        ) = (requirement, fulfillment)
+        let (GenericParameterSymbolId::Const(requirement), GenericParameterSymbolId::Const(fulfillment)) =
+            (requirement, fulfillment)
         else {
             continue;
         };
@@ -631,19 +546,11 @@ fn generic_surfaces_are_compatible(
         }
     }
 
-    let requirement_constraints = resolve_query!(
-        binding_context,
-        diagnostics,
-        GenericConstraintsQuery,
-        requirement_owner
-    );
+    let requirement_constraints =
+        resolve_query!(binding_context, diagnostics, GenericConstraintsQuery, requirement_owner);
 
-    let fulfillment_constraints = resolve_query!(
-        binding_context,
-        diagnostics,
-        GenericConstraintsQuery,
-        fulfillment_owner
-    );
+    let fulfillment_constraints =
+        resolve_query!(binding_context, diagnostics, GenericConstraintsQuery, fulfillment_owner);
 
     if let Some(mismatch) = constraints_are_compatible(
         values,
@@ -679,9 +586,7 @@ fn parameter_default_mismatch(
             .ok_or_else(|| {
                 crate::compilation::SemanticQueryFailure::contract(
                     crate::compilation::SemanticQueryContext::Symbol((*requirement).into()),
-                    crate::compilation::SemanticQueryViolation::Missing(
-                        crate::compilation::SemanticDataKind::Symbol,
-                    ),
+                    crate::compilation::SemanticQueryViolation::Missing(crate::compilation::SemanticDataKind::Symbol),
                 )
             })?;
 
@@ -691,21 +596,13 @@ fn parameter_default_mismatch(
             .ok_or_else(|| {
                 crate::compilation::SemanticQueryFailure::contract(
                     crate::compilation::SemanticQueryContext::Symbol((*fulfillment).into()),
-                    crate::compilation::SemanticQueryViolation::Missing(
-                        crate::compilation::SemanticDataKind::Symbol,
-                    ),
+                    crate::compilation::SemanticQueryViolation::Missing(crate::compilation::SemanticDataKind::Symbol),
                 )
             })?;
 
-        let required = matches!(
-            requirement.default_presence(),
-            RuntimeDefaultPresence::Present
-        );
+        let required = matches!(requirement.default_presence(), RuntimeDefaultPresence::Present);
 
-        let provided = matches!(
-            fulfillment.default_presence(),
-            RuntimeDefaultPresence::Present
-        );
+        let provided = matches!(fulfillment.default_presence(), RuntimeDefaultPresence::Present);
 
         if required != provided {
             return Ok(Some(TraitFulfillmentMismatch::CallableParameterDefault {
@@ -733,29 +630,13 @@ fn callable_contract_mismatch(
     fulfillment: CallableSymbolId,
     diagnostics: &mut DiagnosticBag,
 ) -> Result<Option<CallableContractMismatch>, FactQueryError> {
-    let signature = resolve_query!(
-        binding_context,
-        diagnostics,
-        CallableSignatureQuery,
-        requirement
-    );
+    let signature = resolve_query!(binding_context, diagnostics, CallableSignatureQuery, requirement);
 
-    let input_count =
-        signature.value().parameters().len() + usize::from(signature.value().receiver().is_some());
+    let input_count = signature.value().parameters().len() + usize::from(signature.value().receiver().is_some());
 
-    let requirement = resolve_query!(
-        binding_context,
-        diagnostics,
-        CallableContractsQuery,
-        requirement
-    );
+    let requirement = resolve_query!(binding_context, diagnostics, CallableContractsQuery, requirement);
 
-    let fulfillment = resolve_query!(
-        binding_context,
-        diagnostics,
-        CallableContractsQuery,
-        fulfillment
-    );
+    let fulfillment = resolve_query!(binding_context, diagnostics, CallableContractsQuery, fulfillment);
 
     contract_set_mismatch(
         values,
@@ -833,17 +714,15 @@ fn contract_set_mismatch(
         requirement.deferred_execution_behavior(),
         fulfillment.deferred_execution_behavior(),
     ) {
-        (Some(requirement), Some(fulfillment)) => Ok(phase_behavior_mismatch(
-            values,
-            trait_application,
-            generic_substitution,
-            requirement,
-            fulfillment,
-        )?
-        .map(|component| CallableContractMismatch::Behavior {
-            phase: CallableBehaviorPhase::DeferredExecution,
-            component,
-        })),
+        (Some(requirement), Some(fulfillment)) => {
+            Ok(
+                phase_behavior_mismatch(values, trait_application, generic_substitution, requirement, fulfillment)?
+                    .map(|component| CallableContractMismatch::Behavior {
+                        phase: CallableBehaviorPhase::DeferredExecution,
+                        component,
+                    }),
+            )
+        }
         (None, None) => Ok(None),
         _ => Ok(Some(CallableContractMismatch::DeferredExecutionPresence)),
     }
@@ -873,17 +752,11 @@ fn contract_clause_mismatch(
 
     for (index, (requirement, fulfillment)) in requirement.iter().zip(fulfillment).enumerate() {
         if requirement.ordinal() != fulfillment.ordinal() {
-            return Ok(Some(CallableContractMismatch::ClauseOrdinal {
-                surface,
-                index,
-            }));
+            return Ok(Some(CallableContractMismatch::ClauseOrdinal { surface, index }));
         }
 
         if requirement.kind() != fulfillment.kind() {
-            return Ok(Some(CallableContractMismatch::ClauseKind {
-                surface,
-                index,
-            }));
+            return Ok(Some(CallableContractMismatch::ClauseKind { surface, index }));
         }
 
         let mismatch = match (requirement.value(), fulfillment.value()) {
@@ -963,8 +836,7 @@ fn trusted_predicates_are_compatible(
     requirement: bray_symbols::PredicateSemanticSummary,
     fulfillment: bray_symbols::PredicateSemanticSummary,
 ) -> Result<bool, FactQueryError> {
-    let (Some(required), Some(provided)) = (requirement.condition(), fulfillment.condition())
-    else {
+    let (Some(required), Some(provided)) = (requirement.condition(), fulfillment.condition()) else {
         return Ok(false);
     };
 
@@ -987,18 +859,32 @@ fn trusted_predicates_are_compatible(
                 subject,
             )
         },
-        &|place| Ok(bray_checker::ExecutionCondition::new(bray_checker::ExecutionConditionKind::Input(place.clone()))),
+        &|place| {
+            Ok(bray_checker::ExecutionCondition::new(
+                bray_checker::ExecutionConditionKind::Input(place.clone()),
+            ))
+        },
         &|value| Ok(std::sync::Arc::clone(value)),
         &mut |callable, implementation, witnesses, operands, returned| {
-            Ok(bray_checker::ExecutionCondition::new(bray_checker::ExecutionConditionKind::Call(
-                callable,
-                implementation,
-                witnesses.into(),
-                operands.into(),
-                returned.map(|returned| returned.map(values, |ty| values.substitute_contextual_self(
-                    ty, bray_symbols::SelfTypeContext::Trait(application.definition()), subject,
-                ))).transpose()?,
-            )))
+            Ok(bray_checker::ExecutionCondition::new(
+                bray_checker::ExecutionConditionKind::Call(
+                    callable,
+                    implementation,
+                    witnesses.into(),
+                    operands.into(),
+                    returned
+                        .map(|returned| {
+                            returned.map(values, |ty| {
+                                values.substitute_contextual_self(
+                                    ty,
+                                    bray_symbols::SelfTypeContext::Trait(application.definition()),
+                                    subject,
+                                )
+                            })
+                        })
+                        .transpose()?,
+                ),
+            ))
         },
     )?;
 
@@ -1050,13 +936,9 @@ fn phase_behavior_mismatch(
     Ok((!dependencies_match).then_some(CallableBehaviorComponent::Dependencies))
 }
 
-const fn callable_clause_category(
-    value: &bray_symbols::CallableContractClauseValue,
-) -> CallableContractClauseCategory {
+const fn callable_clause_category(value: &bray_symbols::CallableContractClauseValue) -> CallableContractClauseCategory {
     match value {
-        bray_symbols::CallableContractClauseValue::Predicate(_) => {
-            CallableContractClauseCategory::Predicate
-        }
+        bray_symbols::CallableContractClauseValue::Predicate(_) => CallableContractClauseCategory::Predicate,
         bray_symbols::CallableContractClauseValue::TraitSatisfaction { .. } => {
             CallableContractClauseCategory::TraitSatisfaction
         }
@@ -1077,19 +959,11 @@ fn predicate_is_compatible(
     let type_bindings = context.type_bindings;
     let fulfillment_context = fulfillment_self_context(binding_context, fulfillment.into_any())?;
 
-    let requirement_signature = resolve_query!(
-        binding_context,
-        diagnostics,
-        PredicateSignatureTemplateQuery,
-        requirement
-    );
+    let requirement_signature =
+        resolve_query!(binding_context, diagnostics, PredicateSignatureTemplateQuery, requirement);
 
-    let fulfillment_signature = resolve_query!(
-        binding_context,
-        diagnostics,
-        PredicateSignatureTemplateQuery,
-        fulfillment
-    );
+    let fulfillment_signature =
+        resolve_query!(binding_context, diagnostics, PredicateSignatureTemplateQuery, fulfillment);
 
     let (generic_mismatch, generic_substitution) = generic_surfaces_are_compatible(
         values,
@@ -1113,9 +987,7 @@ fn predicate_is_compatible(
         }));
     }
 
-    if requirement_signature.value().parameters().len()
-        != fulfillment_signature.value().parameters().len()
-    {
+    if requirement_signature.value().parameters().len() != fulfillment_signature.value().parameters().len() {
         return Ok(Some(TraitFulfillmentMismatch::PredicateParameterCount {
             required: requirement_signature.value().parameters().len(),
             provided: fulfillment_signature.value().parameters().len(),
@@ -1131,14 +1003,10 @@ fn predicate_is_compatible(
     {
         let requirement_name = symbols
             .member_name(requirement.parameter().into())
-            .or_else(|| {
-                imported.and_then(|symbols| symbols.member_name(requirement.parameter().into()))
-            })
+            .or_else(|| imported.and_then(|symbols| symbols.member_name(requirement.parameter().into())))
             .ok_or_else(|| {
                 crate::compilation::SemanticQueryFailure::contract(
-                    crate::compilation::SemanticQueryContext::Symbol(
-                        requirement.parameter().into(),
-                    ),
+                    crate::compilation::SemanticQueryContext::Symbol(requirement.parameter().into()),
                     crate::compilation::SemanticQueryViolation::Missing(
                         crate::compilation::SemanticDataKind::MemberName,
                     ),
@@ -1147,14 +1015,10 @@ fn predicate_is_compatible(
 
         let fulfillment_name = symbols
             .member_name(fulfillment.parameter().into())
-            .or_else(|| {
-                imported.and_then(|symbols| symbols.member_name(fulfillment.parameter().into()))
-            })
+            .or_else(|| imported.and_then(|symbols| symbols.member_name(fulfillment.parameter().into())))
             .ok_or_else(|| {
                 crate::compilation::SemanticQueryFailure::contract(
-                    crate::compilation::SemanticQueryContext::Symbol(
-                        fulfillment.parameter().into(),
-                    ),
+                    crate::compilation::SemanticQueryContext::Symbol(fulfillment.parameter().into()),
                     crate::compilation::SemanticQueryViolation::Missing(
                         crate::compilation::SemanticDataKind::MemberName,
                     ),

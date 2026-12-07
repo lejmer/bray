@@ -4,13 +4,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_bound_tree::CheckedTemplateKind;
 use bray_package_interface::{
-    InterfaceCoherenceRecord, InterfaceImplementationRecord, InterfaceSymbolReference,
-    InterfaceTraitApplicationId, InterfaceTypeId,
+    InterfaceCoherenceRecord, InterfaceImplementationRecord, InterfaceSymbolReference, InterfaceTraitApplicationId,
+    InterfaceTypeId,
 };
 use bray_symbols::{
     AnySymbolId, ConstantDefinitionState, ImplementationCoherenceQuery, ImplementationSymbolId,
-    PredicateDefinitionState, StaticInstanceTemplateQuery, StaticStorageDuration, SymbolKind,
-    SymbolQueryRequest,
+    PredicateDefinitionState, StaticInstanceTemplateQuery, StaticStorageDuration, SymbolKind, SymbolQueryRequest,
 };
 
 use super::super::PackageInterfaceExportError;
@@ -27,19 +26,11 @@ pub(super) fn implementation_semantics(
     export: &mut SemanticExporter<'_>,
     binder: &CompilationBindingContext<'_>,
     selected: &BTreeSet<AnySymbolId>,
-) -> Result<
-    (
-        Vec<InterfaceImplementationRecord>,
-        Vec<InterfaceCoherenceRecord>,
-    ),
-    PackageInterfaceExportError,
-> {
+) -> Result<(Vec<InterfaceImplementationRecord>, Vec<InterfaceCoherenceRecord>), PackageInterfaceExportError> {
     let mut implementations = Vec::new();
 
-    let mut coherence = BTreeMap::<
-        (InterfaceTypeId, InterfaceTraitApplicationId),
-        Vec<InterfaceSymbolReference>,
-    >::new();
+    let mut coherence =
+        BTreeMap::<(InterfaceTypeId, InterfaceTraitApplicationId), Vec<InterfaceSymbolReference>>::new();
 
     for symbol in selected.iter().copied() {
         let Some(implementation) = ImplementationSymbolId::try_from_any(symbol) else {
@@ -47,9 +38,7 @@ pub(super) fn implementation_semantics(
         };
 
         let checked = binder
-            .resolve_symbol_query(SymbolQueryRequest::<ImplementationCoherenceQuery>::new(
-                implementation,
-            ))
+            .resolve_symbol_query(SymbolQueryRequest::<ImplementationCoherenceQuery>::new(implementation))
             .map_err(super::super::binding_query_export_error)?;
 
         if checked.diagnostics().has_errors() {
@@ -73,10 +62,7 @@ pub(super) fn implementation_semantics(
         ));
 
         if let Some(application) = trait_application {
-            coherence
-                .entry((subject, application))
-                .or_default()
-                .push(reference);
+            coherence.entry((subject, application)).or_default().push(reference);
         }
     }
 
@@ -122,16 +108,11 @@ pub(super) fn export_constant_semantics(
     let dependency_contract = export
         .values
         .empty_dependency_contract_template()
-        .unwrap_or_else(|error| {
-            panic!("semantic_value_export_error in export_constant_semantics: {error:?}")
-        });
+        .unwrap_or_else(|error| panic!("semantic_value_export_error in export_constant_semantics: {error:?}"));
 
     let checked = export.checked_constant_template(
         kind,
-        CheckedConstantExpression {
-            term: definition.term(),
-            ty: definition.ty(),
-        },
+        CheckedConstantExpression { term: definition.term(), ty: definition.ty() },
         dependency_contract,
     )?;
 
@@ -151,16 +132,16 @@ pub(super) fn export_static_semantics(
         .foreign_static_contract(declaration)
         .map_err(super::super::fact_query_export_error)?;
 
-    if native.value().as_ref().is_some_and(|contract| {
-        contract.direction() == bray_symbols::ForeignCallableDirection::Import
-    }) {
+    if native
+        .value()
+        .as_ref()
+        .is_some_and(|contract| contract.direction() == bray_symbols::ForeignCallableDirection::Import)
+    {
         return Ok(());
     }
 
     let template = binder
-        .resolve_symbol_query(SymbolQueryRequest::<StaticInstanceTemplateQuery>::new(
-            declaration,
-        ))
+        .resolve_symbol_query(SymbolQueryRequest::<StaticInstanceTemplateQuery>::new(declaration))
         .map_err(super::super::binding_query_export_error)?;
 
     if template.diagnostics().has_errors() {

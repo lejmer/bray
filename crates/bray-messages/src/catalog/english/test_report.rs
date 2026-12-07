@@ -1,7 +1,4 @@
-use crate::{
-    ProgressField, TestReportActivity, TestReportLineKind, TestReportOutcome,
-    TestReportSummaryStatus,
-};
+use crate::{ProgressField, TestReportActivity, TestReportLineKind, TestReportOutcome, TestReportSummaryStatus};
 
 const WAITING_RESULT_FIELDS: &[ProgressField] = &[ProgressField::Operation, ProgressField::Subject];
 
@@ -33,7 +30,11 @@ pub(crate) const fn activity_operation(activity: TestReportActivity) -> &'static
 }
 
 pub(crate) fn heading(count: usize) -> String {
-    let noun = if count == 1 { "test" } else { "tests" };
+    let noun = if count == 1 {
+        "test"
+    } else {
+        "tests"
+    };
 
     format!("Running {count} {noun}")
 }
@@ -84,10 +85,7 @@ pub(crate) fn host_signal(identity: &str, signal: i64) -> String {
     format!("Test {identity}: host terminated by signal {signal}")
 }
 
-pub(crate) fn worker_failure(
-    identity: &str,
-    report: &bray_test_protocol::TestPanicReport,
-) -> Option<String> {
+pub(crate) fn worker_failure(identity: &str, report: &bray_test_protocol::TestPanicReport) -> Option<String> {
     let bray_test_protocol::TestPanicCause::WorkerFormationFailure(failure) = report.cause() else {
         return None;
     };
@@ -114,17 +112,11 @@ pub(crate) fn timeout_admission_failure(
 
     let description = match failure.kind() {
         TestInfrastructureFailureKind::TimeoutRuntime => "execution services are unavailable",
-        TestInfrastructureFailureKind::TimeoutCallbackResources => {
-            "cancellation callback storage is unavailable"
-        }
-        TestInfrastructureFailureKind::TimeoutDeadlineOverflow => {
-            "deadline is outside the target clock range"
-        }
+        TestInfrastructureFailureKind::TimeoutCallbackResources => "cancellation callback storage is unavailable",
+        TestInfrastructureFailureKind::TimeoutDeadlineOverflow => "deadline is outside the target clock range",
         TestInfrastructureFailureKind::TimeoutCapacity => "pending timeout capacity is exhausted",
         TestInfrastructureFailureKind::TimeoutStorage => "pending timeout storage is unavailable",
-        TestInfrastructureFailureKind::TimeoutIdentityExhausted => {
-            "pending timeout identities are exhausted"
-        }
+        TestInfrastructureFailureKind::TimeoutIdentityExhausted => "pending timeout identities are exhausted",
         TestInfrastructureFailureKind::TimeoutClosed => "timeout admission is closed",
         TestInfrastructureFailureKind::TimeoutClock(status) => {
             return Some(format!(

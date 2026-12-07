@@ -3,9 +3,8 @@ use std::collections::BTreeMap;
 use bray_bound_tree::BoundCallResult;
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    MirBinaryOperator, MirCall, MirCallTarget, MirEdge, MirOperand, MirOperationId,
-    MirOperationKind, MirStorageKind, MirTerminatorKind, MirUnaryOperator, MirUnit, MirUnitKey,
-    MirUnitKind, inline_call, reconstruct_reachable,
+    MirBinaryOperator, MirCall, MirCallTarget, MirEdge, MirOperand, MirOperationId, MirOperationKind, MirStorageKind,
+    MirTerminatorKind, MirUnaryOperator, MirUnit, MirUnitKey, MirUnitKind, inline_call, reconstruct_reachable,
 };
 use bray_mir_construction::MirConstructionCapability;
 use bray_symbols::{CallableAbi, TypeData, TypeId};
@@ -25,10 +24,8 @@ pub fn inline_concrete_mir<C: InliningContext>(
     base: &MirUnit,
     policy: InlineSitePolicy,
 ) -> Result<Option<MirUnit>, C::Error> {
-    if !matches!(
-        base.key(),
-        MirUnitKey::Bound(_) | MirUnitKey::ImportedExecutable(_)
-    ) || !matches!(base.kind(), MirUnitKind::Synchronous)
+    if !matches!(base.key(), MirUnitKey::Bound(_) | MirUnitKey::ImportedExecutable(_))
+        || !matches!(base.kind(), MirUnitKind::Synchronous)
         || base.frame_descriptor().is_some()
     {
         return Ok(None);
@@ -43,8 +40,7 @@ pub fn inline_concrete_mir<C: InliningContext>(
     let mut remaining = MAX_INLINE_WORK;
 
     // MIR bodies own Arc-backed tables. The cached base remains immutable while expansion replaces this handle.
-    let (body, changed) =
-        inliner.expand_calls(owner, base.clone(), &mut stack, 0, &mut remaining)?;
+    let (body, changed) = inliner.expand_calls(owner, base.clone(), &mut stack, 0, &mut remaining)?;
 
     Ok(changed.then_some(body))
 }
@@ -94,10 +90,7 @@ impl<C: InliningContext> Inliner<'_, C> {
                     if self.policy == InlineSitePolicy::ConstantArguments
                         && (call.arguments().is_empty()
                             || call.arguments().iter().any(|argument| {
-                                !matches!(
-                                    argument.value(),
-                                    MirOperand::Constant { .. } | MirOperand::Immediate { .. }
-                                )
+                                !matches!(argument.value(), MirOperand::Constant { .. } | MirOperand::Immediate { .. })
                             }))
                     {
                         continue;
@@ -115,9 +108,7 @@ impl<C: InliningContext> Inliner<'_, C> {
 
                     let base = self.context.prepared_body(&callee)?;
 
-                    let cost = (base.operations().len().max(base.blocks().len())
-                        + call.arguments().len())
-                    .max(1);
+                    let cost = (base.operations().len().max(base.blocks().len()) + call.arguments().len()).max(1);
 
                     if cost > *remaining {
                         continue;
@@ -127,8 +118,7 @@ impl<C: InliningContext> Inliner<'_, C> {
 
                     stack.push(callee_key);
 
-                    let expanded =
-                        self.expand_calls(&callee, base, stack, depth + 1, &mut tentative);
+                    let expanded = self.expand_calls(&callee, base, stack, depth + 1, &mut tentative);
 
                     stack.pop();
 
@@ -142,9 +132,7 @@ impl<C: InliningContext> Inliner<'_, C> {
                         expanded
                     };
 
-                    let Some((concrete_types, scalar_parameters)) =
-                        self.inline_body_types(&callee, &expanded)?
-                    else {
+                    let Some((concrete_types, scalar_parameters)) = self.inline_body_types(&callee, &expanded)? else {
                         continue;
                     };
 
@@ -155,9 +143,7 @@ impl<C: InliningContext> Inliner<'_, C> {
                     };
 
                     for argument in call.arguments() {
-                        let ty = body
-                            .operand_type(argument.value())
-                            .expect("checked call argument");
+                        let ty = body.operand_type(argument.value()).expect("checked call argument");
 
                         if !caller_types.contains_key(&ty) {
                             caller_types.insert(ty, self.context.concrete_type(owner, ty)?);
@@ -234,10 +220,7 @@ impl<C: InliningContext> Inliner<'_, C> {
 
         let signature = self.context.signature(&callee)?;
 
-        if signature.abi != CallableAbi::Bray
-            || signature.variadic
-            || signature.parameters != call.arguments().len()
-        {
+        if signature.abi != CallableAbi::Bray || signature.variadic || signature.parameters != call.arguments().len() {
             return Ok(None);
         }
 
@@ -255,10 +238,7 @@ impl<C: InliningContext> Inliner<'_, C> {
 
         let borrows_input = body.storages_with_ids().any(|(_, storage)| {
             matches!(storage.kind(), MirStorageKind::Parameter(_))
-                && matches!(
-                    values.type_data(storage.ty()),
-                    TypeData::Borrow { .. }
-                )
+                && matches!(values.type_data(storage.ty()), TypeData::Borrow { .. })
         });
 
         let has_bindings = self.context.has_substitution_bindings(instance);
@@ -269,9 +249,7 @@ impl<C: InliningContext> Inliner<'_, C> {
             && body.operations().iter().all(|operation| {
                 matches!(
                     operation.kind(),
-                    MirOperationKind::Store { .. }
-                        | MirOperationKind::Construct(_)
-                        | MirOperationKind::Aggregate(_)
+                    MirOperationKind::Store { .. } | MirOperationKind::Construct(_) | MirOperationKind::Aggregate(_)
                 )
             });
 
@@ -289,30 +267,26 @@ impl<C: InliningContext> Inliner<'_, C> {
             types.insert(ty, concrete);
         }
 
-        if types.iter().any(|(source, target)| source != target)
-            && !body.referenced_constant_terms().is_empty()
-        {
+        if types.iter().any(|(source, target)| source != target) && !body.referenced_constant_terms().is_empty() {
             return Ok(None);
         }
 
-        if body
-            .operations()
-            .iter()
-            .any(|operation| match operation.kind() {
-                MirOperationKind::Call(call) => call.trait_dispatch().is_some(),
-                MirOperationKind::Memory(memory) => matches!(
+        if body.operations().iter().any(|operation| match operation.kind() {
+            MirOperationKind::Call(call) => call.trait_dispatch().is_some(),
+            MirOperationKind::Memory(memory) => {
+                matches!(
                     memory.kind(),
                     bray_bound_tree::CheckedMemoryOperationKind::InlineAssembly { .. }
-                ),
-                MirOperationKind::Async(_)
-                | MirOperationKind::Host(_)
-                | MirOperationKind::AnonymousCallable(_)
-                | MirOperationKind::DeclaredCallable(_)
-                | MirOperationKind::AdmitOutgoing { .. }
-                | MirOperationKind::DischargeOutgoing { .. } => true,
-                _ => false,
-            })
-        {
+                )
+            }
+            MirOperationKind::Async(_)
+            | MirOperationKind::Host(_)
+            | MirOperationKind::AnonymousCallable(_)
+            | MirOperationKind::DeclaredCallable(_)
+            | MirOperationKind::AdmitOutgoing { .. }
+            | MirOperationKind::DischargeOutgoing { .. } => true,
+            _ => false,
+        }) {
             return Ok(None);
         }
 
@@ -354,14 +328,10 @@ impl<C: InliningContext> Inliner<'_, C> {
 
         for operation in body.operations() {
             let allowed = match operation.kind() {
-                MirOperationKind::Store {
-                    destination, value, ..
-                } => {
+                MirOperationKind::Store { destination, value, .. } => {
                     destination.projections().is_empty()
                         && !matches!(
-                            body.storage(destination.storage())
-                                .expect("valid storage")
-                                .kind(),
+                            body.storage(destination.storage()).expect("valid storage").kind(),
                             MirStorageKind::Parameter(_)
                         )
                         && self.scalar_operand(body, value, instance, &mut types)?
@@ -373,11 +343,7 @@ impl<C: InliningContext> Inliner<'_, C> {
                 | MirOperationKind::NumericConversion { operand, .. } => {
                     self.scalar_operand(body, operand, instance, &mut types)?
                 }
-                MirOperationKind::Binary {
-                    operator,
-                    left,
-                    right,
-                } => {
+                MirOperationKind::Binary { operator, left, right } => {
                     matches!(
                         operator,
                         MirBinaryOperator::Equal
@@ -402,32 +368,20 @@ impl<C: InliningContext> Inliner<'_, C> {
 
         for block in body.blocks() {
             let allowed = match block.terminator().kind() {
-                MirTerminatorKind::Goto(edge) => {
-                    self.scalar_edge(body, edge, instance, &mut types)?
-                }
+                MirTerminatorKind::Goto(edge) => self.scalar_edge(body, edge, instance, &mut types)?,
                 MirTerminatorKind::Return { value, report } => {
                     report.is_none()
                         && match value {
-                            Some(value) => {
-                                self.scalar_operand(body, value, instance, &mut types)?
-                            }
+                            Some(value) => self.scalar_operand(body, value, instance, &mut types)?,
                             None => true,
                         }
                 }
-                MirTerminatorKind::Branch {
-                    condition,
-                    then_edge,
-                    else_edge,
-                } => {
+                MirTerminatorKind::Branch { condition, then_edge, else_edge } => {
                     self.scalar_operand(body, condition, instance, &mut types)?
                         && self.scalar_edge(body, then_edge, instance, &mut types)?
                         && self.scalar_edge(body, else_edge, instance, &mut types)?
                 }
-                MirTerminatorKind::Switch {
-                    discriminant,
-                    cases,
-                    otherwise,
-                } => {
+                MirTerminatorKind::Switch { discriminant, cases, otherwise } => {
                     let mut allowed = self.scalar_operand(body, discriminant, instance, &mut types)?
                         && self.scalar_edge(body, otherwise, instance, &mut types)?;
 
@@ -448,11 +402,7 @@ impl<C: InliningContext> Inliner<'_, C> {
         Ok(Some(types))
     }
 
-    fn concrete_scalar_type(
-        &self,
-        ty: TypeId,
-        instance: &C::Instance,
-    ) -> Result<Option<TypeId>, C::Error> {
+    fn concrete_scalar_type(&self, ty: TypeId, instance: &C::Instance) -> Result<Option<TypeId>, C::Error> {
         let concrete = self.context.substituted_type(instance, ty)?;
 
         Ok(self.scalar_type(concrete).then_some(concrete))
@@ -492,9 +442,7 @@ impl<C: InliningContext> Inliner<'_, C> {
         types.insert(ty, concrete);
 
         Ok(match operand {
-            MirOperand::Value(_) | MirOperand::Constant { .. } | MirOperand::Immediate { .. } => {
-                true
-            }
+            MirOperand::Value(_) | MirOperand::Constant { .. } | MirOperand::Immediate { .. } => true,
             MirOperand::Copy(place) | MirOperand::Move(place) => place.projections().is_empty(),
             MirOperand::ConstantTerm { .. } => false,
         })
@@ -502,8 +450,7 @@ impl<C: InliningContext> Inliner<'_, C> {
 
     /// Scalar parameters cover boolean, character, integer, and real target scalars.
     fn scalar_type(&self, ty: TypeId) -> bool {
-        let TypeData::Named { definition, .. } = self.context.semantic_values().type_data(ty)
-        else {
+        let TypeData::Named { definition, .. } = self.context.semantic_values().type_data(ty) else {
             return false;
         };
 

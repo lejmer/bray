@@ -1,8 +1,7 @@
 use crate::{
-    MirAsyncOperation, MirBlock, MirBlockId, MirCall, MirCallTarget, MirEdge, MirFrameInitializer,
-    MirHostOperation, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPanicCause,
-    MirPlace, MirProjectionKind, MirStorage, MirStorageId, MirTaskTerminalState, MirTerminator,
-    MirTerminatorKind, MirUnit, MirValue, MirValueId,
+    MirAsyncOperation, MirBlock, MirBlockId, MirCall, MirCallTarget, MirEdge, MirFrameInitializer, MirHostOperation,
+    MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPanicCause, MirPlace, MirProjectionKind, MirStorage,
+    MirStorageId, MirTaskTerminalState, MirTerminator, MirTerminatorKind, MirUnit, MirValue, MirValueId,
 };
 
 /// Controls deterministic traversal of immutable MIR.
@@ -39,20 +38,12 @@ pub trait MirVisitor {
     }
 
     /// Visits one operation in block execution order.
-    fn visit_operation(
-        &mut self,
-        _id: MirOperationId,
-        _operation: &MirOperation,
-    ) -> MirVisitControl {
+    fn visit_operation(&mut self, _id: MirOperationId, _operation: &MirOperation) -> MirVisitControl {
         MirVisitControl::Continue
     }
 
     /// Visits one block terminator after its operations.
-    fn visit_terminator(
-        &mut self,
-        _block: MirBlockId,
-        _terminator: &MirTerminator,
-    ) -> MirVisitControl {
+    fn visit_terminator(&mut self, _block: MirBlockId, _terminator: &MirTerminator) -> MirVisitControl {
         MirVisitControl::Continue
     }
 }
@@ -120,10 +111,7 @@ pub fn walk_mir_unit<V: MirVisitor + ?Sized>(unit: &MirUnit, visitor: &mut V) {
 impl MirOperationKind {
     /// Visits callback entries retained by this logical operation.
     pub fn for_each_retained_block(&self, mut visit: impl FnMut(MirBlockId)) {
-        if let Some(retention) = self
-            .cleanup_collection()
-            .and_then(|collection| collection.retention())
-        {
+        if let Some(retention) = self.cleanup_collection().and_then(|collection| collection.retention()) {
             visit(retention.broadcast());
         }
     }
@@ -140,25 +128,18 @@ impl MirOperationKind {
         }
 
         match self {
-            Self::Store {
-                destination, value, ..
-            } => {
+            Self::Store { destination, value, .. } => {
                 visit_place_operands(destination, &mut visit);
                 visit_operand(value, &mut visit);
             }
-            Self::TakeIncomingReport {
-                destination,
-                normal_report,
-            } => {
+            Self::TakeIncomingReport { destination, normal_report } => {
                 visit_place_operands(destination, &mut visit);
 
                 if let Some(report) = normal_report {
                     visit_operand(report, &mut visit);
                 }
             }
-            Self::SuppressReport {
-                report, incident, ..
-            } => {
+            Self::SuppressReport { report, incident, .. } => {
                 visit_place_operands(report, &mut visit);
                 visit_place_operands(incident, &mut visit);
             }
@@ -166,9 +147,7 @@ impl MirOperationKind {
             | Self::Quiesce { place, .. }
             | Self::ReleaseBuffer { place, .. }
             | Self::Cleanup { place, .. } => visit_place_operands(place, &mut visit),
-            Self::Destroy {
-                place, abandoned, ..
-            } => {
+            Self::Destroy { place, abandoned, .. } => {
                 visit_place_operands(place, &mut visit);
 
                 if let Some(abandoned) = abandoned {
@@ -216,8 +195,7 @@ impl MirOperationKind {
                         visit_operand(message, &mut visit);
                     }
                 }
-                MirPanicCause::MemoryLayoutSizeOverflow
-                | MirPanicCause::MemoryLayoutUnsupportedAlignment => {}
+                MirPanicCause::MemoryLayoutSizeOverflow | MirPanicCause::MemoryLayoutUnsupportedAlignment => {}
             },
             Self::Async(operation) => visit_async_operands(operation, &mut visit),
             Self::Host(operation) => match operation {
@@ -260,27 +238,22 @@ fn visit_async_operands(operation: &MirAsyncOperation, visit: &mut impl FnMut(&M
             MirFrameInitializer::Callable(call) => visit_call_operands(call, visit),
             MirFrameInitializer::TaskObservation { task, .. } => visit_operand(task, visit),
         },
-        MirAsyncOperation::MoveInactiveFrame {
-            source,
-            destination,
-            ..
-        } => {
+        MirAsyncOperation::MoveInactiveFrame { source, destination, .. } => {
             visit_place_operands(source, visit);
             visit_place_operands(destination, visit);
         }
         MirAsyncOperation::ComposeAwaitedFrame { frame, .. } => visit_operand(frame, visit),
         MirAsyncOperation::StartTask { value, .. } => visit_operand(value, visit),
         MirAsyncOperation::DestroyTerminalTask { task } => visit_operand(task, visit),
-        MirAsyncOperation::RequestTaskCancellation { task, .. }
-        | MirAsyncOperation::ResolveTask { task, .. } => visit_place_operands(task, visit),
+        MirAsyncOperation::RequestTaskCancellation { task, .. } | MirAsyncOperation::ResolveTask { task, .. } => {
+            visit_place_operands(task, visit)
+        }
         MirAsyncOperation::PublishTerminalState { state, .. } => {
             for operand in state.operands() {
                 visit_operand(operand, visit);
             }
         }
-        MirAsyncOperation::TransferCleanupIncident {
-            incident, report, ..
-        } => {
+        MirAsyncOperation::TransferCleanupIncident { incident, report, .. } => {
             visit_place_operands(incident, visit);
             visit_place_operands(report, visit);
         }
@@ -356,12 +329,7 @@ impl MirTerminatorKind {
             | Self::PropagatePanic { report, .. }
             | Self::PropagateCancellation { report, .. } => visit_operand(report, &mut visit),
             Self::RangeIterate { cursor, .. } => visit_place_operands(cursor, &mut visit),
-            Self::CheckCallOutcome {
-                panicked,
-                cancelled,
-                completed_report,
-                ..
-            } => {
+            Self::CheckCallOutcome { panicked, cancelled, completed_report, .. } => {
                 for report in [
                     Some(panicked.report()),
                     Some(cancelled.report()),
@@ -414,10 +382,7 @@ fn visit_place_operands(place: &MirPlace, visit: &mut impl FnMut(&MirOperand)) {
 }
 
 /// Visits every storage retained by an operation, including destinations and projection operands.
-pub fn for_each_operation_storage(
-    operation: &MirOperationKind,
-    mut visit: impl FnMut(MirStorageId),
-) {
+pub fn for_each_operation_storage(operation: &MirOperationKind, mut visit: impl FnMut(MirStorageId)) {
     operation.for_each_operand(|operand| visit_operand_root(operand, &mut visit));
 
     if let Some(collection) = operation.cleanup_collection() {
@@ -435,34 +400,16 @@ pub fn for_each_operation_storage(
     match operation {
         MirOperationKind::TakeIncomingReport { destination, .. }
         | MirOperationKind::Store { destination, .. }
-        | MirOperationKind::Borrow {
-            place: destination, ..
-        }
-        | MirOperationKind::Quiesce {
-            place: destination, ..
-        }
-        | MirOperationKind::ReleaseBuffer {
-            place: destination, ..
-        }
-        | MirOperationKind::Destroy {
-            place: destination, ..
-        }
-        | MirOperationKind::Cleanup {
-            place: destination, ..
-        }
+        | MirOperationKind::Borrow { place: destination, .. }
+        | MirOperationKind::Quiesce { place: destination, .. }
+        | MirOperationKind::ReleaseBuffer { place: destination, .. }
+        | MirOperationKind::Destroy { place: destination, .. }
+        | MirOperationKind::Cleanup { place: destination, .. }
         | MirOperationKind::Host(MirHostOperation::MaterializeStatic { place: destination }) => {
             visit(destination.storage())
         }
-        MirOperationKind::Async(MirAsyncOperation::MoveInactiveFrame {
-            source,
-            destination,
-            ..
-        })
-        | MirOperationKind::SuppressReport {
-            report: destination,
-            incident: source,
-            ..
-        } => {
+        MirOperationKind::Async(MirAsyncOperation::MoveInactiveFrame { source, destination, .. })
+        | MirOperationKind::SuppressReport { report: destination, incident: source, .. } => {
             visit(source.storage());
             visit(destination.storage());
         }
@@ -472,18 +419,12 @@ pub fn for_each_operation_storage(
                 visit(completion);
             }
         }
-        MirOperationKind::Async(MirAsyncOperation::CommitAwaitedCompletion {
-            completion, ..
-        }) => {
+        MirOperationKind::Async(MirAsyncOperation::CommitAwaitedCompletion { completion, .. }) => {
             if let Some(completion) = completion {
                 visit(*completion);
             }
         }
-        MirOperationKind::Async(MirAsyncOperation::TransferCleanupIncident {
-            incident,
-            report,
-            ..
-        }) => {
+        MirOperationKind::Async(MirAsyncOperation::TransferCleanupIncident { incident, report, .. }) => {
             visit(incident.storage());
             visit(report.storage());
         }
@@ -517,47 +458,28 @@ pub fn for_each_operation_storage(
 }
 
 /// Visits every storage retained by a terminator and its outgoing edge arguments.
-pub fn for_each_terminator_storage(
-    terminator: &MirTerminatorKind,
-    mut visit: impl FnMut(MirStorageId),
-) {
+pub fn for_each_terminator_storage(terminator: &MirTerminatorKind, mut visit: impl FnMut(MirStorageId)) {
     terminator.for_each_input(|operand| visit_operand_root(operand, &mut visit));
 
     match terminator {
         MirTerminatorKind::Goto(edge) => visit_edge_storage(edge, &mut visit),
-        MirTerminatorKind::Branch {
-            then_edge,
-            else_edge,
-            ..
-        }
-        | MirTerminatorKind::PatternBranch {
-            matched: then_edge,
-            unmatched: else_edge,
-            ..
-        } => {
+        MirTerminatorKind::Branch { then_edge, else_edge, .. }
+        | MirTerminatorKind::PatternBranch { matched: then_edge, unmatched: else_edge, .. } => {
             visit_edge_storage(then_edge, &mut visit);
             visit_edge_storage(else_edge, &mut visit);
         }
-        MirTerminatorKind::RangeIterate {
-            cursor, exhausted, ..
-        } => {
+        MirTerminatorKind::RangeIterate { cursor, exhausted, .. } => {
             visit(cursor.storage());
             visit_edge_storage(exhausted, &mut visit);
         }
-        MirTerminatorKind::Switch {
-            cases, otherwise, ..
-        } => {
+        MirTerminatorKind::Switch { cases, otherwise, .. } => {
             for case in cases.iter() {
                 visit_edge_storage(case.edge(), &mut visit);
             }
 
             visit_edge_storage(otherwise, &mut visit);
         }
-        MirTerminatorKind::Suspend {
-            resume,
-            cancellation,
-            ..
-        } => {
+        MirTerminatorKind::Suspend { resume, cancellation, .. } => {
             visit_edge_storage(resume, &mut visit);
             visit_edge_storage(cancellation.edge(), &mut visit);
         }
@@ -570,12 +492,7 @@ pub fn for_each_terminator_storage(
             visit_edge_storage(completed, &mut visit);
             visit(report.storage());
         }
-        MirTerminatorKind::CheckCallOutcome {
-            completed,
-            panicked,
-            cancelled,
-            completed_report,
-        } => {
+        MirTerminatorKind::CheckCallOutcome { completed, panicked, cancelled, completed_report } => {
             visit_edge_storage(completed, &mut visit);
 
             if let Some(report) = completed_report {
@@ -615,9 +532,7 @@ fn visit_operand_root(operand: &MirOperand, visit: &mut impl FnMut(MirStorageId)
 mod tests {
     #[test]
     fn terminator_inputs_do_not_visit_unselected_edge_arguments() {
-        use crate::{
-            MirBlockId, MirEdge, MirOperand, MirPlace, MirStorageId, MirTerminatorKind, MirUnitId,
-        };
+        use crate::{MirBlockId, MirEdge, MirOperand, MirPlace, MirStorageId, MirTerminatorKind, MirUnitId};
 
         let unit = MirUnitId::new(9);
         let ty = crate::test_support::test_type();
@@ -639,8 +554,8 @@ mod tests {
     #[test]
     fn call_failure_report_storage_includes_projection_selectors() {
         use crate::{
-            MirBlockId, MirCallFailureEdge, MirEdge, MirOperand, MirPlace, MirProjection,
-            MirProjectionKind, MirStorageId, MirTerminatorKind, MirUnitId,
+            MirBlockId, MirCallFailureEdge, MirEdge, MirOperand, MirPlace, MirProjection, MirProjectionKind,
+            MirStorageId, MirTerminatorKind, MirUnitId,
         };
 
         let unit = MirUnitId::new(9);
@@ -675,8 +590,8 @@ mod tests {
     #[test]
     fn operand_walk_includes_nested_selectors_before_the_consuming_input() {
         use crate::{
-            MirOperand, MirOperationKind, MirPlace, MirProjection, MirProjectionKind, MirStorageId,
-            MirStoreKind, MirUnitId,
+            MirOperand, MirOperationKind, MirPlace, MirProjection, MirProjectionKind, MirStorageId, MirStoreKind,
+            MirUnitId,
         };
 
         let ty = crate::test_support::test_type();
@@ -719,24 +634,15 @@ mod tests {
 
         let terminator = crate::MirTerminatorKind::CheckCallOutcome {
             completed: crate::MirEdge::new(crate::MirBlockId::from_slot(unit, 0), []),
-            panicked: crate::MirCallFailureEdge::new(
-                crate::MirBlockId::from_slot(unit, 1),
-                report.clone(),
-            ),
-            cancelled: crate::MirCallFailureEdge::new(
-                crate::MirBlockId::from_slot(unit, 2),
-                report.clone(),
-            ),
+            panicked: crate::MirCallFailureEdge::new(crate::MirBlockId::from_slot(unit, 1), report.clone()),
+            cancelled: crate::MirCallFailureEdge::new(crate::MirBlockId::from_slot(unit, 2), report.clone()),
             completed_report: Some(report.clone()),
         };
 
         visited.clear();
         terminator.for_each_input(|operand| visited.push(operand.clone()));
 
-        assert_eq!(
-            visited,
-            [selector.clone(), selector.clone(), selector.clone()]
-        );
+        assert_eq!(visited, [selector.clone(), selector.clone(), selector.clone()]);
 
         let edge = crate::MirTerminatorKind::Goto(crate::MirEdge::new(
             crate::MirBlockId::from_slot(unit, 0),
@@ -759,29 +665,19 @@ mod tests {
     #[test]
     fn operand_walk_retains_terminal_state_ownership_transfers() {
         use crate::{
-            MirAsyncOperation, MirOperand, MirOperationKind, MirPlace, MirRuntimeReference,
-            MirStorageId, MirTaskTerminalState, MirUnitId,
+            MirAsyncOperation, MirOperand, MirOperationKind, MirPlace, MirRuntimeReference, MirStorageId,
+            MirTaskTerminalState, MirUnitId,
         };
 
         use bray_runtime_interface::{RuntimeAbiRole, RuntimeAbiVersion};
 
         let ty = crate::test_support::test_type();
 
-        let value = MirOperand::Move(MirPlace::new(
-            MirStorageId::from_slot(MirUnitId::new(10), 0),
-            [],
-            ty,
-        ));
+        let value = MirOperand::Move(MirPlace::new(MirStorageId::from_slot(MirUnitId::new(10), 0), [], ty));
 
         let operation = MirOperationKind::Async(MirAsyncOperation::PublishTerminalState {
-            state: MirTaskTerminalState::Completed {
-                value: value.clone(),
-                report: None,
-            },
-            runtime: MirRuntimeReference::new(
-                RuntimeAbiRole::TerminalPublication,
-                RuntimeAbiVersion::new(1, 0),
-            ),
+            state: MirTaskTerminalState::Completed { value: value.clone(), report: None },
+            runtime: MirRuntimeReference::new(RuntimeAbiRole::TerminalPublication, RuntimeAbiVersion::new(1, 0)),
         });
 
         let mut visited = Vec::new();
@@ -795,8 +691,7 @@ mod tests {
 
     use super::{MirVisitControl, MirVisitor, walk_mir_unit};
     use crate::{
-        MirBlock, MirBlockId, MirBlockKind, MirEdge, MirSourceAnchor, MirTerminatorKind, MirUnitBuilder,
-        MirUnitKind,
+        MirBlock, MirBlockId, MirBlockKind, MirEdge, MirSourceAnchor, MirTerminatorKind, MirUnitBuilder, MirUnitKind,
     };
 
     #[test]
@@ -805,32 +700,24 @@ mod tests {
         let source = MirSourceAnchor::from(bound.key().source());
         let target = crate::test_support::test_target();
 
-        let mut builder =
-            MirUnitBuilder::for_bound(
-                bray_mir_construction::MirConstructionCapability::obtain(),
-                bound.identity(),
-                MirUnitKind::Synchronous,
-                target,
-            );
+        let mut builder = MirUnitBuilder::for_bound(
+            bray_mir_construction::MirConstructionCapability::obtain(),
+            bound.identity(),
+            MirUnitKind::Synchronous,
+            target,
+        );
 
         let [last, entry, middle] = std::array::from_fn(|_| {
-            builder.push_block(source.clone(), MirBlockKind::Ordinary)
+            builder
+                .push_block(source.clone(), MirBlockKind::Ordinary)
                 .expect("test MIR block is valid")
         });
 
         for (block, next) in [(entry, middle), (middle, last)] {
-            builder.set_terminator(
-                block,
-                source.clone(),
-                MirTerminatorKind::Goto(MirEdge::new(next, [])),
-            );
+            builder.set_terminator(block, source.clone(), MirTerminatorKind::Goto(MirEdge::new(next, [])));
         }
 
-        builder.set_terminator(
-            last,
-            source,
-            MirTerminatorKind::Return { value: None, report: None },
-        );
+        builder.set_terminator(last, source, MirTerminatorKind::Return { value: None, report: None });
 
         let unit = builder.finish(entry);
         let mut visitor = BlockVisitor::default();
@@ -855,15 +742,10 @@ mod tests {
             MirVisitControl::Continue
         }
 
-        fn visit_terminator(
-            &mut self,
-            block: MirBlockId,
-            _terminator: &crate::MirTerminator,
-        ) -> MirVisitControl {
+        fn visit_terminator(&mut self, block: MirBlockId, _terminator: &crate::MirTerminator) -> MirVisitControl {
             self.terminators.push(block);
 
             MirVisitControl::Continue
         }
     }
-
 }

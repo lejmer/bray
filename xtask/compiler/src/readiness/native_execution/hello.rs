@@ -10,11 +10,7 @@ use super::fixtures::PRODUCT_NAME;
 const HELLO_WORLD_FIXTURE: &str = "xtask/fixtures/native-execution/standard-hello-world.bray";
 const HELLO_WORLD_OUTPUT: &[u8] = b"Hello world!";
 
-pub(super) fn audit_standard_hello_world(
-    root: &Path,
-    target: NativeTarget,
-    runtime: &Path,
-) -> Result<(), String> {
+pub(super) fn audit_standard_hello_world(root: &Path, target: NativeTarget, runtime: &Path) -> Result<(), String> {
     let directory = native_output("bray-standard-hello-world-")?;
     let toolchain = directory.path().join("toolchain");
     let workspace = directory.path().join("workspace");
@@ -40,23 +36,14 @@ pub(super) fn audit_standard_hello_world(
         .arg(&toolchain)
         .arg("build");
 
-    xtask::command::require_success(
-        build,
-        "building standard-library hello world through Bray Tack",
-    )?;
+    xtask::command::require_success(build, "building standard-library hello world through Bray Tack")?;
 
-    let output_directory = workspace
-        .join("build")
-        .join("native")
-        .join("debug")
-        .join("example.hello");
+    let output_directory = workspace.join("build").join("native").join("debug").join("example.hello");
 
-    let executable_name = bray_target::TargetOutputName::for_native(
-        target.object_format(),
-        bray_target::TargetOutputKind::Executable,
-    )
-    .file_name(PRODUCT_NAME)
-    .ok_or_else(|| "hello-world executable name is invalid".to_owned())?;
+    let executable_name =
+        bray_target::TargetOutputName::for_native(target.object_format(), bray_target::TargetOutputKind::Executable)
+            .file_name(PRODUCT_NAME)
+            .ok_or_else(|| "hello-world executable name is invalid".to_owned())?;
 
     let executable = output_directory.join(executable_name);
 
@@ -64,10 +51,7 @@ pub(super) fn audit_standard_hello_world(
 
     require_hello_world_output(
         &result,
-        &format!(
-            "executing Bray Tack build output ({})",
-            executable.display()
-        ),
+        &format!("executing Bray Tack build output ({})", executable.display()),
         None,
     )?;
 
@@ -80,16 +64,9 @@ pub(super) fn audit_standard_hello_world(
         .arg(&toolchain)
         .arg("run");
 
-    let result = xtask::command::require_success(
-        run,
-        "running standard-library hello world through Bray Tack",
-    )?;
+    let result = xtask::command::require_success(run, "running standard-library hello world through Bray Tack")?;
 
-    require_hello_world_output(
-        &result,
-        "running standard-library hello world through Bray Tack",
-        Some(target),
-    )
+    require_hello_world_output(&result, "running standard-library hello world through Bray Tack", Some(target))
 }
 
 fn write_workspace(root: &Path, target: NativeTarget, workspace: &Path) -> Result<(), String> {
@@ -136,10 +113,7 @@ fn write_workspace(root: &Path, target: NativeTarget, workspace: &Path) -> Resul
 
     write_json(&workspace.join("bray-package.json"), &package_manifest)?;
 
-    crate::native_toolchain::copy_file(
-        &root.join(HELLO_WORLD_FIXTURE),
-        &source_directory.join("main.bray"),
-    )
+    crate::native_toolchain::copy_file(&root.join(HELLO_WORLD_FIXTURE), &source_directory.join("main.bray"))
 }
 
 fn write_json(path: &Path, value: &serde_json::Value) -> Result<(), String> {
@@ -171,33 +145,24 @@ fn require_hello_world_output(
         if !normalized_progress.contains("Building example.hello/application [debug]")
             || !normalized_progress.contains(&finished)
         {
-            return Err(format!(
-                "{operation} omitted expected build progress: {progress:?}"
-            ));
+            return Err(format!("{operation} omitted expected build progress: {progress:?}"));
         }
     }
 
     if progress_target.is_none() && !output.stderr.is_empty() {
-        return Err(format!(
-            "{operation} wrote unexpected stderr: {:?}",
-            progress
-        ));
+        return Err(format!("{operation} wrote unexpected stderr: {:?}", progress));
     }
 
     Ok(())
 }
 
 fn finished_progress(target: NativeTarget) -> Result<String, String> {
-    let executable_name = bray_target::TargetOutputName::for_native(
-        target.object_format(),
-        bray_target::TargetOutputKind::Executable,
-    )
-    .file_name(PRODUCT_NAME)
-    .ok_or_else(|| "hello-world executable name is invalid".to_owned())?;
+    let executable_name =
+        bray_target::TargetOutputName::for_native(target.object_format(), bray_target::TargetOutputKind::Executable)
+            .file_name(PRODUCT_NAME)
+            .ok_or_else(|| "hello-world executable name is invalid".to_owned())?;
 
-    Ok(format!(
-        "Finished {executable_name} build/native/debug/example.hello"
-    ))
+    Ok(format!("Finished {executable_name} build/native/debug/example.hello"))
 }
 
 #[cfg(test)]
@@ -210,9 +175,7 @@ mod tests {
     fn finished_progress_uses_the_target_executable_name() {
         assert_eq!(
             finished_progress(NativeTarget::X86_64WindowsMsvc),
-            Ok(String::from(
-                "Finished application.exe build/native/debug/example.hello"
-            ))
+            Ok(String::from("Finished application.exe build/native/debug/example.hello"))
         );
 
         for target in [
@@ -223,9 +186,7 @@ mod tests {
         ] {
             assert_eq!(
                 finished_progress(target),
-                Ok(String::from(
-                    "Finished application build/native/debug/example.hello"
-                ))
+                Ok(String::from("Finished application build/native/debug/example.hello"))
             );
         }
     }

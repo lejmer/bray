@@ -1,9 +1,7 @@
 use std::collections::BTreeSet;
 
 use bray_bound_tree::{BoundPattern, BoundPatternId};
-use bray_diagnostics::{
-    Diagnostic, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind,
-};
+use bray_diagnostics::{Diagnostic, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind};
 use bray_symbols::{LocalBindingSymbolId, StructFieldTypeQuery, UnionPayloadFieldTypeQuery};
 
 use super::state::PatternChecker;
@@ -43,10 +41,7 @@ where
                 SeverityKind::Error,
             )
             .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(
-                DiagnosticLabelKind::AlternativePattern,
-                span,
-            )),
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::AlternativePattern, span)),
         );
 
         Ok(false)
@@ -57,9 +52,7 @@ where
         let mut bindings = BTreeSet::new();
 
         while let Some(id) = pending.pop() {
-            let (Some(pattern), Some(checked)) =
-                (self.request.view().pattern(id), self.patterns.get(&id))
-            else {
+            let (Some(pattern), Some(checked)) = (self.request.view().pattern(id), self.patterns.get(&id)) else {
                 continue;
             };
 

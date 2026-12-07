@@ -58,9 +58,7 @@ fn text_contains_recovery_instruction(text: &str) -> bool {
     let clause_starts_with_instruction = text.split(['.', ';']).any(|clause| {
         let clause = clause.trim_start();
 
-        IMPERATIVE_PREFIXES
-            .iter()
-            .any(|prefix| clause.starts_with(prefix))
+        IMPERATIVE_PREFIXES.iter().any(|prefix| clause.starts_with(prefix))
     });
 
     clause_starts_with_instruction

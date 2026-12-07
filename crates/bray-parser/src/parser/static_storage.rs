@@ -1,6 +1,4 @@
-use bray_syntax::{
-    StaticDeclarationModifiersSyntax, StaticDeclarationSyntax, StaticDirectivesSyntax, SyntaxKind,
-};
+use bray_syntax::{StaticDeclarationModifiersSyntax, StaticDeclarationSyntax, StaticDirectivesSyntax, SyntaxKind};
 
 use super::directive::DirectiveScanKind;
 use super::module::MODULE_ITEM_START_KINDS;
@@ -60,9 +58,7 @@ impl Parser {
             if !self.at_static_initializer_boundary() {
                 let mut at_initializer_boundary = Parser::at_static_initializer_boundary;
 
-                builder.push_expression(
-                    self.parse_non_assignment_expression_until(&mut at_initializer_boundary),
-                );
+                builder.push_expression(self.parse_non_assignment_expression_until(&mut at_initializer_boundary));
             }
         }
 
@@ -83,17 +79,13 @@ impl Parser {
             }
 
             if self.at_directive_kind(SyntaxKind::LinkDirective) {
-                builder.push_link_directive(
-                    self.parse_link_directive(&STATIC_DECLARATION_START_KINDS),
-                );
+                builder.push_link_directive(self.parse_link_directive(&STATIC_DECLARATION_START_KINDS));
 
                 continue;
             }
 
             if self.at_directive_kind(SyntaxKind::SymbolDirective) {
-                builder.push_symbol_directive(
-                    self.parse_symbol_directive(&STATIC_DECLARATION_START_KINDS),
-                );
+                builder.push_symbol_directive(self.parse_symbol_directive(&STATIC_DECLARATION_START_KINDS));
 
                 continue;
             }
@@ -126,9 +118,7 @@ impl Parser {
     }
 
     fn at_static_declaration_modifier(&mut self) -> bool {
-        self.at(SyntaxKind::ExternKeyword)
-            || self.at(SyntaxKind::TrustedKeyword)
-            || self.at_visibility_modifier()
+        self.at(SyntaxKind::ExternKeyword) || self.at(SyntaxKind::TrustedKeyword) || self.at_visibility_modifier()
     }
 
     fn at_static_type_boundary(&mut self) -> bool {
@@ -160,9 +150,7 @@ impl Parser {
             scan.consume_directives_for_scan(&MODULE_ITEM_START_KINDS, |name| {
                 match SyntaxKind::directive_from_name(name) {
                     Some(SyntaxKind::ThreadLocalDirective) => DirectiveScanKind::Bare,
-                    Some(SyntaxKind::LinkDirective | SyntaxKind::SymbolDirective) => {
-                        DirectiveScanKind::ArgumentList
-                    }
+                    Some(SyntaxKind::LinkDirective | SyntaxKind::SymbolDirective) => DirectiveScanKind::ArgumentList,
                     _ => DirectiveScanKind::Unknown,
                 }
             });
@@ -185,8 +173,7 @@ mod tests {
 
     #[test]
     fn parser_parses_static_declaration_surface() {
-        let source =
-            "module app; @thread_local internal static Cache<T>: T with(T: Copy) = default<T>();";
+        let source = "module app; @thread_local internal static Cache<T>: T with(T: Copy) = default<T>();";
 
         let sources = test_source_store([source]);
         let result = parse_compilation_unit(&sources);
@@ -212,21 +199,13 @@ mod tests {
             Some(SyntaxKind::InternalKeyword)
         );
 
-        assert_eq!(
-            declaration
-                .static_directives()
-                .thread_local_directives()
-                .count(),
-            1
-        );
+        assert_eq!(declaration.static_directives().thread_local_directives().count(), 1);
 
         assert!(declaration.generic_parameter_list().is_some());
         assert_eq!(declaration.with_clauses().count(), 1);
 
         assert_eq!(
-            declaration
-                .expression()
-                .map(|expression| expression.full_text()),
+            declaration.expression().map(|expression| expression.full_text()),
             Some("default<T>()".into())
         );
 
@@ -263,18 +242,9 @@ mod tests {
 
         assert_eq!(declaration.static_directives().link_directives().count(), 1);
 
-        assert_eq!(
-            declaration.static_directives().symbol_directives().count(),
-            1
-        );
+        assert_eq!(declaration.static_directives().symbol_directives().count(), 1);
 
-        assert_eq!(
-            declaration
-                .static_directives()
-                .thread_local_directives()
-                .count(),
-            1
-        );
+        assert_eq!(declaration.static_directives().thread_local_directives().count(), 1);
 
         assert!(result.diagnostics().is_empty());
     }

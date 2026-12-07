@@ -1,6 +1,8 @@
-use bray_diagnostics::{DiagnosticKind};
-use crate::test_support::{source_function_body_key};
-use super::fixtures::{body_belongs_to, production_host_compilation, production_sync_compilation, production_sync_compilation_for_target};
+use super::fixtures::{
+    body_belongs_to, production_host_compilation, production_sync_compilation, production_sync_compilation_for_target,
+};
+use crate::test_support::source_function_body_key;
+use bray_diagnostics::DiagnosticKind;
 
 #[test]
 #[ignore = "tier:proof"]
@@ -50,10 +52,8 @@ fn native_atomic_word_bridge_retains_wait_and_notification_roles() {
 #[ignore = "tier:exhaustive"]
 fn native_atomic_word_declarations_check_for_every_target() {
     for target in bray_target::NativeTarget::ALL {
-        let compilation = production_sync_compilation_for_target(
-            "module app;",
-            crate::SelectedTarget::for_native(target),
-        );
+        let compilation =
+            production_sync_compilation_for_target("module app;", crate::SelectedTarget::for_native(target));
 
         let mut checked_bodies = 0;
 
@@ -62,37 +62,20 @@ fn native_atomic_word_declarations_check_for_every_target() {
             .expect("fixture declarations must resolve their units")
         {
             if key.kind() != bray_bound_tree::BoundUnitKind::CallableBody
-                || !body_belongs_to(
-                    &compilation,
-                    &key,
-                    &[&["bray", "runtime", "bootstrap", "atomic"]],
-                    &[],
-                )
+                || !body_belongs_to(&compilation, &key, &[&["bray", "runtime", "bootstrap", "atomic"]], &[])
             {
                 continue;
             }
 
             let diagnostics = compilation
-                .semantic_unit_diagnostics_with_cancellation(
-                    key.clone(),
-                    &compilation.state.cancellation,
-                )
+                .semantic_unit_diagnostics_with_cancellation(key.clone(), &compilation.state.cancellation)
                 .expect("fixture `semantic_unit_diagnostics_with_cancellation` call must succeed");
 
-            assert!(
-                !diagnostics.has_errors(),
-                "{target:?} {key:?}: {diagnostics:?}"
-            );
+            assert!(!diagnostics.has_errors(), "{target:?} {key:?}: {diagnostics:?}");
 
-            let checked = compilation
-                .lowered_unit(key)
-                .expect("fixture callable must lower successfully");
+            let checked = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
 
-            assert!(
-                !checked.diagnostics().has_errors(),
-                "{target:?}: {:?}",
-                checked.diagnostics()
-            );
+            assert!(!checked.diagnostics().has_errors(), "{target:?}: {:?}", checked.diagnostics());
 
             checked_bodies += 1;
         }
@@ -107,16 +90,27 @@ fn unknown_atomic_aliases_preserve_markers_but_revoke_content_observations() {
     let mut failures = Vec::new();
 
     for transport in [false, true] {
-    for (observation, valid) in [("marker", true), ("word", false), ("scalar", true)] {
-        let transported = if transport {
-            "let (marker_view, word_view, scalar_view) = forward(forward((marker, word, scalar)));"
-        } else { "" };
+        for (observation, valid) in [("marker", true), ("word", false), ("scalar", true)] {
+            let transported = if transport {
+                "let (marker_view, word_view, scalar_view) = forward(forward((marker, word, scalar)));"
+            } else {
+                ""
+            };
 
-        let marker_argument = if transport { "marker_view" } else { "marker" };
-        let observation_argument = if transport { format!("{observation}_view") } else { observation.to_owned() };
+            let marker_argument = if transport {
+                "marker_view"
+            } else {
+                "marker"
+            };
 
-        let source = format!(
-            r#"
+            let observation_argument = if transport {
+                format!("{observation}_view")
+            } else {
+                observation.to_owned()
+            };
+
+            let source = format!(
+                r#"
             trusted module app;
 
             using core.atomic;
@@ -163,21 +157,21 @@ fn unknown_atomic_aliases_preserve_markers_but_revoke_content_observations() {
                 observe_{observation}({observation_argument});
             }}
         "#
-        );
-
-        let application = production_sync_compilation(&source);
-
-        let checked = crate::test_support::source_function_lowering(&application, "production_probe");
-
-        if checked.diagnostics().has_errors() == valid {
-            failures.push(format!("{observation}, transport={transport}: {:?}", checked.diagnostics()));
-        } else if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                checked.diagnostics(),
-                DiagnosticKind::CheckingTrustedObligationNotProven,
             );
+
+            let application = production_sync_compilation(&source);
+
+            let checked = crate::test_support::source_function_lowering(&application, "production_probe");
+
+            if checked.diagnostics().has_errors() == valid {
+                failures.push(format!("{observation}, transport={transport}: {:?}", checked.diagnostics()));
+            } else if !valid {
+                bray_testing::assert_goal_state_diagnostic_kind(
+                    checked.diagnostics(),
+                    DiagnosticKind::CheckingTrustedObligationNotProven,
+                );
+            }
         }
-    }
     }
 
     assert!(failures.is_empty(), "{}", failures.join("\n"));
@@ -230,11 +224,7 @@ fn production_raw_synchronization_pointer_does_not_grant_safe_atomic_access() {
         let diagnostics = checked
             .diagnostics()
             .iter()
-            .filter(|diagnostic| {
-                diagnostic
-                    .primary_span()
-                    .is_some_and(|span| span.source_id() == source_id)
-            })
+            .filter(|diagnostic| diagnostic.primary_span().is_some_and(|span| span.source_id() == source_id))
             .collect::<Vec<_>>();
 
         assert!(

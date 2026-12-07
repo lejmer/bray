@@ -5,16 +5,14 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use bray_package_interface::{
-    InterfaceHeader, InterfaceInspectionRecord, InterfaceInspectionSection,
-    InterfaceLanguageRevision, InterfaceLimit, InterfaceSectionIndexEntry, InterfaceSectionTag,
-    InterfaceValidationError, InterfaceValidationLimits, InterfaceValidationPolicy,
-    PackageInterfaceInspection, ValidatedPackageInterface,
+    InterfaceHeader, InterfaceInspectionRecord, InterfaceInspectionSection, InterfaceLanguageRevision, InterfaceLimit,
+    InterfaceSectionIndexEntry, InterfaceSectionTag, InterfaceValidationError, InterfaceValidationLimits,
+    InterfaceValidationPolicy, PackageInterfaceInspection, ValidatedPackageInterface,
 };
 use serde::Serialize;
 
 const LANGUAGE_REVISION: InterfaceLanguageRevision = InterfaceLanguageRevision::new(0);
-const USAGE: &str =
-    "usage: cargo xtask package-interface <inspect <path> [--section <name>]... | validate <path>>";
+const USAGE: &str = "usage: cargo xtask package-interface <inspect <path> [--section <name>]... | validate <path>>";
 
 pub(crate) fn run(arguments: impl Iterator<Item = String>) -> ExitCode {
     match execute(arguments) {
@@ -66,15 +64,10 @@ fn validate_command(mut arguments: impl Iterator<Item = String>) -> Result<Strin
 }
 
 fn required_path(arguments: &mut impl Iterator<Item = String>) -> Result<PathBuf, CommandError> {
-    arguments
-        .next()
-        .map(PathBuf::from)
-        .ok_or(CommandError::Usage)
+    arguments.next().map(PathBuf::from).ok_or(CommandError::Usage)
 }
 
-fn parse_sections(
-    mut arguments: impl Iterator<Item = String>,
-) -> Result<Vec<InterfaceSectionTag>, CommandError> {
+fn parse_sections(mut arguments: impl Iterator<Item = String>) -> Result<Vec<InterfaceSectionTag>, CommandError> {
     let mut sections = Vec::new();
 
     while let Some(argument) = arguments.next() {
@@ -84,8 +77,7 @@ fn parse_sections(
 
         let name = arguments.next().ok_or(CommandError::MissingSection)?;
 
-        let section =
-            InterfaceSectionTag::from_name(&name).ok_or(CommandError::UnknownSection(name))?;
+        let section = InterfaceSectionTag::from_name(&name).ok_or(CommandError::UnknownSection(name))?;
 
         sections.push(section);
     }
@@ -104,16 +96,10 @@ fn load_interface(path: &Path) -> Result<ValidatedPackageInterface, CommandError
     ValidatedPackageInterface::try_new(bytes, policy).map_err(CommandError::Validation)
 }
 
-fn read_interface_bytes(
-    path: &Path,
-    limits: InterfaceValidationLimits,
-) -> Result<Vec<u8>, CommandError> {
+fn read_interface_bytes(path: &Path, limits: InterfaceValidationLimits) -> Result<Vec<u8>, CommandError> {
     let file = File::open(path).map_err(|error| CommandError::read(path, error))?;
 
-    let reported_length = file
-        .metadata()
-        .map_err(|error| CommandError::read(path, error))?
-        .len();
+    let reported_length = file.metadata().map_err(|error| CommandError::read(path, error))?.len();
 
     read_bounded_interface(path, file, reported_length, limits)
 }
@@ -174,11 +160,7 @@ impl InspectionOutput {
                 .copied()
                 .map(SectionIndexOutput::new)
                 .collect(),
-            sections: inspection
-                .sections()
-                .iter()
-                .map(SectionOutput::new)
-                .collect(),
+            sections: inspection.sections().iter().map(SectionOutput::new).collect(),
         }
     }
 }
@@ -254,12 +236,7 @@ impl SectionOutput {
         Self {
             section: section.section().as_str(),
             record_count: section.record_count(),
-            records: section
-                .records()
-                .iter()
-                .copied()
-                .map(RecordOutput::new)
-                .collect(),
+            records: section.records().iter().copied().map(RecordOutput::new).collect(),
         }
     }
 }
@@ -302,10 +279,7 @@ impl From<InterfaceValidationError> for CommandError {
 
 impl CommandError {
     fn read(path: &Path, error: std::io::Error) -> Self {
-        Self::Read {
-            path: path.to_path_buf(),
-            error,
-        }
+        Self::Read { path: path.to_path_buf(), error }
     }
 }
 
@@ -317,32 +291,20 @@ impl fmt::Display for CommandError {
                 write!(formatter, "unexpected package-interface command: {action}")
             }
             Self::UnexpectedArgument(argument) => {
-                write!(
-                    formatter,
-                    "unexpected package-interface argument: {argument}"
-                )
+                write!(formatter, "unexpected package-interface argument: {argument}")
             }
-            Self::MissingSection => {
-                formatter.write_str("--section requires a package-interface section name")
-            }
+            Self::MissingSection => formatter.write_str("--section requires a package-interface section name"),
             Self::UnknownSection(section) => {
                 write!(formatter, "unknown package-interface section: {section}")
             }
             Self::Read { path, error } => {
-                write!(
-                    formatter,
-                    "could not read package interface {}: {error}",
-                    path.display()
-                )
+                write!(formatter, "could not read package interface {}: {error}", path.display())
             }
             Self::Validation(error) => {
                 write!(formatter, "package-interface validation failed: {error:?}")
             }
             Self::Json(error) => {
-                write!(
-                    formatter,
-                    "could not render package-interface output: {error}"
-                )
+                write!(formatter, "could not render package-interface output: {error}")
             }
         }
     }
@@ -379,8 +341,8 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("inspection command must succeed: {error}"));
 
-        let output: serde_json::Value = serde_json::from_str(&output)
-            .unwrap_or_else(|error| panic!("inspection output must be JSON: {error}"));
+        let output: serde_json::Value =
+            serde_json::from_str(&output).unwrap_or_else(|error| panic!("inspection output must be JSON: {error}"));
 
         assert_eq!(output["kind"], "package_interface_inspection");
 
@@ -406,8 +368,8 @@ mod tests {
         let output = execute(["validate".to_owned(), path.display().to_string()].into_iter())
             .unwrap_or_else(|error| panic!("validation command must succeed: {error}"));
 
-        let output: serde_json::Value = serde_json::from_str(&output)
-            .unwrap_or_else(|error| panic!("validation output must be JSON: {error}"));
+        let output: serde_json::Value =
+            serde_json::from_str(&output).unwrap_or_else(|error| panic!("validation output must be JSON: {error}"));
 
         assert_eq!(output["kind"], "package_interface_validation");
         assert_eq!(output["valid"], true);
@@ -492,7 +454,6 @@ mod tests {
     }
 
     fn write_fixture(path: &Path, bytes: &[u8]) {
-        std::fs::write(path, bytes)
-            .unwrap_or_else(|error| panic!("test fixture must be writable: {error}"));
+        std::fs::write(path, bytes).unwrap_or_else(|error| panic!("test fixture must be writable: {error}"));
     }
 }

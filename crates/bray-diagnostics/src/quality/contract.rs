@@ -87,11 +87,7 @@ impl DiagnosticQualityContract {
         required_args: &'static [DiagnosticArgName],
         components: &'static [DiagnosticComponentContract],
     ) -> Self {
-        Self {
-            context,
-            required_args,
-            components,
-        }
+        Self { context, required_args, components }
     }
 
     /// Returns typed context that must appear in at least one rendered component.
@@ -112,48 +108,30 @@ impl DiagnosticQualityContract {
 
     /// Returns typed context that a required note of `kind` must render.
     pub fn note_args(self, kind: DiagnosticNoteKind) -> Option<&'static [DiagnosticArgName]> {
-        self.components
-            .iter()
-            .find_map(|component| match component {
-                DiagnosticComponentContract::Note {
-                    kind: action_kind,
-                    args,
-                } if *action_kind == kind => Some(*args),
-                _ => None,
-            })
+        self.components.iter().find_map(|component| match component {
+            DiagnosticComponentContract::Note { kind: action_kind, args } if *action_kind == kind => Some(*args),
+            _ => None,
+        })
     }
 
     /// Returns typed context that a required related location of `kind` must render.
-    pub fn related_location_args(
-        self,
-        kind: DiagnosticRelatedLocationKind,
-    ) -> Option<&'static [DiagnosticArgName]> {
-        self.components
-            .iter()
-            .find_map(|component| match component {
-                DiagnosticComponentContract::RelatedLocation {
-                    kind: action_kind,
-                    args,
-                } if *action_kind == kind => Some(*args),
-                _ => None,
-            })
+    pub fn related_location_args(self, kind: DiagnosticRelatedLocationKind) -> Option<&'static [DiagnosticArgName]> {
+        self.components.iter().find_map(|component| match component {
+            DiagnosticComponentContract::RelatedLocation { kind: action_kind, args } if *action_kind == kind => {
+                Some(*args)
+            }
+            _ => None,
+        })
     }
 
     /// Returns typed context that a required suggestion of `kind` must render.
-    pub fn suggestion_args(
-        self,
-        kind: DiagnosticSuggestionKind,
-    ) -> Option<&'static [DiagnosticArgName]> {
-        self.components
-            .iter()
-            .find_map(|component| match component {
-                DiagnosticComponentContract::Suggestion {
-                    kind: action_kind,
-                    args,
-                    ..
-                } if *action_kind == kind => Some(*args),
-                _ => None,
-            })
+    pub fn suggestion_args(self, kind: DiagnosticSuggestionKind) -> Option<&'static [DiagnosticArgName]> {
+        self.components.iter().find_map(|component| match component {
+            DiagnosticComponentContract::Suggestion { kind: action_kind, args, .. } if *action_kind == kind => {
+                Some(*args)
+            }
+            _ => None,
+        })
     }
 
     /// Returns every unmet structural requirement in one produced diagnostic.
@@ -173,10 +151,7 @@ impl DiagnosticQualityContract {
         }
 
         if has_duplicate_arg_names(diagnostic.args())
-            || diagnostic
-                .notes()
-                .iter()
-                .any(|note| has_duplicate_arg_names(note.args()))
+            || diagnostic.notes().iter().any(|note| has_duplicate_arg_names(note.args()))
             || diagnostic
                 .related_locations()
                 .iter()
@@ -209,8 +184,7 @@ impl DiagnosticQualityContract {
 
         if diagnostic.primary_span().is_some()
             && !diagnostic.labels().iter().any(|label| {
-                label.style() == DiagnosticLabelStyle::Primary
-                    && Some(label.span()) == diagnostic.primary_span()
+                label.style() == DiagnosticLabelStyle::Primary && Some(label.span()) == diagnostic.primary_span()
             })
         {
             issues.push(DiagnosticQualityIssue::MissingPrimaryLabel);
@@ -228,11 +202,9 @@ impl DiagnosticQualityContract {
 }
 
 fn has_duplicate_arg_names(args: &[DiagnosticArg]) -> bool {
-    args.iter().enumerate().any(|(index, arg)| {
-        args[index + 1..]
-            .iter()
-            .any(|other| other.name() == arg.name())
-    })
+    args.iter()
+        .enumerate()
+        .any(|(index, arg)| args[index + 1..].iter().any(|other| other.name() == arg.name()))
 }
 
 fn has_duplicates<T: Eq>(values: &[T]) -> bool {
@@ -249,10 +221,7 @@ fn validate_component(
 ) {
     match component {
         DiagnosticComponentContract::PrimaryMessage { args } => {
-            if !args
-                .iter()
-                .all(|name| diagnostic.args().iter().any(|arg| arg.name() == *name))
-            {
+            if !args.iter().all(|name| diagnostic.args().iter().any(|arg| arg.name() == *name)) {
                 issues.push(DiagnosticQualityIssue::MissingTypedContext);
             }
         }
@@ -261,60 +230,38 @@ fn validate_component(
 
             if note.is_none() {
                 issues.push(DiagnosticQualityIssue::MissingComponent);
-            } else if note.is_some_and(|note| {
-                !args
-                    .iter()
-                    .all(|name| note.args().iter().any(|arg| arg.name() == *name))
-            }) {
+            } else if note
+                .is_some_and(|note| !args.iter().all(|name| note.args().iter().any(|arg| arg.name() == *name)))
+            {
                 issues.push(DiagnosticQualityIssue::MissingTypedContext);
             }
         }
         DiagnosticComponentContract::RelatedLocation { kind, args } => {
-            let related = diagnostic
-                .related_locations()
-                .iter()
-                .find(|location| location.kind() == kind);
+            let related = diagnostic.related_locations().iter().find(|location| location.kind() == kind);
 
             if related.is_none() {
                 issues.push(DiagnosticQualityIssue::MissingComponent);
-            } else if related
-                .is_some_and(|location| diagnostic.primary_span() == Some(location.span()))
-            {
+            } else if related.is_some_and(|location| diagnostic.primary_span() == Some(location.span())) {
                 issues.push(DiagnosticQualityIssue::InvalidRelatedLocation);
-            } else if related.is_some_and(|location| {
-                !args
-                    .iter()
-                    .all(|name| location.args().iter().any(|arg| arg.name() == *name))
-            }) {
+            } else if related
+                .is_some_and(|location| !args.iter().all(|name| location.args().iter().any(|arg| arg.name() == *name)))
+            {
                 issues.push(DiagnosticQualityIssue::MissingTypedContext);
             }
         }
-        DiagnosticComponentContract::Suggestion {
-            kind,
-            applicability,
-            args,
-        } => {
-            let suggestion = diagnostic
-                .suggestions()
-                .iter()
-                .find(|suggestion| suggestion.kind() == kind);
+        DiagnosticComponentContract::Suggestion { kind, applicability, args } => {
+            let suggestion = diagnostic.suggestions().iter().find(|suggestion| suggestion.kind() == kind);
 
             if suggestion.is_none() {
                 issues.push(DiagnosticQualityIssue::MissingComponent);
             } else if suggestion.is_some_and(|suggestion| {
                 suggestion.applicability() != applicability
                     || match applicability {
-                        crate::DiagnosticSuggestionApplicability::Manual => {
-                            !suggestion.edits().is_empty()
-                        }
+                        crate::DiagnosticSuggestionApplicability::Manual => !suggestion.edits().is_empty(),
                         crate::DiagnosticSuggestionApplicability::MachineApplicable
-                        | crate::DiagnosticSuggestionApplicability::MaybeApplicable => {
-                            suggestion.edits().is_empty()
-                        }
+                        | crate::DiagnosticSuggestionApplicability::MaybeApplicable => suggestion.edits().is_empty(),
                     }
-                    || !args
-                        .iter()
-                        .all(|name| suggestion.args().iter().any(|arg| arg.name() == *name))
+                    || !args.iter().all(|name| suggestion.args().iter().any(|arg| arg.name() == *name))
             }) {
                 issues.push(DiagnosticQualityIssue::MissingTypedContext);
             }

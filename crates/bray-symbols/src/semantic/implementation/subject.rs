@@ -46,10 +46,7 @@ pub struct ImplementationCoherenceKey {
 impl ImplementationCoherenceKey {
     /// Creates a coherence key from the checked implementation surface.
     pub const fn new(subject: TypeId, trait_application: Option<TraitApplicationId>) -> Self {
-        Self {
-            subject,
-            trait_application,
-        }
+        Self { subject, trait_application }
     }
 
     /// Returns the exact implemented subject type.

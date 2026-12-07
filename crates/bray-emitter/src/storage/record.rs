@@ -116,9 +116,7 @@ impl StorageContext {
         Self {
             target: Some(plan.request().target().as_str().to_owned()),
             profile: plan.request().storage_profile().map(str::to_owned),
-            toolchain: plan
-                .backend()
-                .map(|backend| backend.toolchain_revision().to_owned()),
+            toolchain: plan.backend().map(|backend| backend.toolchain_revision().to_owned()),
         }
     }
 }

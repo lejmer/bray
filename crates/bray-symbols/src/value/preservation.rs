@@ -26,7 +26,13 @@ impl<I: SemanticIds> SemanticValue<I> for SemanticPreservation<I> {
     fn visit<V: SemanticVisitor<I> + ?Sized>(&self, visitor: &mut V) -> Result<(), V::Error> {
         self.preserved.visit(visitor)?;
 
-        visitor.set(&self.children.iter().map(|(projection, child)| (projection.clone(), child.clone())).collect::<Vec<_>>())
+        visitor.set(
+            &self
+                .children
+                .iter()
+                .map(|(projection, child)| (projection.clone(), child.clone()))
+                .collect::<Vec<_>>(),
+        )
     }
 
     /// Accepts only the canonical form: ordered selectors and no child equal to its default.
@@ -35,13 +41,18 @@ impl<I: SemanticIds> SemanticValue<I> for SemanticPreservation<I> {
         let children = decoder.sequence(|decoder| decoder.value::<(crate::ConstantProjectionKind<I>, Self)>())?;
 
         let canonical = children.windows(2).all(|pair| pair[0].0 < pair[1].0)
-            && children.iter().all(|(_, child)| child.preserved != preserved || !child.children.is_empty());
+            && children
+                .iter()
+                .all(|(_, child)| child.preserved != preserved || !child.children.is_empty());
 
         if !canonical {
             return Err(decoder.invalid());
         }
 
-        Ok(Self { preserved, children: children.into_iter().collect() })
+        Ok(Self {
+            preserved,
+            children: children.into_iter().collect(),
+        })
     }
 }
 
@@ -58,8 +69,11 @@ mod tests {
         assert_eq!(partial.projected(&1), Mask::all());
         assert_eq!(partial.projected(&0), Mask::none());
 
-        assert_eq!(partial.subtree(&[3, 0]).as_ref(), &Mask::all(),
-            "after selecting an implicit child, sibling overrides cannot reappear deeper in its subtree");
+        assert_eq!(
+            partial.subtree(&[3, 0]).as_ref(),
+            &Mask::all(),
+            "after selecting an implicit child, sibling overrides cannot reappear deeper in its subtree"
+        );
 
         assert_eq!(partial.intersection(&sparse), sparse);
         assert_eq!(partial.intersection(&Mask::none()), Mask::none());
@@ -67,7 +81,14 @@ mod tests {
 
     #[test]
     fn selector_mapping_intersects_colliding_overrides() {
-        let mask = Mask::new(true, [(0_u8, Mask::none()), (1, Mask::new(false, [(2, Mask::all())].into()))].into());
+        let mask = Mask::new(
+            true,
+            [
+                (0_u8, Mask::none()),
+                (1, Mask::new(false, [(2, Mask::all())].into())),
+            ]
+            .into(),
+        );
 
         let mapped = mask.try_map_projections(&mut |_| Ok::<_, ()>(0_u8)).unwrap();
 
@@ -110,7 +131,10 @@ impl<Projection: Clone + Ord> DependencyValuePreservation<Projection> {
 
         for projection in path {
             let Some(child) = node.children.get(projection) else {
-                return std::borrow::Cow::Owned(Self { preserved: node.preserved, children: BTreeMap::new() });
+                return std::borrow::Cow::Owned(Self {
+                    preserved: node.preserved,
+                    children: BTreeMap::new(),
+                });
             };
 
             node = child;
@@ -134,8 +158,16 @@ impl<Projection: Clone + Ord> DependencyValuePreservation<Projection> {
     /// Retains only preservation established by both transfers.
     pub fn intersection(&self, other: &Self) -> Self {
         let mut children = BTreeMap::new();
-        let left_default = Self { preserved: self.preserved, children: BTreeMap::new() };
-        let right_default = Self { preserved: other.preserved, children: BTreeMap::new() };
+
+        let left_default = Self {
+            preserved: self.preserved,
+            children: BTreeMap::new(),
+        };
+
+        let right_default = Self {
+            preserved: other.preserved,
+            children: BTreeMap::new(),
+        };
 
         for projection in self.children.keys().chain(other.children.keys()) {
             if children.contains_key(projection) {
@@ -162,7 +194,8 @@ impl<Projection: Clone + Ord> DependencyValuePreservation<Projection> {
             let projection = map(projection)?;
             let child = child.try_map_projections(map)?;
 
-            children.entry(projection)
+            children
+                .entry(projection)
                 .and_modify(|previous| *previous = previous.intersection(&child))
                 .or_insert(child);
         }

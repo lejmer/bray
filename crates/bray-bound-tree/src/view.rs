@@ -1,7 +1,7 @@
 use crate::{
-    AnyBoundNodeId, BoundBlock, BoundBlockId, BoundCallableBody, BoundCallableBodyId,
-    BoundCallableBodyKind, BoundExpression, BoundExpressionId, BoundPattern, BoundPatternId,
-    BoundTree, BoundTreeBuilder, BoundUnitId, BoundUnitKey, BoundUnitKind,
+    AnyBoundNodeId, BoundBlock, BoundBlockId, BoundCallableBody, BoundCallableBodyId, BoundCallableBodyKind,
+    BoundExpression, BoundExpressionId, BoundPattern, BoundPatternId, BoundTree, BoundTreeBuilder, BoundUnitId,
+    BoundUnitKey, BoundUnitKind,
 };
 
 /// A read-only view of available bound structure.
@@ -14,10 +14,7 @@ pub struct BoundUnitView<'unit> {
 }
 
 impl<'unit> BoundUnitView<'unit> {
-    pub(crate) const fn building(
-        builder: &'unit BoundTreeBuilder,
-        key: &'unit BoundUnitKey,
-    ) -> Self {
+    pub(crate) const fn building(builder: &'unit BoundTreeBuilder, key: &'unit BoundUnitKey) -> Self {
         Self {
             key,
             storage: BoundUnitStorageView::Building(builder),
@@ -74,18 +71,12 @@ impl<'unit> BoundUnitView<'unit> {
     ///
     /// The real literal may have a leading minus. Addition or subtraction supplies the
     /// imaginary sign. Already-typed operands remain ordinary arithmetic expressions.
-    pub fn complex_literal_components(
-        self,
-        id: BoundExpressionId,
-    ) -> Option<[BoundExpressionId; 2]> {
+    pub fn complex_literal_components(self, id: BoundExpressionId) -> Option<[BoundExpressionId; 2]> {
         let BoundExpression::Binary(binary) = self.expression(id)? else {
             return None;
         };
 
-        if !matches!(
-            binary.operator(),
-            crate::BoundOperator::Add | crate::BoundOperator::Subtract
-        ) {
+        if !matches!(binary.operator(), crate::BoundOperator::Add | crate::BoundOperator::Subtract) {
             return None;
         }
 
@@ -122,10 +113,7 @@ impl<'unit> BoundUnitView<'unit> {
     ///
     /// Call and aggregate syntax retain the access of their explicit head. Other expressions
     /// provide ordinary definition-site access and do not propagate an acknowledgement.
-    pub fn name_access(
-        self,
-        mut expression: BoundExpressionId,
-    ) -> Option<bray_symbols::NameAccess> {
+    pub fn name_access(self, mut expression: BoundExpressionId) -> Option<bray_symbols::NameAccess> {
         loop {
             match self.expression(expression)? {
                 BoundExpression::Name(name) => return Some(name.name_access()),
@@ -181,9 +169,7 @@ impl<'unit> BoundUnitView<'unit> {
     /// Returns `None` for a foreign or missing node ID.
     pub fn node_is_recovered(self, id: AnyBoundNodeId) -> Option<bool> {
         match id {
-            AnyBoundNodeId::Expression(id) => {
-                self.expression(id).map(BoundExpression::is_recovered)
-            }
+            AnyBoundNodeId::Expression(id) => self.expression(id).map(BoundExpression::is_recovered),
             AnyBoundNodeId::Pattern(id) => self.pattern(id).map(BoundPattern::is_recovered),
             AnyBoundNodeId::Block(id) => self.block(id).map(BoundBlock::is_recovered),
             AnyBoundNodeId::CallableBody(id) => self
@@ -242,10 +228,7 @@ mod tests {
 
         assert!(view.expression(expression).is_some());
 
-        assert!(
-            view.node_is_recovered(expression.into())
-                .is_some_and(|value| value)
-        );
+        assert!(view.node_is_recovered(expression.into()).is_some_and(|value| value));
     }
 
     #[test]
@@ -266,9 +249,7 @@ mod tests {
 
         let module = SymbolKey::module(SymbolRootKey::Package(package), path);
 
-        let Some(owner) =
-            SymbolKey::source_declaration(module, SymbolKind::Function, DeclarationId::new(0))
-        else {
+        let Some(owner) = SymbolKey::source_declaration(module, SymbolKind::Function, DeclarationId::new(0)) else {
             panic!("functions can own source declarations");
         };
 

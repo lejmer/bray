@@ -87,14 +87,15 @@ fn native_thread_owners_retain_borrowed_state_until_joined() {
         ("joined", None),
         ("caller", None),
         ("conflict", Some((DiagnosticKind::CheckingConflictingBorrow, "value = 2"))),
-        ("escape", Some((DiagnosticKind::CheckingEscapingStorageDependency, "return thread"))),
+        (
+            "escape",
+            Some((DiagnosticKind::CheckingEscapingStorageDependency, "return thread")),
+        ),
     ] {
         let key = source_function_body_key(&application, name);
         let source_id = key.source().syntax().source_id();
 
-        let checked = application
-            .lowered_unit(key)
-            .expect("fixture callable must lower successfully");
+        let checked = application.lowered_unit(key).expect("fixture callable must lower successfully");
 
         let Some((kind, site)) = expected else {
             assert!(!checked.diagnostics().has_errors(), "{name}: {:?}", checked.diagnostics());

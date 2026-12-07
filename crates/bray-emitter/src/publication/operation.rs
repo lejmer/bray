@@ -5,7 +5,5 @@ mod publication;
 #[cfg(test)]
 mod tests;
 
-pub(super) use failure::{
-    ArtifactPublicationFailure, artifact_failure, content_failure, planned_error,
-};
+pub(super) use failure::{ArtifactPublicationFailure, artifact_failure, content_failure, planned_error};
 pub(super) use preparation::{PreparedArtifact, copy_content};

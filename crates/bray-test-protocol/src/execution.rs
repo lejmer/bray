@@ -4,8 +4,8 @@ use std::time::Duration;
 use bray_base::shared_str;
 
 use crate::{
-    AssertionFailure, CapturedStream, ExplicitTestFailure, TestCapturePolicy, TestCatalogDigest,
-    TestIdentity, TestSourceAnchor,
+    AssertionFailure, CapturedStream, ExplicitTestFailure, TestCapturePolicy, TestCatalogDigest, TestIdentity,
+    TestSourceAnchor,
 };
 
 /// Unique identity of one admitted native host command.
@@ -149,16 +149,8 @@ pub struct TestPanicReport {
 
 impl TestPanicReport {
     /// Creates a panic report without rendering user-facing prose.
-    pub fn new(
-        cause: TestPanicCause,
-        source: Option<TestSourceAnchor>,
-        message: impl Into<Arc<str>>,
-    ) -> Self {
-        Self {
-            cause,
-            source,
-            message: shared_str(message),
-        }
+    pub fn new(cause: TestPanicCause, source: Option<TestSourceAnchor>, message: impl Into<Arc<str>>) -> Self {
+        Self { cause, source, message: shared_str(message) }
     }
 
     /// Returns the stable panic category.
@@ -214,14 +206,8 @@ pub enum TestInfrastructureFailureKind {
 
 /// Native termination observed after a test host stopped.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-#[cfg_attr(
-    feature = "serialization",
-    derive(serde::Serialize, serde::Deserialize)
-)]
-#[cfg_attr(
-    feature = "serialization",
-    serde(tag = "kind", rename_all = "snake_case")
-)]
+#[cfg_attr(feature = "serialization", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serialization", serde(tag = "kind", rename_all = "snake_case"))]
 pub enum TestHostTermination {
     /// The host returned a native exit code.
     ExitCode {
@@ -246,19 +232,12 @@ pub struct TestInfrastructureFailure {
 impl TestInfrastructureFailure {
     /// Creates an infrastructure failure with an optional domain-specific code.
     pub const fn new(kind: TestInfrastructureFailureKind, detail_code: Option<u64>) -> Self {
-        Self {
-            kind,
-            detail_code,
-            host_termination: None,
-        }
+        Self { kind, detail_code, host_termination: None }
     }
 
     /// Retains native termination alongside the failure that prevented a host result.
     pub const fn with_host_termination(self, termination: TestHostTermination) -> Self {
-        Self {
-            host_termination: Some(termination),
-            ..self
-        }
+        Self { host_termination: Some(termination), ..self }
     }
 
     /// Returns the native termination when the runner observed a stopped host.
@@ -444,28 +423,15 @@ impl TestHostResult {
 
     /// Attaches the runner-owned stable identity.
     pub fn into_invocation_result(self, identity: TestIdentity) -> TestInvocationResult {
-        TestInvocationResult::after_cleanup(
-            identity,
-            self.outcome,
-            self.standard_output,
-            self.standard_error,
-        )
-        .with_suppressed(self.suppressed)
+        TestInvocationResult::after_cleanup(identity, self.outcome, self.standard_output, self.standard_error)
+            .with_suppressed(self.suppressed)
     }
 }
 
 impl TestInvocationPlan {
     /// Creates one invocation plan after selection and admission policy are known.
-    pub const fn new(
-        identity: TestIdentity,
-        timeout: TestTimeoutPolicy,
-        capture: TestCapturePolicy,
-    ) -> Self {
-        Self {
-            identity,
-            timeout,
-            capture,
-        }
+    pub const fn new(identity: TestIdentity, timeout: TestTimeoutPolicy, capture: TestCapturePolicy) -> Self {
+        Self { identity, timeout, capture }
     }
 
     /// Returns the selected test identity.
@@ -568,8 +534,8 @@ mod tests {
 
     #[test]
     fn invocation_plans_retain_typed_timeout_and_capture_policy() {
-        let module = ModulePathKey::try_new(["example", "tests"])
-            .unwrap_or_else(|| panic!("test module path must be valid"));
+        let module =
+            ModulePathKey::try_new(["example", "tests"]).unwrap_or_else(|| panic!("test module path must be valid"));
 
         let name = SymbolName::try_new("runs").unwrap_or_else(|| panic!("test name must be valid"));
 
@@ -585,9 +551,6 @@ mod tests {
         assert_eq!(plan.identity(), &identity);
         assert_eq!(plan.timeout(), TestTimeoutPolicy::Limit(timeout));
 
-        assert_eq!(
-            plan.capture(),
-            TestCapturePolicy::Captured(TestCaptureLimits::new(4096, 6144))
-        );
+        assert_eq!(plan.capture(), TestCapturePolicy::Captured(TestCaptureLimits::new(4096, 6144)));
     }
 }

@@ -16,7 +16,9 @@ pub(super) struct SeparatedListSpec<'kinds> {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum SeparatedListPosition {
-    Item { allow_end: bool },
+    Item {
+        allow_end: bool,
+    },
     Separator,
 }
 
@@ -46,17 +48,11 @@ impl Parser {
     }
 
     #[cfg(test)]
-    pub(super) fn parse_identifier_list(
-        &mut self,
-        terminators: &[SyntaxKind],
-    ) -> IdentifierListSyntax {
+    pub(super) fn parse_identifier_list(&mut self, terminators: &[SyntaxKind]) -> IdentifierListSyntax {
         let start = self.peek().full_range().start();
 
-        let recovery_kinds = separated_list_recovery_kinds(
-            &[SyntaxKind::IdentifierToken],
-            SyntaxKind::CommaToken,
-            terminators,
-        );
+        let recovery_kinds =
+            separated_list_recovery_kinds(&[SyntaxKind::IdentifierToken], SyntaxKind::CommaToken, terminators);
 
         let spec = SeparatedListSpec {
             separator_kind: SyntaxKind::CommaToken,
@@ -87,12 +83,7 @@ impl Parser {
         spec: SeparatedListSpec<'_>,
         mut parse_item: impl FnMut(&mut Parser) -> Item,
     ) {
-        self.parse_separated_list_until(
-            builder,
-            spec,
-            |parser| parser.at_list_end(spec.terminators),
-            &mut parse_item,
-        );
+        self.parse_separated_list_until(builder, spec, |parser| parser.at_list_end(spec.terminators), &mut parse_item);
     }
 
     pub(super) fn parse_separated_list_until<Item>(
@@ -119,12 +110,7 @@ impl Parser {
 
             match position {
                 SeparatedListPosition::Item { .. } => {
-                    self.parse_separated_list_item_until(
-                        builder,
-                        spec,
-                        &mut at_end,
-                        &mut parse_item,
-                    );
+                    self.parse_separated_list_item_until(builder, spec, &mut at_end, &mut parse_item);
 
                     position = SeparatedListPosition::Separator;
                 }
@@ -132,9 +118,7 @@ impl Parser {
                     if let Some(separator) = self.consume_if(spec.separator_kind) {
                         builder.push_separator(separator);
 
-                        position = SeparatedListPosition::Item {
-                            allow_end: spec.allow_trailing_separator,
-                        };
+                        position = SeparatedListPosition::Item { allow_end: spec.allow_trailing_separator };
 
                         continue;
                     }
@@ -162,9 +146,7 @@ impl Parser {
             return;
         }
 
-        if self.recover_until(builder, spec.recovery_kinds)
-            || self.at_list_boundary_until(spec, at_end)
-        {
+        if self.recover_until(builder, spec.recovery_kinds) || self.at_list_boundary_until(spec, at_end) {
             return;
         }
 
@@ -248,10 +230,7 @@ mod tests {
         assert_eq!(separator.kind(), SyntaxKind::CommaToken);
         assert!(separator.is_missing());
 
-        assert_eq!(
-            diagnostic_kinds(&diagnostics),
-            [DiagnosticKind::SyntaxExpectedToken]
-        );
+        assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::SyntaxExpectedToken]);
     }
 
     #[test]

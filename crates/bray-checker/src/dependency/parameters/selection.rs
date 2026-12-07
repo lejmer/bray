@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use bray_symbols::{
-    CallableDefinitionId, CallableInstanceData, DependencyContractTemplateData,
-    DependencyRequirement, SemanticValueStore, SemanticValueStoreError,
+    CallableDefinitionId, CallableInstanceData, DependencyContractTemplateData, DependencyRequirement,
+    SemanticValueStore, SemanticValueStoreError,
 };
 
 use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitView};
@@ -30,9 +30,7 @@ impl SelectionParameters {
             selected,
             self.relevant.get(&(selected.definition(), output)),
         )
-        .unwrap_or_else(|error| {
-            panic!("key must satisfy its checked construction contract: {error:?}")
-        }))
+        .unwrap_or_else(|error| panic!("key must satisfy its checked construction contract: {error:?}")))
     }
 
     fn discover<C: CheckerRequestContext + ?Sized>(
@@ -56,8 +54,7 @@ impl SelectionParameters {
                 return Err(CheckerQueryError::Cancelled);
             }
 
-            let template =
-                request.callable_result_dependencies(callable.definition().callable_symbol())?;
+            let template = request.callable_result_dependencies(callable.definition().callable_symbol())?;
 
             let template = values.dependency_contract_template_data(template);
 
@@ -69,14 +66,7 @@ impl SelectionParameters {
             let local = values
                 .intern_dependency_contract_template(DependencyContractTemplateData::new(local)).unwrap_or_else(|error| panic!("The canonical semantic value store rejected a construction or lookup operation. in discover: {error:?}"));
 
-            nodes.insert(
-                (callable.definition(), output),
-                ParameterNode {
-                    callable,
-                    local,
-                    edges,
-                },
-            );
+            nodes.insert((callable.definition(), output), ParameterNode { callable, local, edges });
         }
 
         solve_parameters(request, &nodes, &mut self.relevant, None)
@@ -87,10 +77,7 @@ fn selection_requirements(
     values: &SemanticValueStore,
     requirements: &[DependencyRequirement],
     pending: &mut Vec<(CallableInstanceData, bray_symbols::DependencyCallOutput)>,
-    edges: &mut Vec<(
-        CallableInstanceData,
-        (CallableDefinitionId, bray_symbols::DependencyCallOutput),
-    )>,
+    edges: &mut Vec<(CallableInstanceData, (CallableDefinitionId, bray_symbols::DependencyCallOutput))>,
 ) -> Result<Vec<DependencyRequirement>, SemanticValueStoreError> {
     super::super::equations::map_requirements(requirements, 0, &mut |item, _| {
         if let DependencyRequirement::CleanupDependencies { requirements, .. } = item {
@@ -99,25 +86,20 @@ fn selection_requirements(
         }
 
         let (callable, requirement, inputs, output) = match item {
-            DependencyRequirement::ResultCall {
-                output,
-                callable,
-                requirement,
-                inputs,
-            } => (*callable, requirement, inputs, output),
+            DependencyRequirement::ResultCall { output, callable, requirement, inputs } => {
+                (*callable, requirement, inputs, output)
+            }
             _ => return None,
         };
 
         Some((|| {
             let callable = values.callable_instance_data(callable);
 
-            let inputs =
-                super::super::equations::map_input_requirements(inputs, &mut |requirements| {
-                    selection_requirements(values, requirements, pending, edges)
-                })?;
+            let inputs = super::super::equations::map_input_requirements(inputs, &mut |requirements| {
+                selection_requirements(values, requirements, pending, edges)
+            })?;
 
-            let empty =
-                values.intern_callable_instance(retain_parameters(values, *callable, None)?)?;
+            let empty = values.intern_callable_instance(retain_parameters(values, *callable, None)?)?;
 
             // Member arguments do not select the implementation. Its result is inspected separately.
             if requirement.is_none() {

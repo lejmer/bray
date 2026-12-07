@@ -25,10 +25,7 @@ where
         panic!("test function must contain a body");
     };
 
-    (
-        binder_for_first_function(binding_context, &function),
-        body.block_expression(),
-    )
+    (binder_for_first_function(binding_context, &function), body.block_expression())
 }
 
 pub(crate) fn binder_for_first_function<'binding_context, C>(
@@ -47,10 +44,7 @@ where
         panic!("test graph must contain a source function");
     };
 
-    let source = BoundSourceAnchor::new(
-        SyntaxAnchor::from_node(function),
-        function.source().version(),
-    );
+    let source = BoundSourceAnchor::new(SyntaxAnchor::from_node(function), function.source().version());
 
     let key = match BoundUnitKey::callable_body(symbol.key().clone(), source) {
         Some(key) => key,
@@ -70,10 +64,7 @@ where
     Binder::new(binding_context, unit)
 }
 
-pub(crate) fn internal_path_context<C>(
-    binding_context: &C,
-    scope: bray_symbols::LocalScopeId,
-) -> PathBindingContext
+pub(crate) fn internal_path_context<C>(binding_context: &C, scope: bray_symbols::LocalScopeId) -> PathBindingContext
 where
     C: BindingQueryContext + ?Sized,
 {

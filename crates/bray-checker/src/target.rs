@@ -4,15 +4,11 @@ use std::sync::Arc;
 use bray_bound_tree::BoundSourceAnchor;
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticAlignmentKind, DiagnosticArg, DiagnosticBag, 
-    DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticTargetRepresentation, SeverityKind,
+    Diagnostic, DiagnosticAlignmentKind, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel,
+    DiagnosticLabelKind, DiagnosticTargetRepresentation, SeverityKind,
 };
 use bray_symbols::CallableAbi;
-use bray_target::{
-    TargetForeignAbiContract, TargetLayoutContract, TargetProfile, TargetScalarKind,
-    TargetValueLayout,
-};
+use bray_target::{TargetForeignAbiContract, TargetLayoutContract, TargetProfile, TargetScalarKind, TargetValueLayout};
 
 use crate::{CheckerOutcome, CheckerSource};
 
@@ -55,10 +51,7 @@ pub struct TargetAggregateAbi {
 impl TargetAggregateAbi {
     /// Creates an aggregate ABI requirement.
     pub const fn new(contract: TargetLayoutContract, alignment: NonZeroU64) -> Self {
-        Self {
-            contract,
-            alignment,
-        }
+        Self { contract, alignment }
     }
 
     /// Returns the source layout contract exposed at the boundary.
@@ -195,10 +188,7 @@ pub struct TargetValidityRequest {
 impl TargetValidityRequest {
     /// Creates a target-validity request for one selected semantic requirement.
     pub const fn new(source: BoundSourceAnchor, requirement: TargetValidityRequirement) -> Self {
-        Self {
-            source,
-            requirement,
-        }
+        Self { source, requirement }
     }
 
     /// Returns the source construct that introduced the requirement.
@@ -221,10 +211,7 @@ pub enum TargetValidity {
     Invalid,
 }
 
-pub(crate) fn check_target_validity<C>(
-    context: &C,
-    request: &TargetValidityRequest,
-) -> CheckerOutcome<TargetValidity>
+pub(crate) fn check_target_validity<C>(context: &C, request: &TargetValidityRequest) -> CheckerOutcome<TargetValidity>
 where
     C: TargetValidityContext + ?Sized,
 {
@@ -244,11 +231,7 @@ where
 
     let source = context.source(request.source());
 
-    let diagnostic = violation.diagnostic(
-        DiagnosticId::new(0),
-        context.selected_target().identity(),
-        source.span(),
-    );
+    let diagnostic = violation.diagnostic(DiagnosticId::new(0), context.selected_target().identity(), source.span());
 
     CheckerOutcome::complete(TargetValidity::Invalid, DiagnosticBag::single(diagnostic))
 }
@@ -258,33 +241,22 @@ fn requirement_is_unconditional(requirement: &TargetValidityRequirement) -> bool
         TargetValidityRequirement::Representation(role) => scalar_kind(*role).is_none_or(|kind| {
             !matches!(
                 kind,
-                TargetScalarKind::R16
-                    | TargetScalarKind::R128
-                    | TargetScalarKind::C32
-                    | TargetScalarKind::C256
+                TargetScalarKind::R16 | TargetScalarKind::R128 | TargetScalarKind::C32 | TargetScalarKind::C256
             )
         }),
-        TargetValidityRequirement::CallableAbi(requirement) => {
-            requirement.abi() == CallableAbi::Bray
-        }
+        TargetValidityRequirement::CallableAbi(requirement) => requirement.abi() == CallableAbi::Bray,
         TargetValidityRequirement::Layout(_) => false,
     }
 }
 
-fn requirement_violation(
-    target: &TargetProfile,
-    requirement: &TargetValidityRequirement,
-) -> Option<TargetViolation> {
+fn requirement_violation(target: &TargetProfile, requirement: &TargetValidityRequirement) -> Option<TargetViolation> {
     match requirement {
         TargetValidityRequirement::Representation(role) => {
             let scalar = scalar_kind(*role)?;
 
-            (!target.properties().scalars().supports(scalar))
-                .then_some(TargetViolation::Representation(scalar))
+            (!target.properties().scalars().supports(scalar)).then_some(TargetViolation::Representation(scalar))
         }
-        TargetValidityRequirement::CallableAbi(requirement) => {
-            callable_abi_violation(target, requirement)
-        }
+        TargetValidityRequirement::CallableAbi(requirement) => callable_abi_violation(target, requirement),
         TargetValidityRequirement::Layout(requirement) => layout_violation(target, *requirement),
     }
 }
@@ -317,19 +289,12 @@ fn callable_abi_violation(
                 });
             }
 
-            (!abi_accepts_value(contract, requirement.abi(), value)).then_some(
-                TargetViolation::AbiRepresentation {
-                    abi: requirement.abi(),
-                    value,
-                },
-            )
+            (!abi_accepts_value(contract, requirement.abi(), value))
+                .then_some(TargetViolation::AbiRepresentation { abi: requirement.abi(), value })
         })
 }
 
-fn foreign_abi_contract(
-    target: &TargetProfile,
-    abi: CallableAbi,
-) -> Option<TargetForeignAbiContract> {
+fn foreign_abi_contract(target: &TargetProfile, abi: CallableAbi) -> Option<TargetForeignAbiContract> {
     match abi {
         CallableAbi::Bray => None,
         CallableAbi::C => target.properties().abis().c_contract(),
@@ -337,11 +302,7 @@ fn foreign_abi_contract(
     }
 }
 
-fn abi_accepts_value(
-    contract: TargetForeignAbiContract,
-    abi: CallableAbi,
-    value: TargetAbiValue,
-) -> bool {
+fn abi_accepts_value(contract: TargetForeignAbiContract, abi: CallableAbi, value: TargetAbiValue) -> bool {
     match value {
         TargetAbiValue::Unsupported => false,
         TargetAbiValue::Scalar(scalar) => contract.scalars().supports(scalar),
@@ -358,10 +319,7 @@ fn abi_accepts_value(
     }
 }
 
-fn layout_violation(
-    target: &TargetProfile,
-    requirement: TargetLayoutRequirement,
-) -> Option<TargetViolation> {
+fn layout_violation(target: &TargetProfile, requirement: TargetLayoutRequirement) -> Option<TargetViolation> {
     let alignment = requirement.layout().alignment().get();
 
     let (kind, maximum) = match requirement.usage() {
@@ -395,18 +353,11 @@ fn layout_violation(
                 });
             }
 
-            (
-                DiagnosticAlignmentKind::CallableAbi,
-                contract.max_alignment().get(),
-            )
+            (DiagnosticAlignmentKind::CallableAbi, contract.max_alignment().get())
         }
     };
 
-    (alignment > maximum).then_some(TargetViolation::Alignment {
-        kind,
-        required: alignment,
-        maximum,
-    })
+    (alignment > maximum).then_some(TargetViolation::Alignment { kind, required: alignment, maximum })
 }
 
 #[derive(Clone, Copy)]
@@ -432,41 +383,27 @@ impl TargetViolation {
         span: bray_source::SourceSpan,
     ) -> Diagnostic {
         let diagnostic = match self {
-            Self::Representation(scalar) => Diagnostic::new(
-                id,
-                DiagnosticKind::CheckingTargetRepresentationUnavailable,
-                SeverityKind::Error,
-            )
-            .with_arg(DiagnosticArg::target_representation(diagnostic_scalar(
-                scalar,
-            ))),
-            Self::CallableAbi(abi) => Diagnostic::new(
-                id,
-                DiagnosticKind::CheckingTargetCallableAbiUnavailable,
-                SeverityKind::Error,
-            )
-            .with_arg(DiagnosticArg::callable_abi(bray_symbols::diagnostic_callable_abi(abi))),
+            Self::Representation(scalar) => {
+                Diagnostic::new(id, DiagnosticKind::CheckingTargetRepresentationUnavailable, SeverityKind::Error)
+                    .with_arg(DiagnosticArg::target_representation(diagnostic_scalar(scalar)))
+            }
+            Self::CallableAbi(abi) => {
+                Diagnostic::new(id, DiagnosticKind::CheckingTargetCallableAbiUnavailable, SeverityKind::Error)
+                    .with_arg(DiagnosticArg::callable_abi(bray_symbols::diagnostic_callable_abi(abi)))
+            }
             Self::AbiRepresentation { abi, value } => Diagnostic::new(
                 id,
                 DiagnosticKind::CheckingTargetAbiRepresentationUnsupported,
                 SeverityKind::Error,
             )
             .with_arg(DiagnosticArg::callable_abi(bray_symbols::diagnostic_callable_abi(abi)))
-            .with_arg(DiagnosticArg::target_representation(diagnostic_abi_value(
-                value,
-            ))),
-            Self::Alignment {
-                kind,
-                required,
-                maximum,
-            } => Diagnostic::new(
-                id,
-                DiagnosticKind::CheckingTargetAlignmentUnsupported,
-                SeverityKind::Error,
-            )
-            .with_arg(DiagnosticArg::alignment_kind(kind))
-            .with_arg(DiagnosticArg::required_alignment(required))
-            .with_arg(DiagnosticArg::maximum_alignment(maximum)),
+            .with_arg(DiagnosticArg::target_representation(diagnostic_abi_value(value))),
+            Self::Alignment { kind, required, maximum } => {
+                Diagnostic::new(id, DiagnosticKind::CheckingTargetAlignmentUnsupported, SeverityKind::Error)
+                    .with_arg(DiagnosticArg::alignment_kind(kind))
+                    .with_arg(DiagnosticArg::required_alignment(required))
+                    .with_arg(DiagnosticArg::maximum_alignment(maximum))
+            }
         };
 
         diagnostic
@@ -520,9 +457,7 @@ fn diagnostic_abi_value(value: TargetAbiValue) -> DiagnosticTargetRepresentation
             TargetLayoutContract::Default => DiagnosticTargetRepresentation::DefaultLayoutAggregate,
             TargetLayoutContract::Stable => DiagnosticTargetRepresentation::StableLayoutAggregate,
             TargetLayoutContract::C => DiagnosticTargetRepresentation::CLayoutAggregate,
-            TargetLayoutContract::Transparent => {
-                DiagnosticTargetRepresentation::TransparentLayoutAggregate
-            }
+            TargetLayoutContract::Transparent => DiagnosticTargetRepresentation::TransparentLayoutAggregate,
         },
     }
 }
@@ -565,14 +500,13 @@ mod tests {
     use bray_diagnostics::{DiagnosticArg, DiagnosticKind, DiagnosticTargetRepresentation};
     use bray_symbols::CallableAbi;
     use bray_target::{
-        TargetAbiSupport, TargetIdentity, TargetLayoutContract, TargetProfile, TargetProperties,
-        TargetValueLayout,
+        TargetAbiSupport, TargetIdentity, TargetLayoutContract, TargetProfile, TargetProperties, TargetValueLayout,
     };
     use bray_testing::assert_goal_state_diagnostic_kind;
 
     use super::{
-        TargetAbiValue, TargetAggregateAbi, TargetCallableAbiRequirement, TargetLayoutRequirement,
-        TargetLayoutUse, TargetValidity, TargetValidityRequest, TargetValidityRequirement,
+        TargetAbiValue, TargetAggregateAbi, TargetCallableAbiRequirement, TargetLayoutRequirement, TargetLayoutUse,
+        TargetValidity, TargetValidityRequest, TargetValidityRequirement,
     };
     use crate::CheckerOutcome;
     use crate::service::{DefaultTargetValidityChecker, TargetValidityChecker};
@@ -583,10 +517,8 @@ mod tests {
         let context = TestCheckerContext::new(false);
         let requirement = TargetCallableAbiRequirement::new(CallableAbi::Bray, [], None);
 
-        let request = TargetValidityRequest::new(
-            callable_key().source(),
-            TargetValidityRequirement::CallableAbi(requirement),
-        );
+        let request =
+            TargetValidityRequest::new(callable_key().source(), TargetValidityRequirement::CallableAbi(requirement));
 
         let outcome = DefaultTargetValidityChecker.check_target_validity(&context, &request);
 
@@ -603,21 +535,15 @@ mod tests {
         let context = TestCheckerContext::new(false).with_selected_target(target_without_abis());
         let requirement = TargetCallableAbiRequirement::new(CallableAbi::C, [], None);
 
-        let request = TargetValidityRequest::new(
-            callable_key().source(),
-            TargetValidityRequirement::CallableAbi(requirement),
-        );
+        let request =
+            TargetValidityRequest::new(callable_key().source(), TargetValidityRequirement::CallableAbi(requirement));
 
-        let CheckerOutcome::Complete(result) =
-            DefaultTargetValidityChecker.check_target_validity(&context, &request)
+        let CheckerOutcome::Complete(result) = DefaultTargetValidityChecker.check_target_validity(&context, &request)
         else {
             panic!("unavailable callable ABI validity must complete");
         };
 
-        assert_goal_state_diagnostic_kind(
-            result.diagnostics(),
-            DiagnosticKind::CheckingTargetCallableAbiUnavailable,
-        );
+        assert_goal_state_diagnostic_kind(result.diagnostics(), DiagnosticKind::CheckingTargetCallableAbiUnavailable);
     }
 
     #[test]
@@ -643,10 +569,7 @@ mod tests {
 
         assert_eq!(*result.value(), TargetValidity::Invalid);
 
-        assert_eq!(
-            diagnostic.kind(),
-            DiagnosticKind::CheckingTargetRepresentationUnavailable
-        );
+        assert_eq!(diagnostic.kind(), DiagnosticKind::CheckingTargetRepresentationUnavailable);
 
         assert_eq!(
             diagnostic.args(),
@@ -674,21 +597,14 @@ mod tests {
     fn foreign_abi_checks_validate_selected_by_value_representations() {
         let context = TestCheckerContext::new(false);
 
-        let aggregate = TargetAggregateAbi::new(
-            TargetLayoutContract::Default,
-            NonZeroU64::new(8).unwrap_or(NonZeroU64::MIN),
-        );
+        let aggregate =
+            TargetAggregateAbi::new(TargetLayoutContract::Default, NonZeroU64::new(8).unwrap_or(NonZeroU64::MIN));
 
-        let requirement = TargetCallableAbiRequirement::new(
-            CallableAbi::C,
-            [TargetAbiValue::Aggregate(aggregate)],
-            None,
-        );
+        let requirement =
+            TargetCallableAbiRequirement::new(CallableAbi::C, [TargetAbiValue::Aggregate(aggregate)], None);
 
-        let request = TargetValidityRequest::new(
-            callable_key().source(),
-            TargetValidityRequirement::CallableAbi(requirement),
-        );
+        let request =
+            TargetValidityRequest::new(callable_key().source(), TargetValidityRequirement::CallableAbi(requirement));
 
         let outcome = DefaultTargetValidityChecker.check_target_validity(&context, &request);
 
@@ -717,10 +633,7 @@ mod tests {
 
         let request = TargetValidityRequest::new(
             callable_key().source(),
-            TargetValidityRequirement::Layout(TargetLayoutRequirement::new(
-                layout,
-                TargetLayoutUse::Storage,
-            )),
+            TargetValidityRequirement::Layout(TargetLayoutRequirement::new(layout, TargetLayoutUse::Storage)),
         );
 
         let outcome = DefaultTargetValidityChecker.check_target_validity(&context, &request);
@@ -736,10 +649,7 @@ mod tests {
             DiagnosticKind::CheckingTargetAlignmentUnsupported
         );
 
-        assert_goal_state_diagnostic_kind(
-            result.diagnostics(),
-            DiagnosticKind::CheckingTargetAlignmentUnsupported,
-        );
+        assert_goal_state_diagnostic_kind(result.diagnostics(), DiagnosticKind::CheckingTargetAlignmentUnsupported);
     }
 
     fn target_without_abis() -> TargetProfile {

@@ -1,5 +1,5 @@
-use bray_diagnostics::{DiagnosticKind};
-use crate::test_support::{compilation};
+use crate::test_support::compilation;
+use bray_diagnostics::DiagnosticKind;
 
 #[test]
 fn ordinary_consequences_of_mixed_guarantees_do_not_restore_revoked_authority() {
@@ -49,8 +49,9 @@ fn ordinary_consequences_of_mixed_guarantees_do_not_restore_revoked_authority() 
 
         if !valid {
             assert!(
-                diagnostics.iter().all(|diagnostic| diagnostic.kind()
-                    == DiagnosticKind::CheckingTrustedObligationNotProven),
+                diagnostics
+                    .iter()
+                    .all(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingTrustedObligationNotProven),
                 "{source}: {diagnostics:#?}"
             );
         }
@@ -126,19 +127,9 @@ fn scoped_guarantees_and_requirements_use_the_actual_capability() {
         ("async ", "async ", "async "),
     ] {
         for (enter_contract, exit_contract, body, valid) in [
-            (
-                "ensures(trusted live(&result))",
-                "",
-                "observe(&lease);",
-                true,
-            ),
+            ("ensures(trusted live(&result))", "", "observe(&lease);", true),
             ("", "", "observe(&lease);", false),
-            (
-                "ensures(trusted live(&result))",
-                "requires(trusted live(&lease))",
-                "",
-                true,
-            ),
+            ("ensures(trusted live(&result))", "requires(trusted live(&lease))", "", true),
             ("", "requires(trusted live(&lease))", "", false),
         ] {
             let compilation = compilation(&format!(
@@ -197,11 +188,7 @@ fn mixed_boolean_requirements_preserve_trusted_occurrences_and_ordinary_guards()
         ("flag || trusted live(value)", "flag", true),
         ("(trusted live(value)) || flag", "flag", true),
         ("ready(value) || trusted live(value)", "ready(value)", true),
-        (
-            "!(trusted live(value)) || ready(value)",
-            "ready(value)",
-            true,
-        ),
+        ("!(trusted live(value)) || ready(value)", "ready(value)", true),
         ("(trusted live(value)) || flag", "trusted live(value)", true),
     ] {
         let source = format!(

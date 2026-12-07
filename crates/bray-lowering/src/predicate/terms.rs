@@ -1,17 +1,15 @@
 use super::core::{PredicateLowerer, PredicateLoweringContext};
 use bray_bound_tree::{
-    CheckedTemplate, CheckedTemplateBehavior, CheckedTemplateConstantUsage,
-    CheckedTemplateExecution, CheckedTemplateInput, CheckedTemplateInputKind, CheckedTemplateKind,
-    CheckedTemplateNode, CheckedTemplateNodeId, CheckedTemplateOperation,
+    CheckedTemplate, CheckedTemplateBehavior, CheckedTemplateConstantUsage, CheckedTemplateExecution,
+    CheckedTemplateInput, CheckedTemplateInputKind, CheckedTemplateKind, CheckedTemplateNode, CheckedTemplateNodeId,
+    CheckedTemplateOperation,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    MirAggregate, MirAggregateKind, MirBlockId, MirFieldReference, MirOperand, MirOperationKind,
-    MirProjectionKind,
+    MirAggregate, MirAggregateKind, MirBlockId, MirFieldReference, MirOperand, MirOperationKind, MirProjectionKind,
 };
 use bray_symbols::{
-    ConstantProjectionKind, ConstantTermData, ConstantTermId, CurrentRunCancellation,
-    SymbolOrdinal, TypeData, TypeId,
+    ConstantProjectionKind, ConstantTermData, ConstantTermId, CurrentRunCancellation, SymbolOrdinal, TypeData, TypeId,
 };
 
 pub(super) fn condition_template<C: PredicateLoweringContext + ?Sized>(
@@ -31,8 +29,7 @@ pub(super) fn condition_template<C: PredicateLoweringContext + ?Sized>(
         inputs.iter().enumerate().map(|(ordinal, ty)| {
             CheckedTemplateInput::new(
                 CheckedTemplateInputKind::Parameter(SymbolOrdinal::new(
-                    u32::try_from(ordinal)
-                        .expect("checked callable inputs fit their ordinal table"),
+                    u32::try_from(ordinal).expect("checked callable inputs fit their ordinal table"),
                 )),
                 *ty,
             )
@@ -87,16 +84,13 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         let data = self.context.semantic_values().constant_term_data(term);
 
         match data {
-            ConstantTermData::Typed { term, ty } => {
-                self.term(block, *term, self.context.predicate_type(*ty)?)
-            }
+            ConstantTermData::Typed { term, ty } => self.term(block, *term, self.context.predicate_type(*ty)?),
             ConstantTermData::CallableArgument(ordinal) => Ok((
                 block,
-                self.inputs
-                    [usize::try_from(ordinal.raw()).expect("checked callable ordinal fits host")]
-                .as_ref()
-                .expect("runtime predicate input is a value")
-                .clone(),
+                self.inputs[usize::try_from(ordinal.raw()).expect("checked callable ordinal fits host")]
+                    .as_ref()
+                    .expect("runtime predicate input is a value")
+                    .clone(),
             )),
             ConstantTermData::Unary { operation, operand } => {
                 let (block, value) = self.term(block, *operand, ty)?;
@@ -105,11 +99,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
                 Ok((block, value))
             }
-            ConstantTermData::Binary {
-                operation,
-                left,
-                right,
-            } => {
+            ConstantTermData::Binary { operation, left, right } => {
                 let (block, left) = self.term(block, *left, ty)?;
 
                 if matches!(
@@ -117,8 +107,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
                     bray_symbols::ConstantBinaryOperation::LogicalAnd
                         | bray_symbols::ConstantBinaryOperation::LogicalOr
                 ) {
-                    let conjunction =
-                        *operation == bray_symbols::ConstantBinaryOperation::LogicalAnd;
+                    let conjunction = *operation == bray_symbols::ConstantBinaryOperation::LogicalAnd;
 
                     return self.branch_values(
                         block,
@@ -152,10 +141,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
                 Ok((block, value))
             }
-            ConstantTermData::PredicateCall {
-                predicate,
-                arguments,
-            } => {
+            ConstantTermData::PredicateCall { predicate, arguments } => {
                 let (block, values) = self.term_arguments(block, arguments, ty)?;
 
                 let call = self.context.predicate_application(*predicate, values)?;
@@ -170,10 +156,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             } => {
                 let (block, values) = self.term_arguments(block, arguments, ty)?;
 
-                let callable = self
-                    .context
-                    .semantic_values()
-                    .callable_instance_data(*callable);
+                let callable = self.context.semantic_values().callable_instance_data(*callable);
 
                 let call = self.context.predicate_instance_call(
                     *callable,
@@ -184,18 +167,15 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
                 self.call(block, call)
             }
-            ConstantTermData::RepeatedArray { .. }
-            | ConstantTermData::Tuple(_)
-            | ConstantTermData::Array(_) => self.aggregate_term(block, data, ty),
+            ConstantTermData::RepeatedArray { .. } | ConstantTermData::Tuple(_) | ConstantTermData::Array(_) => {
+                self.aggregate_term(block, data, ty)
+            }
             ConstantTermData::NullablePresent(term) => {
                 let (block, value) = self.term(block, *term, ty)?;
 
                 let value = self.value(
                     block,
-                    MirOperationKind::Aggregate(MirAggregate::new(
-                        MirAggregateKind::NullablePresent,
-                        [value],
-                    )),
+                    MirOperationKind::Aggregate(MirAggregate::new(MirAggregateKind::NullablePresent, [value])),
                     ty,
                 )?;
 
@@ -212,9 +192,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
                 block = continued;
 
                 let projection = match projection.kind() {
-                    ConstantProjectionKind::TupleElement(ordinal) => {
-                        MirProjectionKind::TupleField(ordinal.raw())
-                    }
+                    ConstantProjectionKind::TupleElement(ordinal) => MirProjectionKind::TupleField(ordinal.raw()),
                     ConstantProjectionKind::ProductField(field) => {
                         MirProjectionKind::Field(MirFieldReference::Struct(field))
                     }
@@ -229,8 +207,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
                         let (continued, index) = self.term(
                             block,
                             index,
-                            self.context
-                                .representation_type(RepresentationRole::ScalarUsize)?,
+                            self.context.representation_type(RepresentationRole::ScalarUsize)?,
                         )?;
 
                         block = continued;
@@ -245,8 +222,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
                                 let (continued, value) = self.term(
                                     block,
                                     bound,
-                                    self.context
-                                        .representation_type(RepresentationRole::ScalarUsize)?,
+                                    self.context.representation_type(RepresentationRole::ScalarUsize)?,
                                 )?;
 
                                 block = continued;
@@ -257,10 +233,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
                             });
                         }
 
-                        MirProjectionKind::Slice {
-                            start: bounds.remove(0),
-                            end: bounds.remove(0),
-                        }
+                        MirProjectionKind::Slice { start: bounds.remove(0), end: bounds.remove(0) }
                     }
                 };
 
@@ -268,29 +241,24 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
                 let data = self.context.semantic_values().type_data(place.ty());
 
                 let ty = match (&projection, data) {
-                    (MirProjectionKind::Field(field), _) => {
-                        self.context.predicate_field_type(place.ty(), *field)?
-                    }
+                    (MirProjectionKind::Field(field), _) => self.context.predicate_field_type(place.ty(), *field)?,
                     (MirProjectionKind::TupleField(ordinal), TypeData::Tuple(elements)) => {
-                        elements
-                            [usize::try_from(*ordinal).expect("checked tuple ordinal fits host")]
+                        elements[usize::try_from(*ordinal).expect("checked tuple ordinal fits host")]
                     }
                     (MirProjectionKind::NullableValue, TypeData::Nullable(element))
                     | (
                         MirProjectionKind::Index(_) | MirProjectionKind::ElementFromStart(_),
                         TypeData::Array { element, .. } | TypeData::Slice(element),
                     ) => *element,
-                    (
-                        MirProjectionKind::Slice { .. },
-                        TypeData::Array { element, .. } | TypeData::Slice(element),
-                    ) => self
-                        .context
-                        .semantic_values()
-                        .intern_type(TypeData::Slice(*element))
-                        .map_err(crate::SyntheticLoweringError::SemanticValue)?,
-                    _ => panic!(
-                        "checked symbolic projection retains a matching subject type: {projection:?}, {data:?}"
-                    ),
+                    (MirProjectionKind::Slice { .. }, TypeData::Array { element, .. } | TypeData::Slice(element)) => {
+                        self.context
+                            .semantic_values()
+                            .intern_type(TypeData::Slice(*element))
+                            .map_err(crate::SyntheticLoweringError::SemanticValue)?
+                    }
+                    _ => {
+                        panic!("checked symbolic projection retains a matching subject type: {projection:?}, {data:?}")
+                    }
                 };
 
                 Ok((block, MirOperand::Copy(place.project(projection, ty))))
@@ -298,11 +266,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             _ => {
                 let value = self.context.predicate_constant(term)?;
 
-                let ty = self
-                    .context
-                    .semantic_values()
-                    .constant_value_data(value)
-                    .ty();
+                let ty = self.context.semantic_values().constant_value_data(value).ty();
 
                 Ok((block, MirOperand::Constant { value, ty }))
             }
@@ -331,7 +295,9 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
                 let kind = if matches!(data, ConstantTermData::Tuple(_)) {
                     MirAggregateKind::Tuple
-                } else { MirAggregateKind::Array };
+                } else {
+                    MirAggregateKind::Array
+                };
 
                 (block, kind, values)
             }
@@ -342,5 +308,4 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
         Ok((block, value))
     }
-
 }

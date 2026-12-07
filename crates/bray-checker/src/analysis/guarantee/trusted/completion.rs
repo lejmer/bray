@@ -27,9 +27,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             return;
         }
 
-        let root = place
-            .value_in(&state.current)
-            .unwrap_or_else(ExecutionCondition::unknown);
+        let root = place.value_in(&state.current).unwrap_or_else(ExecutionCondition::unknown);
 
         let receiver = ValueName::from(lifecycle.receiver);
         let arguments = BTreeMap::from([(receiver.clone(), root.clone())]);
@@ -40,10 +38,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     state,
                     [
                         (place.clone(), receiver.clone()),
-                        (
-                            place.clone(),
-                            ValueName::argument(bray_symbols::SymbolOrdinal::new(0)),
-                        ),
+                        (place.clone(), ValueName::argument(bray_symbols::SymbolOrdinal::new(0))),
                     ],
                     completion.references(),
                     contract.witness_subjects.iter().map(|(_, subject)| subject),
@@ -53,29 +48,22 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         let bind = |condition: &ExecutionCondition| {
             condition.substitute(
-                &|input| {
-                    input
-                        .value_in(&arguments)
-                        .unwrap_or_else(ExecutionCondition::unknown)
-                },
+                &|input| input.value_in(&arguments).unwrap_or_else(ExecutionCondition::unknown),
                 &ExecutionCondition::unknown(),
             )
         };
 
-        let instantiate = |condition: &ExecutionCondition| {
-            bind(condition).pointer_observations(&self.pointer_predicates)
-        };
+        let instantiate =
+            |condition: &ExecutionCondition| bind(condition).pointer_observations(&self.pointer_predicates);
 
-        let context = if crate::representation::borrow_target_type(
-            self.request.semantic_values(),
-            lifecycle.call.receiver,
-        )
-        .is_some()
-        {
-            std::borrow::Cow::Owned(BTreeMap::from([(receiver, root.borrowed())]))
-        } else {
-            std::borrow::Cow::Borrowed(&arguments)
-        };
+        let context =
+            if crate::representation::borrow_target_type(self.request.semantic_values(), lifecycle.call.receiver)
+                .is_some()
+            {
+                std::borrow::Cow::Owned(BTreeMap::from([(receiver, root.borrowed())]))
+            } else {
+                std::borrow::Cow::Borrowed(&arguments)
+            };
 
         let mut support = BTreeMap::<_, AddressDependencies>::new();
         let mut unsupported = BTreeSet::new();
@@ -140,9 +128,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 continue;
             }
 
-            let observes_address = contract.address_subjects.iter().any(|address| {
-                &address.condition == template && !address.subject.observes_completion_result()
-            });
+            let observes_address = contract
+                .address_subjects
+                .iter()
+                .any(|address| &address.condition == template && !address.subject.observes_completion_result());
 
             if observes_address && !support.contains_key(template) {
                 continue;
@@ -206,12 +195,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             }
         }
 
-        self.completion_owners(
-            state,
-            inputs,
-            references,
-            guarantees.witness_subjects(),
-        )
+        self.completion_owners(state, inputs, references, guarantees.witness_subjects())
     }
 
     fn completion_owners<'subject>(
@@ -225,9 +209,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         let references = references
             .iter()
-            .filter_map(|(path, target)| {
-                Some((self.storage_place(path)?, target))
-            })
+            .filter_map(|(path, target)| Some((self.storage_place(path)?, target)))
             .collect::<BTreeMap<_, _>>();
 
         let mut owners = BTreeMap::<ValueName, BTreeSet<ExecutionCondition>>::new();
@@ -258,20 +240,14 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 let owner = if let Some(target) = references.get(&actual) {
                     self.current_target_value(state, &target.target, target.pointee)
                 } else {
-                    state
-                        .current
-                        .live_value(&actual)
-                        .filter(|value| !value.is_reference())
+                    state.current.live_value(&actual).filter(|value| !value.is_reference())
                 };
 
                 let Some(owner) = owner else {
                     continue;
                 };
 
-                owners
-                    .entry(formal.clone())
-                    .or_default()
-                    .insert(owner.clone());
+                owners.entry(formal.clone()).or_default().insert(owner.clone());
             }
         }
 
@@ -295,18 +271,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     ) -> Option<BTreeSet<ExecutionPlace>> {
         let mut owners = state.address_dependencies(value).remove(address);
 
-        for retained in entry
-            .addresses
-            .values()
-            .filter_map(|addresses| addresses.get(address))
-        {
-            if retained
-                .iter()
-                .all(|owner| state.current.live_value(owner).is_some())
-            {
-                owners
-                    .get_or_insert_default()
-                    .extend(retained.iter().cloned());
+        for retained in entry.addresses.values().filter_map(|addresses| addresses.get(address)) {
+            if retained.iter().all(|owner| state.current.live_value(owner).is_some()) {
+                owners.get_or_insert_default().extend(retained.iter().cloned());
             }
         }
 
@@ -327,10 +294,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 return;
             };
 
-            if let Some(bray_bound_tree::AnyBoundNodeId::Expression(expression)) = self
-                .storage
-                .identity(value)
-                .and_then(|identity| identity.definition_node())
+            if let Some(bray_bound_tree::AnyBoundNodeId::Expression(expression)) =
+                self.storage.identity(value).and_then(|identity| identity.definition_node())
                 && self.storage.value_slot(expression) == Some(value)
             {
                 state.pending_results.remove(&expression);
@@ -359,17 +324,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     )
                 })
             })
-            .filter(|(place, _)| {
-                state.current.availability(place)
-                    != super::super::current::ValueAvailability::Absent
-            })
+            .filter(|(place, _)| state.current.availability(place) != super::super::current::ValueAvailability::Absent)
             .filter_map(|(place, _)| place.value_in(&state.current))
             .collect::<Vec<_>>();
 
-        let expired_roots = expired
-            .iter()
-            .map(|(place, _)| place.root.clone())
-            .collect::<BTreeSet<_>>();
+        let expired_roots = expired.iter().map(|(place, _)| place.root.clone()).collect::<BTreeSet<_>>();
 
         let external = expired
             .iter()
@@ -441,10 +400,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     pub(in crate::analysis::guarantee) fn complete_trusted_call(
         &self,
         state: &mut ExecutionState,
-        (invocation, publication): (
-            bray_bound_tree::BoundExecutionSite,
-            bray_bound_tree::BoundExecutionSite,
-        ),
+        (invocation, publication): (bray_bound_tree::BoundExecutionSite, bray_bound_tree::BoundExecutionSite),
         frame: Option<&Arc<crate::ExecutionCallEvidence>>,
         output: Option<&crate::ExecutionPlace>,
         result: ExecutionCondition,
@@ -452,10 +408,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     ) -> ExecutionCondition {
         // Calls without trusted clauses still establish checked result identities.
         // An empty contract contributes no authority or preservation guarantees.
-        let ordinary = crate::TrustedCallContract {
-            completes: true,
-            ..Default::default()
-        };
+        let ordinary = crate::TrustedCallContract { completes: true, ..Default::default() };
 
         let contract = self
             .request
@@ -467,8 +420,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             return result;
         };
 
-        let (row_guarantees, published_guarantees) =
-            CompletionGuarantees::prepare(contract, &entry);
+        let (row_guarantees, published_guarantees) = CompletionGuarantees::prepare(contract, &entry);
 
         let admission = frame.is_none().then_some(invocation);
 
@@ -491,9 +443,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
                         completed.assumptions.clone_from(&entry.assumptions);
 
-                        completed
-                            .trusted_assumptions
-                            .clone_from(&entry.trusted_assumptions);
+                        completed.trusted_assumptions.clone_from(&entry.trusted_assumptions);
                     }
                 }
 
@@ -529,22 +479,16 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     fn publish_reached_contract(
         &self,
         state: &mut ExecutionState,
-        (invocation, publication): (
-            bray_bound_tree::BoundExecutionSite,
-            bray_bound_tree::BoundExecutionSite,
-        ),
+        (invocation, publication): (bray_bound_tree::BoundExecutionSite, bray_bound_tree::BoundExecutionSite),
         (contract, guarantees): (&crate::TrustedCallContract, &CompletionGuarantees<'_>),
-        (entry, admission): (
-            &crate::ExecutionCallEvidence,
-            Option<bray_bound_tree::BoundExecutionSite>,
-        ),
+        (entry, admission): (&crate::ExecutionCallEvidence, Option<bray_bound_tree::BoundExecutionSite>),
         result: &ExecutionCondition,
         observations: &bray_bound_tree::StorageCompletion,
     ) {
         let expression = match invocation {
-            bray_bound_tree::BoundExecutionSite::Node(
-                bray_bound_tree::AnyBoundNodeId::Expression(expression),
-            ) => Some(expression),
+            bray_bound_tree::BoundExecutionSite::Node(bray_bound_tree::AnyBoundNodeId::Expression(expression)) => {
+                Some(expression)
+            }
             _ => None,
         };
 
@@ -559,42 +503,24 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         // observe the published result and current borrowed contents together.
         let mutation = bray_bound_tree::StorageMutation::Operation(publication);
 
-        let (arguments, owners) = self.completed_call_observations(
-            state,
-            invocation,
-            mutation,
-            entry,
-            !guarantees.is_empty(),
-        );
+        let (arguments, owners) =
+            self.completed_call_observations(state, invocation, mutation, entry, !guarantees.is_empty());
 
         let instantiate = self.completion_instantiator(invocation, entry, &arguments, result);
 
         if !guarantees.is_empty() {
-            let direct_owners = self.call_completion_owners(
-                state,
-                entry,
-                observations.references(),
-                guarantees,
-            );
+            let direct_owners = self.call_completion_owners(state, entry, observations.references(), guarantees);
 
-            let references =
-                self.dependencies
-                    .calls()
-                    .get(&invocation)
-                    .map_or_else(Vec::new, |call| {
-                        let completed = admission
-                            .and_then(|site| state.admitted_call(site))
-                            .unwrap_or(entry);
+            let references = self.dependencies.calls().get(&invocation).map_or_else(Vec::new, |call| {
+                let completed = admission.and_then(|site| state.admitted_call(site)).unwrap_or(entry);
 
-                        call.storage().reference_outputs(
-                            call.captured_values()
-                                .iter()
-                                .enumerate()
-                                .filter_map(|(index, row)| {
-                                    completed.outputs.is_admitted(index).then_some(row)
-                                }),
-                        )
-                    });
+                call.storage().reference_outputs(
+                    call.captured_values()
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(index, row)| completed.outputs.is_admitted(index).then_some(row)),
+                )
+            });
 
             self.publish_call_guarantees(
                 state,
@@ -623,10 +549,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     fn complete_admitted_call(
         &self,
         state: &mut ExecutionState,
-        (invocation, publication): (
-            bray_bound_tree::BoundExecutionSite,
-            bray_bound_tree::BoundExecutionSite,
-        ),
+        (invocation, publication): (bray_bound_tree::BoundExecutionSite, bray_bound_tree::BoundExecutionSite),
         output: Option<&crate::ExecutionPlace>,
         (producer, result): (&ExecutionCondition, ExecutionCondition),
         observations: &bray_bound_tree::StorageCompletion,
@@ -670,37 +593,26 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         let mutation = bray_bound_tree::StorageMutation::Operation(publication);
 
-        let result = match self
-            .dependencies
-            .calls()
-            .get(&invocation)
-            .and_then(|contract| {
-                contract
-                    .storage()
-                    .subject(&bray_symbols::DependencySubject::root(
-                        bray_symbols::DependencySubjectRoot::Result,
-                    ))
-                    .map(|(ty, _)| ty)
-            }) {
+        let result = match self.dependencies.calls().get(&invocation).and_then(|contract| {
+            contract
+                .storage()
+                .subject(&bray_symbols::DependencySubject::root(
+                    bray_symbols::DependencySubjectRoot::Result,
+                ))
+                .map(|(ty, _)| ty)
+        }) {
             Some(ty) => result.coerce(self.request.semantic_values(), ty, ty),
             None => result,
         };
 
-        let result = self.complete_returned_references(
-            state,
-            mutation,
-            output,
-            (producer, result),
-            observations,
-        );
+        let result = self.complete_returned_references(state, mutation, output, (producer, result), observations);
 
         if guarantees.is_empty() && carriers.is_empty() {
             return result;
         }
 
         {
-            let (arguments, owners) =
-                self.completed_call_observations(state, invocation, mutation, entry, true);
+            let (arguments, owners) = self.completed_call_observations(state, invocation, mutation, entry, true);
 
             let instantiate = self.completion_instantiator(invocation, entry, &arguments, &result);
             let selected = checked.map(|call| (call.storage(), ordinal));
@@ -735,12 +647,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 (&instantiate, &bind_declared),
             );
 
-            let direct_owners = self.call_completion_owners(
-                state,
-                entry,
-                observations.references(),
-                guarantees,
-            );
+            let direct_owners = self.call_completion_owners(state, entry, observations.references(), guarantees);
 
             self.publish_call_guarantees(
                 state,
@@ -769,11 +676,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         move |condition: &ExecutionCondition| {
             let condition = condition.substitute(
-                &|name| {
-                    name
-                        .value_in(arguments)
-                        .unwrap_or_else(ExecutionCondition::unknown)
-                },
+                &|name| name.value_in(arguments).unwrap_or_else(ExecutionCondition::unknown),
                 result,
             );
 
@@ -826,21 +729,13 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let mut installed = BTreeSet::new();
 
         for carrier in carriers {
-            let owner = carrier
-                .path()
-                .iter()
-                .copied()
-                .fold(value.clone(), ExecutionCondition::project);
+            let owner = carrier.path().iter().copied().fold(value.clone(), ExecutionCondition::project);
 
-            if !matches!(
-                owner.ownership_identity(),
-                Some((ExecutionObservationKind::Owned, _))
-            ) {
+            if !matches!(owner.ownership_identity(), Some((ExecutionObservationKind::Owned, _))) {
                 continue;
             }
 
-            let formal =
-                entry.formal_condition(self.request.semantic_values(), carrier.guarantee());
+            let formal = entry.formal_condition(self.request.semantic_values(), carrier.guarantee());
 
             let condition = instantiate(&entry.capture_condition(&formal));
 
@@ -897,97 +792,70 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         let values = self.request.semantic_values();
 
-        let bind_owner =
-            |subject: &bray_symbols::DependencySubject| -> Option<BTreeSet<crate::ExecutionPlace>> {
-                let root = subject.subject_root();
+        let bind_owner = |subject: &bray_symbols::DependencySubject| -> Option<BTreeSet<crate::ExecutionPlace>> {
+            let root = subject.subject_root();
 
-                if let DependencySubjectRoot::StaticInstance(id, _) = root {
-                    let path = crate::storage::storage_projections(
-                        values,
-                        subject.projections(),
-                    )?;
+            if let DependencySubjectRoot::StaticInstance(id, _) = root {
+                let path = crate::storage::storage_projections(values, subject.projections())?;
 
-                    let place = crate::ExecutionPlace::static_instance(
-                        values.static_reference(id).clone(),
-                    )
-                    .project(&path)?;
+                let place =
+                    crate::ExecutionPlace::static_instance(values.static_reference(id).clone()).project(&path)?;
 
-                    return Some([place].into());
-                }
+                return Some([place].into());
+            }
 
-                if root == DependencySubjectRoot::Result {
-                    let path = crate::storage::storage_projections(
-                        values,
-                        subject.projections(),
-                    )?;
+            if root == DependencySubjectRoot::Result {
+                let path = crate::storage::storage_projections(values, subject.projections())?;
 
-                    let value = path
-                        .iter()
-                        .copied()
-                        .fold(result.clone(), ExecutionCondition::project);
+                let value = path.iter().copied().fold(result.clone(), ExecutionCondition::project);
 
-                    if value.is_unknown() {
-                        return None;
-                    }
-
-                    return Some([output?.clone().project(&path)?].into());
-                }
-
-                let (storage, input_ordinal) = selected?;
-
-                let (_, route) = storage.subject(subject)?;
-
-                let ordinal = input_ordinal(root)?;
-
-                let argument = entry
-                    .arguments
-                    .get(&ValueName::argument(ordinal))?;
-
-                // An owned argument is held by this frame. It cannot supply the
-                // caller's original storage lifetime after admission.
-                if !argument.is_reference()
-                    || !bray_bound_tree::StoragePath::inline_projections(route.projections())
-                    || route.steps().len() > 1
-                    || route.steps().first().is_some_and(|step| {
-                        !matches!(
-                            step,
-                            bray_bound_tree::StorageReferenceStep::ReadBorrow { index: 0, .. }
-                        )
-                    })
-                {
+                if value.is_unknown() {
                     return None;
                 }
 
-                let retained = entry
-                    .borrow_owners
-                    .get(&ordinal)
-                    .into_iter()
-                    .flat_map(|owners| owners.iter());
+                return Some([output?.clone().project(&path)?].into());
+            }
 
-                let mut owners = BTreeSet::new();
+            let (storage, input_ordinal) = selected?;
 
-                for place in retained {
-                    state.current.live_value(place)?;
+            let (_, route) = storage.subject(subject)?;
 
-                    owners.insert(place.clone());
-                }
+            let ordinal = input_ordinal(root)?;
 
-                let address = entry
-                    .argument_storage(ordinal)?
-                    .known_address()?
-                    .project(route.projections());
+            let argument = entry.arguments.get(&ValueName::argument(ordinal))?;
 
-                let place = crate::ExecutionPlace::storage_path(
-                    self.storage,
-                    &address.value_observation_path()?,
-                )?;
+            // An owned argument is held by this frame. It cannot supply the
+            // caller's original storage lifetime after admission.
+            if !argument.is_reference()
+                || !bray_bound_tree::StoragePath::inline_projections(route.projections())
+                || route.steps().len() > 1
+                || route.steps().first().is_some_and(|step| {
+                    !matches!(step, bray_bound_tree::StorageReferenceStep::ReadBorrow { index: 0, .. })
+                })
+            {
+                return None;
+            }
 
-                state.current.live_value(&place)?;
+            let retained = entry.borrow_owners.get(&ordinal).into_iter().flat_map(|owners| owners.iter());
 
-                owners.insert(place);
+            let mut owners = BTreeSet::new();
 
-                Some(owners)
-            };
+            for place in retained {
+                state.current.live_value(place)?;
+
+                owners.insert(place.clone());
+            }
+
+            let address = entry.argument_storage(ordinal)?.known_address()?.project(route.projections());
+
+            let place = crate::ExecutionPlace::storage_path(self.storage, &address.value_observation_path()?)?;
+
+            state.current.live_value(&place)?;
+
+            owners.insert(place);
+
+            Some(owners)
+        };
 
         let bind_owners = |subjects: &BTreeSet<bray_symbols::DependencySubject>| {
             let mut owners = BTreeSet::new();
@@ -1002,53 +870,42 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let owners = bind_owners(support.owners())?;
         let mut addresses = crate::execution_guarantees::AddressDependencies::new();
 
-        let bind_address =
-            |subject: &bray_symbols::DependencySubject| -> Option<BTreeSet<crate::ExecutionPlace>> {
-                use bray_bound_tree::{StorageProjection, StorageReferenceStep};
-                use bray_symbols::DependencyProjection;
+        let bind_address = |subject: &bray_symbols::DependencySubject| -> Option<BTreeSet<crate::ExecutionPlace>> {
+            use bray_bound_tree::{StorageProjection, StorageReferenceStep};
+            use bray_symbols::DependencyProjection;
 
-                if subject.projections().last() != Some(&DependencyProjection::AddressTarget) {
-                    return bind_owner(subject);
-                }
+            if subject.projections().last() != Some(&DependencyProjection::AddressTarget) {
+                return bind_owner(subject);
+            }
 
-                let (storage, input_ordinal) = selected?;
+            let (storage, input_ordinal) = selected?;
 
-                let (_, route) = storage.subject(subject)?;
+            let (_, route) = storage.subject(subject)?;
 
-                let (StorageProjection::AddressTarget, path) = route.projections().split_last()?
-                else {
-                    return None;
-                };
-
-                let (StorageReferenceStep::ReadAddress { index, .. }, prior) =
-                    route.steps().split_last()?
-                else {
-                    return None;
-                };
-
-                if *index != path.len()
-                    || !prior
-                        .iter()
-                        .all(|step| matches!(step, StorageReferenceStep::ReadBorrow { .. }))
-                {
-                    return None;
-                }
-
-                let input = ValueName::argument(input_ordinal(subject.subject_root())?);
-                let argument = entry.arguments.get(&input)?;
-
-                let descriptor = path
-                    .iter()
-                    .copied()
-                    .fold(argument.clone(), ExecutionCondition::project)
-                    .into_referent();
-
-                entry
-                    .addresses
-                    .get(&input)?
-                    .get(descriptor.descriptor_identity())
-                    .cloned()
+            let (StorageProjection::AddressTarget, path) = route.projections().split_last()? else {
+                return None;
             };
+
+            let (StorageReferenceStep::ReadAddress { index, .. }, prior) = route.steps().split_last()? else {
+                return None;
+            };
+
+            if *index != path.len() || !prior.iter().all(|step| matches!(step, StorageReferenceStep::ReadBorrow { .. }))
+            {
+                return None;
+            }
+
+            let input = ValueName::argument(input_ordinal(subject.subject_root())?);
+            let argument = entry.arguments.get(&input)?;
+
+            let descriptor = path
+                .iter()
+                .copied()
+                .fold(argument.clone(), ExecutionCondition::project)
+                .into_referent();
+
+            entry.addresses.get(&input)?.get(descriptor.descriptor_identity()).cloned()
+        };
 
         // The portable witness may observe an address through a formal receiver.
         // Admission already has the address and the storage that actually bounds it.
@@ -1058,10 +915,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             .flatten()
             .filter(|(address, _)| condition.observes_trusted(address))
         {
-            addresses
-                .entry(address.clone())
-                .or_default()
-                .extend(places.iter().cloned());
+            addresses.entry(address.clone()).or_default().extend(places.iter().cloned());
         }
 
         for (term, sources) in support.addresses() {
@@ -1073,9 +927,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
             let address = descriptor.descriptor_identity();
 
-            if let std::collections::btree_map::Entry::Vacant(entry) =
-                addresses.entry(address.clone())
-            {
+            if let std::collections::btree_map::Entry::Vacant(entry) = addresses.entry(address.clone()) {
                 let mut bound = BTreeSet::new();
 
                 for source in sources {
@@ -1102,10 +954,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             .filter(|entry| {
                 // Normal completion establishes ordinary requirements, including runtime
                 // checks. Trusted requirements still need authority at the call boundary.
-                entry.trusted_boundary
-                    || self
-                        .prove_trusted_requirements(entry, &contract.requirements)
-                        .is_ok()
+                entry.trusted_boundary || self.prove_trusted_requirements(entry, &contract.requirements).is_ok()
             })
             .cloned()?;
 
@@ -1116,12 +965,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             return None;
         }
 
-        let preconditions = assume_normal_entry(
-            &mut entry,
-            &contract.preconditions,
-            &contract.requirements,
-            &state.proofs,
-        )?;
+        let preconditions =
+            assume_normal_entry(&mut entry, &contract.preconditions, &contract.requirements, &state.proofs)?;
 
         for (condition, domain) in preconditions.into_iter().filter(|_| frame.is_none()) {
             // A completed runtime check establishes its captured value, not a new
@@ -1161,9 +1006,10 @@ fn assume_normal_entry(
 
     // A disproven entry cannot complete normally. Unknown ordinary requirements
     // can pass their runtime checks; capture that entry evidence for completion guards.
-    if preconditions.iter().any(|(condition, _)| {
-        condition.prove_ordinary(&entry.assumptions, Some(cache)) == Some(false)
-    }) {
+    if preconditions
+        .iter()
+        .any(|(condition, _)| condition.prove_ordinary(&entry.assumptions, Some(cache)) == Some(false))
+    {
         return None;
     }
 
@@ -1171,13 +1017,9 @@ fn assume_normal_entry(
         // The caller has already established or acknowledged trusted requirements.
         // Preserve that admission in the immutable entry, independently of live storage.
         if *domain == bray_symbols::PredicateDomain::Value {
-            condition
-                .clone()
-                .assume(true, &mut Arc::make_mut(entry).assumptions);
+            condition.clone().assume(true, &mut Arc::make_mut(entry).assumptions);
         } else if *domain == bray_symbols::PredicateDomain::Trusted {
-            condition
-                .clone()
-                .assume(true, &mut Arc::make_mut(entry).trusted_assumptions);
+            condition.clone().assume(true, &mut Arc::make_mut(entry).trusted_assumptions);
         }
     }
 
@@ -1194,26 +1036,20 @@ mod admission_tests {
     fn completed_admission_keeps_checked_requirements_out_of_pre_entry_evidence() {
         let input = ValueName::argument(bray_symbols::SymbolOrdinal::new(0));
 
-        let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(
-            ValueName::argument(bray_symbols::SymbolOrdinal::new(1)),
-        ));
+        let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(
+            bray_symbols::SymbolOrdinal::new(1),
+        )));
 
-        let predicate = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>(
-            "ValidWrite",
-        );
+        let predicate = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>("ValidWrite");
 
         let substitution = crate::test_support::empty_substitution(predicate.into());
 
-        let requirement = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(
-            Arc::new(ExecutionCondition::predicate(
+        let requirement =
+            ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(ExecutionCondition::predicate(
                 predicate.into(),
                 substitution,
-                vec![
-                    ExecutionCondition::new(crate::ExecutionConditionKind::Input(input.clone()))
-                        .borrowed(),
-                ],
-            )),
-        ));
+                vec![ExecutionCondition::new(crate::ExecutionConditionKind::Input(input.clone())).borrowed()],
+            ))));
 
         let mut before = ExecutionCallEvidence::default();
 
@@ -1222,39 +1058,18 @@ mod admission_tests {
         let before = Arc::new(before);
         let mut completed = Arc::clone(&before);
 
-        assert!(
-            before
-                .prove_trusted_requirements(std::slice::from_ref(&requirement))
-                .is_err()
-        );
+        assert!(before.prove_trusted_requirements(std::slice::from_ref(&requirement)).is_err());
 
-        assume_normal_entry(
-            &mut completed,
-            &[],
-            std::slice::from_ref(&requirement),
-            &Default::default(),
-        )
-        .unwrap();
+        assume_normal_entry(&mut completed, &[], std::slice::from_ref(&requirement), &Default::default()).unwrap();
 
-        assert!(
-            completed
-                .prove_trusted_requirements(std::slice::from_ref(&requirement))
-                .is_ok()
-        );
+        assert!(completed.prove_trusted_requirements(std::slice::from_ref(&requirement)).is_ok());
 
-        assert!(
-            before
-                .prove_trusted_requirements(std::slice::from_ref(&requirement))
-                .is_err()
-        );
+        assert!(before.prove_trusted_requirements(std::slice::from_ref(&requirement)).is_err());
 
         assert!(
             assume_normal_entry(
                 &mut completed,
-                &[(
-                    ExecutionCondition::boolean(false),
-                    bray_symbols::PredicateDomain::Value
-                )],
+                &[(ExecutionCondition::boolean(false), bray_symbols::PredicateDomain::Value)],
                 &[],
                 &Default::default()
             )

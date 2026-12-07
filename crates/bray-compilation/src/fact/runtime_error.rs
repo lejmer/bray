@@ -32,11 +32,7 @@ impl FactRuntimeError {
 
 impl std::fmt::Display for FactRuntimeError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            formatter,
-            "compiler query runtime failure: {:?}",
-            self.cause()
-        )
+        write!(formatter, "compiler query runtime failure: {:?}", self.cause())
     }
 }
 
@@ -44,9 +40,7 @@ impl std::error::Error for FactRuntimeError {}
 
 impl From<FactRuntimeFailure> for FactRuntimeError {
     fn from(cause: FactRuntimeFailure) -> Self {
-        Self {
-            cause: Box::new(cause),
-        }
+        Self { cause: Box::new(cause) }
     }
 }
 
@@ -152,18 +146,13 @@ pub(crate) enum CancellationStateKind {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        CapacityResource, FactRuntimeError, FactRuntimeErrorKind, FactRuntimeFailure,
-    };
+    use super::{CapacityResource, FactRuntimeError, FactRuntimeErrorKind, FactRuntimeFailure};
     use crate::fact::{CompilationFactKey, FactTaskIdentity};
     use crate::test_support::callable_body_key;
 
     #[test]
     fn opaque_runtime_errors_keep_query_stack_frames_pointer_sized() {
-        assert_eq!(
-            std::mem::size_of::<FactRuntimeError>(),
-            std::mem::size_of::<usize>()
-        );
+        assert_eq!(std::mem::size_of::<FactRuntimeError>(), std::mem::size_of::<usize>());
     }
 
     #[test]
@@ -186,10 +175,7 @@ mod tests {
                 FactRuntimeErrorKind::CapacityExhausted,
             ),
             (
-                FactRuntimeFailure::UnitIdentityCapacityExhausted {
-                    unit: unit.clone(),
-                    source_ordinal: 1,
-                },
+                FactRuntimeFailure::UnitIdentityCapacityExhausted { unit: unit.clone(), source_ordinal: 1 },
                 FactRuntimeErrorKind::CapacityExhausted,
             ),
         ];

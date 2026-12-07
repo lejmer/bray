@@ -1,6 +1,5 @@
 use crate::test_support::{
-    NULL_POINTER_SOURCE,
-    compilation, compilation_with_target_operations, source_callable_body_key,
+    NULL_POINTER_SOURCE, compilation, compilation_with_target_operations, source_callable_body_key,
 };
 use bray_bound_tree::CheckedMemoryOperationKind;
 use bray_diagnostics::{DiagnosticKind, DiagnosticRelatedLocationKind};
@@ -56,10 +55,7 @@ fn unavailable_memory_operations_publish_structured_target_diagnostics() {
 
     assert!(diagnostics.next().is_none());
 
-    assert_eq!(
-        diagnostic.kind(),
-        DiagnosticKind::CheckingTargetMemoryOperationUnavailable
-    );
+    assert_eq!(diagnostic.kind(), DiagnosticKind::CheckingTargetMemoryOperationUnavailable);
 
     // The span covers the whole call, including the namespace qualifier.
     assert_eq!(
@@ -100,10 +96,7 @@ trusted func main() -> i32
 
     assert!(operations.value().operations().is_empty());
 
-    assert_goal_state_diagnostic_kind(
-        operations.diagnostics(),
-        DiagnosticKind::CheckingInvalidTargetControlContract,
-    );
+    assert_goal_state_diagnostic_kind(operations.diagnostics(), DiagnosticKind::CheckingInvalidTargetControlContract);
 }
 
 #[test]
@@ -242,10 +235,7 @@ trusted func main(pos condition: bool) uses(manual_alloc, raw_memory, unchecked_
         );
     }
 
-    assert_goal_state_diagnostic_kind(
-        flow.diagnostics(),
-        DiagnosticKind::CheckingMemoryOperationAfterDeallocation,
-    );
+    assert_goal_state_diagnostic_kind(flow.diagnostics(), DiagnosticKind::CheckingMemoryOperationAfterDeallocation);
 }
 
 #[test]
@@ -306,10 +296,7 @@ fn call_results_transfer_raw_state_only_from_checked_reference_inputs() {
         let compilation = compilation_with_target_operations(&source, true, true);
 
         let forwarding = compilation
-            .storage_flow(crate::test_support::source_function_body_key(
-                &compilation,
-                "forward",
-            ))
+            .storage_flow(crate::test_support::source_function_body_key(&compilation, "forward"))
             .expect("fixture callable must complete storage-flow analysis");
 
         assert!(
@@ -319,10 +306,7 @@ fn call_results_transfer_raw_state_only_from_checked_reference_inputs() {
         );
 
         let flow = compilation
-            .storage_flow(crate::test_support::source_function_body_key(
-                &compilation,
-                "main",
-            ))
+            .storage_flow(crate::test_support::source_function_body_key(&compilation, "main"))
             .unwrap_or_else(|error| panic!("returned pointer flow must publish: {error:?}"));
 
         assert_eq!(
@@ -335,11 +319,7 @@ fn call_results_transfer_raw_state_only_from_checked_reference_inputs() {
             flow.diagnostics()
         );
 
-        let read = flow
-            .value()
-            .memory_operations()
-            .last()
-            .expect("read decision must publish");
+        let read = flow.value().memory_operations().last().expect("read decision must publish");
 
         assert_eq!(
             read.status(),
@@ -460,10 +440,7 @@ fn raw_memory_aliases_share_consumption_and_retirement() {
         let compilation = compilation_with_target_operations(&source, true, true);
 
         let flow = compilation
-            .storage_flow(crate::test_support::source_function_body_key(
-                &compilation,
-                "main",
-            ))
+            .storage_flow(crate::test_support::source_function_body_key(&compilation, "main"))
             .expect("source alias flow must publish");
 
         let decision = flow
@@ -472,19 +449,15 @@ fn raw_memory_aliases_share_consumption_and_retirement() {
             .last()
             .expect("last memory operation must publish");
 
-        assert_eq!(
-            decision.status(),
-            expected,
-            "{body}: {:?}",
-            flow.diagnostics()
-        );
+        assert_eq!(decision.status(), expected, "{body}: {:?}", flow.diagnostics());
     }
 }
 
 #[test]
 fn empty_raw_copies_do_not_require_an_initialized_value() {
     for count in [0, 1] {
-        let source = format!(r#"
+        let source = format!(
+            r#"
             trusted module app;
 
             using core.memory;
@@ -496,16 +469,29 @@ fn empty_raw_copies_do_not_require_an_initialized_value() {
 
                 trusted core.memory.copy<u8>(pointer, destination = pointer, count = {count});
             }}
-        "#);
+        "#
+        );
 
         let compilation = compilation_with_target_operations(&source, true, true);
 
         let flow = crate::test_support::source_function_storage_flow(&compilation, "main");
 
-        let copy = flow.value().memory_operations().last().expect("copy publishes its memory decision");
+        let copy = flow
+            .value()
+            .memory_operations()
+            .last()
+            .expect("copy publishes its memory decision");
 
-        assert_eq!(copy.status(), if count == 0 { bray_bound_tree::MemoryOperationStatus::Valid }
-            else { bray_bound_tree::MemoryOperationStatus::UninitializedRawStorage }, "{:?}", flow.diagnostics());
+        assert_eq!(
+            copy.status(),
+            if count == 0 {
+                bray_bound_tree::MemoryOperationStatus::Valid
+            } else {
+                bray_bound_tree::MemoryOperationStatus::UninitializedRawStorage
+            },
+            "{:?}",
+            flow.diagnostics()
+        );
     }
 }
 
@@ -514,9 +500,12 @@ fn moving_raw_payloads_retires_initialization_evidence_for_every_alias() {
     for reinitialize in [false, true] {
         let replacement = if reinitialize {
             "trusted core.memory.write<Payload>(alias, { value = 2 });"
-        } else { "" };
+        } else {
+            ""
+        };
 
-        let source = format!(r#"
+        let source = format!(
+            r#"
             trusted module app;
 
             using core.memory;
@@ -552,21 +541,38 @@ fn moving_raw_payloads_retires_initialization_evidence_for_every_alias() {
 
                 let second = trusted core.memory.read<Payload>(pointer);
             }}
-        "#);
+        "#
+        );
 
         let compilation = compilation_with_target_operations(&source, true, true);
 
         let flow = crate::test_support::source_function_storage_flow(&compilation, "main");
 
-        let operation = flow.value().memory_operations().last().expect("second read publishes its decision");
+        let operation = flow
+            .value()
+            .memory_operations()
+            .last()
+            .expect("second read publishes its decision");
 
-        assert_eq!(operation.status(), if reinitialize { bray_bound_tree::MemoryOperationStatus::Valid }
-            else { bray_bound_tree::MemoryOperationStatus::UninitializedRawStorage }, "{:?}", flow.diagnostics());
+        assert_eq!(
+            operation.status(),
+            if reinitialize {
+                bray_bound_tree::MemoryOperationStatus::Valid
+            } else {
+                bray_bound_tree::MemoryOperationStatus::UninitializedRawStorage
+            },
+            "{:?}",
+            flow.diagnostics()
+        );
 
         if reinitialize {
             assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
         } else {
-            bray_testing::assert_goal_state_diagnostic_kind(flow.diagnostics(), DiagnosticKind::CheckingUninitializedRawStorage);
+            bray_testing::assert_goal_state_diagnostic_kind(
+                flow.diagnostics(),
+                DiagnosticKind::CheckingUninitializedRawStorage,
+            );
+
             assert_eq!(flow.diagnostics().len(), 1, "{:?}", flow.diagnostics());
         }
     }
@@ -596,11 +602,7 @@ fn conditional_raw_initialization_retains_the_possible_cleanup_obligation() {
         .expect("conditional initialization flow must publish");
 
     assert_eq!(
-        flow.value()
-            .memory_operations()
-            .last()
-            .expect("deallocation decision")
-            .status(),
+        flow.value().memory_operations().last().expect("deallocation decision").status(),
         bray_bound_tree::MemoryOperationStatus::OutstandingObligations
     );
 
@@ -693,18 +695,11 @@ fn ordinary_ownership_observes_raw_target_transitions() {
         let compilation = compilation_with_target_operations(&source, true, true);
 
         let flow = compilation
-            .storage_flow(crate::test_support::source_function_body_key(
-                &compilation,
-                "main",
-            ))
+            .storage_flow(crate::test_support::source_function_body_key(&compilation, "main"))
             .expect("mixed ordinary and raw ownership flow must publish");
 
         if !moved {
-            assert!(
-                !flow.diagnostics().has_errors(),
-                "{body}: {:?}",
-                flow.diagnostics()
-            );
+            assert!(!flow.diagnostics().has_errors(), "{body}: {:?}", flow.diagnostics());
         }
 
         assert_eq!(
@@ -718,9 +713,10 @@ fn ordinary_ownership_observes_raw_target_transitions() {
         );
 
         assert!(
-            flow.value().memory_operations().iter().all(
-                |operation| operation.status() == bray_bound_tree::MemoryOperationStatus::Valid
-            ),
+            flow.value()
+                .memory_operations()
+                .iter()
+                .all(|operation| operation.status() == bray_bound_tree::MemoryOperationStatus::Valid),
             "raw operations must succeed before checking later ownership: {:?}",
             flow.diagnostics()
         );
@@ -751,10 +747,7 @@ fn raw_moves_through_stored_borrows_reach_the_original_fields() {
         let compilation = compilation_with_target_operations(&source, true, true);
 
         let flow = compilation
-            .storage_flow(crate::test_support::source_function_body_key(
-                &compilation,
-                "main",
-            ))
+            .storage_flow(crate::test_support::source_function_body_key(&compilation, "main"))
             .expect("derived physical field flow must publish");
 
         assert_eq!(
@@ -768,19 +761,13 @@ fn raw_moves_through_stored_borrows_reach_the_original_fields() {
         );
 
         if !moved {
-            assert!(
-                !flow.diagnostics().has_errors(),
-                "{source}: {:?}",
-                flow.diagnostics()
-            );
+            assert!(!flow.diagnostics().has_errors(), "{source}: {:?}", flow.diagnostics());
         }
 
         if use_after_move == "pair" {
             let key = crate::test_support::source_function_body_key(&compilation, "main");
 
-            let storage = compilation
-                .storage_plan(key)
-                .expect("derived target plan");
+            let storage = compilation.storage_plan(key).expect("derived target plan");
 
             assert!(
                 flow.value().operation_invalidations().any(|(_, effect)| {
@@ -792,9 +779,10 @@ fn raw_moves_through_stored_borrows_reach_the_original_fields() {
         }
 
         assert!(
-            flow.value().memory_operations().iter().all(
-                |operation| operation.status() == bray_bound_tree::MemoryOperationStatus::Valid
-            ),
+            flow.value()
+                .memory_operations()
+                .iter()
+                .all(|operation| operation.status() == bray_bound_tree::MemoryOperationStatus::Valid),
             "{:?}",
             flow.diagnostics()
         );
@@ -821,10 +809,7 @@ fn cleanup_without_external_mutation_preserves_raw_initialization() {
     );
 
     let flow = compilation
-        .storage_flow(crate::test_support::source_function_body_key(
-            &compilation,
-            "main",
-        ))
+        .storage_flow(crate::test_support::source_function_body_key(&compilation, "main"))
         .expect("fixture callable must complete storage-flow analysis");
 
     assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());

@@ -4,11 +4,7 @@ use crate::green::GreenNode;
 use crate::syntax::skipped_syntax_nodes;
 use crate::{SkippedSyntax, SyntaxKind, SyntaxToken};
 
-pub(crate) fn first_token(
-    node: &GreenNode,
-    start: TextSize,
-    kind: SyntaxKind,
-) -> Option<SyntaxToken> {
+pub(crate) fn first_token(node: &GreenNode, start: TextSize, kind: SyntaxKind) -> Option<SyntaxToken> {
     node.first_child_token(start, kind)
 }
 

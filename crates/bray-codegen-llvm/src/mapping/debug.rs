@@ -6,8 +6,8 @@ use bray_target::ObjectFormat;
 use inkwell::builder::Builder;
 use inkwell::context::Context;
 use inkwell::debug_info::{
-    AsDIScope, DICompileUnit, DIFile, DIFlags, DIFlagsConstants, DISubprogram, DWARFEmissionKind,
-    DWARFSourceLanguage, DebugInfoBuilder,
+    AsDIScope, DICompileUnit, DIFile, DIFlags, DIFlagsConstants, DISubprogram, DWARFEmissionKind, DWARFSourceLanguage,
+    DebugInfoBuilder,
 };
 use inkwell::module::{FlagBehavior, Module};
 use inkwell::values::FunctionValue;
@@ -37,9 +37,7 @@ impl<'context> LlvmDebugInfo<'context> {
     ) -> Option<DISubprogram<'context>> {
         let location = self.locations.get(source).copied()?;
 
-        let function_type =
-            self.builder
-                .create_subroutine_type(location.file, None, &[], DIFlags::ZERO);
+        let function_type = self.builder.create_subroutine_type(location.file, None, &[], DIFlags::ZERO);
 
         let subprogram = self.builder.create_function(
             self.compile_unit.as_debug_info_scope(),
@@ -119,11 +117,7 @@ pub(crate) fn create_debug_metadata<'context>(
     );
 
     if object_format == ObjectFormat::Coff {
-        module.add_basic_value_flag(
-            "CodeView",
-            FlagBehavior::Warning,
-            context.i32_type().const_int(1, false),
-        );
+        module.add_basic_value_flag("CodeView", FlagBehavior::Warning, context.i32_type().const_int(1, false));
     }
 
     let (builder, compile_unit) = module.create_debug_info_builder(
@@ -150,9 +144,7 @@ pub(crate) fn create_debug_metadata<'context>(
     for location in mappings.debug_locations() {
         let path = location.file().path();
 
-        let file = *files
-            .entry(path.to_owned())
-            .or_insert_with(|| builder.create_file(path, ""));
+        let file = *files.entry(path.to_owned()).or_insert_with(|| builder.create_file(path, ""));
 
         locations.insert(
             location.anchor().clone(),

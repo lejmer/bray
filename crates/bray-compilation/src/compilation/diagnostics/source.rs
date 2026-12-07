@@ -1,31 +1,22 @@
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticId, DiagnosticInterfaceDeclarationIdentity,
-    DiagnosticInterfaceSymbolIdentity, DiagnosticInterfaceSymbolReference, DiagnosticKind,
-    DiagnosticLabel, DiagnosticLabelKind, DiagnosticProductKind, SeverityKind,
+    Diagnostic, DiagnosticId, DiagnosticInterfaceDeclarationIdentity, DiagnosticInterfaceSymbolIdentity,
+    DiagnosticInterfaceSymbolReference, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticProductKind,
+    SeverityKind,
 };
 use bray_package_interface::InterfaceSymbolReference;
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AnySymbolId, ImportedSymbolSkeleton, ProductKind, SymbolGraph,
-    diagnostic_external_symbol_identity, diagnostic_symbol_identity, diagnostic_symbol_kind,
+    AnySymbolId, ImportedSymbolSkeleton, ProductKind, SymbolGraph, diagnostic_external_symbol_identity,
+    diagnostic_symbol_identity, diagnostic_symbol_kind,
 };
 
-use crate::compilation::{
-    SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation,
-};
+use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use crate::fact::FactQueryError;
 
-pub(in crate::compilation) fn source_diagnostic(
-    anchor: SyntaxAnchor,
-    kind: DiagnosticKind,
-) -> Diagnostic {
-    Diagnostic::new(
-        DiagnosticId::new(anchor.range().start().bytes()),
-        kind,
-        SeverityKind::Error,
-    )
-    .with_primary_span(SourceSpan::new(anchor.source_id(), anchor.range()))
+pub(in crate::compilation) fn source_diagnostic(anchor: SyntaxAnchor, kind: DiagnosticKind) -> Diagnostic {
+    Diagnostic::new(DiagnosticId::new(anchor.range().start().bytes()), kind, SeverityKind::Error)
+        .with_primary_span(SourceSpan::new(anchor.source_id(), anchor.range()))
 }
 
 pub(in crate::compilation) fn labeled_source_diagnostic(
@@ -38,9 +29,7 @@ pub(in crate::compilation) fn labeled_source_diagnostic(
     source_diagnostic(anchor, kind).with_label(DiagnosticLabel::primary(label, span))
 }
 
-pub(in crate::compilation) const fn diagnostic_product_kind(
-    kind: ProductKind,
-) -> DiagnosticProductKind {
+pub(in crate::compilation) const fn diagnostic_product_kind(kind: ProductKind) -> DiagnosticProductKind {
     match kind {
         ProductKind::Executable => DiagnosticProductKind::Executable,
         ProductKind::Library => DiagnosticProductKind::Library,
@@ -83,19 +72,13 @@ pub(in crate::compilation) fn diagnostic_interface_symbol_reference(
     reference: &InterfaceSymbolReference,
 ) -> DiagnosticInterfaceSymbolReference {
     match reference {
-        InterfaceSymbolReference::Local(symbol) => {
-            DiagnosticInterfaceSymbolReference::Local(symbol.raw())
-        }
-        InterfaceSymbolReference::Dependency { dependency, key } => {
-            DiagnosticInterfaceSymbolReference::Dependency {
-                dependency: dependency.raw(),
-                identity: diagnostic_external_symbol_identity(key),
-            }
-        }
+        InterfaceSymbolReference::Local(symbol) => DiagnosticInterfaceSymbolReference::Local(symbol.raw()),
+        InterfaceSymbolReference::Dependency { dependency, key } => DiagnosticInterfaceSymbolReference::Dependency {
+            dependency: dependency.raw(),
+            identity: diagnostic_external_symbol_identity(key),
+        },
         InterfaceSymbolReference::CompilerKnown(reference) => {
-            DiagnosticInterfaceSymbolReference::CompilerKnown(diagnostic_symbol_identity(
-                reference.key(),
-            ))
+            DiagnosticInterfaceSymbolReference::CompilerKnown(diagnostic_symbol_identity(reference.key()))
         }
     }
 }

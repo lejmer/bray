@@ -1,6 +1,4 @@
-use super::fixtures::{
-    export, implementation_dependency, standard_library_compilation_with_options,
-};
+use super::fixtures::{export, implementation_dependency, standard_library_compilation_with_options};
 use crate::test_support::{assert_boolean_constants, package_identity, source_input};
 use crate::{Compilation, CompilationOptions, CompilationRequest, SelectedTarget, WorkerBudget};
 
@@ -78,9 +76,7 @@ fn constant_layout_queries_and_values_preserve_compiled_library_identity() {
                 include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
                 include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
                 include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-                include_str!(
-                    "../../../../../../../standard-library/std/src/memory/allocation.bray"
-                ),
+                include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
                 PROVIDER,
             ],
             options.clone(),
@@ -93,12 +89,8 @@ fn constant_layout_queries_and_values_preserve_compiled_library_identity() {
         );
 
         let consumer = Compilation::load(
-            CompilationRequest::with_options(
-                package_identity(),
-                vec![source_input(CONSUMER, 0)],
-                options,
-            )
-            .with_dependency_interfaces([implementation_dependency(export(&provider))]),
+            CompilationRequest::with_options(package_identity(), vec![source_input(CONSUMER, 0)], options)
+                .with_dependency_interfaces([implementation_dependency(export(&provider))]),
         )
         .expect("compiled layout consumer loads");
 

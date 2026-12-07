@@ -1,5 +1,5 @@
-use bray_diagnostics::{DiagnosticKind};
-use crate::test_support::{compilation};
+use crate::test_support::compilation;
+use bray_diagnostics::DiagnosticKind;
 
 const SCALAR_BORROW_PREDICATES: &str = r#"
 trusted predicate live(value: &u8);
@@ -91,8 +91,9 @@ fn completed_value_requirements_preserve_snapshots_without_restoring_mutated_bor
 
         if !valid {
             assert!(
-                diagnostics.iter().all(|diagnostic| diagnostic.kind()
-                    == DiagnosticKind::CheckingTrustedObligationNotProven),
+                diagnostics
+                    .iter()
+                    .all(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingTrustedObligationNotProven),
                 "{source}: {diagnostics:#?}"
             );
         }
@@ -536,7 +537,6 @@ fn borrowed_results_do_not_invalidate_their_input_observations() {
                         "{source}: {:?}",
                         compilation.check_diagnostics()
                     );
-
                 }
             }
         }
@@ -546,11 +546,7 @@ fn borrowed_results_do_not_invalidate_their_input_observations() {
 #[test]
 fn consuming_reference_carriers_preserves_referent_evidence() {
     for (parameters, requirement, initialization) in [
-        (
-            "pos guard: Guard<T>",
-            "requires(trusted acquired(&guard.acquisition))",
-            "",
-        ),
+        ("pos guard: Guard<T>", "requires(trusted acquired(&guard.acquisition))", ""),
         ("pos input: &Cell<T>", "", "let guard = make<T>(input);"),
     ] {
         for dispose in ["guard.unlock();", "dispose<T>(guard);"] {

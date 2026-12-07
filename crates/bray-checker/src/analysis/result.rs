@@ -1,9 +1,8 @@
 use bray_bound_tree::{BoundExpressionId, CheckedExpressionSemantics};
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticBag,
-    DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind,
-    SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticBag, DiagnosticKind, DiagnosticLabel,
+    DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };
 use bray_source::SourceSpan;
 
@@ -26,9 +25,7 @@ pub(crate) fn check_callable_result<C: CheckerRequestContext + ?Sized>(
         return CheckerOutcome::without_diagnostics(());
     };
 
-    if let Some(RepresentationRole::Unit) =
-        crate::representation::type_representation(request, result)
-    {
+    if let Some(RepresentationRole::Unit) = crate::representation::type_representation(request, result) {
         return CheckerOutcome::without_diagnostics(());
     }
 
@@ -74,13 +71,8 @@ pub(crate) fn check_callable_result<C: CheckerRequestContext + ?Sized>(
         .with_primary_span(span)
         .with_arg(name)
         .with_arg(DiagnosticArg::expected_type(expected))
-        .with_label(DiagnosticLabel::primary(
-            DiagnosticLabelKind::CallableResultRequired,
-            span,
-        ))
-        .with_note(DiagnosticNote::new(
-            DiagnosticNoteKind::ReturnRequiredResult,
-        )),
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::CallableResultRequired, span))
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::ReturnRequiredResult)),
     );
 
     CheckerOutcome::complete((), diagnostics)
@@ -94,10 +86,8 @@ impl<C: CheckerRequestContext + ?Sized> ControlFlowGraphBuilder<'_, C> {
         phase: super::model::AnalysisResultPhase,
     ) {
         if self.view().node_is_recovered(expression.into()) == Some(false) {
-            self.storage.push_operation(
-                block,
-                super::model::AnalysisOperationKind::Result { expression, phase },
-            );
+            self.storage
+                .push_operation(block, super::model::AnalysisOperationKind::Result { expression, phase });
         } else {
             self.push_recovery(block, expression.into());
         }
@@ -146,11 +136,7 @@ impl<C: CheckerRequestContext + ?Sized> ControlFlowGraphBuilder<'_, C> {
         });
 
         if let Some(scope) = scope {
-            assert_eq!(
-                self.scopes.pop(),
-                Some(scope),
-                "iteration cleanup scopes remain nested"
-            );
+            assert_eq!(self.scopes.pop(), Some(scope), "iteration cleanup scopes remain nested");
         }
 
         let completion = completion?;

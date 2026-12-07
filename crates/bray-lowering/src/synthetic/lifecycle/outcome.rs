@@ -1,7 +1,7 @@
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    MirBlockId, MirBlockKind, MirCleanupEdge, MirCleanupPhase, MirEdge, MirRuntimeReference,
-    MirSourceAnchor, MirTerminatorKind, MirUnitBuilder,
+    MirBlockId, MirBlockKind, MirCleanupEdge, MirCleanupPhase, MirEdge, MirRuntimeReference, MirSourceAnchor,
+    MirTerminatorKind, MirUnitBuilder,
 };
 use bray_runtime_interface::RuntimeAbiRole;
 
@@ -17,13 +17,9 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
     ) -> Result<CleanupOutcome, C::Error> {
         let values = self.context.semantic_values();
 
-        let state_type = self
-            .context
-            .representation_type(RepresentationRole::ScalarU32)?;
+        let state_type = self.context.representation_type(RepresentationRole::ScalarU32)?;
 
-        let report_type = self
-            .context
-            .representation_type(RepresentationRole::PanicReport)?;
+        let report_type = self.context.representation_type(RepresentationRole::PanicReport)?;
 
         let states = CleanupOutcome::state_constants(values, state_type)
             .map_err(super::super::SyntheticLoweringError::SemanticValue)?;
@@ -37,11 +33,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                 .map_err(super::super::SyntheticLoweringError::SemanticValue)?;
 
             let storage = builder
-                .push_storage(
-                    source.clone(),
-                    bray_ir::MirStorageKind::Parameter(ordinal),
-                    pointer,
-                )
+                .push_storage(source.clone(), bray_ir::MirStorageKind::Parameter(ordinal), pointer)
                 .map_err(|cause| self.capacity_error(cause))?;
 
             Ok::<_, C::Error>(bray_ir::MirPlace::new(
@@ -63,8 +55,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         Ok(CleanupOutcome::from_collection(
             collection,
             states.1,
-            self.context
-                .representation_type(RepresentationRole::ScalarBool)?,
+            self.context.representation_type(RepresentationRole::ScalarBool)?,
             self.context.representation_type(RepresentationRole::Unit)?,
             builder.target().runtime_abi(),
         ))
@@ -95,20 +86,15 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         builder: &mut MirUnitBuilder,
         source: &MirSourceAnchor,
     ) -> Result<CleanupOutcome, C::Error> {
-        let boolean = self
-            .context
-            .representation_type(RepresentationRole::ScalarBool)?;
+        let boolean = self.context.representation_type(RepresentationRole::ScalarBool)?;
 
-        let report = self
-            .context
-            .representation_type(RepresentationRole::PanicReport)?;
+        let report = self.context.representation_type(RepresentationRole::PanicReport)?;
 
         let unit = self.context.representation_type(RepresentationRole::Unit)?;
 
         let states = CleanupOutcome::state_constants(
             self.context.semantic_values(),
-            self.context
-                .representation_type(RepresentationRole::ScalarU32)?,
+            self.context.representation_type(RepresentationRole::ScalarU32)?,
         )
         .map_err(super::super::SyntheticLoweringError::SemanticValue)?;
 
@@ -170,13 +156,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         )?;
 
         outcome
-            .forward_incidents(
-                builder,
-                completed,
-                source,
-                self.pending_reports.as_ref(),
-                value,
-            )
+            .forward_incidents(builder, completed, source, self.pending_reports.as_ref(), value)
             .map_err(invalid)
     }
 
@@ -217,21 +197,12 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
         if let Some(collection) = &self.collection {
             let (completed, result, failed) = collection
-                .check_completion(
-                    builder,
-                    block,
-                    source,
-                    Some(bray_ir::MirOperand::Value(value)),
-                    reports,
-                )
+                .check_completion(builder, block, source, Some(bray_ir::MirOperand::Value(value)), reports)
                 .map_err(|cause| self.capacity_error(cause))?;
 
             let terminal = match self.continuation {
                 Some(continuation) => MirTerminatorKind::Goto(MirEdge::new(continuation, [])),
-                None => MirTerminatorKind::Return {
-                    value: None,
-                    report: None,
-                },
+                None => MirTerminatorKind::Return { value: None, report: None },
             };
 
             builder.set_terminator(failed, source.clone(), terminal);
@@ -246,9 +217,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         let invalid = |cause| self.capacity_error(cause);
         let kind = builder.block_kind(block);
 
-        let report_type = self
-            .context
-            .representation_type(RepresentationRole::PanicReport)?;
+        let report_type = self.context.representation_type(RepresentationRole::PanicReport)?;
 
         let completed = builder.push_block(source.clone(), kind).map_err(invalid)?;
 
@@ -259,11 +228,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         let panicked = builder.push_block(source.clone(), kind).map_err(invalid)?;
 
         let report_storage = builder
-            .push_storage(
-                source.clone(),
-                bray_ir::MirStorageKind::Temporary,
-                report_type,
-            )
+            .push_storage(source.clone(), bray_ir::MirStorageKind::Temporary, report_type)
             .map_err(invalid)?;
 
         let report = bray_ir::MirPlace::new(report_storage, [], report_type);
@@ -346,28 +311,17 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
         if let Some(pending) = &self.pending_reports {
             let (state, report) = match &mut terminator {
-                MirTerminatorKind::PropagatePanic { report, .. } => {
-                    (bray_ir::MirCleanupState::Panicked, report)
-                }
+                MirTerminatorKind::PropagatePanic { report, .. } => (bray_ir::MirCleanupState::Panicked, report),
                 MirTerminatorKind::PropagateCancellation { report, .. } => {
                     (bray_ir::MirCleanupState::Cancelled, report)
                 }
                 _ => panic!("cleanup propagation carries an owned abnormal report"),
             };
 
-            let retained = builder
-                .push_block(source.clone(), builder.block_kind(block))
-                .map_err(invalid)?;
+            let retained = builder.push_block(source.clone(), builder.block_kind(block)).map_err(invalid)?;
 
             pending
-                .retain_report(
-                    builder,
-                    block,
-                    source,
-                    MirEdge::new(retained, []),
-                    state,
-                    report.clone(),
-                )
+                .retain_report(builder, block, source, MirEdge::new(retained, []), state, report.clone())
                 .map_err(invalid)?;
 
             *report = pending.report();
@@ -385,22 +339,16 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             .map_err(invalid)?;
 
         let argument = if let MirTerminatorKind::PropagatePanic { report, .. }
-        | MirTerminatorKind::PropagateCancellation { report, .. } =
-            &mut terminator
+        | MirTerminatorKind::PropagateCancellation { report, .. } = &mut terminator
             && matches!(report, bray_ir::MirOperand::Value(_))
         {
-            let report_type = self
-                .context
-                .representation_type(RepresentationRole::PanicReport)?;
+            let report_type = self.context.representation_type(RepresentationRole::PanicReport)?;
 
             let parameter = builder
                 .push_block_parameter(terminal, source.clone(), report_type)
                 .map_err(invalid)?;
 
-            Some(std::mem::replace(
-                report,
-                bray_ir::MirOperand::Value(parameter),
-            ))
+            Some(std::mem::replace(report, bray_ir::MirOperand::Value(parameter)))
         } else {
             None
         };

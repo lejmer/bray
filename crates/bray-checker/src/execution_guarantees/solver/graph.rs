@@ -24,7 +24,9 @@ struct Literal {
 impl std::ops::Not for Literal {
     type Output = Self;
 
-    fn not(self) -> Self { Self { holds: !self.holds, ..self } }
+    fn not(self) -> Self {
+        Self { holds: !self.holds, ..self }
+    }
 }
 
 const TRUE: Literal = Literal { node: 0, holds: true };
@@ -110,10 +112,25 @@ pub(super) struct Graph {
 impl Graph {
     pub(super) fn new(facts: Vec<Fact>, types: Arc<ValueTypes>) -> Self {
         let mut graph = Self {
-            facts, types, nodes: Interned::new(), truth: Vec::new(), parents: Vec::new(), trail: Vec::new(), next: 0,
-            conditions: Interned::new(), literals: Vec::new(), uses: HashMap::new(), replacements: BTreeMap::new(),
-            replaced: Vec::new(), outdated: Vec::new(), calls: Interned::new(), arguments: Interned::new(),
-            terms: Terms::new(), compared: false, contradiction: false, assumed: false,
+            facts,
+            types,
+            nodes: Interned::new(),
+            truth: Vec::new(),
+            parents: Vec::new(),
+            trail: Vec::new(),
+            next: 0,
+            conditions: Interned::new(),
+            literals: Vec::new(),
+            uses: HashMap::new(),
+            replacements: BTreeMap::new(),
+            replaced: Vec::new(),
+            outdated: Vec::new(),
+            calls: Interned::new(),
+            arguments: Interned::new(),
+            terms: Terms::new(),
+            compared: false,
+            contradiction: false,
+            assumed: false,
         };
 
         graph.add(Node::True);
@@ -131,32 +148,51 @@ impl Graph {
         graph
     }
 
-    pub(super) fn contradicts(&self) -> bool { self.contradiction }
+    pub(super) fn contradicts(&self) -> bool {
+        self.contradiction
+    }
 
     /// Every decided condition that the facts mention.
     pub(super) fn known(&self) -> impl Iterator<Item = (&ExecutionCondition, bool)> {
-        self.conditions.keys().iter().zip(&self.literals)
+        self.conditions
+            .keys()
+            .iter()
+            .zip(&self.literals)
             .filter_map(|(condition, literal)| Some((condition, self.value(*literal)?)))
     }
 
     pub(super) fn decide(&mut self, goal: &ExecutionCondition) -> Option<bool> {
-        if self.contradiction { return self.stated(goal); }
+        if self.contradiction {
+            return self.stated(goal);
+        }
 
-        if let Some(answer) = self.conditions.get(goal).and_then(|id| self.value(self.literals[id])) { return Some(answer); }
+        if let Some(answer) = self.conditions.get(goal).and_then(|id| self.value(self.literals[id])) {
+            return Some(answer);
+        }
 
         let start = self.mark();
         let literal = self.literal(goal);
 
         self.conclude();
 
-        let mut answer = if self.contradiction { self.stated(goal) } else { self.value(literal) };
+        let mut answer = if self.contradiction {
+            self.stated(goal)
+        } else {
+            self.value(literal)
+        };
 
         if answer.is_none() && !self.contradiction && !self.is_alone(literal.node, None) {
             answer = [true, false].into_iter().find(|value| {
                 let before = self.mark();
 
                 self.assumed = true;
-                self.establish(if *value { !literal } else { literal });
+
+                self.establish(if *value {
+                    !literal
+                } else {
+                    literal
+                });
+
                 self.conclude();
 
                 let contradicts = self.contradiction;
@@ -180,7 +216,12 @@ impl Graph {
         self.conclude();
 
         let term = self.terms.term(&value.with_equalities(&self.replacements), &self.types);
-        let range = if self.contradiction { None } else { self.limits().map(|mut limits| limits.range(&term)) };
+
+        let range = if self.contradiction {
+            None
+        } else {
+            self.limits().map(|mut limits| limits.range(&term))
+        };
 
         self.undo(start);
 
@@ -189,23 +230,33 @@ impl Graph {
 
     /// Whether no condition outside of `parent` depends on this one.
     fn is_alone(&self, node: usize, parent: Option<usize>) -> bool {
-        let parts = |parts: &[Literal]| parts.iter()
-            .all(|part| self.truth[part.node].is_some() || self.is_alone(part.node, Some(node)));
+        let parts = |parts: &[Literal]| {
+            parts
+                .iter()
+                .all(|part| self.truth[part.node].is_some() || self.is_alone(part.node, Some(node)))
+        };
 
-        self.parents[node] == parent.as_slice() && match &self.nodes.keys()[node] {
-            Node::All(operands) => parts(operands),
-            Node::Same(operands) => parts(operands),
-            Node::Equal(values, part) => parts(part.as_slice()) && !values.iter().any(|value| self.uses.contains_key(value)),
-            Node::Unknown | Node::Value(_) | Node::Trusted(..) | Node::Entry(..) => true,
-            Node::Variant(_, value) => self.nodes.keys().iter().zip(&self.parents)
-                .all(|(node, parents)| parents.is_empty() || !matches!(node, Node::Variant(_, other) if other == value)),
-            _ => false,
-        }
+        self.parents[node] == parent.as_slice()
+            && match &self.nodes.keys()[node] {
+                Node::All(operands) => parts(operands),
+                Node::Same(operands) => parts(operands),
+                Node::Equal(values, part) => {
+                    parts(part.as_slice()) && !values.iter().any(|value| self.uses.contains_key(value))
+                }
+                Node::Unknown | Node::Value(_) | Node::Trusted(..) | Node::Entry(..) => true,
+                Node::Variant(_, value) => self.nodes.keys().iter().zip(&self.parents).all(|(node, parents)| {
+                    parents.is_empty() || !matches!(node, Node::Variant(_, other) if other == value)
+                }),
+                _ => false,
+            }
     }
 
     /// Contradicting facts prove everything. Then only a fact itself is an answer.
     fn stated(&self, goal: &ExecutionCondition) -> Option<bool> {
-        self.facts.iter().find(|(condition, _)| condition == goal).map(|(_, holds)| *holds)
+        self.facts
+            .iter()
+            .find(|(condition, _)| condition == goal)
+            .map(|(_, holds)| *holds)
     }
 
     fn mark(&self) -> Mark {
@@ -222,10 +273,14 @@ impl Graph {
     }
 
     fn undo(&mut self, mark: Mark) {
-        for node in self.trail.drain(mark.trail..) { self.truth[node] = None; }
+        for node in self.trail.drain(mark.trail..) {
+            self.truth[node] = None;
+        }
 
         for node in (mark.nodes..self.nodes.len()).rev() {
-            for part in self.nodes.keys()[node].parts() { self.parents[part.node].pop(); }
+            for part in self.nodes.keys()[node].parts() {
+                self.parents[part.node].pop();
+            }
         }
 
         self.nodes.truncate(mark.nodes);
@@ -234,15 +289,21 @@ impl Graph {
 
         for condition in mark.conditions..self.conditions.len() {
             for value in self.arguments_of(&self.conditions.keys()[condition]) {
-                let Some(uses) = self.uses.get_mut(&value) else { continue; };
+                let Some(uses) = self.uses.get_mut(&value) else {
+                    continue;
+                };
 
                 uses.retain(|user| *user < mark.conditions);
 
-                if uses.is_empty() { self.uses.remove(&value); }
+                if uses.is_empty() {
+                    self.uses.remove(&value);
+                }
             }
         }
 
-        for value in self.replaced.drain(mark.replaced..) { self.replacements.remove(&value); }
+        for value in self.replaced.drain(mark.replaced..) {
+            self.replacements.remove(&value);
+        }
 
         self.outdated.clear();
         self.conditions.truncate(mark.conditions);
@@ -256,20 +317,30 @@ impl Graph {
         self.assumed = false;
     }
 
-    fn value(&self, literal: Literal) -> Option<bool> { self.truth[literal.node].map(|value| value == literal.holds) }
+    fn value(&self, literal: Literal) -> Option<bool> {
+        self.truth[literal.node].map(|value| value == literal.holds)
+    }
 
     fn assume(&mut self, condition: &ExecutionCondition, holds: bool) {
         if condition.contains_unknown() {
-            return condition.clone().assume_with(holds, &mut |condition, holds| self.assume(&condition, holds));
+            return condition
+                .clone()
+                .assume_with(holds, &mut |condition, holds| self.assume(&condition, holds));
         }
 
         let literal = self.literal(condition);
 
-        self.establish(if holds { literal } else { !literal });
+        self.establish(if holds {
+            literal
+        } else {
+            !literal
+        });
     }
 
     fn establish(&mut self, literal: Literal) {
-        if literal.node == UNKNOWN.node { return; }
+        if literal.node == UNKNOWN.node {
+            return;
+        }
 
         match self.truth[literal.node] {
             Some(value) => self.contradiction |= value != literal.holds,
@@ -287,7 +358,9 @@ impl Graph {
             self.truth.push(None);
             self.parents.push(Vec::new());
 
-            for part in self.nodes.keys()[id].parts() { self.parents[part.node].push(id); }
+            for part in self.nodes.keys()[id].parts() {
+                self.parents[part.node].push(id);
+            }
 
             self.update(id);
         }
@@ -295,14 +368,18 @@ impl Graph {
         Literal { node: id, holds: true }
     }
 
-    fn all(&mut self, parts: Vec<Literal>) -> Literal { self.add(Node::All(parts)) }
+    fn all(&mut self, parts: Vec<Literal>) -> Literal {
+        self.add(Node::All(parts))
+    }
 
     fn any(&mut self, parts: impl IntoIterator<Item = Literal>) -> Literal {
         !self.all(parts.into_iter().map(|part| !part).collect())
     }
 
     fn literal(&mut self, condition: &ExecutionCondition) -> Literal {
-        if let Some(id) = self.conditions.get(condition) { return self.literals[id]; }
+        if let Some(id) = self.conditions.get(condition) {
+            return self.literals[id];
+        }
 
         let literal = self.new_literal(condition);
 
@@ -312,14 +389,18 @@ impl Graph {
 
         let arguments = self.arguments_of(condition);
 
-        if arguments.iter().any(|value| self.replacements.contains_key(value)) { self.outdated.push(id); }
+        if arguments.iter().any(|value| self.replacements.contains_key(value)) {
+            self.outdated.push(id);
+        }
 
         for value in arguments {
             self.uses.entry(value.clone()).or_default().push(id);
 
             // A boolean argument equals `true` or `false` as soon as the facts decide it.
             if self.types.is_boolean(&value) && !matches!(value.kind(), K::Boolean(_)) {
-                for constant in [true, false] { self.equal(&value, &ExecutionCondition::boolean(constant)); }
+                for constant in [true, false] {
+                    self.equal(&value, &ExecutionCondition::boolean(constant));
+                }
             }
         }
 
@@ -336,17 +417,28 @@ impl Graph {
         let mut pending = vec![(condition, is_value, false)];
 
         while let Some((value, is_argument, is_whole)) = pending.pop() {
-            if !visited.insert((value.address(), is_argument, is_whole)) || matches!(value.kind(), K::InitializedSnapshot(..)) { continue; }
+            if !visited.insert((value.address(), is_argument, is_whole))
+                || matches!(value.kind(), K::InitializedSnapshot(..))
+            {
+                continue;
+            }
 
-            if is_argument { arguments.push(value.clone()); }
+            if is_argument {
+                arguments.push(value.clone());
+            }
 
             let is_whole = is_whole || matches!(value.kind(), K::Trusted(_) | K::Entry { .. });
 
-            let has_arguments = is_argument || match value.kind() {
-                K::Operation(operator, _) => super::types::is_arithmetic(*operator),
-                K::ValueAlias(..) | K::Trusted(_) | K::Entry { .. } | K::CapturedValue { .. } | K::DeferredValue { .. } => false,
-                _ => true,
-            };
+            let has_arguments = is_argument
+                || match value.kind() {
+                    K::Operation(operator, _) => super::types::is_arithmetic(*operator),
+                    K::ValueAlias(..)
+                    | K::Trusted(_)
+                    | K::Entry { .. }
+                    | K::CapturedValue { .. }
+                    | K::DeferredValue { .. } => false,
+                    _ => true,
+                };
 
             for child in value.children() {
                 if has_arguments {
@@ -366,8 +458,10 @@ impl Graph {
     /// so a known one stays what it is.
     fn rewritten(&self, condition: &ExecutionCondition) -> ExecutionCondition {
         match condition.kind() {
-            K::Trusted(_) | K::Operation(BoundOperator::LogicalNot | BoundOperator::LogicalAnd | BoundOperator::LogicalOr, _) =>
-                condition.map_children(|part| self.rewritten(part)),
+            K::Trusted(_)
+            | K::Operation(BoundOperator::LogicalNot | BoundOperator::LogicalAnd | BoundOperator::LogicalOr, _) => {
+                condition.map_children(|part| self.rewritten(part))
+            }
             _ if self.types.is_boolean(condition) && self.replacements.contains_key(condition) => condition.clone(),
             _ => condition.with_equalities(&self.replacements),
         }
@@ -376,18 +470,27 @@ impl Graph {
     fn new_literal(&mut self, condition: &ExecutionCondition) -> Literal {
         match condition.kind() {
             K::Boolean(value) => Literal { holds: *value, ..TRUE },
-            K::CapturedValue { value, .. } | K::DeferredValue { value, .. } | K::Borrowed(value)
-                | K::Observation { contents: value, .. } => self.literal(value),
+            K::CapturedValue { value, .. }
+            | K::DeferredValue { value, .. }
+            | K::Borrowed(value)
+            | K::Observation { contents: value, .. } => self.literal(value),
             K::Entry { condition: value, captured } => {
                 let part = self.literal(value);
 
-                if *captured && !value.contains_trusted() && !value.observes_live(None) { part }
-                    else { self.add(Node::Entry(condition.clone(), part)) }
+                if *captured && !value.contains_trusted() && !value.observes_live(None) {
+                    part
+                } else {
+                    self.add(Node::Entry(condition.clone(), part))
+                }
             }
             K::Trusted(value) => {
                 let part = self.literal(value);
 
-                if condition.contains_unknown() { UNKNOWN } else { self.add(Node::Trusted(condition.clone(), part)) }
+                if condition.contains_unknown() {
+                    UNKNOWN
+                } else {
+                    self.add(Node::Trusted(condition.clone(), part))
+                }
             }
             K::Operation(BoundOperator::LogicalNot, operands) => !self.literal(&operands[0]),
             K::Operation(BoundOperator::LogicalAnd, operands) => {
@@ -419,23 +522,37 @@ impl Graph {
 
     fn add_calls(&mut self, condition: &ExecutionCondition) {
         for call in condition.observations() {
-            if !is_same_call(call, call) { continue; }
+            if !is_same_call(call, call) {
+                continue;
+            }
 
             let (id, new) = self.calls.insert(call.clone());
 
-            if !new { continue; }
+            if !new {
+                continue;
+            }
 
-            let others = self.calls.keys()[..id].iter().filter(|other| is_same_call(call, other)).cloned().collect::<Vec<_>>();
+            let others = self.calls.keys()[..id]
+                .iter()
+                .filter(|other| is_same_call(call, other))
+                .cloned()
+                .collect::<Vec<_>>();
 
-            if !others.is_empty() { self.add_arguments(call); }
+            if !others.is_empty() {
+                self.add_arguments(call);
+            }
 
-            for other in others { self.add_arguments(&other); }
+            for other in others {
+                self.add_arguments(&other);
+            }
         }
     }
 
     fn add_arguments(&mut self, condition: &ExecutionCondition) {
         // References to equal integers are still different references.
-        let values = condition.observations().skip(1)
+        let values = condition
+            .observations()
+            .skip(1)
             .filter(|argument| !argument.is_reference() && std::ptr::eq(*argument, argument.computed_value()));
 
         for argument in values.filter(|argument| self.types.is_integer(argument)) {
@@ -443,15 +560,22 @@ impl Graph {
 
             let (_, new) = self.arguments.insert((argument.clone(), term));
 
-            if new { self.compared = false; }
+            if new {
+                self.compared = false;
+            }
         }
     }
 
     fn equal(&mut self, left: &ExecutionCondition, right: &ExecutionCondition) -> Literal {
-        if left.computed_value() == right.computed_value() { return TRUE; }
+        if left.computed_value() == right.computed_value() {
+            return TRUE;
+        }
 
         let part = if self.types.is_integer(left) || self.types.is_integer(right) {
-            let parts = vec![self.compare(left, right, false), self.compare(right, left, false)];
+            let parts = vec![
+                self.compare(left, right, false),
+                self.compare(right, left, false),
+            ];
 
             Some(self.all(parts))
         } else if self.types.is_boolean(left) || self.types.is_boolean(right) {
@@ -462,7 +586,11 @@ impl Graph {
             None
         };
 
-        let (first, second) = if left < right { (left, right) } else { (right, left) };
+        let (first, second) = if left < right {
+            (left, right)
+        } else {
+            (right, left)
+        };
 
         self.add(Node::Equal([first.clone(), second.clone()], part))
     }
@@ -475,7 +603,9 @@ impl Graph {
 
         let (left, right) = (self.terms.term(left, &self.types), self.terms.term(right, &self.types));
 
-        if integer { self.add_products(&left, &right, strict); }
+        if integer {
+            self.add_products(&left, &right, strict);
+        }
 
         self.comparison(&left, &right, strict, integer)
     }
@@ -483,9 +613,14 @@ impl Graph {
     fn comparison(&mut self, left: &Term, right: &Term, strict: bool, integer: bool) -> Literal {
         let (comparison, opposite) = Comparison::new(left, right, strict, integer);
 
-        if let Some(holds) = comparison.constant() { return Literal { holds: holds != opposite, ..TRUE }; }
+        if let Some(holds) = comparison.constant() {
+            return Literal { holds: holds != opposite, ..TRUE };
+        }
 
-        Literal { holds: !opposite, ..self.add(Node::Comparison(comparison)) }
+        Literal {
+            holds: !opposite,
+            ..self.add(Node::Comparison(comparison))
+        }
     }
 
     /// `x * y <= z` means the same as `y == 0 || x <= z / y` when none of them is negative.
@@ -517,7 +652,12 @@ impl Graph {
         let product = self.terms.operation(BoundOperator::Multiply, vec![x.clone(), y.clone()]);
         let quotient = self.terms.operation(BoundOperator::Divide, vec![z.clone(), y.clone()]);
         let product = self.comparison(&product, z, false, true);
-        let parts = [self.comparison(y, &zero, false, true), self.comparison(x, &quotient, false, true)];
+
+        let parts = [
+            self.comparison(y, &zero, false, true),
+            self.comparison(x, &quotient, false, true),
+        ];
+
         let meaning = self.any(parts);
         let same = self.add(Node::Same([product, meaning]));
         let rule = self.any(positive.map(|part| !part).into_iter().chain([same]));
@@ -536,53 +676,102 @@ impl Graph {
 
                 if let Some(part) = part {
                     match (self.truth[id], self.value(part)) {
-                        (_, Some(value)) => self.establish(if value { node } else { !node }),
-                        (Some(value), None) => self.establish(if value { part } else { !part }),
+                        (_, Some(value)) => self.establish(if value {
+                            node
+                        } else {
+                            !node
+                        }),
+                        (Some(value), None) => self.establish(if value {
+                            part
+                        } else {
+                            !part
+                        }),
                         (None, None) => {}
                     }
                 }
 
-                if self.truth[id] == Some(true) { self.replace(&values); }
+                if self.truth[id] == Some(true) {
+                    self.replace(&values);
+                }
             }
             Node::Comparison(_) => self.compared = false,
             Node::Variant(variant, value) => {
-                let others = self.nodes.keys().iter().enumerate().filter(|(_, node)| {
-                    matches!(node, Node::Variant(other, others) if other != variant && others == value)
-                }).map(|(id, _)| id).collect::<Vec<_>>();
+                let others = self
+                    .nodes
+                    .keys()
+                    .iter()
+                    .enumerate()
+                    .filter(
+                        |(_, node)| matches!(node, Node::Variant(other, others) if other != variant && others == value),
+                    )
+                    .map(|(id, _)| id)
+                    .collect::<Vec<_>>();
 
-                if others.iter().any(|other| self.truth[*other] == Some(true)) { self.establish(!node); }
+                if others.iter().any(|other| self.truth[*other] == Some(true)) {
+                    self.establish(!node);
+                }
 
                 if self.truth[id] == Some(true) {
-                    for other in others { self.establish(Literal { node: other, holds: false }); }
+                    for other in others {
+                        self.establish(Literal { node: other, holds: false });
+                    }
                 }
             }
             Node::Trusted(_, part) => {
-                if self.truth[id] == Some(true) && !self.assumed { self.establish(*part); }
+                if self.truth[id] == Some(true) && !self.assumed {
+                    self.establish(*part);
+                }
             }
             Node::Entry(_, part) => match self.value(*part) {
-                Some(value) if !self.assumed => self.establish(if value { node } else { !node }),
+                Some(value) if !self.assumed => self.establish(if value {
+                    node
+                } else {
+                    !node
+                }),
                 _ => {}
             },
             Node::Same([left, right]) => {
                 let (left, right) = (*left, *right);
 
                 match (self.truth[id], self.value(left), self.value(right)) {
-                    (_, Some(left), Some(right)) => self.establish(if left == right { node } else { !node }),
-                    (Some(same), Some(left), None) => self.establish(if same == left { right } else { !right }),
-                    (Some(same), None, Some(right)) => self.establish(if same == right { left } else { !left }),
+                    (_, Some(left), Some(right)) => self.establish(if left == right {
+                        node
+                    } else {
+                        !node
+                    }),
+                    (Some(same), Some(left), None) => self.establish(if same == left {
+                        right
+                    } else {
+                        !right
+                    }),
+                    (Some(same), None, Some(right)) => self.establish(if same == right {
+                        left
+                    } else {
+                        !left
+                    }),
                     _ => {}
                 }
             }
             Node::All(parts) => {
-                if parts.iter().any(|part| self.value(*part) == Some(false)) { return self.establish(!node); }
+                if parts.iter().any(|part| self.value(*part) == Some(false)) {
+                    return self.establish(!node);
+                }
 
-                let mut open = parts.iter().copied().filter(|part| self.value(*part).is_none()).collect::<Vec<_>>();
+                let mut open = parts
+                    .iter()
+                    .copied()
+                    .filter(|part| self.value(*part).is_none())
+                    .collect::<Vec<_>>();
 
                 open.dedup();
 
                 match (self.truth[id], open.as_slice()) {
                     (_, []) => self.establish(node),
-                    (Some(true), _) => for part in open { self.establish(part); },
+                    (Some(true), _) => {
+                        for part in open {
+                            self.establish(part);
+                        }
+                    }
                     (Some(false), [last]) => self.establish(!*last),
                     _ => {}
                 }
@@ -594,15 +783,21 @@ impl Graph {
     fn conclude(&mut self) {
         loop {
             while let Some(id) = self.trail.get(self.next).copied() {
-                if self.contradiction { return; }
+                if self.contradiction {
+                    return;
+                }
 
                 self.next += 1;
                 self.update(id);
 
-                for index in 0..self.parents[id].len() { self.update(self.parents[id][index]); }
+                for index in 0..self.parents[id].len() {
+                    self.update(self.parents[id][index]);
+                }
             }
 
-            if self.contradiction { return; }
+            if self.contradiction {
+                return;
+            }
 
             if let Some(condition) = self.outdated.pop() {
                 self.rewrite(condition);
@@ -622,14 +817,19 @@ impl Graph {
     }
 
     fn limits(&self) -> Option<Limits> {
-        self.terms.limits(self.comparisons().filter_map(|(id, comparison)| Some((comparison, self.truth[id]?))))
+        self.terms.limits(
+            self.comparisons()
+                .filter_map(|(id, comparison)| Some((comparison, self.truth[id]?))),
+        )
     }
 
     /// Decides comparisons from the known ones, and finds the arguments that equal each other.
     fn compare_all(&mut self) {
         self.compared = true;
 
-        if self.comparisons().next().is_none() { return; }
+        if self.comparisons().next().is_none() {
+            return;
+        }
 
         let Some(mut limits) = self.limits() else {
             self.contradiction = true;
@@ -637,20 +837,29 @@ impl Graph {
             return;
         };
 
-        let decided = self.comparisons().filter(|(id, _)| self.truth[*id].is_none())
-            .filter_map(|(id, comparison)| Some(Literal { node: id, holds: limits.truth(comparison)? })).collect::<Vec<_>>();
+        let decided = self
+            .comparisons()
+            .filter(|(id, _)| self.truth[*id].is_none())
+            .filter_map(|(id, comparison)| Some(Literal { node: id, holds: limits.truth(comparison)? }))
+            .collect::<Vec<_>>();
 
         let mut equal = Vec::new();
 
         for (index, (left, term)) in self.arguments.keys().iter().enumerate() {
             for (right, other) in &self.arguments.keys()[..index] {
-                if left != right && limits.equal(term, other) { equal.push([left.clone(), right.clone()]); }
+                if left != right && limits.equal(term, other) {
+                    equal.push([left.clone(), right.clone()]);
+                }
             }
         }
 
-        for literal in decided { self.establish(literal); }
+        for literal in decided {
+            self.establish(literal);
+        }
 
-        for values in equal { self.replace(&values); }
+        for values in equal {
+            self.replace(&values);
+        }
     }
 
     /// Lets the simpler of two equal values stand for both.
@@ -658,7 +867,9 @@ impl Graph {
         let [left, right] = values.each_ref().map(|value| {
             let mut value = value;
 
-            while let Some(simpler) = self.replacements.get(value) { value = simpler; }
+            while let Some(simpler) = self.replacements.get(value) {
+                value = simpler;
+            }
 
             value.clone()
         });
@@ -679,17 +890,28 @@ impl Graph {
         let condition = &self.conditions.keys()[index];
 
         // The parts of a formula are conditions of their own.
-        if matches!(condition.kind(), K::Operation(BoundOperator::LogicalNot | BoundOperator::LogicalAnd
-            | BoundOperator::LogicalOr, _)) { return; }
+        if matches!(
+            condition.kind(),
+            K::Operation(
+                BoundOperator::LogicalNot | BoundOperator::LogicalAnd | BoundOperator::LogicalOr,
+                _
+            )
+        ) {
+            return;
+        }
 
         let rewritten = self.rewritten(condition);
 
         // Calls with equal arguments have equal results.
-        let calls = condition.observations().filter(|call| is_same_call(call, call)).filter_map(|call| {
-            let rewritten = call.map_children(|argument| argument.with_equalities(&self.replacements));
+        let calls = condition
+            .observations()
+            .filter(|call| is_same_call(call, call))
+            .filter_map(|call| {
+                let rewritten = call.map_children(|argument| argument.with_equalities(&self.replacements));
 
-            (rewritten != *call).then(|| ExecutionCondition::value_alias(call.clone(), rewritten))
-        }).collect::<Vec<_>>();
+                (rewritten != *call).then(|| ExecutionCondition::value_alias(call.clone(), rewritten))
+            })
+            .collect::<Vec<_>>();
 
         for same in calls {
             let same = self.literal(&same);
@@ -699,10 +921,18 @@ impl Graph {
 
         let (literal, rewritten) = (self.literals[index], self.literal(&rewritten));
 
-        if literal == rewritten || [literal, rewritten].contains(&UNKNOWN) { return; }
+        if literal == rewritten || [literal, rewritten].contains(&UNKNOWN) {
+            return;
+        }
 
         let same = match self.value(literal) {
-            Some(holds) => if holds { rewritten } else { !rewritten },
+            Some(holds) => {
+                if holds {
+                    rewritten
+                } else {
+                    !rewritten
+                }
+            }
             None => self.add(Node::Same([literal, rewritten])),
         };
 
@@ -715,8 +945,11 @@ fn is_same_call(left: &ExecutionCondition, right: &ExecutionCondition) -> bool {
     match (left.kind(), right.kind()) {
         (K::Predicate(left, ..), K::Predicate(right, ..)) => left == right,
         (K::Call(left, ..), K::Call(right, ..)) => left == right,
-        (K::Operation(left, _), K::Operation(right, _)) => left == right && super::types::is_arithmetic(*left)
-            && !matches!(left, BoundOperator::Add | BoundOperator::Subtract),
+        (K::Operation(left, _), K::Operation(right, _)) => {
+            left == right
+                && super::types::is_arithmetic(*left)
+                && !matches!(left, BoundOperator::Add | BoundOperator::Subtract)
+        }
         _ => false,
     }
 }

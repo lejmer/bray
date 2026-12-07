@@ -1,11 +1,8 @@
-use super::super::interface::{
-    format_english_interface_symbol_identity, format_english_interface_symbol_kind,
-};
+use super::super::interface::{format_english_interface_symbol_identity, format_english_interface_symbol_kind};
 use super::super::source::format_english_type;
 use bray_diagnostics::{
-    DiagnosticCallableOverloadArm, DiagnosticCallableOverloadContext,
-    DiagnosticCallableOverloadProblem, DiagnosticBorrowKind,
-    DiagnosticImplementationFamily, DiagnosticImplementationFamilySubject,
+    DiagnosticBorrowKind, DiagnosticCallableOverloadArm, DiagnosticCallableOverloadContext,
+    DiagnosticCallableOverloadProblem, DiagnosticImplementationFamily, DiagnosticImplementationFamilySubject,
     DiagnosticImplementationOverloadProblem,
 };
 
@@ -18,18 +15,12 @@ pub(crate) fn format_english_implementation_overload_problem(
             format_english_interface_symbol_identity(subject),
             format_english_interface_symbol_kind(*actual),
         ),
-        DiagnosticImplementationOverloadProblem::HeaderTraitKind {
-            trait_definition,
-            actual,
-        } => format!(
+        DiagnosticImplementationOverloadProblem::HeaderTraitKind { trait_definition, actual } => format!(
             "{} resolves to a {} instead of a trait",
             format_english_interface_symbol_identity(trait_definition),
             format_english_interface_symbol_kind(*actual),
         ),
-        DiagnosticImplementationOverloadProblem::ArmSymbolKind {
-            implementation,
-            actual,
-        } => format!(
+        DiagnosticImplementationOverloadProblem::ArmSymbolKind { implementation, actual } => format!(
             "{} resolves to a {} instead of a named trait implementation",
             format_english_interface_symbol_identity(implementation),
             format_english_interface_symbol_kind(*actual),
@@ -38,17 +29,11 @@ pub(crate) fn format_english_implementation_overload_problem(
             "{} appears more than once in this overload family",
             format_english_interface_symbol_identity(implementation),
         ),
-        DiagnosticImplementationOverloadProblem::ArmSubjectNotFamilyCompatible {
-            implementation,
-        } => format!(
+        DiagnosticImplementationOverloadProblem::ArmSubjectNotFamilyCompatible { implementation } => format!(
             "{} does not implement a named type or a borrow of a named type",
             format_english_interface_symbol_identity(implementation),
         ),
-        DiagnosticImplementationOverloadProblem::FamilyMismatch {
-            implementation,
-            required,
-            provided,
-        } => format!(
+        DiagnosticImplementationOverloadProblem::FamilyMismatch { implementation, required, provided } => format!(
             "{} belongs to {} instead of {}",
             format_english_interface_symbol_identity(implementation),
             format_english_implementation_family(provided),
@@ -59,19 +44,14 @@ pub(crate) fn format_english_implementation_overload_problem(
 
 fn format_english_implementation_family(family: &DiagnosticImplementationFamily) -> String {
     let subject = match family.subject() {
-        DiagnosticImplementationFamilySubject::Named(subject) => {
-            format_english_interface_symbol_identity(subject)
-        }
+        DiagnosticImplementationFamilySubject::Named(subject) => format_english_interface_symbol_identity(subject),
         DiagnosticImplementationFamilySubject::Borrowed { kind, subject } => {
             let borrow = match kind {
                 DiagnosticBorrowKind::Shared => "shared borrow of",
                 DiagnosticBorrowKind::Mutable => "mutable borrow of",
             };
 
-            format!(
-                "{borrow} {}",
-                format_english_interface_symbol_identity(subject)
-            )
+            format!("{borrow} {}", format_english_interface_symbol_identity(subject))
         }
     };
 
@@ -81,29 +61,25 @@ fn format_english_implementation_family(family: &DiagnosticImplementationFamily)
     )
 }
 
-pub(crate) fn format_english_callable_overload_problem(
-    problem: &DiagnosticCallableOverloadProblem,
-) -> String {
+pub(crate) fn format_english_callable_overload_problem(problem: &DiagnosticCallableOverloadProblem) -> String {
     match problem {
         DiagnosticCallableOverloadProblem::ArmSymbolKind { symbol, actual } => format!(
             "{} resolves to a {} instead of a callable declaration",
             format_english_interface_symbol_identity(symbol),
             format_english_interface_symbol_kind(*actual),
         ),
-        DiagnosticCallableOverloadProblem::ContextMismatch {
-            arm,
-            required,
-            provided,
-        } => format!(
+        DiagnosticCallableOverloadProblem::ContextMismatch { arm, required, provided } => format!(
             "{} belongs to {} instead of {}",
             format_english_callable_overload_arm(arm),
             format_english_callable_overload_context(provided),
             format_english_callable_overload_context(required),
         ),
-        DiagnosticCallableOverloadProblem::DuplicateArm { arm } => format!(
-            "{} appears more than once in this overload family",
-            format_english_callable_overload_arm(arm),
-        ),
+        DiagnosticCallableOverloadProblem::DuplicateArm { arm } => {
+            format!(
+                "{} appears more than once in this overload family",
+                format_english_callable_overload_arm(arm),
+            )
+        }
         DiagnosticCallableOverloadProblem::ConflictingFamilies { arm, first, second } => format!(
             "{} belongs to both {} and {}",
             format_english_callable_overload_arm(arm),
@@ -126,7 +102,11 @@ fn format_english_callable_overload_arm(arm: &DiagnosticCallableOverloadArm) -> 
         .collect::<Vec<_>>()
         .join(", ");
 
-    let receiver = if arm.has_receiver() { "receiver, " } else { "" };
+    let receiver = if arm.has_receiver() {
+        "receiver, "
+    } else {
+        ""
+    };
 
     format!(
         "{} with signature ({receiver}{parameters}) -> {}",
@@ -143,8 +123,5 @@ fn format_english_callable_overload_context(context: &DiagnosticCallableOverload
         DiagnosticCallableOverloadContext::Implementation(identity) => ("implementation", identity),
     };
 
-    format!(
-        "{category} {}",
-        format_english_interface_symbol_identity(identity)
-    )
+    format!("{category} {}", format_english_interface_symbol_identity(identity))
 }

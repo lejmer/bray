@@ -94,27 +94,17 @@ impl<'bytes> Decoder<'bytes> {
             return Err(TestProtocolError::Malformed);
         }
 
-        let version = u32::from_le_bytes(
-            bytes[8..12]
-                .try_into()
-                .map_err(|_| TestProtocolError::Malformed)?,
-        );
+        let version = u32::from_le_bytes(bytes[8..12].try_into().map_err(|_| TestProtocolError::Malformed)?);
 
         if version != PROTOCOL_VERSION {
             return Err(TestProtocolError::UnsupportedVersion(version));
         }
 
-        Ok(Self {
-            bytes,
-            position: 12,
-        })
+        Ok(Self { bytes, position: 12 })
     }
 
     pub(super) fn u8(&mut self) -> Result<u8, TestProtocolError> {
-        let value = *self
-            .bytes
-            .get(self.position)
-            .ok_or(TestProtocolError::Malformed)?;
+        let value = *self.bytes.get(self.position).ok_or(TestProtocolError::Malformed)?;
 
         self.position += 1;
 
@@ -124,17 +114,13 @@ impl<'bytes> Decoder<'bytes> {
     pub(super) fn u32(&mut self) -> Result<u32, TestProtocolError> {
         let bytes = self.take(4)?;
 
-        Ok(u32::from_le_bytes(
-            bytes.try_into().map_err(|_| TestProtocolError::Malformed)?,
-        ))
+        Ok(u32::from_le_bytes(bytes.try_into().map_err(|_| TestProtocolError::Malformed)?))
     }
 
     pub(super) fn u64(&mut self) -> Result<u64, TestProtocolError> {
         let bytes = self.take(8)?;
 
-        Ok(u64::from_le_bytes(
-            bytes.try_into().map_err(|_| TestProtocolError::Malformed)?,
-        ))
+        Ok(u64::from_le_bytes(bytes.try_into().map_err(|_| TestProtocolError::Malformed)?))
     }
 
     pub(super) fn length(&mut self) -> Result<usize, TestProtocolError> {
@@ -176,15 +162,9 @@ impl<'bytes> Decoder<'bytes> {
     }
 
     fn take(&mut self, length: usize) -> Result<&'bytes [u8], TestProtocolError> {
-        let end = self
-            .position
-            .checked_add(length)
-            .ok_or(TestProtocolError::ResourceLimit)?;
+        let end = self.position.checked_add(length).ok_or(TestProtocolError::ResourceLimit)?;
 
-        let bytes = self
-            .bytes
-            .get(self.position..end)
-            .ok_or(TestProtocolError::Malformed)?;
+        let bytes = self.bytes.get(self.position..end).ok_or(TestProtocolError::Malformed)?;
 
         self.position = end;
 
@@ -219,10 +199,7 @@ pub(super) fn decode_optional_error_type(
     }
 }
 
-pub(super) fn write_frame(
-    writer: &mut impl Write,
-    payload: &[u8],
-) -> Result<(), TestProtocolError> {
+pub(super) fn write_frame(writer: &mut impl Write, payload: &[u8]) -> Result<(), TestProtocolError> {
     if payload.len() > MAX_FRAME_BYTES {
         return Err(TestProtocolError::ResourceLimit);
     }
@@ -238,12 +215,9 @@ pub(super) fn write_frame(
 pub(super) fn read_frame(reader: &mut impl Read) -> Result<Vec<u8>, TestProtocolError> {
     let mut length = [0; 4];
 
-    reader
-        .read_exact(&mut length)
-        .map_err(|_| TestProtocolError::Io)?;
+    reader.read_exact(&mut length).map_err(|_| TestProtocolError::Io)?;
 
-    let length = usize::try_from(u32::from_le_bytes(length))
-        .map_err(|_| TestProtocolError::ResourceLimit)?;
+    let length = usize::try_from(u32::from_le_bytes(length)).map_err(|_| TestProtocolError::ResourceLimit)?;
 
     if length > MAX_FRAME_BYTES {
         return Err(TestProtocolError::ResourceLimit);
@@ -251,9 +225,7 @@ pub(super) fn read_frame(reader: &mut impl Read) -> Result<Vec<u8>, TestProtocol
 
     let mut payload = vec![0; length];
 
-    reader
-        .read_exact(&mut payload)
-        .map_err(|_| TestProtocolError::Io)?;
+    reader.read_exact(&mut payload).map_err(|_| TestProtocolError::Io)?;
 
     Ok(payload)
 }

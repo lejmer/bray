@@ -1,8 +1,8 @@
 use std::process::ExitCode;
 
 use bray_diagnostics::{
-    DiagnosticBag, DiagnosticDocumentParseKind, DiagnosticProjectCommandFailure,
-    DiagnosticForeignText, DiagnosticProjectOperation,
+    DiagnosticBag, DiagnosticDocumentParseKind, DiagnosticForeignText, DiagnosticProjectCommandFailure,
+    DiagnosticProjectOperation,
 };
 use bray_symbols::ProductIdentity;
 use bray_tooling::OutputFormat;
@@ -21,10 +21,7 @@ pub(super) fn result_from_operation(
     }
 }
 
-pub(super) fn result_from_outputs(
-    outputs: Vec<ToolOutput>,
-    output_format: OutputFormat,
-) -> TackRunResult {
+pub(super) fn result_from_outputs(outputs: Vec<ToolOutput>, output_format: OutputFormat) -> TackRunResult {
     if output_format == OutputFormat::Json && outputs.len() > 1 {
         return aggregate_json_outputs(outputs, output_format);
     }
@@ -50,25 +47,13 @@ pub(super) fn result_from_outputs(
         }
     }
 
-    TackRunResult::with_output(
-        exit_code(success),
-        DiagnosticBag::new(),
-        output_format,
-        stdout,
-        stderr,
-    )
+    TackRunResult::with_output(exit_code(success), DiagnosticBag::new(), output_format, stdout, stderr)
 }
 
 pub(super) fn result_from_output(output: ToolOutput, output_format: OutputFormat) -> TackRunResult {
     let (success, _, _, stdout, stderr) = output.into_parts();
 
-    TackRunResult::with_output(
-        exit_code(success),
-        DiagnosticBag::new(),
-        output_format,
-        stdout,
-        stderr,
-    )
+    TackRunResult::with_output(exit_code(success), DiagnosticBag::new(), output_format, stdout, stderr)
 }
 
 fn aggregate_json_outputs(outputs: Vec<ToolOutput>, output_format: OutputFormat) -> TackRunResult {
@@ -151,29 +136,18 @@ impl CompilerJsonReports {
                 }
             };
 
-            let Some(entries) = report
-                .get_mut("diagnostics")
-                .and_then(serde_json::Value::as_array_mut)
-            else {
+            let Some(entries) = report.get_mut("diagnostics").and_then(serde_json::Value::as_array_mut) else {
                 return Err(invalid(DiagnosticDocumentParseKind::Schema, None, stderr));
             };
 
             diagnostics.append(entries);
 
-            if let Some(entries) = report
-                .get_mut("artifacts")
-                .and_then(serde_json::Value::as_array_mut)
-            {
+            if let Some(entries) = report.get_mut("artifacts").and_then(serde_json::Value::as_array_mut) {
                 artifacts.append(entries);
             }
         }
 
-        Ok(Self {
-            success,
-            diagnostics,
-            artifacts,
-            stderr,
-        })
+        Ok(Self { success, diagnostics, artifacts, stderr })
     }
 
     fn into_result(self, output_format: OutputFormat) -> (TackRunResult, Vec<serde_json::Value>) {
@@ -213,12 +187,7 @@ impl CompilerJsonReports {
     }
 }
 
-fn compiler_output_missing(
-    success: bool,
-    output_format: OutputFormat,
-    stdout: &str,
-    stderr: &str,
-) -> bool {
+fn compiler_output_missing(success: bool, output_format: OutputFormat, stdout: &str, stderr: &str) -> bool {
     if success || !stdout.trim().is_empty() {
         return false;
     }
@@ -295,8 +264,7 @@ const fn exit_code(success: bool) -> ExitCode {
 #[cfg(test)]
 mod tests {
     use bray_diagnostics::{
-        DiagnosticArgValue, DiagnosticDocumentParseKind, DiagnosticKind,
-        DiagnosticProjectCommandFailure,
+        DiagnosticArgValue, DiagnosticDocumentParseKind, DiagnosticKind, DiagnosticProjectCommandFailure,
     };
     use bray_tooling::OutputFormat;
 
@@ -347,9 +315,7 @@ mod tests {
                 .next()
                 .and_then(|diagnostic| {
                     diagnostic.args().iter().find_map(|argument| match argument.value() {
-                        DiagnosticArgValue::ProjectCommandFailure(failure) => {
-                            Some(failure.clone())
-                        }
+                        DiagnosticArgValue::ProjectCommandFailure(failure) => Some(failure.clone()),
                         _ => None,
                     })
                 })
@@ -385,10 +351,7 @@ mod tests {
         let report: serde_json::Value = serde_json::from_str(result.stdout())
             .unwrap_or_else(|error| panic!("aggregated build JSON must parse: {error}"));
 
-        assert_eq!(
-            report["artifacts"][0],
-            "build/native/debug/hello_world/application.exe"
-        );
+        assert_eq!(report["artifacts"][0], "build/native/debug/hello_world/application.exe");
     }
 
     #[test]
@@ -410,9 +373,8 @@ mod tests {
 
     #[test]
     fn failed_text_compiler_without_output_reports_the_process_failure() {
-        let output =
-            ToolOutput::from_process(false, Some(-1_073_741_515), String::new(), String::new())
-                .with_subject(product("hello_world", "application"));
+        let output = ToolOutput::from_process(false, Some(-1_073_741_515), String::new(), String::new())
+            .with_subject(product("hello_world", "application"));
 
         let result = result_from_outputs(vec![output], OutputFormat::Text);
 
@@ -421,13 +383,8 @@ mod tests {
 
     #[test]
     fn failed_text_compiler_preserves_its_diagnostic_output() {
-        let output = ToolOutput::from_process(
-            false,
-            Some(1),
-            String::new(),
-            "compiler diagnostic\n".to_owned(),
-        )
-        .with_subject(product("hello_world", "application"));
+        let output = ToolOutput::from_process(false, Some(1), String::new(), "compiler diagnostic\n".to_owned())
+            .with_subject(product("hello_world", "application"));
 
         let result = result_from_outputs(vec![output], OutputFormat::Text);
 
@@ -437,13 +394,9 @@ mod tests {
 
     #[test]
     fn text_diagnostics_from_several_compilers_stay_separated() {
-        let library = ToolOutput::from_process(
-            true,
-            Some(0),
-            String::new(),
-            "library warning\n\nlibrary warning\n".to_owned(),
-        )
-        .with_subject(product("determinism", "library"));
+        let library =
+            ToolOutput::from_process(true, Some(0), String::new(), "library warning\n\nlibrary warning\n".to_owned())
+                .with_subject(product("determinism", "library"));
 
         let silent = ToolOutput::from_process(true, Some(0), String::new(), String::new())
             .with_subject(product("determinism", "support"));
@@ -453,28 +406,17 @@ mod tests {
 
         let result = result_from_outputs(vec![library, silent, tests], OutputFormat::Text);
 
-        assert_eq!(
-            result.stderr(),
-            "library warning\n\nlibrary warning\n\ntests warning\n"
-        );
+        assert_eq!(result.stderr(), "library warning\n\nlibrary warning\n\ntests warning\n");
     }
 
     #[test]
     fn malformed_compiler_outputs_retain_raw_output_and_structured_context() {
-        let output = ToolOutput::from_process(
-            false,
-            Some(17),
-            "{not-json".to_owned(),
-            "child stderr\n".to_owned(),
-        )
-        .with_subject(product("std", "api"));
+        let output = ToolOutput::from_process(false, Some(17), "{not-json".to_owned(), "child stderr\n".to_owned())
+            .with_subject(product("std", "api"));
 
         let result = result_from_outputs(vec![output, empty_output()], OutputFormat::Json);
 
-        assert_eq!(
-            result.stderr(),
-            "child stderr\ncompiler structured output:\n{not-json\n"
-        );
+        assert_eq!(result.stderr(), "child stderr\ncompiler structured output:\n{not-json\n");
 
         let diagnostic = result
             .diagnostics()
@@ -491,13 +433,8 @@ mod tests {
             })
             .expect("project-command diagnostic must retain its structured cause");
 
-        let DiagnosticProjectCommandFailure::CompilerOutputInvalid {
-            product,
-            program,
-            code,
-            problem,
-            detail,
-        } = failure
+        let DiagnosticProjectCommandFailure::CompilerOutputInvalid { product, program, code, problem, detail } =
+            failure
         else {
             panic!("unexpected compiler-output failure: {failure:?}");
         };
@@ -511,8 +448,7 @@ mod tests {
 
     fn product(package: &str, name: &str) -> bray_symbols::ProductIdentity {
         bray_symbols::ProductIdentity::try_new(
-            bray_symbols::PackageIdentity::try_new(package)
-                .expect("fixture package identity must be valid"),
+            bray_symbols::PackageIdentity::try_new(package).expect("fixture package identity must be valid"),
             name,
         )
         .expect("fixture product identity must be valid")
@@ -531,11 +467,7 @@ mod tests {
         .with_subject(product("hello_world", "support"))
     }
 
-    fn assert_missing_output_failure(
-        result: &crate::tack::result::TackRunResult,
-        product: &str,
-        code: Option<i32>,
-    ) {
+    fn assert_missing_output_failure(result: &crate::tack::result::TackRunResult, product: &str, code: Option<i32>) {
         let diagnostic = result
             .diagnostics()
             .by_kind(DiagnosticKind::ProjectCommandFailed)

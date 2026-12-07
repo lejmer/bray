@@ -1,9 +1,5 @@
-use bray_bound_tree::{
-    BoundReferenceTarget, CheckedTemplate, CheckedTemplateInput, CheckedTemplateInputKind,
-};
-use bray_symbols::{
-    CallableSignatureTemplate, GenericParameterSymbolId, TypeData, TypeExpressionTemplate, TypeId,
-};
+use bray_bound_tree::{BoundReferenceTarget, CheckedTemplate, CheckedTemplateInput, CheckedTemplateInputKind};
+use bray_symbols::{CallableSignatureTemplate, GenericParameterSymbolId, TypeData, TypeExpressionTemplate, TypeId};
 
 use super::SourceTemplateInput;
 use crate::compilation::Compilation;
@@ -34,8 +30,7 @@ pub(in crate::compilation) fn callable_template_inputs(
     for (ordinal, (parameter, ty)) in signature.parameters().iter().zip(&types).enumerate() {
         inputs.push(SourceTemplateInput::new(
             CheckedTemplateInputKind::Parameter(bray_symbols::SymbolOrdinal::new(
-                u32::try_from(ordinal)
-                    .expect("declaration parameter ordinal fits its symbol table"),
+                u32::try_from(ordinal).expect("declaration parameter ordinal fits its symbol table"),
             )),
             Some(BoundReferenceTarget::Surface((*parameter).into())),
             resolved_input_type(compilation, ty)?,
@@ -52,16 +47,20 @@ pub(in crate::compilation) fn callable_template_inputs(
 pub(in crate::compilation) fn clause_helper_inputs(
     template: &CheckedTemplate,
 ) -> impl Iterator<Item = &CheckedTemplateInput> {
-    template.inputs().iter().zip(template.read_inputs()).filter_map(|(input, read)| {
-        (read
-            && matches!(
-                input.kind(),
-                CheckedTemplateInputKind::Receiver
-                    | CheckedTemplateInputKind::Parameter(_)
-                    | CheckedTemplateInputKind::PostconditionResult
-            ))
-        .then_some(input)
-    })
+    template
+        .inputs()
+        .iter()
+        .zip(template.read_inputs())
+        .filter_map(|(input, read)| {
+            (read
+                && matches!(
+                    input.kind(),
+                    CheckedTemplateInputKind::Receiver
+                        | CheckedTemplateInputKind::Parameter(_)
+                        | CheckedTemplateInputKind::PostconditionResult
+                ))
+            .then_some(input)
+        })
 }
 
 pub(in crate::compilation) fn predicate_template_inputs(
@@ -140,12 +139,14 @@ pub(in crate::compilation) fn resolved_input_type(
         "checked template input has valid constant type arguments"
     );
 
-    Ok(bray_checker::resolve_type_expression_template(
-        compilation.semantic_value_store()?,
-        template,
-        constants.value(),
+    Ok(
+        bray_checker::resolve_type_expression_template(
+            compilation.semantic_value_store()?,
+            template,
+            constants.value(),
+        )
+        .expect("checked template input type resolves from its constant terms"),
     )
-    .expect("checked template input type resolves from its constant terms"))
 }
 
 impl Compilation {
@@ -179,9 +180,9 @@ impl Compilation {
         let context = self.binding_context(cancellation)?;
 
         let signature = context
-            .resolve_symbol_query(bray_symbols::SymbolQueryRequest::<
-                bray_symbols::CallableSignatureQuery,
-            >::new(parameter.owner()))
+            .resolve_symbol_query(bray_symbols::SymbolQueryRequest::<bray_symbols::CallableSignatureQuery>::new(
+                parameter.owner(),
+            ))
             .map_err(crate::compilation::binder::binding_query_error)?;
 
         let mut inputs = callable_template_inputs(self, signature.value(), parameters)?;
@@ -198,14 +199,8 @@ impl Compilation {
         &self,
         provider: bray_symbols::DefaultValueProvider,
         cancellation: &crate::fact::CancellationToken,
-    ) -> Result<
-        bray_diagnostics::DiagnosticResult<Option<bray_bound_tree::CheckedTemplate>>,
-        FactQueryError,
-    > {
-        if let Some(key) = self.declared_unit_key(
-            provider.symbol(),
-            bray_bound_tree::BoundUnitKind::RuntimeDefault,
-        )? {
+    ) -> Result<bray_diagnostics::DiagnosticResult<Option<bray_bound_tree::CheckedTemplate>>, FactQueryError> {
+        if let Some(key) = self.declared_unit_key(provider.symbol(), bray_bound_tree::BoundUnitKind::RuntimeDefault)? {
             let result = self.constant_body_template(key, cancellation)?;
 
             // Both publications retain the same immutable, Arc-backed operation graph.
@@ -240,16 +235,13 @@ impl Compilation {
                 continue;
             };
 
-            let term =
-                bray_bound_tree::DeclaredValueTypeTerm::Value(BoundReferenceTarget::Surface(owner));
+            let term = bray_bound_tree::DeclaredValueTypeTerm::Value(BoundReferenceTarget::Surface(owner));
 
             let index = evidence.partition_point(|entry| entry.term() < term);
 
             if let Some(entry) = evidence.get(index).filter(|entry| entry.term() == term) {
-                let constants = self.checked_constant_terms_for_templates_with_cancellation(
-                    [entry.template()],
-                    cancellation,
-                )?;
+                let constants =
+                    self.checked_constant_terms_for_templates_with_cancellation([entry.template()], cancellation)?;
 
                 diagnostics.add_range(constants.diagnostics().clone());
 

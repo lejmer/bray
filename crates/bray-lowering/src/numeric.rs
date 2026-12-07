@@ -1,18 +1,13 @@
 use bray_compiler_known::ImplementationHook;
-use bray_ir::{
-    MirBinaryOperator, MirImmediateValue, MirNumericConversionKind, MirOperand, MirOperationKind,
-};
-use bray_symbols::{
-    ConstantValueData, ConstantValueKind, NumericTruncation, SemanticValueStore, TypeId,
-};
+use bray_ir::{MirBinaryOperator, MirImmediateValue, MirNumericConversionKind, MirOperand, MirOperationKind};
+use bray_symbols::{ConstantValueData, ConstantValueKind, NumericTruncation, SemanticValueStore, TypeId};
 
 pub(crate) fn can_lower_directly(
     values: &SemanticValueStore,
     callable: bray_symbols::CallableInstanceData,
     hook: ImplementationHook,
 ) -> bool {
-    hook == ImplementationHook::NumericTruncate
-        || values.substitution_is_concrete(callable.substitution())
+    hook == ImplementationHook::NumericTruncate || values.substitution_is_concrete(callable.substitution())
 }
 
 pub(crate) fn lower_numeric_value<E>(
@@ -30,10 +25,7 @@ pub(crate) fn lower_numeric_value<E>(
     };
 
     if hook == ImplementationHook::NumericTruncationSupported {
-        assert!(
-            input.is_none(),
-            "numeric type support query has no value arguments"
-        );
+        assert!(input.is_none(), "numeric type support query has no value arguments");
 
         return Ok(boolean(plan.is_some()));
     }
@@ -56,13 +48,7 @@ pub(crate) fn lower_numeric_value<E>(
 
     let plan = plan.expect("checked numeric policy satisfies its supported scalar type constraint");
 
-    let NumericTruncation::RealToInteger {
-        minimum,
-        minimum_inclusive,
-        maximum,
-        ..
-    } = plan
-    else {
+    let NumericTruncation::RealToInteger { minimum, minimum_inclusive, maximum, .. } = plan else {
         return Ok(boolean(true));
     };
 

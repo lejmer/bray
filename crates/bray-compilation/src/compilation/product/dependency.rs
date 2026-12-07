@@ -1,9 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    BoundCallableTarget, BoundExpression, BoundReferenceTarget, BoundUnitKind, ConstructionTarget,
-    ConversionTarget, IndexTarget, OperatorTarget, SelectedImplementationWitness,
-    SelectedIterationSource, SelectedOperation, SemanticSelection,
+    BoundCallableTarget, BoundExpression, BoundReferenceTarget, BoundUnitKind, ConstructionTarget, ConversionTarget,
+    IndexTarget, OperatorTarget, SelectedImplementationWitness, SelectedIterationSource, SelectedOperation,
+    SemanticSelection,
 };
 use bray_declarations::DeclarationTable;
 use bray_diagnostics::DiagnosticBag;
@@ -31,10 +31,7 @@ pub(super) fn validate_public_expression_dependencies(
     for key in compilation.declared_unit_keys()? {
         cancellation.check()?;
 
-        if !matches!(
-            key.kind(),
-            BoundUnitKind::Constraint | BoundUnitKind::ContractClause
-        ) {
+        if !matches!(key.kind(), BoundUnitKind::Constraint | BoundUnitKind::ContractClause) {
             continue;
         }
 
@@ -57,8 +54,7 @@ pub(super) fn validate_public_expression_dependencies(
             // Both lazy query results own the same Arc-backed unit key independently.
             let bound = compilation.bound_unit_with_cancellation(key.clone(), cancellation)?;
 
-            let expressions =
-                compilation.expression_semantics_with_cancellation(key.clone(), cancellation)?;
+            let expressions = compilation.expression_semantics_with_cancellation(key.clone(), cancellation)?;
 
             let internal = bound_expression_internal_dependency(
                 bound.result().value(),
@@ -106,12 +102,9 @@ fn bound_expression_internal_dependency(
     }
 
     for entry in selections.entries() {
-        if let Some(internal) = selection_internal_dependency(
-            entry.selection(),
-            semantic_values,
-            symbols,
-            declarations,
-        )? {
+        if let Some(internal) =
+            selection_internal_dependency(entry.selection(), semantic_values, symbols, declarations)?
+        {
             return Ok(Some(internal));
         }
     }
@@ -137,20 +130,15 @@ fn selection_internal_dependency(
             for (callable, _) in [selection.enter(), selection.exit()] {
                 dependencies.push(callable.definition().symbol());
 
-                if let Some(internal) = callable_instance_internal_dependency(
-                    *callable,
-                    semantic_values,
-                    symbols,
-                    declarations,
-                )? {
+                if let Some(internal) =
+                    callable_instance_internal_dependency(*callable, semantic_values, symbols, declarations)?
+                {
                     return Ok(Some(internal));
                 }
             }
 
             for ty in [selection.source_type(), selection.capability_type()] {
-                if let Some(internal) =
-                    resolved_type_internal_dependency(ty, semantic_values, symbols, declarations)?
-                {
+                if let Some(internal) = resolved_type_internal_dependency(ty, semantic_values, symbols, declarations)? {
                     return Ok(Some(internal));
                 }
             }
@@ -158,40 +146,28 @@ fn selection_internal_dependency(
         SemanticSelection::CallableReference(callable) => {
             dependencies.push(callable.definition().symbol());
 
-            semantic_internal = callable_instance_internal_dependency(
-                *callable,
-                semantic_values,
-                symbols,
-                declarations,
-            )?;
+            semantic_internal =
+                callable_instance_internal_dependency(*callable, semantic_values, symbols, declarations)?;
         }
         SemanticSelection::StaticReference(instance) => {
             dependencies.push(instance.template().declaration().into());
 
-            semantic_internal = substitution_internal_dependency(
-                instance.substitution(),
-                semantic_values,
-                symbols,
-                declarations,
-            )?;
+            semantic_internal =
+                substitution_internal_dependency(instance.substitution(), semantic_values, symbols, declarations)?;
         }
         SemanticSelection::Call(call) => {
-            if let BoundCallableTarget::Declaration(target)
-            | BoundCallableTarget::TraitView { member: target, .. } = call.target()
+            if let BoundCallableTarget::Declaration(target) | BoundCallableTarget::TraitView { member: target, .. } =
+                call.target()
             {
                 dependencies.push(target.definition().symbol());
 
-                if let Some(internal) = callable_instance_internal_dependency(
-                    target,
-                    semantic_values,
-                    symbols,
-                    declarations,
-                )? {
+                if let Some(internal) =
+                    callable_instance_internal_dependency(target, semantic_values, symbols, declarations)?
+                {
                     return Ok(Some(internal));
                 }
             } else if let BoundCallableTarget::Indirect(ty) = call.target() {
-                semantic_internal =
-                    resolved_type_internal_dependency(ty, semantic_values, symbols, declarations)?;
+                semantic_internal = resolved_type_internal_dependency(ty, semantic_values, symbols, declarations)?;
             }
 
             if let Some(receiver) = call.receiver() {
@@ -239,32 +215,19 @@ fn selection_internal_dependency(
         SemanticSelection::Predicate(predicate) => {
             dependencies.push(predicate.predicate().into_any());
 
-            if let Some(internal) = substitution_internal_dependency(
-                predicate.substitution(),
-                semantic_values,
-                symbols,
-                declarations,
-            )? {
+            if let Some(internal) =
+                substitution_internal_dependency(predicate.substitution(), semantic_values, symbols, declarations)?
+            {
                 return Ok(Some(internal));
             }
         }
         SemanticSelection::Operation(operation) => {
-            semantic_internal = push_operation_dependencies(
-                semantic_values,
-                symbols,
-                declarations,
-                operation,
-                &mut dependencies,
-            )?;
+            semantic_internal =
+                push_operation_dependencies(semantic_values, symbols, declarations, operation, &mut dependencies)?;
         }
         SemanticSelection::Iteration(iteration) => {
-            semantic_internal = push_iteration_dependencies(
-                semantic_values,
-                symbols,
-                declarations,
-                iteration,
-                &mut dependencies,
-            )?;
+            semantic_internal =
+                push_iteration_dependencies(semantic_values, symbols, declarations, iteration, &mut dependencies)?;
         }
         SemanticSelection::Propagation(propagation) => {
             if let Some(conversion) = propagation.error_conversion() {
@@ -295,12 +258,7 @@ fn push_member_dependencies(
 ) -> Result<Option<AnySymbolId>, FactQueryError> {
     dependencies.push(target.member());
 
-    let mut internal = resolved_type_internal_dependency(
-        target.result_type(),
-        semantic_values,
-        symbols,
-        declarations,
-    )?;
+    let mut internal = resolved_type_internal_dependency(target.result_type(), semantic_values, symbols, declarations)?;
 
     for witness in target.witnesses() {
         internal = internal.or(push_witness_dependencies(
@@ -330,8 +288,7 @@ fn push_iteration_dependencies(
         iteration.element_type(),
     ] {
         if internal.is_none() {
-            internal =
-                resolved_type_internal_dependency(ty, semantic_values, symbols, declarations)?;
+            internal = resolved_type_internal_dependency(ty, semantic_values, symbols, declarations)?;
         }
     }
 
@@ -344,24 +301,13 @@ fn push_iteration_dependencies(
         dependencies.push(target.definition().symbol());
 
         if internal.is_none() {
-            internal = callable_instance_internal_dependency(
-                target,
-                semantic_values,
-                symbols,
-                declarations,
-            )?;
+            internal = callable_instance_internal_dependency(target, semantic_values, symbols, declarations)?;
         }
     }
 
     for witness in [
-        SelectedImplementationWitness::new(
-            iteration.iterable_requirement(),
-            iteration.iterable_witness(),
-        ),
-        SelectedImplementationWitness::new(
-            iteration.iterator_requirement(),
-            iteration.iterator_witness(),
-        ),
+        SelectedImplementationWitness::new(iteration.iterable_requirement(), iteration.iterable_witness()),
+        SelectedImplementationWitness::new(iteration.iterator_requirement(), iteration.iterator_witness()),
     ] {
         internal = internal.or(push_witness_dependencies(
             semantic_values,
@@ -385,14 +331,7 @@ fn push_operation_dependencies(
     let mut internal = None;
 
     if let Some(target) = operation.operator_target() {
-        if let OperatorTarget::Trait {
-            member,
-            fulfillment,
-            requirement,
-            witness,
-            ..
-        } = target
-        {
+        if let OperatorTarget::Trait { member, fulfillment, requirement, witness, .. } = target {
             internal = push_trait_operation_dependencies(
                 semantic_values,
                 symbols,
@@ -410,23 +349,10 @@ fn push_operation_dependencies(
 
     match operation {
         SelectedOperation::Member(target) => {
-            internal = push_member_dependencies(
-                semantic_values,
-                symbols,
-                declarations,
-                target,
-                dependencies,
-            )?;
+            internal = push_member_dependencies(semantic_values, symbols, declarations, target, dependencies)?;
         }
         SelectedOperation::Index {
-            target:
-                IndexTarget::Custom {
-                    member,
-                    fulfillment,
-                    requirement,
-                    witness,
-                    ..
-                },
+            target: IndexTarget::Custom { member, fulfillment, requirement, witness, .. },
             ..
         } => {
             internal = push_trait_operation_dependencies(
@@ -444,29 +370,13 @@ fn push_operation_dependencies(
         | SelectedOperation::CompoundAssignment(_)
         | SelectedOperation::Index { .. } => {}
         SelectedOperation::Construction(construction) => {
-            internal = push_construction_dependencies(
-                semantic_values,
-                symbols,
-                declarations,
-                construction,
-                dependencies,
-            )?;
+            internal =
+                push_construction_dependencies(semantic_values, symbols, declarations, construction, dependencies)?;
         }
         SelectedOperation::Conversion(conversion) => {
-            internal = push_conversion_dependencies(
-                semantic_values,
-                symbols,
-                declarations,
-                conversion,
-                dependencies,
-            )?;
+            internal = push_conversion_dependencies(semantic_values, symbols, declarations, conversion, dependencies)?;
         }
-        SelectedOperation::TraitView {
-            requirement,
-            methods,
-            defaults,
-            ..
-        } => {
+        SelectedOperation::TraitView { requirement, methods, defaults, .. } => {
             dependencies.push(
                 semantic_values
                     .trait_application_data(requirement.trait_application())
@@ -474,12 +384,8 @@ fn push_operation_dependencies(
                     .into(),
             );
 
-            internal = resolved_type_internal_dependency(
-                requirement.subject(),
-                semantic_values,
-                symbols,
-                declarations,
-            )?;
+            internal =
+                resolved_type_internal_dependency(requirement.subject(), semantic_values, symbols, declarations)?;
 
             for target in methods
                 .iter()
@@ -500,13 +406,7 @@ fn push_operation_dependencies(
             }
         }
         SelectedOperation::Implementation(witness) => {
-            internal = push_witness_dependencies(
-                semantic_values,
-                symbols,
-                declarations,
-                *witness,
-                dependencies,
-            )?;
+            internal = push_witness_dependencies(semantic_values, symbols, declarations, *witness, dependencies)?;
         }
     }
 
@@ -530,16 +430,10 @@ fn push_trait_operation_dependencies(
     dependencies.push(member.definition().symbol());
     dependencies.push(fulfillment.definition().symbol());
 
-    let mut internal =
-        callable_instance_internal_dependency(member, semantic_values, symbols, declarations)?;
+    let mut internal = callable_instance_internal_dependency(member, semantic_values, symbols, declarations)?;
 
     if internal.is_none() {
-        internal = callable_instance_internal_dependency(
-            fulfillment,
-            semantic_values,
-            symbols,
-            declarations,
-        )?;
+        internal = callable_instance_internal_dependency(fulfillment, semantic_values, symbols, declarations)?;
     }
 
     internal = internal.or(push_witness_dependencies(
@@ -560,12 +454,8 @@ fn push_construction_dependencies(
     construction: &bray_bound_tree::SelectedConstruction,
     dependencies: &mut Vec<AnySymbolId>,
 ) -> Result<Option<AnySymbolId>, FactQueryError> {
-    let mut internal = resolved_type_internal_dependency(
-        construction.result_type(),
-        semantic_values,
-        symbols,
-        declarations,
-    )?;
+    let mut internal =
+        resolved_type_internal_dependency(construction.result_type(), semantic_values, symbols, declarations)?;
 
     match construction.target() {
         ConstructionTarget::Struct(target) => dependencies.push(target.into()),
@@ -574,12 +464,7 @@ fn push_construction_dependencies(
             dependencies.push(callable.definition().symbol());
 
             if internal.is_none() {
-                internal = callable_instance_internal_dependency(
-                    callable,
-                    semantic_values,
-                    symbols,
-                    declarations,
-                )?;
+                internal = callable_instance_internal_dependency(callable, semantic_values, symbols, declarations)?;
             }
         }
     }
@@ -589,9 +474,7 @@ fn push_construction_dependencies(
             bray_bound_tree::SelectedConstructionInput::Explicit { input, .. } => {
                 dependencies.push(input.symbol());
             }
-            bray_bound_tree::SelectedConstructionInput::Default {
-                input, provider, ..
-            } => {
+            bray_bound_tree::SelectedConstructionInput::Default { input, provider, .. } => {
                 dependencies.push(input.symbol());
                 dependencies.push(provider.symbol());
             }
@@ -613,49 +496,27 @@ fn push_conversion_dependencies(
 
     while let Some(conversion) = pending.pop() {
         if internal.is_none() {
-            internal = resolved_type_internal_dependency(
-                conversion.source_type(),
-                semantic_values,
-                symbols,
-                declarations,
-            )?;
+            internal =
+                resolved_type_internal_dependency(conversion.source_type(), semantic_values, symbols, declarations)?;
         }
 
         if internal.is_none() {
-            internal = resolved_type_internal_dependency(
-                conversion.target_type(),
-                semantic_values,
-                symbols,
-                declarations,
-            )?;
+            internal =
+                resolved_type_internal_dependency(conversion.target_type(), semantic_values, symbols, declarations)?;
         }
 
         match conversion.target() {
-            ConversionTarget::Trait {
-                member,
-                fulfillment,
-                requirement,
-                witness,
-            } => {
+            ConversionTarget::Trait { member, fulfillment, requirement, witness } => {
                 dependencies.push(member.definition().symbol());
                 dependencies.push(fulfillment.definition().symbol());
 
                 if internal.is_none() {
-                    internal = callable_instance_internal_dependency(
-                        *member,
-                        semantic_values,
-                        symbols,
-                        declarations,
-                    )?;
+                    internal = callable_instance_internal_dependency(*member, semantic_values, symbols, declarations)?;
                 }
 
                 if internal.is_none() {
-                    internal = callable_instance_internal_dependency(
-                        *fulfillment,
-                        semantic_values,
-                        symbols,
-                        declarations,
-                    )?;
+                    internal =
+                        callable_instance_internal_dependency(*fulfillment, semantic_values, symbols, declarations)?;
                 }
 
                 internal = internal.or(push_witness_dependencies(
@@ -670,12 +531,7 @@ fn push_conversion_dependencies(
                 dependencies.push(member.definition().symbol());
 
                 if internal.is_none() {
-                    internal = callable_instance_internal_dependency(
-                        *member,
-                        semantic_values,
-                        symbols,
-                        declarations,
-                    )?;
+                    internal = callable_instance_internal_dependency(*member, semantic_values, symbols, declarations)?;
                 }
             }
             ConversionTarget::Composite(children) => pending.extend(children.iter()),
@@ -697,33 +553,21 @@ fn push_witness_dependencies(
     witness: SelectedImplementationWitness,
     dependencies: &mut Vec<AnySymbolId>,
 ) -> Result<Option<AnySymbolId>, FactQueryError> {
-    let application =
-        semantic_values.trait_application_data(witness.requirement().trait_application());
+    let application = semantic_values.trait_application_data(witness.requirement().trait_application());
 
     dependencies.push(application.definition().into());
 
-    let mut application_internal = source_symbol_is_not_publicly_reachable(
-        application.definition().into(),
-        declarations,
-        symbols,
-    )
-    .then_some(application.definition().into());
+    let mut application_internal =
+        source_symbol_is_not_publicly_reachable(application.definition().into(), declarations, symbols)
+            .then_some(application.definition().into());
 
     if application_internal.is_none() {
-        application_internal = substitution_internal_dependency(
-            application.substitution(),
-            semantic_values,
-            symbols,
-            declarations,
-        )?;
+        application_internal =
+            substitution_internal_dependency(application.substitution(), semantic_values, symbols, declarations)?;
     }
 
-    let implementation_internal = implementation_instance_internal_dependency(
-        witness.witness(),
-        semantic_values,
-        symbols,
-        declarations,
-    )?;
+    let implementation_internal =
+        implementation_instance_internal_dependency(witness.witness(), semantic_values, symbols, declarations)?;
 
     Ok(application_internal.or(implementation_internal))
 }

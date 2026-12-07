@@ -1,6 +1,4 @@
-use bray_source::{
-    SourceId, SourceIdentity, SourceOrigin, SourceSnapshot, SourceVersion, TextRange, TextSize,
-};
+use bray_source::{SourceId, SourceIdentity, SourceOrigin, SourceSnapshot, SourceVersion, TextRange, TextSize};
 
 use crate::green::{GreenElement, GreenNode};
 use crate::{SyntaxCast, SyntaxKind, SyntaxNodeView, SyntaxToken};
@@ -51,10 +49,7 @@ impl PreparsedSyntaxFragment {
 
                     stack.push(PendingNode::new(kind));
                 }
-                PreparsedSyntaxEvent::Token {
-                    kind,
-                    text: token_text,
-                } => {
+                PreparsedSyntaxEvent::Token { kind, text: token_text } => {
                     if !kind.is_token() {
                         return Err(PreparsedSyntaxFragmentError::ExpectedTokenKind(kind));
                     }
@@ -78,10 +73,7 @@ impl PreparsedSyntaxFragment {
                     };
 
                     if node.kind != kind {
-                        return Err(PreparsedSyntaxFragmentError::MismatchedExit {
-                            expected: node.kind,
-                            actual: kind,
-                        });
+                        return Err(PreparsedSyntaxFragmentError::MismatchedExit { expected: node.kind, actual: kind });
                     }
 
                     let node = GreenNode::new(node.kind, node.children);
@@ -142,10 +134,7 @@ struct PendingNode {
 
 impl PendingNode {
     fn new(kind: SyntaxKind) -> Self {
-        Self {
-            kind,
-            children: Vec::new(),
-        }
+        Self { kind, children: Vec::new() }
     }
 }
 
@@ -195,10 +184,7 @@ mod tests {
         let fragment = fragment([
             PreparsedSyntaxEvent::EnterNode(SyntaxKind::TypeExpression),
             PreparsedSyntaxEvent::EnterNode(SyntaxKind::Path),
-            PreparsedSyntaxEvent::Token {
-                kind: SyntaxKind::IdentifierToken,
-                text: "bool",
-            },
+            PreparsedSyntaxEvent::Token { kind: SyntaxKind::IdentifierToken, text: "bool" },
             PreparsedSyntaxEvent::ExitNode(SyntaxKind::Path),
             PreparsedSyntaxEvent::ExitNode(SyntaxKind::TypeExpression),
         ]);
@@ -209,10 +195,7 @@ mod tests {
 
         assert_eq!(fragment.source().text(), "bool");
 
-        assert_eq!(
-            fragment.source().origin().kind(),
-            SourceOriginKind::Generated
-        );
+        assert_eq!(fragment.source().origin().kind(), SourceOriginKind::Generated);
 
         assert_eq!(ty.full_text(), "bool");
         assert_eq!(ty.source(), fragment.source());
@@ -239,9 +222,7 @@ mod tests {
         );
     }
 
-    fn fragment<'text>(
-        events: impl IntoIterator<Item = PreparsedSyntaxEvent<'text>>,
-    ) -> PreparsedSyntaxFragment {
+    fn fragment<'text>(events: impl IntoIterator<Item = PreparsedSyntaxEvent<'text>>) -> PreparsedSyntaxFragment {
         match PreparsedSyntaxFragment::try_new(
             SourceId::new(0),
             SourceIdentity::new(0),

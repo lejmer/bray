@@ -45,23 +45,18 @@ impl OptimizationCatalog {
             .map(|artifact| {
                 let path = root.join(artifact.path());
 
-                let implementation =
-                    bray_package_interface::PackageArtifactInput::file(&path, None)
-                        .load_implementation()
-                        .map_err(|error| format!("could not load {}: {error:?}", path.display()))?;
+                let implementation = bray_package_interface::PackageArtifactInput::file(&path, None)
+                    .load_implementation()
+                    .map_err(|error| format!("could not load {}: {error:?}", path.display()))?;
 
                 let index = match artifact.kind() {
-                    StandardLibraryArtifactKind::PackageImplementation => {
-                        implementation.native_artifact()
-                    }
+                    StandardLibraryArtifactKind::PackageImplementation => implementation.native_artifact(),
                     StandardLibraryArtifactKind::NativeImplementation => {
                         implementation.native_variant(bray_native_artifact::NativeUnitKind::Bitcode)
                     }
                     _ => unreachable!("filtered implementation kinds"),
                 }
-                .map_err(|error| {
-                    format!("could not read native index {}: {error:?}", path.display())
-                })?
+                .map_err(|error| format!("could not read native index {}: {error:?}", path.display()))?
                 .ok_or_else(|| format!("missing native index {}", path.display()))?;
 
                 Ok(OptimizationEntry {
@@ -78,9 +73,7 @@ impl OptimizationCatalog {
                     symbols: index
                         .units()
                         .iter()
-                        .flat_map(|unit| {
-                            unit.summary().defined_symbols().chain(unit.summary().fallback_symbols())
-                        })
+                        .flat_map(|unit| unit.summary().defined_symbols().chain(unit.summary().fallback_symbols()))
                         .filter_map(|identity| identity.name().map(str::to_owned))
                         .collect(),
                 })
@@ -100,17 +93,10 @@ impl OptimizationCatalog {
             })
             .collect();
 
-        Ok(Self {
-            entries,
-            provider_symbols,
-        })
+        Ok(Self { entries, provider_symbols })
     }
 
-    pub(super) fn retained_provenance(
-        &self,
-        map: &str,
-        retained_inputs: &[RetainedInput],
-    ) -> Vec<String> {
+    pub(super) fn retained_provenance(&self, map: &str, retained_inputs: &[RetainedInput]) -> Vec<String> {
         let symbols = crate::link_map::symbol_tokens(map).collect::<HashSet<_>>();
 
         let mut provenance = retained_inputs
@@ -119,15 +105,9 @@ impl OptimizationCatalog {
             .collect::<BTreeSet<_>>();
 
         for entry in &self.entries {
-            let mut retained_partition = retained_inputs
-                .iter()
-                .any(|input| entry.matches_input(input));
+            let mut retained_partition = retained_inputs.iter().any(|input| entry.matches_input(input));
 
-            for symbol in entry
-                .symbols
-                .iter()
-                .filter(|symbol| symbols.contains(symbol.as_str()))
-            {
+            for symbol in entry.symbols.iter().filter(|symbol| symbols.contains(symbol.as_str())) {
                 retained_partition = true;
 
                 if let Some(provider) = self.provider_symbols.get(symbol.as_str()) {
@@ -167,9 +147,7 @@ impl OptimizationCatalog {
     }
 }
 
-const fn platform_provider_identity(
-    family: bray_runtime_interface::PlatformServiceFamily,
-) -> &'static str {
+const fn platform_provider_identity(family: bray_runtime_interface::PlatformServiceFamily) -> &'static str {
     use bray_runtime_interface::PlatformServiceFamily as Family;
 
     match family {
@@ -216,15 +194,12 @@ fn retained_input_identity(input: &RetainedInput) -> Option<String> {
 }
 
 fn workload_selects_index(workload: &WorkloadReport, path: &str) -> bool {
-    workload
-        .compiler_profile
-        .native_codegen
-        .as_ref()
-        .is_some_and(|codegen| {
-            codegen.library_artifacts.iter().any(|artifact| {
-                Path::new(&artifact.path).file_name() == Path::new(path).file_name()
-            })
-        })
+    workload.compiler_profile.native_codegen.as_ref().is_some_and(|codegen| {
+        codegen
+            .library_artifacts
+            .iter()
+            .any(|artifact| Path::new(&artifact.path).file_name() == Path::new(path).file_name())
+    })
 }
 
 #[cfg(test)]

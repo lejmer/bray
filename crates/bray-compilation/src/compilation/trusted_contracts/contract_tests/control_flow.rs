@@ -1,5 +1,5 @@
-use bray_diagnostics::{DiagnosticKind};
-use crate::test_support::{compilation};
+use crate::test_support::compilation;
+use bray_diagnostics::DiagnosticKind;
 
 #[test]
 fn published_boolean_selects_the_initialized_extent() {
@@ -65,10 +65,7 @@ fn borrowed_invariants_survive_loops_only_when_every_back_edge_preserves_them() 
     for (body, valid) in [
         ("trusted advance(&mut owner);", true),
         ("if choose { trusted advance(&mut owner); }", true),
-        (
-            "if choose { trusted advance(&mut owner); } else { owner.value += 1; }",
-            false,
-        ),
+        ("if choose { trusted advance(&mut owner); } else { owner.value += 1; }", false),
         ("owner.value += 1;", false),
         ("trusted advance(&mut owner); owner.value += 1;", false),
         (
@@ -174,10 +171,7 @@ fn cursor_witness_survives_observation_and_independent_loop_counters() {
             if !observe {
                 source = source
                     .replace("trusted func observe", "extern trusted func observe")
-                    .replace(
-                        "{\n            return (cursor.current, cursor.remaining);\n        }",
-                        ";",
-                    );
+                    .replace("{\n            return (cursor.current, cursor.remaining);\n        }", ";");
             }
 
             if !advance {
@@ -257,26 +251,14 @@ fn terminating_branches_do_not_invalidate_authority_on_returning_paths() {
 #[test]
 fn yielded_owners_preserve_only_common_witnesses() {
     for (expression, intervening, valid) in [
-        (
-            "if flag { yield produce(1); } else { yield produce(2); }",
-            "",
-            true,
-        ),
+        ("if flag { yield produce(1); } else { yield produce(2); }", "", true),
         (
             "if flag { let (owner, _) = produce(1); yield (owner, 0); } else { let (owner, _) = produce(2); yield (owner, 0); }",
             "",
             true,
         ),
-        (
-            "{ yield if flag { yield produce(1); } else { yield produce(2); }; }",
-            "",
-            true,
-        ),
-        (
-            "loop { if flag { break produce(1); } break produce(2); }",
-            "",
-            true,
-        ),
+        ("{ yield if flag { yield produce(1); } else { yield produce(2); }; }", "", true),
+        ("loop { if flag { break produce(1); } break produce(2); }", "", true),
         (
             "match flag { case true { yield produce(1); } case false { yield produce(2); } }",
             "",

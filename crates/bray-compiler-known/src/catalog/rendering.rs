@@ -1,7 +1,7 @@
 use super::{
-    CatalogDeclarationSurface, CatalogScopeLocation, CatalogSourceAnchor, CatalogSurfaceElement,
-    CatalogTypeSurface, CompilerKnownCatalog, CompilerKnownDeclarationOwner,
-    RecognizedStandardLibraryDeclarationIdentity, RecognizedStandardLibraryDeclarationOwner,
+    CatalogDeclarationSurface, CatalogScopeLocation, CatalogSourceAnchor, CatalogSurfaceElement, CatalogTypeSurface,
+    CompilerKnownCatalog, CompilerKnownDeclarationOwner, RecognizedStandardLibraryDeclarationIdentity,
+    RecognizedStandardLibraryDeclarationOwner,
 };
 use crate::CatalogGrammarRevision;
 
@@ -59,20 +59,22 @@ pub(super) fn render_catalog(
 }
 
 fn render_roles(output: &mut String, catalog: &CompilerKnownCatalog) {
-    output.push_str(
-        "static COMPILER_KNOWN_REPRESENTATION_ROLES: &[CompilerKnownRepresentationBinding] = &[\n",
-    );
+    output.push_str("static COMPILER_KNOWN_REPRESENTATION_ROLES: &[CompilerKnownRepresentationBinding] = &[\n");
 
     for binding in catalog.role_registry().representations() {
         let target = match binding.target() {
-            super::CompilerKnownRepresentationTarget::Declaration(id) => format!(
-                "CompilerKnownRepresentationTarget::Declaration(CompilerKnownDeclarationId::new({}))",
-                id.raw()
-            ),
-            super::CompilerKnownRepresentationTarget::Value(id) => format!(
-                "CompilerKnownRepresentationTarget::Value(CompilerKnownValueId::new({}))",
-                id.raw()
-            ),
+            super::CompilerKnownRepresentationTarget::Declaration(id) => {
+                format!(
+                    "CompilerKnownRepresentationTarget::Declaration(CompilerKnownDeclarationId::new({}))",
+                    id.raw()
+                )
+            }
+            super::CompilerKnownRepresentationTarget::Value(id) => {
+                format!(
+                    "CompilerKnownRepresentationTarget::Value(CompilerKnownValueId::new({}))",
+                    id.raw()
+                )
+            }
         };
 
         output.push_str(&format!(
@@ -84,9 +86,7 @@ fn render_roles(output: &mut String, catalog: &CompilerKnownCatalog) {
 
     output.push_str("];\n\n");
 
-    output.push_str(
-        "static COMPILER_KNOWN_IMPLEMENTATION_ROLES: &[CompilerKnownImplementationBinding] = &[\n",
-    );
+    output.push_str("static COMPILER_KNOWN_IMPLEMENTATION_ROLES: &[CompilerKnownImplementationBinding] = &[\n");
 
     for binding in catalog.role_registry().implementations() {
         output.push_str(&format!(
@@ -98,8 +98,7 @@ fn render_roles(output: &mut String, catalog: &CompilerKnownCatalog) {
 
     output.push_str("];\n\n");
 
-    output
-        .push_str("static COMPILER_KNOWN_ITERATION_ROLES: &[CompilerKnownIterationBinding] = &[\n");
+    output.push_str("static COMPILER_KNOWN_ITERATION_ROLES: &[CompilerKnownIterationBinding] = &[\n");
 
     for binding in catalog.role_registry().iterations() {
         output.push_str(&format!(
@@ -111,8 +110,7 @@ fn render_roles(output: &mut String, catalog: &CompilerKnownCatalog) {
 
     output.push_str("];\n\n");
 
-    output
-        .push_str("static COMPILER_KNOWN_OPERATION_ROLES: &[CompilerKnownOperationBinding] = &[\n");
+    output.push_str("static COMPILER_KNOWN_OPERATION_ROLES: &[CompilerKnownOperationBinding] = &[\n");
 
     for binding in catalog.role_registry().operations() {
         output.push_str(&format!(
@@ -160,20 +158,19 @@ fn render_scopes(output: &mut String, catalog: &CompilerKnownCatalog) {
 }
 
 fn render_declarations(output: &mut String, catalog: &CompilerKnownCatalog) {
-    output.push_str(
-        "static COMPILER_KNOWN_DECLARATIONS: &[CompilerKnownDeclarationDescriptor] = &[\n",
-    );
+    output.push_str("static COMPILER_KNOWN_DECLARATIONS: &[CompilerKnownDeclarationDescriptor] = &[\n");
 
     for declaration in catalog.compiler_known_declarations() {
         let owner = match declaration.owner() {
-            CompilerKnownDeclarationOwner::Scope(id) => format!(
-                "CompilerKnownDeclarationOwner::Scope(CompilerKnownScopeId::new({}))",
-                id.raw()
-            ),
-            CompilerKnownDeclarationOwner::Declaration(id) => format!(
-                "CompilerKnownDeclarationOwner::Declaration(CompilerKnownDeclarationId::new({}))",
-                id.raw()
-            ),
+            CompilerKnownDeclarationOwner::Scope(id) => {
+                format!("CompilerKnownDeclarationOwner::Scope(CompilerKnownScopeId::new({}))", id.raw())
+            }
+            CompilerKnownDeclarationOwner::Declaration(id) => {
+                format!(
+                    "CompilerKnownDeclarationOwner::Declaration(CompilerKnownDeclarationId::new({}))",
+                    id.raw()
+                )
+            }
         };
 
         output.push_str(&format!(
@@ -238,9 +235,7 @@ fn render_recognized_scopes(output: &mut String, catalog: &CompilerKnownCatalog)
 }
 
 fn render_recognized_declarations(output: &mut String, catalog: &CompilerKnownCatalog) {
-    output.push_str(
-        "static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor] = &[\n",
-    );
+    output.push_str("static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor] = &[\n");
 
     for declaration in catalog.recognized_standard_library_declarations() {
         let owner = match declaration.owner() {
@@ -313,7 +308,8 @@ fn render_surface_elements(elements: &[CatalogSurfaceElement]) -> String {
             }
             CatalogSurfaceElement::Token(token) => format!(
                 "CatalogSurfaceElement::Token(CatalogSurfaceToken::from_static(SyntaxKind::{:?}, {:?}))",
-                token.kind(), token.spelling()
+                token.kind(),
+                token.spelling()
             ),
             CatalogSurfaceElement::ExitNode(kind) => {
                 format!("CatalogSurfaceElement::ExitNode(SyntaxKind::{kind:?})")
@@ -344,10 +340,7 @@ where
 }
 
 fn render_declaration_surface(surface: CatalogDeclarationSurface) -> String {
-    format!(
-        "CatalogDeclarationSurface({})",
-        render_anchor(surface.anchor())
-    )
+    format!("CatalogDeclarationSurface({})", render_anchor(surface.anchor()))
 }
 
 fn render_type_surface(surface: CatalogTypeSurface) -> String {

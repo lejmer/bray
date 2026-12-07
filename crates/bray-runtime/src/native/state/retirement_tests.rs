@@ -1,9 +1,8 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use bray_runtime_abi::{
-    NativeActivationDescriptor, NativeCleanupStorageShape, NativeFrameAffinity, NativeFrameExit,
-    NativeFrameProgress, NativeFrameProgressKind, NativeFrameState, NativeLaneRequirements,
-    NativeRuntimeConfiguration, NativeRuntimeStatus,
+    NativeActivationDescriptor, NativeCleanupStorageShape, NativeFrameAffinity, NativeFrameExit, NativeFrameProgress,
+    NativeFrameProgressKind, NativeFrameState, NativeLaneRequirements, NativeRuntimeConfiguration, NativeRuntimeStatus,
 };
 
 use crate::native::{export, fixtures};
@@ -16,11 +15,7 @@ fn thread_exit_retires_its_source_claims_with_or_without_explicit_shutdown() {
         for explicit_shutdown in [false, true] {
             let task = std::thread::spawn(move || {
                 if observe_first {
-                    assert!(
-                        super::retain_current_runtime()
-                            .expect("Source lookup succeeds")
-                            .is_none()
-                    );
+                    assert!(super::retain_current_runtime().expect("Source lookup succeeds").is_none());
                 }
 
                 assert!(super::initialize(NativeRuntimeConfiguration::new(4, 4)).is_success());
@@ -70,11 +65,9 @@ fn independent_entry_restores_the_complete_source_context_after_unwind() {
     }
 
     extern "C-unwind" fn resume(output: &mut NativeFrameProgress, _: usize) {
-        let owner = crate::current_task_execution_context()
-            .expect("Source installs the actual admitted context");
+        let owner = crate::current_task_execution_context().expect("Source installs the actual admitted context");
 
-        let lane = crate::context::current_task_execution_lane()
-            .expect("Source retains its selected lane");
+        let lane = crate::context::current_task_execution_lane().expect("Source retains its selected lane");
 
         crate::context::with_native_thread_cancellation(requested, 0, || {
             let result = catch_unwind(AssertUnwindSafe(|| {
@@ -87,10 +80,12 @@ fn independent_entry_restores_the_complete_source_context_after_unwind() {
 
             let panic = result.expect_err("the independent context must unwind");
 
-            assert_eq!(bray_testing::panic_payload_text(panic.as_ref()), "exercise complete context restoration");
+            assert_eq!(
+                bray_testing::panic_payload_text(panic.as_ref()),
+                "exercise complete context restoration"
+            );
 
-            let restored =
-                crate::current_task_execution_context().expect("the same Source owner is restored");
+            let restored = crate::current_task_execution_context().expect("the same Source owner is restored");
 
             assert_eq!(restored.task(), owner.task());
             assert_eq!(restored.state(), owner.state());
@@ -128,18 +123,11 @@ fn independent_entry_restores_the_complete_source_context_after_unwind() {
         },
     );
 
-    let mut rejected =
-        bray_runtime_abi::NativeRunOutcome::new(bray_runtime_abi::NativeRunState::COMPLETED, 0);
+    let mut rejected = bray_runtime_abi::NativeRunOutcome::new(bray_runtime_abi::NativeRunState::COMPLETED, 0);
 
-    assert!(
-        export::bray_runtime_task_start(task, std::ptr::from_ref(&frame).addr(), &mut rejected)
-            .is_success()
-    );
+    assert!(export::bray_runtime_task_start(task, std::ptr::from_ref(&frame).addr(), &mut rejected).is_success());
 
-    assert_eq!(
-        fixtures::observe(task).state(),
-        bray_runtime_abi::NativeRunState::COMPLETED
-    );
+    assert_eq!(fixtures::observe(task).state(), bray_runtime_abi::NativeRunState::COMPLETED);
 
     assert!(fixtures::complete(task).is_success());
     assert!(super::shutdown().is_success());

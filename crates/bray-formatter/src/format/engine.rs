@@ -1,26 +1,25 @@
 use bray_parser::{SourceUnitSyntaxResult, parse_source_unit};
 use bray_source::{
-    SourceIdentity, SourceLoadError, SourceLoader, SourceOrigin, SourceSnapshot, SourceVersion,
-    leading_utf8_bom_len,
+    SourceIdentity, SourceLoadError, SourceLoader, SourceOrigin, SourceSnapshot, SourceVersion, leading_utf8_bom_len,
 };
 use bray_syntax::{
-    SourceSyntaxNode, SyntaxKind, SyntaxNodeView, SyntaxText, SyntaxToken,
-    SyntaxTrivia, SyntaxWalkControl, SyntaxWalkEvent, walk_source_unit,
+    SourceSyntaxNode, SyntaxKind, SyntaxNodeView, SyntaxText, SyntaxToken, SyntaxTrivia, SyntaxWalkControl,
+    SyntaxWalkEvent, walk_source_unit,
 };
 
 use super::block::BlockParagraphs;
 use super::context::{
-    comma_layout_rule, is_directive, is_generic_delimiter, is_line_comment, is_list_delimiter,
-    is_operator, is_prefix_operator, leading_separation_rule, list_layout_rule,
-    semicolon_stays_inline, separation_rule, token_spacing,
+    comma_layout_rule, is_directive, is_generic_delimiter, is_line_comment, is_list_delimiter, is_operator,
+    is_prefix_operator, leading_separation_rule, list_layout_rule, semicolon_stays_inline, separation_rule,
+    token_spacing,
 };
 use super::header::Headers;
 use super::line_ending;
 use super::model::{FormatTextError, FormattedSource, SourceSyntaxErrors};
 use super::rewrite::simplify_nested_conditionals;
 use super::syntax::{
-    braced_body_is_empty, compact_match_arm_body_is_empty, is_close_delimiter,
-    is_declaration_clause_keyword, is_open_delimiter,
+    braced_body_is_empty, compact_match_arm_body_is_empty, is_close_delimiter, is_declaration_clause_keyword,
+    is_open_delimiter,
 };
 use super::writer::FormatWriter;
 use crate::{FormatterConfiguration, FormatterDecision, FormatterRule};
@@ -53,8 +52,7 @@ pub fn format_text(
             }
         })?;
 
-    let formatted =
-        format_snapshot(&snapshot, configuration).map_err(FormatTextError::SyntaxErrors)?;
+    let formatted = format_snapshot(&snapshot, configuration).map_err(FormatTextError::SyntaxErrors)?;
 
     Ok(if has_byte_order_mark {
         formatted.with_leading_byte_order_mark()
@@ -96,16 +94,12 @@ pub fn format_source_unit(
     {
         let configuration = (*configuration).with_rule(FormatterRule::SimplifyNestedIf, false);
 
-        let formatted = format_text(&rewritten, &configuration).unwrap_or_else(|error| {
-            panic!("a formatter rewrite of valid source must stay formattable: {error:?}")
-        });
+        let formatted = format_text(&rewritten, &configuration)
+            .unwrap_or_else(|error| panic!("a formatter rewrite of valid source must stay formattable: {error:?}"));
 
         let changed = formatted.text() != source_text;
 
-        return Ok(FormattedSource {
-            text: formatted.into_text(),
-            changed,
-        });
+        return Ok(FormattedSource { text: formatted.into_text(), changed });
     }
 
     let line_ending = if configuration.is_enabled(FormatterRule::LineEndingStyle) {
@@ -160,8 +154,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
             writer: FormatWriter::new(
                 line_ending,
                 configuration.maximum_line_width().into(),
-                configuration.is_enabled(FormatterRule::FinalNewline)
-                    || source_text.ends_with(['\r', '\n']),
+                configuration.is_enabled(FormatterRule::FinalNewline) || source_text.ends_with(['\r', '\n']),
             ),
             nodes: Vec::new(),
             previous_token: None,
@@ -177,9 +170,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
             continuations: Vec::new(),
             compact_match_arms: Vec::new(),
             empty_braced_body: None,
-            block_paragraphs: BlockParagraphs::new(
-                configuration.is_enabled(FormatterRule::BlockParagraphSpacing),
-            ),
+            block_paragraphs: BlockParagraphs::new(configuration.is_enabled(FormatterRule::BlockParagraphSpacing)),
         }
     }
 
@@ -204,9 +195,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
             self.writer.request_newlines(2);
         }
 
-        if let Some((item, previous, separate)) =
-            self.block_paragraphs.enter_node(node, self.nodes.len())
-        {
+        if let Some((item, previous, separate)) = self.block_paragraphs.enter_node(node, self.nodes.len()) {
             self.writer.begin_block_item(item, previous, separate);
         }
 
@@ -215,14 +204,12 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
             .flatten();
 
         if node.kind() == SyntaxKind::MatchArm
-            && self.configuration.applies_to(
-                FormatterRule::MatchArmBodyLayout,
-                FormatterDecision::BracePlacement,
-            )
-            && FormatterRule::MatchArmBodyLayout.preferred_for(
-                FormatterRule::BlockBraces,
-                FormatterDecision::BracePlacement,
-            ) == FormatterRule::MatchArmBodyLayout
+            && self
+                .configuration
+                .applies_to(FormatterRule::MatchArmBodyLayout, FormatterDecision::BracePlacement)
+            && FormatterRule::MatchArmBodyLayout
+                .preferred_for(FormatterRule::BlockBraces, FormatterDecision::BracePlacement)
+                == FormatterRule::MatchArmBodyLayout
             && let Some(empty) = compact_match_arm
         {
             if self.previous_token == Some(SyntaxKind::CloseBraceToken) {
@@ -231,10 +218,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
 
             self.writer.begin_group();
 
-            self.compact_match_arms.push(CompactMatchArm {
-                depth: self.nodes.len(),
-                empty,
-            });
+            self.compact_match_arms.push(CompactMatchArm { depth: self.nodes.len(), empty });
         }
 
         // A construct that starts a statement or a list entry keeps that
@@ -243,11 +227,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
             && !self.writer.continues_operator()
             && !matches!(
                 self.previous_token,
-                None | Some(
-                    SyntaxKind::OpenBraceToken
-                        | SyntaxKind::CloseBraceToken
-                        | SyntaxKind::SemicolonToken
-                )
+                None | Some(SyntaxKind::OpenBraceToken | SyntaxKind::CloseBraceToken | SyntaxKind::SemicolonToken)
             );
 
         self.headers.enter_node(
@@ -272,20 +252,13 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
             return SyntaxWalkControl::Continue;
         }
 
-        if let Some(item) = self
-            .block_paragraphs
-            .leave_node(node.kind(), self.nodes.len())
-        {
+        if let Some(item) = self.block_paragraphs.leave_node(node.kind(), self.nodes.len()) {
             self.writer.end_block_item(item);
         }
 
         let popped = self.nodes.pop();
 
-        assert_eq!(
-            popped,
-            Some(node.kind()),
-            "formatter syntax traversal must remain balanced"
-        );
+        assert_eq!(popped, Some(node.kind()), "formatter syntax traversal must remain balanced");
 
         self.headers.leave_node(self.nodes.len(), &mut self.writer);
 
@@ -295,11 +268,8 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
         }
 
         if is_directive(node.kind())
-            && (self.nodes.last() != Some(&SyntaxKind::CallableDirectives)
-                || self.headers.separates_directives())
-            && self
-                .configuration
-                .is_enabled(FormatterRule::DirectiveLineBreaks)
+            && (self.nodes.last() != Some(&SyntaxKind::CallableDirectives) || self.headers.separates_directives())
+            && self.configuration.is_enabled(FormatterRule::DirectiveLineBreaks)
         {
             self.writer.request_newlines(1);
         }
@@ -311,10 +281,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
         }
 
         if node.kind() == SyntaxKind::MatchArm
-            && self
-                .compact_match_arms
-                .last()
-                .is_some_and(|arm| arm.depth == self.nodes.len())
+            && self.compact_match_arms.last().is_some_and(|arm| arm.depth == self.nodes.len())
         {
             self.writer.end_group();
             self.writer.request_newlines(1);
@@ -356,14 +323,12 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
         let list_layout = self.enabled_list_layout(parent);
         let list_delimiter = list_layout && is_list_delimiter(kind, parent);
 
-        let callable_parameter_list = parent == Some(SyntaxKind::ParameterList)
-            && self.headers.is_callable_parameter_list(self.nodes.len() - 1);
+        let callable_parameter_list =
+            parent == Some(SyntaxKind::ParameterList) && self.headers.is_callable_parameter_list(self.nodes.len() - 1);
 
         let operator_is_prefix = is_operator(kind)
             && !generic_delimiter
-            && self
-                .previous_token
-                .is_none_or(|previous| is_prefix_operator(kind, previous));
+            && self.previous_token.is_none_or(|previous| is_prefix_operator(kind, previous));
 
         self.prepare_token(kind, operator_is_prefix, generic_delimiter, list_delimiter);
 
@@ -375,8 +340,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
             }
         }
 
-        self.writer
-            .write(required_token_text(token, self.source_text));
+        self.writer.write(required_token_text(token, self.source_text));
 
         // A group ends at its closing delimiter, so line breaks around a
         // trailing comment cannot break the group.
@@ -395,13 +359,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
 
         self.write_trivia(token.trailing_trivia());
 
-        self.finish_token(
-            kind,
-            parent,
-            list_delimiter,
-            operator_is_prefix,
-            generic_delimiter,
-        );
+        self.finish_token(kind, parent, list_delimiter, operator_is_prefix, generic_delimiter);
 
         if is_close_delimiter(kind) && callable_parameter_list {
             self.headers.finish_parameters(&mut self.writer);
@@ -421,14 +379,11 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
         let source_line_breaks = std::mem::take(&mut self.source_line_breaks_pending);
 
         if kind == SyntaxKind::SemicolonToken {
-            self.headers
-                .terminate(self.nodes.len() - 1, &mut self.writer);
+            self.headers.terminate(self.nodes.len() - 1, &mut self.writer);
         }
 
         // A brace that starts an operand is block layout, not a continuation.
-        if kind == SyntaxKind::OpenBraceToken
-            && self.writer.continues_operator()
-            && self.continuations.pop().is_some()
+        if kind == SyntaxKind::OpenBraceToken && self.writer.continues_operator() && self.continuations.pop().is_some()
         {
             self.writer.end_continuation();
         }
@@ -471,18 +426,16 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
         );
 
         let trailing_comma_layout = !matches!(self.previous_token, Some(SyntaxKind::CommaToken))
-            || self.configuration.applies_to(
-                FormatterRule::TrailingCommaLayout,
-                FormatterDecision::TrailingComma,
-            );
+            || self
+                .configuration
+                .applies_to(FormatterRule::TrailingCommaLayout, FormatterDecision::TrailingComma);
 
         if is_close_delimiter(kind)
             && list_delimiter
             && matches!(self.previous_token, Some(SyntaxKind::CommaToken))
-            && self.configuration.applies_to(
-                FormatterRule::TrailingCommaLayout,
-                FormatterDecision::TrailingComma,
-            )
+            && self
+                .configuration
+                .applies_to(FormatterRule::TrailingCommaLayout, FormatterDecision::TrailingComma)
             && !matches!(
                 self.nodes.last(),
                 Some(SyntaxKind::TupleExpression | SyntaxKind::TypeExpression)
@@ -527,9 +480,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
             }
 
             self.writer.set_newlines(1);
-        } else if kind == SyntaxKind::OpenBraceToken
-            && (compact_empty_block || compact_match_arm_body.is_some())
-        {
+        } else if kind == SyntaxKind::OpenBraceToken && (compact_empty_block || compact_match_arm_body.is_some()) {
             if !self.writer.is_line_start() {
                 self.writer.request_optional_break(true);
             }
@@ -539,9 +490,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
                     && !(kind == SyntaxKind::CaseKeyword && self.writer.is_line_start())
                     && !matches!(
                         kind,
-                        SyntaxKind::SemicolonToken
-                            | SyntaxKind::CommaToken
-                            | SyntaxKind::CloseBraceToken
+                        SyntaxKind::SemicolonToken | SyntaxKind::CommaToken | SyntaxKind::CloseBraceToken
                     ))
             && !(kind == SyntaxKind::CloseParenToken
                 && matches!(
@@ -626,9 +575,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
 
                 self.writer.request_optional_break(!arm.empty);
             }
-            SyntaxKind::OpenBraceToken
-                if self.configuration.is_enabled(FormatterRule::BlockBraces) =>
-            {
+            SyntaxKind::OpenBraceToken if self.configuration.is_enabled(FormatterRule::BlockBraces) => {
                 if self.configuration.is_enabled(FormatterRule::Indentation) {
                     self.writer.increase_indent();
                 }
@@ -639,8 +586,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
                 self.writer.request_optional_break(true);
             }
             SyntaxKind::CommaToken
-                if comma_layout_rule(parent)
-                    .is_some_and(|rule| self.configuration.is_enabled(rule)) =>
+                if comma_layout_rule(parent).is_some_and(|rule| self.configuration.is_enabled(rule)) =>
             {
                 self.writer.request_newlines(1);
             }
@@ -651,9 +597,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
                             FormatterRule::MatchArmBodyLayout,
                             FormatterDecision::StatementSeparation,
                         ) == FormatterRule::SemicolonLayout)
-                    && self
-                        .configuration
-                        .is_enabled(FormatterRule::SemicolonLayout) =>
+                    && self.configuration.is_enabled(FormatterRule::SemicolonLayout) =>
             {
                 self.writer.request_newlines(1);
             }
@@ -687,9 +631,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
                 if item_line_breaks == 0 && !text.is_empty() {
                     self.source_space_pending = true;
                 } else if item_line_breaks > 0 {
-                    self.source_line_breaks_pending = self
-                        .source_line_breaks_pending
-                        .saturating_add(item_line_breaks);
+                    self.source_line_breaks_pending = self.source_line_breaks_pending.saturating_add(item_line_breaks);
 
                     self.source_space_pending = false;
                 }
@@ -701,11 +643,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
             line_breaks = 0;
             saw_comment = true;
 
-            if !self.writer.is_line_start()
-                && self
-                    .configuration
-                    .is_enabled(FormatterRule::CommentPlacement)
-            {
+            if !self.writer.is_line_start() && self.configuration.is_enabled(FormatterRule::CommentPlacement) {
                 self.writer.request_space();
             }
 
@@ -737,8 +675,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
     }
 
     fn enabled_list_layout(&self, parent: Option<SyntaxKind>) -> bool {
-        list_layout_rule(parent)
-            .is_some_and(|(rule, decision)| self.configuration.applies_to(rule, decision))
+        list_layout_rule(parent).is_some_and(|(rule, decision)| self.configuration.applies_to(rule, decision))
     }
 
     /// Continues the operator's parent node, so the scope ends with that node.
@@ -822,12 +759,7 @@ mod tests {
         let snapshot = test_source_snapshot(output.text());
         let parsed = parse_source_unit(&snapshot);
 
-        assert!(
-            parsed.diagnostics().is_empty(),
-            "{}: {:?}",
-            output.text(),
-            parsed.diagnostics()
-        );
+        assert!(parsed.diagnostics().is_empty(), "{}: {:?}", output.text(), parsed.diagnostics());
 
         assert!(
             output.text().contains("if let ?value = input && value > 0"),
@@ -838,34 +770,23 @@ mod tests {
         assert!(output.text().contains("if flag"), "{}", output.text());
 
         assert!(
-            output
-                .text()
-                .contains("while let Data(value) = next() && value > 0"),
+            output.text().contains("while let Data(value) = next() && value > 0"),
             "{}",
             output.text()
         );
 
-        assert!(
-            output.text().contains("value matches 0 | 1"),
-            "{}",
-            output.text()
-        );
+        assert!(output.text().contains("value matches 0 | 1"), "{}", output.text());
 
         assert!(!format(output.text()).changed());
     }
 
     #[test]
     fn separates_generic_delimiters_from_prefix_borrows() {
-        let source =
-            "module app; func borrow<T, E>(pos value: &T) -> Result< &T, E> { return Ok(value); }";
+        let source = "module app; func borrow<T, E>(pos value: &T) -> Result< &T, E> { return Ok(value); }";
 
         let output = format(source);
 
-        assert!(
-            output.text().contains("Result< &T, E>"),
-            "{}",
-            output.text()
-        );
+        assert!(output.text().contains("Result< &T, E>"), "{}", output.text());
 
         let snapshot = test_source_snapshot(output.text());
         let parsed = parse_source_unit(&snapshot);
@@ -904,11 +825,7 @@ mod tests {
             output.text(),
         );
 
-        assert!(
-            output.text().contains("\nstruct S {}\n"),
-            "{}",
-            output.text(),
-        );
+        assert!(output.text().contains("\nstruct S {}\n"), "{}", output.text(),);
 
         assert!(!format(output.text()).changed());
     }
@@ -933,11 +850,7 @@ mod tests {
         let snapshot = test_source_snapshot(output.text());
         let parsed = bray_parser::parse_source_unit(&snapshot);
 
-        assert!(
-            parsed.diagnostics().is_empty(),
-            "{:?}",
-            parsed.diagnostics()
-        );
+        assert!(parsed.diagnostics().is_empty(), "{:?}", parsed.diagnostics());
 
         assert_eq!(output.text().matches("executes(pure, total)").count(), 21);
         assert_eq!(output.text().matches("when(true)").count(), 42);

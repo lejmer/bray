@@ -1,14 +1,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_codegen::{
-    CodegenLinkage, CodegenMappings, CodegenProductHostMapping, CodegenProductHostStatic,
-    CodegenTarget,
+    CodegenLinkage, CodegenMappings, CodegenProductHostMapping, CodegenProductHostStatic, CodegenTarget,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_runtime_interface::{
     BinarySymbolName, ExecutableEntryResult, ExecutableHostContract, ExecutableHostContractBuilder,
-    ExecutableHostEntry, RootExecution, RuntimeAbiRole, RuntimeArtifact, RuntimeCapability,
-    RuntimeRequirements, RuntimeRoleBinding, RuntimeRoleImplementation, RuntimeServiceClass,
+    ExecutableHostEntry, RootExecution, RuntimeAbiRole, RuntimeArtifact, RuntimeCapability, RuntimeRequirements,
+    RuntimeRoleBinding, RuntimeRoleImplementation, RuntimeServiceClass,
 };
 use bray_symbols::{GenericArgument, ProductIdentity, ProductKind};
 
@@ -37,30 +36,22 @@ impl Compilation {
         >,
         target: &CodegenTarget,
     ) -> Result<Option<CodegenProductHostMapping>, NativeProductPlanningError> {
-        let foreign_entry = mappings
-            .iter()
-            .flat_map(CodegenMappings::symbols)
-            .any(|symbol| {
-                symbol.native_entry().is_some_and(|entry| {
-                    entry.kind() == bray_runtime_interface::NativeEntryKind::ForeignCallback
-                })
-            });
+        let foreign_entry = mappings.iter().flat_map(CodegenMappings::symbols).any(|symbol| {
+            symbol
+                .native_entry()
+                .is_some_and(|entry| entry.kind() == bray_runtime_interface::NativeEntryKind::ForeignCallback)
+        });
 
-        let publishes_value = mappings
-            .iter()
-            .flat_map(CodegenMappings::symbols)
-            .any(|symbol| {
-                let bray_codegen::CodegenSymbolKey::Runtime(runtime) = symbol.key() else {
-                    return false;
-                };
+        let publishes_value = mappings.iter().flat_map(CodegenMappings::symbols).any(|symbol| {
+            let bray_codegen::CodegenSymbolKey::Runtime(runtime) = symbol.key() else {
+                return false;
+            };
 
-                requires_native_product_host(runtime.role())
-                    && !executable_host
-                        .and_then(|host| host.role_binding(runtime.role()))
-                        .is_some_and(|binding| {
-                            binding.implementation() == RuntimeRoleImplementation::CompilerLowering
-                        })
-            });
+            requires_native_product_host(runtime.role())
+                && !executable_host
+                    .and_then(|host| host.role_binding(runtime.role()))
+                    .is_some_and(|binding| binding.implementation() == RuntimeRoleImplementation::CompilerLowering)
+        });
 
         if entries.is_empty() && native_statics.is_empty() && !foreign_entry && !publishes_value {
             return Ok(None);
@@ -103,9 +94,10 @@ impl Compilation {
             product,
         )?;
 
-        let identity = bray_runtime_abi::NativeProductIdentity::new(
-            super::super::realization::generated_identity("product_host", product),
-        );
+        let identity = bray_runtime_abi::NativeProductIdentity::new(super::super::realization::generated_identity(
+            "product_host",
+            product,
+        ));
 
         let mut statics = entries
             .iter()
@@ -127,23 +119,15 @@ impl Compilation {
                     .iter()
                     .map(|dependency| static_dependency_identity(dependency, native_statics));
 
-                let order = u64::try_from(order)
-                    .expect("retained static ordinal must fit the native host ABI");
+                let order = u64::try_from(order).expect("retained static ordinal must fit the native host ABI");
 
-                CodegenProductHostStatic::new(
-                    host_symbol,
-                    identity,
-                    entry.key().duration(),
-                    order,
-                    dependencies,
-                )
+                CodegenProductHostStatic::new(host_symbol, identity, entry.key().duration(), order, dependencies)
             })
             .collect::<Vec<_>>();
 
         statics.extend(native_statics.iter().map(|entry| {
             CodegenProductHostStatic::new(
-                BinarySymbolName::try_new(entry.symbol())
-                    .expect("validated native static symbol must be valid"),
+                BinarySymbolName::try_new(entry.symbol()).expect("validated native static symbol must be valid"),
                 bray_runtime_abi::NativeStaticIdentity::new(entry.identity()),
                 entry.duration(),
                 0,
@@ -159,18 +143,18 @@ impl Compilation {
             .iter()
             .map(|entry| {
                 (
-                    bray_runtime_abi::NativeStaticIdentity::new(
-                        super::super::realization::generated_identity("static_host", entry.key()),
-                    ),
+                    bray_runtime_abi::NativeStaticIdentity::new(super::super::realization::generated_identity(
+                        "static_host",
+                        entry.key(),
+                    )),
                     entry.order_key(),
                 )
             })
-            .chain(native_statics.iter().map(|entry| {
-                (
-                    bray_runtime_abi::NativeStaticIdentity::new(entry.identity()),
-                    entry.order_key(),
-                )
-            }));
+            .chain(
+                native_statics
+                    .iter()
+                    .map(|entry| (bray_runtime_abi::NativeStaticIdentity::new(entry.identity()), entry.order_key())),
+            );
 
         let mut order_keys = BTreeMap::new();
 
@@ -179,17 +163,16 @@ impl Compilation {
                 && previous != key
             {
                 return Err(NativeProductPlanningError::NativeResolution(
-                    bray_native_artifact::NativeResolutionError::ConflictingStatic(
-                        identity.bytes(),
-                    ),
+                    bray_native_artifact::NativeResolutionError::ConflictingStatic(identity.bytes()),
                 ));
             }
         }
 
         for entry in entries {
-            let identity = bray_runtime_abi::NativeStaticIdentity::new(
-                super::super::realization::generated_identity("static_host", entry.key()),
-            );
+            let identity = bray_runtime_abi::NativeStaticIdentity::new(super::super::realization::generated_identity(
+                "static_host",
+                entry.key(),
+            ));
 
             runtime_dependencies.entry(identity).or_default().extend(
                 entry
@@ -204,15 +187,9 @@ impl Compilation {
 
         // The product mapping owns the Arc-backed unit identity after preparation returns.
         Ok(Some(
-            CodegenProductHostMapping::try_new(
-                owner.clone(),
-                identity,
-                descriptor_symbol,
-                control_symbol,
-                statics,
-            )
-            .expect("ordered static host contributions must form a valid product mapping")
-            .with_execution(product_execution(entries, native_statics).or(execution)),
+            CodegenProductHostMapping::try_new(owner.clone(), identity, descriptor_symbol, control_symbol, statics)
+                .expect("ordered static host contributions must form a valid product mapping")
+                .with_execution(product_execution(entries, native_statics).or(execution)),
         ))
     }
 
@@ -233,9 +210,7 @@ impl Compilation {
 
         let requires_runtime = !roles.is_empty() || !capabilities.is_empty();
 
-        let runtime = runtime
-            .filter(|_| requires_runtime)
-            .map(RuntimeArtifact::contract);
+        let runtime = runtime.filter(|_| requires_runtime).map(RuntimeArtifact::contract);
 
         if runtime.is_none() && requires_runtime {
             return Err(NativeProductPlanningError::MissingRuntime);
@@ -293,13 +268,9 @@ impl Compilation {
                 .and_then(|reachability| reachability.graph().instance(root_realization.key()))
                 .expect("checked executable root must be in its reachability graph");
 
-            let entry_result_type = root
-                .mir()
-                .frame_descriptor()
-                .map(bray_ir::MirFrameDescriptor::result_type);
+            let entry_result_type = root.mir().frame_descriptor().map(bray_ir::MirFrameDescriptor::result_type);
 
-            let result =
-                self.executable_entry_result(root_realization, entry_result_type, cancellation)?;
+            let result = self.executable_entry_result(root_realization, entry_result_type, cancellation)?;
 
             let entry = match root.protected_frame_identity() {
                 Some(frame) => ExecutableHostEntry::asynchronous(frame, result),
@@ -343,8 +314,7 @@ impl Compilation {
         // The initial thread establishes main-thread execution. Only the
         // main-thread lane startup retains that identity for an async root or
         // for product cleanup that requires it after a synchronous root.
-        let main_thread_lane =
-            has_async_entries || cleanup.contains(&RuntimeCapability::MainThreadLane);
+        let main_thread_lane = has_async_entries || cleanup.contains(&RuntimeCapability::MainThreadLane);
 
         if main_thread_lane {
             runtime_roles.insert(RuntimeAbiRole::MainThreadLaneStartup);
@@ -372,9 +342,7 @@ impl Compilation {
             }
         }
 
-        let synchronous_host_runtime = entries
-            .iter()
-            .any(|entry| entry.root() == RootExecution::Synchronous)
+        let synchronous_host_runtime = entries.iter().any(|entry| entry.root() == RootExecution::Synchronous)
             && (kind == ProductKind::Test
                 || runtime_roles
                     .iter()
@@ -392,8 +360,7 @@ impl Compilation {
             ]);
         }
 
-        let mut capabilities: BTreeSet<_> =
-            required_capabilities.into_iter().chain(cleanup).collect();
+        let mut capabilities: BTreeSet<_> = required_capabilities.into_iter().chain(cleanup).collect();
 
         if main_thread_lane {
             capabilities.insert(RuntimeCapability::MainThreadLane);
@@ -412,31 +379,19 @@ impl Compilation {
         }
 
         let requirements =
-            self.product_runtime_requirements(
-                runtime,
-                target,
-                &runtime_roles,
-                capabilities,
-                reachability,
-            )?;
+            self.product_runtime_requirements(runtime, target, &runtime_roles, capabilities, reachability)?;
 
         let requires_runtime = requirements.requires_implementation();
 
-        let native_entry =
-            BinarySymbolName::try_new("main").expect("executable native entry name must be valid");
+        let native_entry = BinarySymbolName::try_new("main").expect("executable native entry name must be valid");
 
         let mut entries = entries.into_iter();
 
         let mut builder = match entries.next() {
-            Some(first_entry) => ExecutableHostContractBuilder::new(
-                product.clone(),
-                native_entry,
-                first_entry,
-                requirements,
-            ),
-            None => {
-                ExecutableHostContractBuilder::empty(product.clone(), native_entry, requirements)
+            Some(first_entry) => {
+                ExecutableHostContractBuilder::new(product.clone(), native_entry, first_entry, requirements)
             }
+            None => ExecutableHostContractBuilder::empty(product.clone(), native_entry, requirements),
         };
 
         for entry in entries {
@@ -472,11 +427,11 @@ impl Compilation {
         }
 
         builder.finish().map(Some).map_err(|cause| match cause {
-            bray_runtime_interface::ExecutableHostContractBuildError::IncompatibleRuntime(
-                cause,
-            ) => NativeProductPlanningError::InvalidRuntimeSelection(
-                bray_runtime_interface::RuntimeArtifactSelectionError::IncompatibleRuntime(cause),
-            ),
+            bray_runtime_interface::ExecutableHostContractBuildError::IncompatibleRuntime(cause) => {
+                NativeProductPlanningError::InvalidRuntimeSelection(
+                    bray_runtime_interface::RuntimeArtifactSelectionError::IncompatibleRuntime(cause),
+                )
+            }
             _ => panic!("native executable-host construction failed: {cause:?}"),
         })
     }
@@ -489,10 +444,7 @@ impl Compilation {
     ) -> Result<ExecutableEntryResult, NativeProductPlanningError> {
         let ty = match async_result {
             Some(ty) => ty,
-            None => match self
-                .codegen_instance_signature(root, cancellation)?
-                .result()
-            {
+            None => match self.codegen_instance_signature(root, cancellation)?.result() {
                 bray_codegen::CodegenResultMapping::Void => {
                     return Ok(ExecutableEntryResult::Unit);
                 }
@@ -506,9 +458,7 @@ impl Compilation {
         let data = values.type_data(ty);
 
         let bray_symbols::TypeData::Named { definition, .. } = data else {
-            panic!(
-                "checked executable entry result has an incompatible representation: type={ty:?}, data={data:?}"
-            );
+            panic!("checked executable entry result has an incompatible representation: type={ty:?}, data={data:?}");
         };
 
         let role = super::super::super::foreign::compiler_known_representation(self, *definition);
@@ -624,12 +574,7 @@ pub(super) fn native_static_host_entries(
             .chain(
                 source_statics
                     .iter()
-                    .flat_map(|entry| {
-                        entry
-                            .dependencies()
-                            .iter()
-                            .chain(entry.runtime_dependencies())
-                    })
+                    .flat_map(|entry| entry.dependencies().iter().chain(entry.runtime_dependencies()))
                     .map(|key| static_dependency_identity(key, native_statics).bytes()),
             ),
         |identity| {
@@ -705,12 +650,8 @@ pub(super) fn native_runtime_static_dependencies(
                 .map(bray_runtime_abi::NativeStaticIdentity::new)
                 .collect::<Vec<_>>();
 
-            (!dependencies.is_empty()).then(|| {
-                (
-                    bray_runtime_abi::NativeStaticIdentity::new(entry.identity()),
-                    dependencies,
-                )
-            })
+            (!dependencies.is_empty())
+                .then(|| (bray_runtime_abi::NativeStaticIdentity::new(entry.identity()), dependencies))
         })
         .collect()
 }
@@ -815,11 +756,7 @@ pub(super) fn product_execution(
     let executions = statics
         .iter()
         .filter_map(|entry| entry.cleanup_execution())
-        .chain(
-            native_statics
-                .iter()
-                .filter_map(|entry| entry.cleanup_execution()),
-        );
+        .chain(native_statics.iter().filter_map(|entry| entry.cleanup_execution()));
 
     executions
         .filter(|execution| *execution == CallableExecution::Asynchronous)
@@ -833,9 +770,7 @@ pub(super) fn cleanup_capabilities(
 ) -> BTreeSet<RuntimeCapability> {
     let mut capabilities = BTreeSet::new();
 
-    if product_execution(statics, native_statics)
-        == Some(bray_symbols::CallableExecution::Asynchronous)
-    {
+    if product_execution(statics, native_statics) == Some(bray_symbols::CallableExecution::Asynchronous) {
         capabilities.insert(RuntimeCapability::CooperativeExecution);
     }
 
@@ -877,8 +812,7 @@ fn order_product_statics(
             return Err(Error::ConflictingStatic(entry.identity().bytes()));
         }
 
-        if let Some(previous) =
-            order_identities.insert(order_keys[&entry.identity()], entry.identity())
+        if let Some(previous) = order_identities.insert(order_keys[&entry.identity()], entry.identity())
             && previous != entry.identity()
         {
             return Err(Error::AmbiguousStaticOrder {
@@ -891,12 +825,11 @@ fn order_product_statics(
     }
 
     for entry in unique.values() {
-        for provider in entry.dependencies().iter().chain(
-            runtime_dependencies
-                .get(&entry.identity())
-                .into_iter()
-                .flatten(),
-        ) {
+        for provider in entry
+            .dependencies()
+            .iter()
+            .chain(runtime_dependencies.get(&entry.identity()).into_iter().flatten())
+        {
             assert!(
                 unique.contains_key(provider),
                 "resolved static lifecycle provider {provider:?} must have a product host entry"
@@ -913,13 +846,7 @@ fn order_product_statics(
                     .dependencies()
                     .iter()
                     .copied()
-                    .chain(
-                        runtime_dependencies
-                            .get(identity)
-                            .into_iter()
-                            .flatten()
-                            .copied(),
-                    )
+                    .chain(runtime_dependencies.get(identity).into_iter().flatten().copied())
                     .collect::<BTreeSet<_>>()
                     .into_iter()
                     .collect::<Vec<_>>(),
@@ -928,19 +855,13 @@ fn order_product_statics(
         .collect();
 
     let ordered = super::super::structural_order::dependency_order(&dependencies, order_keys)
-        .map_err(|cycle| {
-            Error::StaticLifecycleCycle(
-                cycle.into_iter().map(|identity| identity.bytes()).collect(),
-            )
-        })?;
+        .map_err(|cycle| Error::StaticLifecycleCycle(cycle.into_iter().map(|identity| identity.bytes()).collect()))?;
 
     Ok(ordered
         .into_iter()
         .enumerate()
         .map(|(order, identity)| {
-            let entry = unique
-                .remove(&identity)
-                .expect("ordered static must have an entry");
+            let entry = unique.remove(&identity).expect("ordered static must have an entry");
 
             CodegenProductHostStatic::new(
                 entry.host_symbol().clone(),
@@ -965,14 +886,11 @@ mod tests {
 
     fn entry(id: u8, dependencies: &[u8]) -> CodegenProductHostStatic {
         CodegenProductHostStatic::new(
-            BinarySymbolName::try_new(format!("static_{id}"))
-                .expect("fixture binary symbol name must be valid"),
+            BinarySymbolName::try_new(format!("static_{id}")).expect("fixture binary symbol name must be valid"),
             NativeStaticIdentity::new([id; 32]),
             StaticStorageDuration::Product,
             0,
-            dependencies
-                .iter()
-                .map(|id| NativeStaticIdentity::new([*id; 32])),
+            dependencies.iter().map(|id| NativeStaticIdentity::new([*id; 32])),
         )
     }
 
@@ -998,32 +916,17 @@ mod tests {
         ];
 
         assert_eq!(
-            super::native_static_host_entries(
-                bray_symbols::ProductKind::Executable,
-                &statics,
-                &[],
-                &BTreeMap::new()
-            ),
+            super::native_static_host_entries(bray_symbols::ProductKind::Executable, &statics, &[], &BTreeMap::new()),
             statics[..2]
         );
 
         assert_eq!(
-            super::native_static_host_entries(
-                bray_symbols::ProductKind::Test,
-                &statics,
-                &[],
-                &BTreeMap::new()
-            ),
+            super::native_static_host_entries(bray_symbols::ProductKind::Test, &statics, &[], &BTreeMap::new()),
             statics[..2]
         );
 
         assert_eq!(
-            super::native_static_host_entries(
-                bray_symbols::ProductKind::Library,
-                &statics,
-                &[],
-                &BTreeMap::new()
-            ),
+            super::native_static_host_entries(bray_symbols::ProductKind::Library, &statics, &[], &BTreeMap::new()),
             statics
         );
 
@@ -1041,8 +944,7 @@ mod tests {
     #[test]
     fn imported_cleanup_retains_and_orders_runtime_providers_without_changing_portable_records() {
         let consumer = bray_native_artifact::NativeStatic::new(
-            bray_base::NonEmptySharedStr::try_new("consumer")
-                .expect("fixture non empty shared str must be valid"),
+            bray_base::NonEmptySharedStr::try_new("consumer").expect("fixture non empty shared str must be valid"),
             [2; 32],
             vec![2].into(),
             StaticStorageDuration::Product,
@@ -1052,8 +954,7 @@ mod tests {
         );
 
         let provider = bray_native_artifact::NativeStatic::new(
-            bray_base::NonEmptySharedStr::try_new("provider")
-                .expect("fixture non empty shared str must be valid"),
+            bray_base::NonEmptySharedStr::try_new("provider").expect("fixture non empty shared str must be valid"),
             [1; 32],
             vec![1].into(),
             StaticStorageDuration::Product,
@@ -1067,26 +968,18 @@ mod tests {
         let dependencies = BTreeMap::from([(second, vec![first])]);
         let statics = [provider, consumer];
 
-        let retained = super::native_static_host_entries(
-            bray_symbols::ProductKind::Executable,
-            &statics,
-            &[],
-            &dependencies,
-        );
+        let retained =
+            super::native_static_host_entries(bray_symbols::ProductKind::Executable, &statics, &[], &dependencies);
 
         assert_eq!(retained, statics);
 
         let keys = BTreeMap::from([(first, b"a".as_slice()), (second, b"b".as_slice())]);
 
-        let ordered =
-            order_product_statics(vec![entry(1, &[]), entry(2, &[])], &keys, &dependencies)
-                .expect("fixture `order_product_statics` call must succeed");
+        let ordered = order_product_statics(vec![entry(1, &[]), entry(2, &[])], &keys, &dependencies)
+            .expect("fixture `order_product_statics` call must succeed");
 
         assert_eq!(
-            ordered
-                .iter()
-                .map(CodegenProductHostStatic::identity)
-                .collect::<Vec<_>>(),
+            ordered.iter().map(CodegenProductHostStatic::identity).collect::<Vec<_>>(),
             [second, first]
         );
 
@@ -1113,17 +1006,9 @@ mod tests {
 
         let synchronous = entry(1, CallableExecution::Synchronous, &[]);
 
-        let main_thread = entry(
-            2,
-            CallableExecution::Asynchronous,
-            &[ExecutionLaneRequirement::MainThread],
-        );
+        let main_thread = entry(2, CallableExecution::Asynchronous, &[ExecutionLaneRequirement::MainThread]);
 
-        let compute = entry(
-            3,
-            CallableExecution::Asynchronous,
-            &[ExecutionLaneRequirement::Compute],
-        );
+        let compute = entry(3, CallableExecution::Asynchronous, &[ExecutionLaneRequirement::Compute]);
 
         assert!(super::cleanup_capabilities(&[], std::slice::from_ref(&synchronous)).is_empty());
 
@@ -1159,46 +1044,28 @@ mod tests {
         let keys = BTreeMap::from([(first, b"a".as_slice()), (second, b"b".as_slice())]);
 
         assert!(matches!(
-            order_product_statics(
-                vec![entry(1, &[2]), entry(2, &[1])],
-                &keys,
-                &BTreeMap::new()
-            ),
+            order_product_statics(vec![entry(1, &[2]), entry(2, &[1])], &keys, &BTreeMap::new()),
             Err(NativeResolutionError::StaticLifecycleCycle(_))
         ));
 
         assert!(matches!(
-            order_product_statics(
-                vec![entry(1, &[]), entry(1, &[2]), entry(2, &[])],
-                &keys,
-                &BTreeMap::new()
-            ),
+            order_product_statics(vec![entry(1, &[]), entry(1, &[2]), entry(2, &[])], &keys, &BTreeMap::new()),
             Err(NativeResolutionError::ConflictingStatic(_))
         ));
 
         let same_key = BTreeMap::from([(first, b"a".as_slice()), (second, b"a".as_slice())]);
 
         assert!(matches!(
-            order_product_statics(
-                vec![entry(1, &[]), entry(2, &[])],
-                &same_key,
-                &BTreeMap::new()
-            ),
+            order_product_statics(vec![entry(1, &[]), entry(2, &[])], &same_key, &BTreeMap::new()),
             Err(NativeResolutionError::AmbiguousStaticOrder { .. })
         ));
 
-        let ordered = order_product_statics(
-            vec![entry(1, &[]), entry(1, &[]), entry(2, &[1])],
-            &keys,
-            &BTreeMap::new(),
-        )
-        .expect("fixture `order_product_statics` call must succeed");
+        let ordered =
+            order_product_statics(vec![entry(1, &[]), entry(1, &[]), entry(2, &[1])], &keys, &BTreeMap::new())
+                .expect("fixture `order_product_statics` call must succeed");
 
         assert_eq!(
-            ordered
-                .iter()
-                .map(CodegenProductHostStatic::identity)
-                .collect::<Vec<_>>(),
+            ordered.iter().map(CodegenProductHostStatic::identity).collect::<Vec<_>>(),
             [second, first]
         );
     }

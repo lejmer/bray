@@ -1,19 +1,21 @@
 use super::support::artifacts::generated_artifacts;
-use super::support::compilation::{codegen_compilation, development_native_plan, product_roots, source_request_with_runtime, test_product_identity};
+use super::support::compilation::{
+    codegen_compilation, development_native_plan, product_roots, source_request_with_runtime, test_product_identity,
+};
 use super::support::specialization::{CONCRETE_GENERIC_SOURCE, concrete_generic_specializations};
 use crate::compilation::product::codegen::{ConcreteCodegenRoot, NativeDemandReason};
 use crate::compilation::product::specialization::ConcreteCodegenInstance;
 use crate::{CancellationToken, CompilationOptions, SelectedTarget, WorkerBudget};
 use bray_codegen::{
-    CodegenGenericArgument, CodegenLinkage, CodegenOptions, CodegenPartitionPolicy,
-    CodegenResultMapping, CodegenSpecialization, partition_codegen_units,
+    CodegenGenericArgument, CodegenLinkage, CodegenOptions, CodegenPartitionPolicy, CodegenResultMapping,
+    CodegenSpecialization, partition_codegen_units,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_symbols::{
-    CallableDefinitionId, CallableInstanceData, ConstantTermData, ConstantValueData,
-    ConstantValueKind, GenericArgument, GenericOwnerId, GenericParameterSymbolId,
-    GenericSubstitutionData, ImplementationRequirementKey, ImplementationSelection,
-    NamedTypeSymbolId, ProductIdentity, ProductKind, SymbolOrigin, TraitApplicationData, TypeData,
+    CallableDefinitionId, CallableInstanceData, ConstantTermData, ConstantValueData, ConstantValueKind,
+    GenericArgument, GenericOwnerId, GenericParameterSymbolId, GenericSubstitutionData, ImplementationRequirementKey,
+    ImplementationSelection, NamedTypeSymbolId, ProductIdentity, ProductKind, SymbolOrigin, TraitApplicationData,
+    TypeData,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -45,14 +47,7 @@ fn concrete_generic_instances_realize_signatures_and_layouts() {
         .unwrap_or_else(|error| panic!("test roots must resolve: {error:?}"));
 
     let reachability = compilation
-        .codegen_reachability(
-            roots.clone(),
-            None,
-            &target,
-            CodegenOptions::default(),
-            false,
-            &cancellation,
-        )
+        .codegen_reachability(roots.clone(), None, &target, CodegenOptions::default(), false, &cancellation)
         .unwrap_or_else(|error| panic!("generic reachability must close: {error:?}"));
 
     let reversed_reachability = compilation
@@ -114,9 +109,8 @@ fn concrete_generic_instances_realize_signatures_and_layouts() {
     let mut saw_product_local_symbol = false;
     let primary_product = test_product_identity();
 
-    let alternate_product =
-        ProductIdentity::try_new(primary_product.package().clone(), "alternate-application")
-            .unwrap_or_else(|| panic!("alternate test product identity must validate"));
+    let alternate_product = ProductIdentity::try_new(primary_product.package().clone(), "alternate-application")
+        .unwrap_or_else(|| panic!("alternate test product identity must validate"));
 
     for unit in units.iter() {
         let mappings = compilation
@@ -195,10 +189,8 @@ fn concrete_generic_instances_realize_signatures_and_layouts() {
 
             assert!(!matches!(data, TypeData::TypeParameter(_)));
 
-            saw_concrete_generic_signature |= matches!(
-                instance.key().specialization(),
-                CodegenSpecialization::Generic(_)
-            );
+            saw_concrete_generic_signature |=
+                matches!(instance.key().specialization(), CodegenSpecialization::Generic(_));
         }
     }
 
@@ -243,11 +235,7 @@ fn generic_method_self_uses_its_declaring_instances_layout() {
 
     let (backend, compilation) = codegen_compilation(source_request_with_runtime(
         &[source],
-        CompilationOptions::new(
-            WorkerBudget::serial(),
-            ProductKind::Library,
-            SelectedTarget::baseline(),
-        ),
+        CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline()),
     ));
 
     let plan = development_native_plan(&compilation).expect("both nominal Self specializations realize native layouts");
@@ -279,8 +267,7 @@ fn library_roots_exclude_members_of_open_generic_containers() {
         compilation.check_diagnostics()
     );
 
-    let roots = product_roots(&compilation)
-        .unwrap_or_else(|error| panic!("test roots must resolve: {error:?}"));
+    let roots = product_roots(&compilation).unwrap_or_else(|error| panic!("test roots must resolve: {error:?}"));
 
     assert!(roots.is_empty());
 }
@@ -317,8 +304,7 @@ fn library_roots_include_public_implementation_fulfillments() {
         compilation.check_diagnostics()
     );
 
-    let roots = product_roots(&compilation)
-        .unwrap_or_else(|error| panic!("test roots must resolve: {error:?}"));
+    let roots = product_roots(&compilation).unwrap_or_else(|error| panic!("test roots must resolve: {error:?}"));
 
     let symbols = compilation
         .symbol_graph()
@@ -382,11 +368,7 @@ fn trait_owned_default_bodies_specialize_with_the_selected_implementation() {
 
     let (backend, compilation) = codegen_compilation(source_request_with_runtime(
         &[source],
-        CompilationOptions::new(
-            WorkerBudget::serial(),
-            ProductKind::Library,
-            SelectedTarget::baseline(),
-        ),
+        CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline()),
     ));
 
     let cancellation = CancellationToken::new();
@@ -406,24 +388,13 @@ fn trait_owned_default_bodies_specialize_with_the_selected_implementation() {
         .unwrap_or_else(|error| panic!("trait default roots must resolve: {error:?}"));
 
     compilation
-        .codegen_reachability(
-            roots,
-            None,
-            &target,
-            CodegenOptions::default(),
-            false,
-            &cancellation,
-        )
+        .codegen_reachability(roots, None, &target, CodegenOptions::default(), false, &cancellation)
         .unwrap_or_else(|error| panic!("trait default reachability must close: {error:?}"));
 
     let plan = development_native_plan(&compilation)
         .unwrap_or_else(|error| panic!("trait default body must realize: {error:?}"));
 
-    assert!(
-        generated_artifacts(&backend, &plan)
-            .iter()
-            .all(|artifact| !artifact.is_empty())
-    );
+    assert!(generated_artifacts(&backend, &plan).iter().all(|artifact| !artifact.is_empty()));
 }
 
 #[test]
@@ -460,11 +431,7 @@ fn constrained_trait_owned_default_bodies_dispatch_required_members() {
 
     let (backend, compilation) = codegen_compilation(source_request_with_runtime(
         &[source],
-        CompilationOptions::new(
-            WorkerBudget::serial(),
-            ProductKind::Library,
-            SelectedTarget::baseline(),
-        ),
+        CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline()),
     ));
 
     assert!(
@@ -490,24 +457,13 @@ fn constrained_trait_owned_default_bodies_dispatch_required_members() {
         .unwrap_or_else(|error| panic!("constrained trait roots must resolve: {error:?}"));
 
     compilation
-        .codegen_reachability(
-            roots,
-            None,
-            &target,
-            CodegenOptions::default(),
-            false,
-            &cancellation,
-        )
+        .codegen_reachability(roots, None, &target, CodegenOptions::default(), false, &cancellation)
         .unwrap_or_else(|error| panic!("constrained trait reachability must close: {error:?}"));
 
     let plan = development_native_plan(&compilation)
         .unwrap_or_else(|error| panic!("constrained trait default body must realize: {error:?}"));
 
-    assert!(
-        generated_artifacts(&backend, &plan)
-            .iter()
-            .all(|artifact| !artifact.is_empty())
-    );
+    assert!(generated_artifacts(&backend, &plan).iter().all(|artifact| !artifact.is_empty()));
 }
 
 #[test]
@@ -639,17 +595,11 @@ fn concrete_generic_instances_retain_exact_implementation_witnesses() {
     );
 
     let trait_application = values
-        .intern_trait_application(TraitApplicationData::new(
-            conversion.id(),
-            trait_substitution,
-        ))
+        .intern_trait_application(TraitApplicationData::new(conversion.id(), trait_substitution))
         .unwrap_or_else(|error| panic!("test trait application must intern: {error:?}"));
 
     let selection = compilation
-        .implementation_selection_result(ImplementationRequirementKey::new(
-            wrapper_type,
-            trait_application,
-        ))
+        .implementation_selection_result(ImplementationRequirementKey::new(wrapper_type, trait_application))
         .unwrap_or_else(|error| panic!("test witness must select: {error:?}"));
 
     let ImplementationSelection::Selected(witness) = *selection.value() else {
@@ -715,8 +665,7 @@ fn concrete_generic_instances_retain_exact_implementation_witnesses() {
         reachability
             .demands()
             .iter()
-            .filter(|demand| demand.predecessor().is_none()
-                && demand.instance_target() == Some(&root_key))
+            .filter(|demand| demand.predecessor().is_none() && demand.instance_target() == Some(&root_key))
             .map(crate::compilation::NativeDemand::reason)
             .collect::<Vec<_>>(),
         [
@@ -759,8 +708,7 @@ fn test_substitution(
     parameters: impl IntoIterator<Item = GenericParameterSymbolId>,
     arguments: impl IntoIterator<Item = GenericArgument>,
 ) -> bray_symbols::GenericSubstitutionId {
-    let owner = GenericOwnerId::try_new(owner)
-        .unwrap_or_else(|| panic!("test substitution owner must be generic"));
+    let owner = GenericOwnerId::try_new(owner).unwrap_or_else(|| panic!("test substitution owner must be generic"));
 
     let substitution = GenericSubstitutionData::try_new(owner, parameters, arguments)
         .unwrap_or_else(|error| panic!("test substitution must validate: {error:?}"));
@@ -789,10 +737,7 @@ fn perturb_semantic_value_order(compilation: &crate::Compilation) {
             .unwrap_or_else(|error| panic!("noise nullable type must intern: {error:?}"));
 
         value = values
-            .intern_constant_value(ConstantValueData::new(
-                ty,
-                ConstantValueKind::NullablePresent(value),
-            ))
+            .intern_constant_value(ConstantValueData::new(ty, ConstantValueKind::NullablePresent(value)))
             .unwrap_or_else(|error| panic!("noise nullable value must intern: {error:?}"));
 
         values

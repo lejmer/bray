@@ -1,9 +1,8 @@
 use std::collections::BTreeMap;
 
 use bray_bound_tree::{
-    BoundDependencyContract, BoundDependencyRequirement, BoundDependencyRequirementKind,
-    BoundDependencySubject, CheckedDependencyContracts,
-    CheckedSemanticSelections, DependencyContractInstantiationError, SemanticSelection,
+    BoundDependencyContract, BoundDependencyRequirement, BoundDependencyRequirementKind, BoundDependencySubject,
+    CheckedDependencyContracts, CheckedSemanticSelections, DependencyContractInstantiationError, SemanticSelection,
     StoragePlan,
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
@@ -12,10 +11,7 @@ use bray_symbols::{CallableSignatureQuery, ExactSymbolId};
 use super::call::{selected_call_contracts, selected_implicit_contracts};
 use super::operation::{operation_access_requirements, operation_requirements};
 use crate::unit::assert_unit_inputs;
-use crate::{
-    CheckerOutcome, CheckerQueryError, CheckerRequestContext, CheckerSemanticQueryProvider,
-    CheckerUnitView,
-};
+use crate::{CheckerOutcome, CheckerQueryError, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView};
 
 // rust-style: allow(function-too-large, reason = "dependency collection publishes source access, invocation, and lifetime requirements as one coherent contract graph")
 pub(crate) fn check_dependency_contracts<C>(
@@ -35,14 +31,8 @@ where
     assert_unit_inputs(
         request,
         [
-            (
-                "prepared analysis",
-                (prepared.graph.unit(), prepared.kind()),
-            ),
-            (
-                "semantic selections",
-                (selections.unit(), selections.kind()),
-            ),
+            ("prepared analysis", (prepared.graph.unit(), prepared.kind())),
+            ("semantic selections", (selections.unit(), selections.kind())),
             ("storage plan", (storage.unit(), storage.kind())),
         ],
     );
@@ -96,23 +86,17 @@ where
         let contract = match entry.selection() {
             SemanticSelection::Call(_) | SemanticSelection::Operation(_) => {
                 let selected = match entry.selection() {
-                    SemanticSelection::Call(_) => selected_call_contracts(
+                    SemanticSelection::Call(_) => {
+                        selected_call_contracts(request, storage, entry.expression(), entry.selection(), value_inputs)
+                            .map(Some)
+                    }
+                    SemanticSelection::Operation(operation) => super::call::selected_operation_contracts(
                         request,
                         storage,
                         entry.expression(),
-                        entry.selection(),
+                        operation,
                         value_inputs,
-                    )
-                    .map(Some),
-                    SemanticSelection::Operation(operation) => {
-                        super::call::selected_operation_contracts(
-                            request,
-                            storage,
-                            entry.expression(),
-                            operation,
-                            value_inputs,
-                        )
-                    }
+                    ),
                     _ => {
                         unreachable!("invocation contract dispatch retains its selected operation")
                     }
@@ -156,9 +140,7 @@ where
 
                         if let Some(deferred) = contracts.deferred() {
                             deferred_expression_requirements
-                                .entry(bray_bound_tree::BoundExecutionSite::from(
-                                    entry.expression(),
-                                ))
+                                .entry(bray_bound_tree::BoundExecutionSite::from(entry.expression()))
                                 .or_insert_with(Vec::new)
                                 .extend(deferred.requirements().iter().cloned());
                         }
@@ -194,13 +176,7 @@ where
                 };
 
                 for occurrence in sites {
-                    match selected_implicit_contracts(
-                        request,
-                        storage,
-                        entry.selection(),
-                        occurrence,
-                        value_inputs,
-                    ) {
+                    match selected_implicit_contracts(request, storage, entry.selection(), occurrence, value_inputs) {
                         Ok(contracts) => {
                             expression_requirements
                                 .entry(occurrence)
@@ -231,9 +207,7 @@ where
 
         match contract {
             Ok(contract) => expression_requirements
-                .entry(bray_bound_tree::BoundExecutionSite::from(
-                    entry.expression(),
-                ))
+                .entry(bray_bound_tree::BoundExecutionSite::from(entry.expression()))
                 .or_insert_with(Vec::new)
                 .extend(contract.requirements().iter().cloned()),
             Err(error) => return failed_contract(error, entry.expression()),
@@ -244,9 +218,7 @@ where
     inherit_child_requirements(request, &mut deferred_expression_requirements);
 
     for (expression, _) in request.unit().tree().expressions() {
-        expression_requirements
-            .entry(expression.into())
-            .or_default();
+        expression_requirements.entry(expression.into()).or_default();
     }
 
     let expressions = expression_requirements
@@ -282,7 +254,8 @@ where
                         .execution_properties().contains(&crate::ExecutionProperty::Pure))
         );
 
-        let requires_only_valid_inputs = trusted.and_then(|trusted| trusted.calls.get(&site))
+        let requires_only_valid_inputs = trusted
+            .and_then(|trusted| trusted.calls.get(&site))
             .is_some_and(|contract| contract.preserves_inputs);
 
         contracts.set_pure_normal_effect_bound(declared || requires_only_valid_inputs);
@@ -298,19 +271,17 @@ where
         is_recovered,
     )
     .and_then(|contracts| contracts.try_with_calls(calls))
-    .expect(
-        "checked source access plans and selected invocations define valid dependency contracts",
-    )
+    .expect("checked source access plans and selected invocations define valid dependency contracts")
     .with_lifecycle_dependencies(lifecycle_dependencies)
     .with_lifecycle_dependencies_from_storage(storage, crate::storage::value_transfer_destinations(request, storage));
 
-    let prepared = super::conditions::references(request).and_then(|references| {
-        prepare_static_carriers(request, contracts.with_condition_references(references))
-    }).and_then(|contracts| {
-        let callees = frame_callees(request, &contracts)?;
+    let prepared = super::conditions::references(request)
+        .and_then(|references| prepare_static_carriers(request, contracts.with_condition_references(references)))
+        .and_then(|contracts| {
+            let callees = frame_callees(request, &contracts)?;
 
-        Ok(contracts.with_frame_callees(callees))
-    });
+            Ok(contracts.with_frame_callees(callees))
+        });
 
     match prepared {
         Ok(contracts) => CheckerOutcome::Complete(DiagnosticResult::new(contracts, diagnostics)),
@@ -321,10 +292,7 @@ where
 
 fn borrow_requirements(
     storage: &StoragePlan,
-    access_requirements: &BTreeMap<
-        bray_bound_tree::StorageAccessId,
-        Vec<BoundDependencyRequirement>,
-    >,
+    access_requirements: &BTreeMap<bray_bound_tree::StorageAccessId, Vec<BoundDependencyRequirement>>,
 ) -> Vec<(bray_bound_tree::BorrowCapabilityId, BoundDependencyContract)> {
     storage
         .borrow_capability_entries()
@@ -346,21 +314,12 @@ fn borrow_requirements(
 
 fn inherit_child_requirements<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
-    expression_requirements: &mut BTreeMap<
-        bray_bound_tree::BoundExecutionSite,
-        Vec<BoundDependencyRequirement>,
-    >,
+    expression_requirements: &mut BTreeMap<bray_bound_tree::BoundExecutionSite, Vec<BoundDependencyRequirement>>,
 ) {
     for (expression, node) in request.unit().tree().expressions() {
         let child_requirements = node
             .child_expressions()
-            .flat_map(|child| {
-                expression_requirements
-                    .get(&child.into())
-                    .into_iter()
-                    .flatten()
-                    .cloned()
-            })
+            .flat_map(|child| expression_requirements.get(&child.into()).into_iter().flatten().cloned())
             .collect::<Vec<_>>();
 
         expression_requirements
@@ -375,9 +334,7 @@ fn failed_contract<E, T>(
     expression: bray_bound_tree::BoundExpressionId,
 ) -> CheckerOutcome<T, E> {
     match error {
-        DependencyContractInstantiationError::Resolution(CheckerQueryError::Cancelled) => {
-            CheckerOutcome::Cancelled
-        }
+        DependencyContractInstantiationError::Resolution(CheckerQueryError::Cancelled) => CheckerOutcome::Cancelled,
         DependencyContractInstantiationError::Resolution(CheckerQueryError::Upstream(error)) => {
             CheckerOutcome::UpstreamFailure(error)
         }
@@ -401,11 +358,7 @@ fn prepare_static_carriers<C: CheckerRequestContext + ?Sized>(
 ) -> Result<CheckedDependencyContracts, CheckerQueryError<C::UpstreamError>> {
     let mut static_carriers = BTreeMap::new();
 
-    for selection in request
-        .trusted_contracts()
-        .into_iter()
-        .flat_map(|inputs| &inputs.statics)
-    {
+    for selection in request.trusted_contracts().into_iter().flat_map(|inputs| &inputs.statics) {
         let template = request.static_result_dependencies(selection.template().declaration())?;
 
         let values = request.semantic_values();
@@ -426,30 +379,57 @@ fn prepare_static_carriers<C: CheckerRequestContext + ?Sized>(
 fn frame_callees<C>(
     request: CheckerUnitView<'_, C>,
     contracts: &CheckedDependencyContracts,
-) -> crate::CheckerQueryResult<BTreeMap<bray_symbols::CapturedCallable, bray_bound_tree::BoundDeferredCallable>, C::UpstreamError>
-where C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableSignatureQuery> + ?Sized {
+) -> crate::CheckerQueryResult<
+    BTreeMap<bray_symbols::CapturedCallable, bray_bound_tree::BoundDeferredCallable>,
+    C::UpstreamError,
+>
+where
+    C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableSignatureQuery> + ?Sized,
+{
     let mut callees = BTreeMap::new();
     let values = request.semantic_values();
 
-    let bindings = contracts.calls().values().flat_map(|call| {
-        call.captured_values().iter().flat_map(|row| row.bindings.iter())
-            .chain([Some(call.reports()), call.deferred_reports()].into_iter().flatten()
-                .flat_map(|reports| reports.failures().into_iter().flatten()).flat_map(|row| row.writes.iter()))
-    }).chain(contracts.lifecycle_dependencies().values().flat_map(|contract| {
-        contract.captured_values().iter().flat_map(|row| row.bindings.iter())
-            .chain(contract.failure_outcomes().into_iter().flatten().flat_map(|row| row.writes.iter()))
-    }));
+    let bindings = contracts
+        .calls()
+        .values()
+        .flat_map(|call| {
+            call.captured_values().iter().flat_map(|row| row.bindings.iter()).chain(
+                [Some(call.reports()), call.deferred_reports()]
+                    .into_iter()
+                    .flatten()
+                    .flat_map(|reports| reports.failures().into_iter().flatten())
+                    .flat_map(|row| row.writes.iter()),
+            )
+        })
+        .chain(contracts.lifecycle_dependencies().values().flat_map(|contract| {
+            contract.captured_values().iter().flat_map(|row| row.bindings.iter()).chain(
+                contract
+                    .failure_outcomes()
+                    .into_iter()
+                    .flatten()
+                    .flat_map(|row| row.writes.iter()),
+            )
+        }));
 
     for callee in bindings.flat_map(|(_, value)| value.callees()) {
-        if callees.contains_key(callee) { continue; }
+        if callees.contains_key(callee) {
+            continue;
+        }
 
         let instance = values.callable_instance_data(callee.instance);
 
         let (instance, contextual_self) = match callee.requirement {
-            Some(requirement) if bray_symbols::TraitCallableMemberSymbolId::try_from_any(instance.definition().symbol()).is_some() => {
+            Some(requirement)
+                if bray_symbols::TraitCallableMemberSymbolId::try_from_any(instance.definition().symbol())
+                    .is_some() =>
+            {
                 let witnesses = callee.dispatch.iter().chain(&*callee.witnesses).copied().collect::<Vec<_>>();
 
-                let Some((selected, context, _)) = request.context().witness_callable(callee.instance, requirement, &witnesses)? else { continue; };
+                let Some((selected, context, _)) =
+                    request.context().witness_callable(callee.instance, requirement, &witnesses)?
+                else {
+                    continue;
+                };
 
                 (selected, Some((context, requirement.subject())))
             }
@@ -458,9 +438,15 @@ where C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableSignatureQ
 
         let summary = request.callable_result_dependencies(instance.definition().callable_symbol())?;
 
-        let summary = super::witness::instantiate_template(request, summary, super::parameters::ResultKey {
-            callable: instance, contextual_self, output: bray_symbols::DependencyCallOutput::Value,
-        })?;
+        let summary = super::witness::instantiate_template(
+            request,
+            summary,
+            super::parameters::ResultKey {
+                callable: instance,
+                contextual_self,
+                output: bray_symbols::DependencyCallOutput::Value,
+            },
+        )?;
 
         let selected_type = values.type_data(callee.signature);
 
@@ -468,56 +454,68 @@ where C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableSignatureQ
             panic!("a carried selection retains its checked callable signature");
         };
 
-        let execution = signature.dependency_contracts().deferred_execution()
+        let execution = signature
+            .dependency_contracts()
+            .deferred_execution()
             .map(|contract| values.shared_dependency_contract_template_data(contract));
 
         use bray_symbols::DependencySubjectRoot;
 
-        let captures = callee.receiver.map(|ty| (DependencySubjectRoot::Receiver, ty))
+        let captures = callee
+            .receiver
+            .map(|ty| (DependencySubjectRoot::Receiver, ty))
             .into_iter()
             .chain(signature.parameters().iter().enumerate().map(|(index, parameter)| {
-                let ordinal = bray_symbols::SymbolOrdinal::new(u32::try_from(index).expect("checked parameter ordinal fits"));
+                let ordinal =
+                    bray_symbols::SymbolOrdinal::new(u32::try_from(index).expect("checked parameter ordinal fits"));
 
                 (DependencySubjectRoot::Parameter(ordinal), parameter.ty())
-            })).collect::<Vec<_>>();
+            }))
+            .collect::<Vec<_>>();
 
-        let (capture_cleanup, result_cleanup) = super::cleanup::prepare_future_effects(
-            request, captures.iter().copied(), signature.result(),
-        )?;
+        let (capture_cleanup, result_cleanup) =
+            super::cleanup::prepare_future_effects(request, captures.iter().copied(), signature.result())?;
 
         let execution_subjects = execution.iter().flat_map(|contract| contract.requirement_subjects());
 
         let cleanup = capture_cleanup.iter().chain(&result_cleanup);
 
-        let storage = super::prepare_call_storage(request, &summary, cleanup, execution_subjects, [], None, |subject| {
+        let storage =
+            super::prepare_call_storage(request, &summary, cleanup, execution_subjects, [], None, |subject| {
+                let root = subject.subject_root();
 
-            let root = subject.subject_root();
+                let ty = match root {
+                    DependencySubjectRoot::Receiver => callee.receiver,
+                    DependencySubjectRoot::Parameter(ordinal) => ordinal
+                        .to_index()
+                        .and_then(|index| signature.parameters().get(index))
+                        .map(|parameter| parameter.ty()),
+                    DependencySubjectRoot::Result => Some(signature.result()),
+                    root => crate::storage::static_subject_type(request, root)?,
+                };
 
-            let ty = match root {
-                DependencySubjectRoot::Receiver => callee.receiver,
-                DependencySubjectRoot::Parameter(ordinal) => ordinal.to_index()
-                    .and_then(|index| signature.parameters().get(index)).map(|parameter| parameter.ty()),
-                DependencySubjectRoot::Result => Some(signature.result()),
-                root => crate::storage::static_subject_type(request, root)?,
-            };
+                match ty {
+                    Some(ty) => super::reference_subject_path(request, subject, ty),
+                    None => Ok(None),
+                }
+            })?;
 
-            match ty {
-                Some(ty) => super::reference_subject_path(request, subject, ty),
-                None => Ok(None),
-            }
-        })?;
-
-        callees.insert(callee.clone(), bray_bound_tree::BoundDeferredCallable {
-            instance,
-            storage,
-            capture_types: captures.iter().map(|(_, ty)| *ty).collect(),
-            capture_cleanup: capture_cleanup.into(),
-            result_cleanup: result_cleanup.into(),
-            summary,
-            execution,
-            hook: request.implementation_hook(instance.definition().symbol())?
-                .filter(|resolution| resolution.is_available()).map(|resolution| resolution.hook()),
-        });
+        callees.insert(
+            callee.clone(),
+            bray_bound_tree::BoundDeferredCallable {
+                instance,
+                storage,
+                capture_types: captures.iter().map(|(_, ty)| *ty).collect(),
+                capture_cleanup: capture_cleanup.into(),
+                result_cleanup: result_cleanup.into(),
+                summary,
+                execution,
+                hook: request
+                    .implementation_hook(instance.definition().symbol())?
+                    .filter(|resolution| resolution.is_available())
+                    .map(|resolution| resolution.hook()),
+            },
+        );
     }
 
     Ok(callees)

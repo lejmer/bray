@@ -29,11 +29,7 @@ pub struct ArtifactPublisher<'host> {
 impl<'host> ArtifactPublisher<'host> {
     /// Creates a publisher for filesystem-only plans.
     pub const fn new(cancellation: &'host dyn Cancellation) -> Self {
-        Self {
-            cancellation,
-            resolver: None,
-            validation: None,
-        }
+        Self { cancellation, resolver: None, validation: None }
     }
 
     /// Creates a publisher that can resolve memory collectors and writable streams.
@@ -49,10 +45,7 @@ impl<'host> ArtifactPublisher<'host> {
     }
 
     /// Requires one final host validation after artifact preparation and before publication.
-    pub const fn with_publication_validation(
-        mut self,
-        validation: &'host dyn PublicationValidator,
-    ) -> Self {
+    pub const fn with_publication_validation(mut self, validation: &'host dyn PublicationValidator) -> Self {
         self.validation = Some(validation);
 
         self

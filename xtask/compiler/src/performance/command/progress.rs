@@ -32,7 +32,11 @@ fn plan_message(workloads: usize, warmups: u32, samples: u32) -> String {
         "workloads"
     };
 
-    let warmup = if warmups == 1 { "warmup" } else { "warmups" };
+    let warmup = if warmups == 1 {
+        "warmup"
+    } else {
+        "warmups"
+    };
 
     let sample = if samples == 1 {
         "measured sample"

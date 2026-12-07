@@ -22,23 +22,17 @@ func main()
 fn concrete_generic_constraints_participate_in_callable_selection() {
     let accepted = compilation(TRUE_CONSTRAINED_CALL);
 
-    assert!(
-        accepted.check_diagnostics().is_empty(),
-        "{:?}",
-        accepted.check_diagnostics()
-    );
+    assert!(accepted.check_diagnostics().is_empty(), "{:?}", accepted.check_diagnostics());
 
     let rejected = compilation(&TRUE_CONSTRAINED_CALL.replace("with(true)", "with(false)"));
 
-    assert!(
-        diagnostic_kinds(rejected.check_diagnostics())
-            .contains(&DiagnosticKind::CheckingNoApplicableCandidate)
-    );
+    assert!(diagnostic_kinds(rejected.check_diagnostics()).contains(&DiagnosticKind::CheckingNoApplicableCandidate));
 }
 
 #[test]
 fn copyable_constraints_apply_inside_generic_bodies_and_at_instantiation() {
-    let compilation = compilation(r#"
+    let compilation = compilation(
+        r#"
         module app;
 
         func duplicate<T>(pos value: T) -> T
@@ -54,7 +48,8 @@ fn copyable_constraints_apply_inside_generic_bodies_and_at_instantiation() {
         {
             let result: i32 = duplicate<i32>(1);
         }
-    "#);
+    "#,
+    );
 
     assert!(
         compilation.check_diagnostics().is_empty(),
@@ -65,7 +60,8 @@ fn copyable_constraints_apply_inside_generic_bodies_and_at_instantiation() {
 
 #[test]
 fn copyable_constraints_reject_non_copyable_instantiations() {
-    let compilation = compilation(r#"
+    let compilation = compilation(
+        r#"
         module app;
 
         struct Resource
@@ -88,17 +84,16 @@ fn copyable_constraints_reject_non_copyable_instantiations() {
 
             let duplicate: Resource = duplicate<Resource>(resource);
         }
-    "#);
-
-    assert!(
-        diagnostic_kinds(compilation.check_diagnostics())
-            .contains(&DiagnosticKind::CheckingNoApplicableCandidate)
+    "#,
     );
+
+    assert!(diagnostic_kinds(compilation.check_diagnostics()).contains(&DiagnosticKind::CheckingNoApplicableCandidate));
 }
 
 #[test]
 fn trait_satisfaction_constraints_select_exact_implementations() {
-    let accepted = compilation(r#"
+    let accepted = compilation(
+        r#"
         module app;
 
         trait Marker
@@ -129,15 +124,13 @@ fn trait_satisfaction_constraints_select_exact_implementations() {
 
             let accepted: Resource = accept<Resource>(resource);
         }
-    "#);
-
-    assert!(
-        accepted.check_diagnostics().is_empty(),
-        "{:#?}",
-        accepted.check_diagnostics()
+    "#,
     );
 
-    let rejected = compilation(r#"
+    assert!(accepted.check_diagnostics().is_empty(), "{:#?}", accepted.check_diagnostics());
+
+    let rejected = compilation(
+        r#"
         module app;
 
         trait Marker
@@ -154,12 +147,10 @@ fn trait_satisfaction_constraints_select_exact_implementations() {
         {
             let rejected: i32 = accept<i32>(1);
         }
-    "#);
-
-    assert!(
-        diagnostic_kinds(rejected.check_diagnostics())
-            .contains(&DiagnosticKind::CheckingNoApplicableCandidate)
+    "#,
     );
+
+    assert!(diagnostic_kinds(rejected.check_diagnostics()).contains(&DiagnosticKind::CheckingNoApplicableCandidate));
 }
 
 #[test]
@@ -182,8 +173,7 @@ fn generic_constraint_results_are_cached_by_exact_substitution() {
 
     let symbol = function.id().into();
 
-    let owner = GenericOwnerId::try_new(symbol)
-        .unwrap_or_else(|| panic!("function must be a generic owner"));
+    let owner = GenericOwnerId::try_new(symbol).unwrap_or_else(|| panic!("function must be a generic owner"));
 
     let values = compilation
         .semantic_value_store()

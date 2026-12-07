@@ -2,8 +2,8 @@ use bray_bound_tree::{BoundSourceAnchor, BoundUnitId, BoundUnitKey};
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
-    AnySymbolId, CallableContractClauseKind, CallableSymbolId, LocalSymbolRegionId,
-    MemberLookupResult, TrustedCapabilitySymbolId,
+    AnySymbolId, CallableContractClauseKind, CallableSymbolId, LocalSymbolRegionId, MemberLookupResult,
+    TrustedCapabilitySymbolId,
 };
 use bray_syntax::{SyntaxNodeView, UsesClauseSyntax, syntax_node_view};
 
@@ -56,71 +56,55 @@ pub fn bind_trusted_capability_clause<C>(
 where
     C: BindingQueryContext + ?Sized,
 {
-    bind_surface(
-        binding_context,
-        owner,
-        syntax_node_view(clause),
-        |binder, path| {
-            let path = if let Some(parameters) = parameters {
-                let scope = push_contract_scope(
-                    binder,
-                    path.scope(),
-                    SyntaxAnchor::from_node(clause),
-                    false,
-                )?;
+    bind_surface(binding_context, owner, syntax_node_view(clause), |binder, path| {
+        let path = if let Some(parameters) = parameters {
+            let scope = push_contract_scope(binder, path.scope(), SyntaxAnchor::from_node(clause), false)?;
 
-                for (ordinal, parameter) in parameters.parameters().enumerate() {
-                    let token = parameter.identifier_token();
-                    let source = bray_syntax::SourceSyntaxNode::source(&parameter);
+            for (ordinal, parameter) in parameters.parameters().enumerate() {
+                let token = parameter.identifier_token();
+                let source = bray_syntax::SourceSyntaxNode::source(&parameter);
 
-                    if let Some(name) = token
-                        .text(source.text())
-                        .and_then(bray_symbols::SymbolName::try_new)
-                    {
-                        crate::entry::push_contract_parameter(
-                            binder,
-                            scope,
-                            ordinal,
-                            name,
-                            SyntaxAnchor::from_node(&parameter),
-                        )?;
-                    }
-                }
-
-                path.with_scope(scope)
-            } else {
-                path
-            };
-
-            let mut capabilities = Vec::new();
-
-            for capability in clause.paths() {
-                match binder.bind_trusted_capability_path(path, &capability)? {
-                    MemberLookupResult::Found(symbol) => capabilities.push(
-                        BoundTrustedCapability::new(symbol, SyntaxAnchor::from_node(&capability)),
-                    ),
-                    MemberLookupResult::NotFound
-                    | MemberLookupResult::UndeclaredDependency
-                    | MemberLookupResult::WrongKind(_)
-                    | MemberLookupResult::Ambiguous(_)
-                    | MemberLookupResult::Inaccessible(_)
-                    | MemberLookupResult::Malformed(_) => {}
+                if let Some(name) = token.text(source.text()).and_then(bray_symbols::SymbolName::try_new) {
+                    crate::entry::push_contract_parameter(
+                        binder,
+                        scope,
+                        ordinal,
+                        name,
+                        SyntaxAnchor::from_node(&parameter),
+                    )?;
                 }
             }
 
-            Ok(capabilities.into_boxed_slice())
-        },
-    )
+            path.with_scope(scope)
+        } else {
+            path
+        };
+
+        let mut capabilities = Vec::new();
+
+        for capability in clause.paths() {
+            match binder.bind_trusted_capability_path(path, &capability)? {
+                MemberLookupResult::Found(symbol) => {
+                    capabilities.push(BoundTrustedCapability::new(symbol, SyntaxAnchor::from_node(&capability)))
+                }
+                MemberLookupResult::NotFound
+                | MemberLookupResult::UndeclaredDependency
+                | MemberLookupResult::WrongKind(_)
+                | MemberLookupResult::Ambiguous(_)
+                | MemberLookupResult::Inaccessible(_)
+                | MemberLookupResult::Malformed(_) => {}
+            }
+        }
+
+        Ok(capabilities.into_boxed_slice())
+    })
 }
 
 fn bind_surface<C, T>(
     binding_context: &C,
     owner: AnySymbolId,
     syntax: SyntaxNodeView<'_>,
-    bind: impl FnOnce(
-        &mut Binder<'_, C>,
-        PathBindingContext,
-    ) -> Result<T, BindingError<C::UpstreamError>>,
+    bind: impl FnOnce(&mut Binder<'_, C>, PathBindingContext) -> Result<T, BindingError<C::UpstreamError>>,
 ) -> BindingQueryResult<DiagnosticResult<T>, C::UpstreamError>
 where
     C: BindingQueryContext + ?Sized,
@@ -132,20 +116,16 @@ where
     let symbols = binding_context.symbols();
 
     let Some(owner_key) = symbols.symbol_key(owner) else {
-        return Err(BindingQueryError::Binding(
-            BindingError::SymbolRecordUnavailable(owner),
-        ));
+        return Err(BindingQueryError::Binding(BindingError::SymbolRecordUnavailable(owner)));
     };
 
-    let source =
-        BoundSourceAnchor::new(SyntaxAnchor::from_node(&syntax), syntax.source().version());
+    let source = BoundSourceAnchor::new(SyntaxAnchor::from_node(&syntax), syntax.source().version());
 
     // The transient bound unit owns its immutable key independently of the symbol graph.
     let owner_key = owner_key.clone();
 
-    let key = BoundUnitKey::contract_clause(owner_key, source).ok_or(
-        BindingQueryError::Binding(BindingError::InvalidUnitKey { source, owner }),
-    )?;
+    let key = BoundUnitKey::contract_clause(owner_key, source)
+        .ok_or(BindingQueryError::Binding(BindingError::InvalidUnitKey { source, owner }))?;
 
     let unit = BoundUnitId::new(0);
     let region = LocalSymbolRegionId::new(unit.raw());

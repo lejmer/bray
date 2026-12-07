@@ -1,26 +1,14 @@
-use bray_diagnostics::{DiagnosticKind};
 use crate::test_support::{compilation, source_function_body_key};
+use bray_diagnostics::DiagnosticKind;
 
 #[test]
 #[ignore = "tier:proof"]
 fn total_indexing_requires_a_live_bound_on_the_selected_sequence() {
     for (body, valid) in [
-        (
-            "if index < values.length() { return values[index]; } return 0;",
-            true,
-        ),
-        (
-            "if index >= values.length() { return 0; } return values[index];",
-            true,
-        ),
-        (
-            "if index <= values.length() { return values[index]; } return 0;",
-            false,
-        ),
-        (
-            "if index < other.length() { return values[index]; } return 0;",
-            false,
-        ),
+        ("if index < values.length() { return values[index]; } return 0;", true),
+        ("if index >= values.length() { return 0; } return values[index];", true),
+        ("if index <= values.length() { return values[index]; } return 0;", false),
+        ("if index < other.length() { return values[index]; } return 0;", false),
         ("return values[index];", false),
         (
             "if index < values.length() { index = values.length(); return values[index]; } return 0;",
@@ -60,10 +48,7 @@ fn total_indexing_requires_a_live_bound_on_the_selected_sequence() {
             .expect("bounded indexing proof must publish");
 
         assert_eq!(
-            checked
-                .value()
-                .properties
-                .contains(&bray_symbols::ExecutionProperty::Total),
+            checked.value().properties.contains(&bray_symbols::ExecutionProperty::Total),
             valid,
             "{body}: {checked:#?}"
         );
@@ -155,31 +140,16 @@ fn total_loop_bounds_keep_the_evaluated_condition_across_iterations() {
 fn total_record_scans_require_a_bounded_unaliased_counter() {
     for (guard, body, increment, valid) in [
         ("index < count", "", "index += 1;", true),
-        (
-            "index < count",
-            "if index == 1 { return index; }",
-            "index += 1;",
-            true,
-        ),
+        ("index < count", "if index == 1 { return index; }", "index += 1;", true),
         ("index <= count", "", "index += 1;", false),
         ("index < count", "", "index += 2;", false),
         ("index < count", "", "", false),
         ("index < count", "index = 0;", "index += 1;", false),
         ("index < count", "continue;", "index += 1;", false),
-        (
-            "index < count",
-            "let alias = &mut index;",
-            "index += 1;",
-            true,
-        ),
+        ("index < count", "let alias = &mut index;", "index += 1;", true),
         // Index advances without wrapping on every back edge, even if count changes.
         ("index < count", "count += 1;", "index += 1;", true),
-        (
-            "index < count",
-            "while index < count { index += 1; }",
-            "index += 1;",
-            false,
-        ),
+        ("index < count", "while index < count { index += 1; }", "index += 1;", false),
     ] {
         let caller = format!(
             r#"module app;
@@ -200,10 +170,7 @@ fn total_record_scans_require_a_bounded_unaliased_counter() {
             .expect("record scan proof must publish");
 
         assert_eq!(
-            checked
-                .value()
-                .properties
-                .contains(&bray_symbols::ExecutionProperty::Total),
+            checked.value().properties.contains(&bray_symbols::ExecutionProperty::Total),
             valid,
             "{caller}: {checked:#?}"
         );

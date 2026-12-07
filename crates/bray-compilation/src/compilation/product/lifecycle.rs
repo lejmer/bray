@@ -3,8 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{MirCleanupPhase, MirGeneratedLifecycleRole, MirHelperReference};
 use bray_symbols::{
-    DeclaredStorageShape, GenericSubstitutionId, NamedTypeSymbolId, TypeAssociatedLifecycleSlot,
-    TypeData, TypeId,
+    DeclaredStorageShape, GenericSubstitutionId, NamedTypeSymbolId, TypeAssociatedLifecycleSlot, TypeData, TypeId,
 };
 
 use super::super::{CodegenPreparationError, Compilation};
@@ -90,11 +89,9 @@ struct LifecycleNeedsGraph {
 impl LifecycleNeedsGraph {
     fn close(self) -> BTreeMap<TypeId, CodegenLifecycleNeeds> {
         let suspending = bray_base::transitive_dependencies(
-            self.computed.iter().filter_map(|(ty, needs)| {
-                needs
-                    .contains(CodegenLifecycleNeeds::SUSPEND)
-                    .then_some(*ty)
-            }),
+            self.computed
+                .iter()
+                .filter_map(|(ty, needs)| needs.contains(CodegenLifecycleNeeds::SUSPEND).then_some(*ty)),
             |ty| self.dependents.get(ty).into_iter().flatten().copied(),
         );
 
@@ -127,8 +124,7 @@ impl Compilation {
                 | MirGeneratedLifecycleRole::Cleanup(MirCleanupPhase::LifecycleResolution)
                 | MirGeneratedLifecycleRole::ReleaseBuffer
                 | MirGeneratedLifecycleRole::Destroy(
-                    bray_ir::MirDestructionDisposition::Ordinary
-                        | bray_ir::MirDestructionDisposition::Dynamic
+                    bray_ir::MirDestructionDisposition::Ordinary | bray_ir::MirDestructionDisposition::Dynamic
                 )
         ) {
             return Ok(false);
@@ -144,10 +140,7 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<bool, CodegenPreparationError> {
         self.codegen_lifecycle_is_trivial(
-            &MirHelperReference::Cleanup {
-                phase: MirCleanupPhase::LifecycleResolution,
-                ty,
-            },
+            &MirHelperReference::Cleanup { phase: MirCleanupPhase::LifecycleResolution, ty },
             cancellation,
         )
     }
@@ -157,9 +150,8 @@ impl Compilation {
         reference: &MirHelperReference,
         cancellation: &CancellationToken,
     ) -> Result<bool, CodegenPreparationError> {
-        let role = MirGeneratedLifecycleRole::from_reference(reference).unwrap_or_else(|| {
-            panic!("lifecycle query requires a lifecycle helper, got {reference:?}")
-        });
+        let role = MirGeneratedLifecycleRole::from_reference(reference)
+            .unwrap_or_else(|| panic!("lifecycle query requires a lifecycle helper, got {reference:?}"));
 
         let ty = reference
             .lifecycle_type()
@@ -174,9 +166,7 @@ impl Compilation {
         phase: bray_bound_tree::LifecyclePhase,
         cancellation: &CancellationToken,
     ) -> Result<bool, CodegenPreparationError> {
-        Ok(!self
-            .codegen_lifecycle_needs(ty, cancellation)?
-            .requires(phase))
+        Ok(!self.codegen_lifecycle_needs(ty, cancellation)?.requires(phase))
     }
 
     fn codegen_lifecycle_needs(
@@ -224,12 +214,7 @@ impl Compilation {
             graph.dependents.entry(ty).or_default().insert(*parent);
         }
 
-        if let Some(needs) = graph
-            .computed
-            .get(&ty)
-            .copied()
-            .or(self.cached_lifecycle_needs(ty)?)
-        {
+        if let Some(needs) = graph.computed.get(&ty).copied().or(self.cached_lifecycle_needs(ty)?) {
             return Ok(needs);
         }
 
@@ -249,18 +234,11 @@ impl Compilation {
 
         let needs = match data {
             TypeData::ExactInteger { .. } => CodegenLifecycleNeeds::NONE,
-            TypeData::Named {
-                definition,
-                substitution,
-            } => {
+            TypeData::Named { definition, substitution } => {
                 self.named_codegen_lifecycle_needs(*definition, *substitution, cancellation, graph)?
             }
             TypeData::Tuple(elements) => {
-                let children = self.children_codegen_lifecycle_needs(
-                    elements.iter().copied(),
-                    cancellation,
-                    graph,
-                )?;
+                let children = self.children_codegen_lifecycle_needs(elements.iter().copied(), cancellation, graph)?;
 
                 CodegenLifecycleNeeds::represented(children)
             }
@@ -268,8 +246,7 @@ impl Compilation {
                 if super::realization::closed_array_length(values, *length)? == 0 {
                     CodegenLifecycleNeeds::NONE
                 } else {
-                    let child =
-                        self.compute_codegen_lifecycle_needs(*element, cancellation, graph)?;
+                    let child = self.compute_codegen_lifecycle_needs(*element, cancellation, graph)?;
 
                     CodegenLifecycleNeeds::represented(child)
                 }
@@ -280,16 +257,13 @@ impl Compilation {
                 CodegenLifecycleNeeds::represented(child)
             }
             TypeData::OwnedIndirection { target, .. } | TypeData::Generator(target) => {
-                let children =
-                    self.compute_codegen_lifecycle_needs(*target, cancellation, graph)?;
+                let children = self.compute_codegen_lifecycle_needs(*target, cancellation, graph)?;
 
                 CodegenLifecycleNeeds::represented(children)
                     .with(CodegenLifecycleNeeds::DESTROY)
                     .with(CodegenLifecycleNeeds::LIFECYCLE_RESOLUTION)
             }
-            TypeData::FlexibleArray(_) | TypeData::Borrow { .. } | TypeData::Callable(_) => {
-                CodegenLifecycleNeeds::NONE
-            }
+            TypeData::FlexibleArray(_) | TypeData::Borrow { .. } | TypeData::Callable(_) => CodegenLifecycleNeeds::NONE,
             TypeData::Error
             | TypeData::TypeParameter(_)
             | TypeData::ContextualSelf(_)
@@ -317,11 +291,9 @@ impl Compilation {
 
         let raw_buffer = self.raw_buffer_element(definition, substitution, cancellation)?;
 
-        let surface =
-            self.type_associated_surface_result_with_cancellation(definition, cancellation)?;
+        let surface = self.type_associated_surface_result_with_cancellation(definition, cancellation)?;
 
-        let representation =
-            self.declared_type_representation_with_cancellation(definition, cancellation)?;
+        let representation = self.declared_type_representation_with_cancellation(definition, cancellation)?;
 
         if surface.diagnostics().has_errors()
             || representation.diagnostics().has_errors()
@@ -334,12 +306,10 @@ impl Compilation {
 
         for member in surface.value().lifecycle_members() {
             needs = match member.slot() {
-                TypeAssociatedLifecycleSlot::Finalizer => needs
-                    .with(CodegenLifecycleNeeds::FINALIZE)
-                    .with(CodegenLifecycleNeeds::DESTROY),
-                TypeAssociatedLifecycleSlot::Destructor => {
-                    needs.with(CodegenLifecycleNeeds::DESTROY)
+                TypeAssociatedLifecycleSlot::Finalizer => {
+                    needs.with(CodegenLifecycleNeeds::FINALIZE).with(CodegenLifecycleNeeds::DESTROY)
                 }
+                TypeAssociatedLifecycleSlot::Destructor => needs.with(CodegenLifecycleNeeds::DESTROY),
                 TypeAssociatedLifecycleSlot::PrimaryConstructor
                 | TypeAssociatedLifecycleSlot::ScopeEnter
                 | TypeAssociatedLifecycleSlot::ScopeExit => needs,
@@ -349,10 +319,7 @@ impl Compilation {
         if needs.contains(CodegenLifecycleNeeds::FINALIZE) {
             let ty = self
                 .semantic_value_store()?
-                .intern_type(TypeData::Named {
-                    definition,
-                    substitution,
-                })
+                .intern_type(TypeData::Named { definition, substitution })
                 .map_err(FactQueryError::SemanticValueStore)?;
 
             let finalizer = self
@@ -372,23 +339,18 @@ impl Compilation {
         }
 
         let children = match representation.value().storage() {
-            DeclaredStorageShape::Structure(members) => self
-                .template_children_codegen_lifecycle_needs(
-                    members.iter().map(|member| member.ty()),
-                    substitution,
-                    cancellation,
-                    graph,
-                )?,
-            DeclaredStorageShape::Union(variants) => self
-                .template_children_codegen_lifecycle_needs(
-                    variants
-                        .iter()
-                        .flat_map(|variant| variant.members())
-                        .map(|member| member.ty()),
-                    substitution,
-                    cancellation,
-                    graph,
-                )?,
+            DeclaredStorageShape::Structure(members) => self.template_children_codegen_lifecycle_needs(
+                members.iter().map(|member| member.ty()),
+                substitution,
+                cancellation,
+                graph,
+            )?,
+            DeclaredStorageShape::Union(variants) => self.template_children_codegen_lifecycle_needs(
+                variants.iter().flat_map(|variant| variant.members()).map(|member| member.ty()),
+                substitution,
+                cancellation,
+                graph,
+            )?,
         };
 
         needs = needs.with(CodegenLifecycleNeeds::represented(children));
@@ -402,9 +364,7 @@ impl Compilation {
                 .with(CodegenLifecycleNeeds::LIFECYCLE_RESOLUTION);
         }
 
-        if needs.contains(CodegenLifecycleNeeds::FINALIZE)
-            || needs.contains(CodegenLifecycleNeeds::DESTROY)
-        {
+        if needs.contains(CodegenLifecycleNeeds::FINALIZE) || needs.contains(CodegenLifecycleNeeds::DESTROY) {
             needs = needs.with(CodegenLifecycleNeeds::LIFECYCLE_RESOLUTION);
         }
 
@@ -444,16 +404,13 @@ impl Compilation {
         Ok(needs)
     }
 
-    fn compiler_known_lifecycle_needs(
-        &self,
-        definition: NamedTypeSymbolId,
-    ) -> Option<CodegenLifecycleNeeds> {
+    fn compiler_known_lifecycle_needs(&self, definition: NamedTypeSymbolId) -> Option<CodegenLifecycleNeeds> {
         let role = super::super::foreign::compiler_known_representation(self, definition)?;
 
         match role {
-            RepresentationRole::String | RepresentationRole::PanicReport => Some(
-                CodegenLifecycleNeeds::DESTROY.with(CodegenLifecycleNeeds::LIFECYCLE_RESOLUTION),
-            ),
+            RepresentationRole::String | RepresentationRole::PanicReport => {
+                Some(CodegenLifecycleNeeds::DESTROY.with(CodegenLifecycleNeeds::LIFECYCLE_RESOLUTION))
+            }
             RepresentationRole::Task => Some(CodegenLifecycleNeeds::ALL),
             RepresentationRole::Future => Some(CodegenLifecycleNeeds::ALL),
             _ if super::super::representation::target_scalar(role).is_some()
@@ -474,10 +431,7 @@ impl Compilation {
         }
     }
 
-    fn cached_lifecycle_needs(
-        &self,
-        ty: TypeId,
-    ) -> Result<Option<CodegenLifecycleNeeds>, FactQueryError> {
+    fn cached_lifecycle_needs(&self, ty: TypeId) -> Result<Option<CodegenLifecycleNeeds>, FactQueryError> {
         let needs = self
             .state
             .codegen_lifecycle_needs
@@ -518,8 +472,7 @@ mod tests {
 
     #[test]
     fn represented_lifecycle_retains_cancellation_independently() {
-        let represented =
-            CodegenLifecycleNeeds::represented(CodegenLifecycleNeeds::TASK_CANCELLATION);
+        let represented = CodegenLifecycleNeeds::represented(CodegenLifecycleNeeds::TASK_CANCELLATION);
 
         assert_eq!(represented, CodegenLifecycleNeeds::TASK_CANCELLATION);
     }
@@ -533,9 +486,7 @@ mod tests {
             .representation_symbol::<StructSymbolId>(RepresentationRole::PanicReport)
             .expect("panic report definition must resolve");
 
-        let values = compilation
-            .semantic_value_store()
-            .expect("semantic values must resolve");
+        let values = compilation.semantic_value_store().expect("semantic values must resolve");
 
         let report = named_type(values, NamedTypeSymbolId::Struct(definition))
             .expect("panic report representation must resolve");
@@ -552,9 +503,7 @@ mod tests {
             assert!(
                 !compilation
                     .codegen_lifecycle_is_trivial(&reference, &cancellation)
-                    .unwrap_or_else(|error| panic!(
-                        "panic report lifecycle must resolve: {error:?}"
-                    ))
+                    .unwrap_or_else(|error| panic!("panic report lifecycle must resolve: {error:?}"))
             );
         }
 
@@ -568,9 +517,7 @@ mod tests {
             assert!(
                 compilation
                     .codegen_lifecycle_is_trivial(&reference, &cancellation)
-                    .unwrap_or_else(|error| panic!(
-                        "panic report lifecycle must resolve: {error:?}"
-                    ))
+                    .unwrap_or_else(|error| panic!("panic report lifecycle must resolve: {error:?}"))
             );
         }
     }
@@ -626,10 +573,7 @@ mod tests {
         assert!(
             !compilation
                 .codegen_lifecycle_is_trivial(
-                    &MirHelperReference::Destroy(
-                        container,
-                        bray_ir::MirDestructionDisposition::Dynamic
-                    ),
+                    &MirHelperReference::Destroy(container, bray_ir::MirDestructionDisposition::Dynamic),
                     &cancellation,
                 )
                 .unwrap_or_else(|error| panic!("container lifecycle must resolve: {error:?}"))
@@ -678,20 +622,14 @@ mod tests {
 
         assert!(
             compilation
-                .codegen_lifecycle_is_trivial(
-                    &MirHelperReference::StaticFinalize(resource),
-                    &cancellation,
-                )
+                .codegen_lifecycle_is_trivial(&MirHelperReference::StaticFinalize(resource), &cancellation,)
                 .unwrap_or_else(|error| panic!("resource finalization must resolve: {error:?}"))
         );
 
         assert!(
             !compilation
                 .codegen_lifecycle_is_trivial(
-                    &MirHelperReference::Destroy(
-                        resource,
-                        bray_ir::MirDestructionDisposition::Dynamic
-                    ),
+                    &MirHelperReference::Destroy(resource, bray_ir::MirDestructionDisposition::Dynamic),
                     &cancellation,
                 )
                 .unwrap_or_else(|error| panic!("resource destruction must resolve: {error:?}"))
@@ -702,9 +640,6 @@ mod tests {
     fn lifecycle_query_rejects_an_internal_non_lifecycle_reference() {
         let compilation = compilation("module app;");
 
-        let _ = compilation.codegen_lifecycle_is_trivial(
-            &MirHelperReference::PanicReport,
-            &CancellationToken::new(),
-        );
+        let _ = compilation.codegen_lifecycle_is_trivial(&MirHelperReference::PanicReport, &CancellationToken::new());
     }
 }

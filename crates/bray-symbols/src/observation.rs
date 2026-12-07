@@ -2,9 +2,9 @@ use bray_declarations::DeclarationId;
 
 use crate::record::for_each_declaration_symbol;
 use crate::{
-    AnySymbolId, CallableParameterDefaultProviderSymbol, MemberVisibility, ModuleSymbol,
-    PackageSymbol, ReceiverParameterSymbol, StructFieldDefaultProviderSymbol, SymbolGraph,
-    SymbolOrigin, UnionPayloadDefaultProviderSymbol,
+    AnySymbolId, CallableParameterDefaultProviderSymbol, MemberVisibility, ModuleSymbol, PackageSymbol,
+    ReceiverParameterSymbol, StructFieldDefaultProviderSymbol, SymbolGraph, SymbolOrigin,
+    UnionPayloadDefaultProviderSymbol,
 };
 
 macro_rules! define_symbol_observations {

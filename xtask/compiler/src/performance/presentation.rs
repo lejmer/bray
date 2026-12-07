@@ -1,16 +1,14 @@
 use std::fmt::Write as _;
 
 use super::format::{
-    grouped, milliseconds, nanoseconds_title, signed_kibibytes, signed_milliseconds,
-    signed_picoseconds_milliseconds,
+    grouped, milliseconds, nanoseconds_title, signed_kibibytes, signed_milliseconds, signed_picoseconds_milliseconds,
 };
 use super::html::{BoundedHtml, escape};
 use super::model::{
-    ChangeAssessment, CompilationBuildReport, CompilationComparability,
-    CompilationComparisonReport, CompilationIncomparability, CompilationLanguage,
-    LinkerInvocationReport, MetricComparison, PeerCompilerConfiguration, PeerLanguage,
-    PerformanceReport, ReportIdentity, RuntimeLinkage, ToolInvocationReport, WorkloadBatching,
-    WorkloadCompilationReport,
+    ChangeAssessment, CompilationBuildReport, CompilationComparability, CompilationComparisonReport,
+    CompilationIncomparability, CompilationLanguage, LinkerInvocationReport, MetricComparison,
+    PeerCompilerConfiguration, PeerLanguage, PerformanceReport, ReportIdentity, RuntimeLinkage, ToolInvocationReport,
+    WorkloadBatching, WorkloadCompilationReport,
 };
 
 pub(super) fn workload_compilation_summary(
@@ -20,14 +18,8 @@ pub(super) fn workload_compilation_summary(
 ) -> Result<(), String> {
     let rows = [
         ("Bray", workload_compilation_totals(report, None)?),
-        (
-            "Rust",
-            workload_compilation_totals(report, Some(PeerLanguage::Rust))?,
-        ),
-        (
-            "C++",
-            workload_compilation_totals(report, Some(PeerLanguage::Cpp))?,
-        ),
+        ("Rust", workload_compilation_totals(report, Some(PeerLanguage::Rust))?),
+        ("C++", workload_compilation_totals(report, Some(PeerLanguage::Cpp))?),
     ];
 
     let process_winner = conforming
@@ -63,13 +55,11 @@ pub(super) fn workload_compilation_summary(
     Ok(())
 }
 
-fn workload_compilation_totals(
-    report: &PerformanceReport,
-    peer: Option<PeerLanguage>,
-) -> Result<(u64, u64), String> {
-    report.workloads.iter().try_fold(
-        (0_u64, 0_u64),
-        |(process_total, compiler_total), workload| {
+fn workload_compilation_totals(report: &PerformanceReport, peer: Option<PeerLanguage>) -> Result<(u64, u64), String> {
+    report
+        .workloads
+        .iter()
+        .try_fold((0_u64, 0_u64), |(process_total, compiler_total), workload| {
             let timing = match peer {
                 Some(language) => {
                     &workload
@@ -90,15 +80,10 @@ fn workload_compilation_totals(
                 .ok_or_else(|| "compiler work total exceeds the report bound".to_owned())?;
 
             Ok((process_total, compiler_total))
-        },
-    )
+        })
 }
 
-pub(super) fn workload_compilation_details(
-    html: &mut BoundedHtml,
-    language: &str,
-    report: &WorkloadCompilationReport,
-) {
+pub(super) fn workload_compilation_details(html: &mut BoundedHtml, language: &str, report: &WorkloadCompilationReport) {
     let _ = write!(
         html,
         "<details><summary>{} compilation details</summary><dl>\
@@ -122,17 +107,9 @@ pub(super) fn workload_compilation_details(
 
     html.push_str("</dl>");
 
-    tool_invocation(
-        html,
-        "Measured compiler process",
-        &report.process_invocation,
-    );
+    tool_invocation(html, "Measured compiler process", &report.process_invocation);
 
-    tool_invocation(
-        html,
-        "Profiled compiler invocation",
-        &report.profiled_invocation,
-    );
+    tool_invocation(html, "Profiled compiler invocation", &report.profiled_invocation);
 
     html.push_str("</details>");
 }
@@ -169,11 +146,7 @@ pub(super) fn identity(html: &mut BoundedHtml, label: &str, identity: &ReportIde
     );
 }
 
-pub(super) fn compiler_configuration(
-    html: &mut BoundedHtml,
-    label: &str,
-    configuration: &PeerCompilerConfiguration,
-) {
+pub(super) fn compiler_configuration(html: &mut BoundedHtml, label: &str, configuration: &PeerCompilerConfiguration) {
     let batching = match configuration.batching {
         super::model::PeerBatching::SingleExecution => "single execution".to_owned(),
         super::model::PeerBatching::Repeated { inner_iterations } => {
@@ -181,31 +154,20 @@ pub(super) fn compiler_configuration(
         }
     };
 
-    let _ = write!(
-        html,
-        "<h5>{label} compiler invocation</h5><p>Batching: {batching}</p><ul>"
-    );
+    let _ = write!(html, "<h5>{label} compiler invocation</h5><p>Batching: {batching}</p><ul>");
 
     for argument in &configuration.arguments {
         let _ = write!(html, "<li><code>{}</code></li>", escape(argument));
     }
 
     for (name, value) in &configuration.environment {
-        let _ = write!(
-            html,
-            "<li><code>{}={}</code></li>",
-            escape(name),
-            escape(value)
-        );
+        let _ = write!(html, "<li><code>{}={}</code></li>", escape(name), escape(value));
     }
 
     html.push_str("</ul>");
 }
 
-pub(super) fn compiler_details(
-    html: &mut BoundedHtml,
-    profile: &bray_compilation::CompilationProfileReport,
-) {
+pub(super) fn compiler_details(html: &mut BoundedHtml, profile: &bray_compilation::CompilationProfileReport) {
     html.push_str(
         "<details><summary>Compiler breakdown</summary><h4>Operations</h4><table><thead><tr>\
         <th>Operation</th><th>Calls</th><th>Self time</th><th>Maximum</th></tr></thead><tbody>",
@@ -235,12 +197,7 @@ pub(super) fn compiler_details(
             .metric_descriptor(metric.id)
             .map_or("Unknown metric", |descriptor| descriptor.name.as_str());
 
-        let _ = write!(
-            html,
-            "<dt>{}</dt><dd>{}</dd>",
-            escape(name),
-            grouped(metric.value)
-        );
+        let _ = write!(html, "<dt>{}</dt><dd>{}</dd>", escape(name), grouped(metric.value));
     }
 
     html.push_str("</dl><h4>Runtime roles</h4>");
@@ -270,12 +227,8 @@ fn compiler_contract_list(html: &mut BoundedHtml, entries: &[bray_profile::Profi
 
 const fn runtime_linkage(linkage: RuntimeLinkage) -> &'static str {
     match linkage {
-        RuntimeLinkage::StaticApplicationRuntime => {
-            "application and language runtimes linked into each executable"
-        }
-        RuntimeLinkage::DynamicApplicationRuntime => {
-            "application runtime loaded from the target system"
-        }
+        RuntimeLinkage::StaticApplicationRuntime => "application and language runtimes linked into each executable",
+        RuntimeLinkage::DynamicApplicationRuntime => "application runtime loaded from the target system",
     }
 }
 
@@ -285,25 +238,13 @@ pub(super) fn compilation_comparison(
     report: &CompilationComparisonReport,
     conforming: bool,
 ) {
-    let _ = write!(
-        html,
-        "<section><h2>{}</h2><p>{}</p>",
-        escape(title),
-        escape(&report.contract),
-    );
+    let _ = write!(html, "<section><h2>{}</h2><p>{}</p>", escape(title), escape(&report.contract),);
 
     comparability(html, &report.comparability);
 
-    let winner = (conforming
-        && matches!(report.comparability, CompilationComparability::Comparable))
-    .then(|| {
-        report
-            .builds
-            .values()
-            .map(|build| build.elapsed_nanoseconds)
-            .min()
-    })
-    .flatten();
+    let winner = (conforming && matches!(report.comparability, CompilationComparability::Comparable))
+        .then(|| report.builds.values().map(|build| build.elapsed_nanoseconds).min())
+        .flatten();
 
     html.push_str(
         "<div class=\"table-scroll\"><table><thead><tr><th>Language</th>\
@@ -348,23 +289,12 @@ fn comparability(html: &mut BoundedHtml, comparability: &CompilationComparabilit
             html.push_str("<p><strong>Comparable.</strong> Every row satisfies the source-authority contract.</p>");
         }
         CompilationComparability::Incomparable { reasons } => {
-            html.push_str(
-                "<p><strong>Incomparable.</strong> No compilation winner is reported.</p><ul>",
-            );
+            html.push_str("<p><strong>Incomparable.</strong> No compilation winner is reported.</p><ul>");
 
             for (language, reasons) in reasons {
-                let reasons = reasons
-                    .iter()
-                    .map(incomparability_reason)
-                    .collect::<Vec<_>>()
-                    .join(", ");
+                let reasons = reasons.iter().map(incomparability_reason).collect::<Vec<_>>().join(", ");
 
-                let _ = write!(
-                    html,
-                    "<li>{}: {}</li>",
-                    language_name(*language),
-                    escape(&reasons),
-                );
+                let _ = write!(html, "<li>{}: {}</li>", language_name(*language), escape(&reasons),);
             }
 
             html.push_str("</ul>");
@@ -378,39 +308,23 @@ fn incomparability_reason(reason: &CompilationIncomparability) -> &'static str {
         CompilationIncomparability::MissingSourceAuthority => "source authority is missing",
         CompilationIncomparability::MissingPackageInputs => "package inputs are missing",
         CompilationIncomparability::MissingModuleInputs => "module inputs are missing",
-        CompilationIncomparability::DifferentSourceUnitCount => {
-            "source unit count differs from the other languages"
-        }
+        CompilationIncomparability::DifferentSourceUnitCount => "source unit count differs from the other languages",
         CompilationIncomparability::DifferentSourceByteScale => {
             "source byte count exceeds the cross-language syntax tolerance"
         }
         CompilationIncomparability::DifferentPackageInputCount => {
             "package input count differs from the other languages"
         }
-        CompilationIncomparability::DifferentModuleInputCount => {
-            "module input count differs from the other languages"
-        }
-        CompilationIncomparability::MissingPackagedLibraryArtifact => {
-            "packaged library artifact is missing"
-        }
+        CompilationIncomparability::DifferentModuleInputCount => "module input count differs from the other languages",
+        CompilationIncomparability::MissingPackagedLibraryArtifact => "packaged library artifact is missing",
         CompilationIncomparability::MissingRuntimeArtifact => "runtime artifact is missing",
-        CompilationIncomparability::UnexpectedReusedArtifact => {
-            "source-library build reused a packaged artifact"
-        }
-        CompilationIncomparability::CompilesLibrarySourceForApplication => {
-            "application build compiled library source"
-        }
-        CompilationIncomparability::ReusesPackagedLibraryForLibraryBuild => {
-            "library build reused a packaged library"
-        }
+        CompilationIncomparability::UnexpectedReusedArtifact => "source-library build reused a packaged artifact",
+        CompilationIncomparability::CompilesLibrarySourceForApplication => "application build compiled library source",
+        CompilationIncomparability::ReusesPackagedLibraryForLibraryBuild => "library build reused a packaged library",
     }
 }
 
-fn compilation_build(
-    html: &mut BoundedHtml,
-    language: CompilationLanguage,
-    build: &CompilationBuildReport,
-) {
+fn compilation_build(html: &mut BoundedHtml, language: CompilationLanguage, build: &CompilationBuildReport) {
     let _ = write!(
         html,
         "<details><summary>{} compilation details</summary><dl>\
@@ -432,11 +346,7 @@ fn compilation_build(
     tool_invocation(html, "Compiler invocation", &build.compiler);
     linker_invocation(html, &build.linker);
 
-    reused_artifacts(
-        html,
-        "Packaged-library artifacts",
-        &build.reuse.packaged_library,
-    );
+    reused_artifacts(html, "Packaged-library artifacts", &build.reuse.packaged_library);
 
     reused_artifacts(html, "Runtime artifacts", &build.reuse.runtime);
 
@@ -506,12 +416,7 @@ fn tool_invocation(html: &mut BoundedHtml, title: &str, invocation: &ToolInvocat
         html.push_str("<h5>Environment</h5><ul>");
 
         for (name, value) in &invocation.environment {
-            let _ = write!(
-                html,
-                "<li><code>{}={}</code></li>",
-                escape(name),
-                escape(value),
-            );
+            let _ = write!(html, "<li><code>{}={}</code></li>", escape(name), escape(value),);
         }
 
         html.push_str("</ul>");
@@ -572,13 +477,7 @@ pub(super) fn batching_detail(html: &mut BoundedHtml, batching: &WorkloadBatchin
             cpp_samples_nanoseconds,
             selected_inner_iterations,
         } => {
-            let samples = |values: &[u64]| {
-                values
-                    .iter()
-                    .map(|value| grouped(*value))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            };
+            let samples = |values: &[u64]| values.iter().map(|value| grouped(*value)).collect::<Vec<_>>().join(", ");
 
             let _ = write!(
                 html,

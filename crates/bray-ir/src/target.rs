@@ -14,10 +14,7 @@ pub struct MirTargetContract {
 impl MirTargetContract {
     /// Creates the target contract for one MIR unit.
     pub const fn new(profile: TargetProfile, runtime_abi: RuntimeAbiVersion) -> Self {
-        Self {
-            profile,
-            runtime_abi,
-        }
+        Self { profile, runtime_abi }
     }
 
     /// Returns the exact compilation target identity.
@@ -70,14 +67,8 @@ mod tests {
             RuntimeAbiVersion::new(1, 0),
         );
 
-        assert_ne!(
-            baseline.compatibility_digest(),
-            different_abi.compatibility_digest()
-        );
+        assert_ne!(baseline.compatibility_digest(), different_abi.compatibility_digest());
 
-        assert_ne!(
-            baseline.compatibility_digest(),
-            different_target.compatibility_digest()
-        );
+        assert_ne!(baseline.compatibility_digest(), different_target.compatibility_digest());
     }
 }

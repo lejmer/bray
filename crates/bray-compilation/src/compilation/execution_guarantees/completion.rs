@@ -1,7 +1,5 @@
 use bray_bound_tree::CompletedFinalizer;
-use bray_checker::{
-    ExecutionCallEvidence, ExecutionObligation, ExecutionProperty, FinalizerCompletion,
-};
+use bray_checker::{ExecutionCallEvidence, ExecutionObligation, ExecutionProperty, FinalizerCompletion};
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::CallableInstanceData;
 
@@ -15,20 +13,14 @@ impl Compilation {
         &self,
         key: &bray_bound_tree::BoundUnitKey,
         cancellation: &CancellationToken,
-    ) -> Result<std::sync::Arc<crate::fact::PublishedUnitResult<CompletedCleanup>>, FactQueryError>
-    {
+    ) -> Result<std::sync::Arc<crate::fact::PublishedUnitResult<CompletedCleanup>>, FactQueryError> {
         // The fact and publication each retain the immutable body identity.
         self.unit_query(
             &self.state.cleanup_completion,
             crate::fact::CompilationFactKey::CleanupCompletion(key.clone()),
             key.clone(),
             cancellation,
-            |cancellation| {
-                Ok((
-                    self.compute_cleanup_completion(key, cancellation)?,
-                    Box::new([]),
-                ))
-            },
+            |cancellation| Ok((self.compute_cleanup_completion(key, cancellation)?, Box::new([]))),
         )
     }
 
@@ -49,27 +41,12 @@ impl Compilation {
             )?);
         }
 
-        if prepared
-            .result()
-            .value()
-            .lifecycle_callees()
-            .next()
-            .is_none()
-            || diagnostics.has_errors()
-        {
-            return Ok(bray_diagnostics::DiagnosticResult::new(
-                completed,
-                diagnostics,
-            ));
+        if prepared.result().value().lifecycle_callees().next().is_none() || diagnostics.has_errors() {
+            return Ok(bray_diagnostics::DiagnosticResult::new(completed, diagnostics));
         }
 
         for (ty, finalizer) in prepared.result().value().finalizers() {
-            if self.finalizer_is_complete(
-                finalizer.callable,
-                finalizer.result.completion_type(),
-                None,
-                cancellation,
-            )? {
+            if self.finalizer_is_complete(finalizer.callable, finalizer.result.completion_type(), None, cancellation)? {
                 completed.insert(CompletedFinalizer::Type(ty));
             }
         }
@@ -82,22 +59,13 @@ impl Compilation {
         let Some(candidate) = candidates
             .result()
             .value()
-            .get(&ExecutionObligation::Property(
-                ExecutionProperty::Total,
-                None,
-            ))
+            .get(&ExecutionObligation::Property(ExecutionProperty::Total, None))
         else {
-            return Ok(bray_diagnostics::DiagnosticResult::new(
-                completed,
-                diagnostics,
-            ));
+            return Ok(bray_diagnostics::DiagnosticResult::new(completed, diagnostics));
         };
 
         if candidates.result().diagnostics().has_errors() {
-            return Ok(bray_diagnostics::DiagnosticResult::new(
-                completed,
-                diagnostics,
-            ));
+            return Ok(bray_diagnostics::DiagnosticResult::new(completed, diagnostics));
         }
 
         let dependencies_verified = self.cleanup_dependencies_verified(candidate, cancellation)?;
@@ -106,30 +74,24 @@ impl Compilation {
         let storage = self.storage_plan_with_cancellation(key.clone(), cancellation)?;
         let context = self.checker_context_for(key, cancellation)?;
 
-        let semantic_context =
-            bray_checker::semantic_unit_context(context.symbols(), bound.result().value());
+        let semantic_context = bray_checker::semantic_unit_context(context.symbols(), bound.result().value());
 
-        let request =
-            bray_checker::CheckerUnitView::new(bound.result().value(), &semantic_context, &context);
+        let request = bray_checker::CheckerUnitView::new(bound.result().value(), &semantic_context, &context);
 
         let mut whole = std::collections::BTreeMap::new();
         let mut outcomes = Vec::new();
 
         for ((node, access, _, slot, normal), cleanup) in candidate.cleanup_candidates() {
             if slot == bray_symbols::TypeAssociatedLifecycleSlot::Destructor {
-                outcomes.push((
-                    node,
-                    access,
-                    normal,
-                    slot,
-                    cleanup,
-                    FinalizerCompletion::Infallible,
-                ));
+                outcomes.push((node, access, normal, slot, cleanup, FinalizerCompletion::Infallible));
 
                 continue;
             }
 
-            assert!(!cleanup.evidence.is_empty(), "a reached finalizer retains its receiver evidence");
+            assert!(
+                !cleanup.evidence.is_empty(),
+                "a reached finalizer retains its receiver evidence"
+            );
 
             let admissions = cleanup.evidence.iter().filter(|_| dependencies_verified);
             let fallback = (!dependencies_verified).then_some(None);
@@ -137,7 +99,10 @@ impl Compilation {
 
             for evidence in fallback.into_iter().chain(admissions.map(|entry| Some(entry.as_ref()))) {
                 completion = completion.min(self.finalizer_completion(
-                    cleanup.callable, cleanup.result, evidence, cancellation,
+                    cleanup.callable,
+                    cleanup.result,
+                    evidence,
+                    cancellation,
                 )?);
 
                 if completion == FinalizerCompletion::Unresolved {
@@ -151,12 +116,8 @@ impl Compilation {
             // Value-specific omission must not authorize an invocation that expansion retains.
             let completion = if complete
                 && !cleanup.whole
-                && !self.finalizer_is_complete(
-                    cleanup.callable,
-                    cleanup.result,
-                    None,
-                    cancellation,
-                )? {
+                && !self.finalizer_is_complete(cleanup.callable, cleanup.result, None, cancellation)?
+            {
                 FinalizerCompletion::Infallible
             } else {
                 completion
@@ -172,9 +133,11 @@ impl Compilation {
             }
         }
 
-        completed.extend(whole.into_iter().filter_map(|((exit, access), complete)| {
-            complete.then_some(CompletedFinalizer::Storage { exit, access })
-        }));
+        completed.extend(
+            whole.into_iter().filter_map(|((exit, access), complete)| {
+                complete.then_some(CompletedFinalizer::Storage { exit, access })
+            }),
+        );
 
         let asynchronous = matches!(
             bound.result().value().root(),
@@ -219,13 +182,8 @@ impl Compilation {
                         .result()
                         .value()
                         .destruction_is_synchronous(request, ty, &mut |call| {
-                            self.finalizer_is_complete(
-                                call.callable,
-                                call.result.completion_type(),
-                                None,
-                                cancellation,
-                            )
-                            .map_err(crate::compilation::checker::checker_query_error)
+                            self.finalizer_is_complete(call.callable, call.result.completion_type(), None, cancellation)
+                                .map_err(crate::compilation::checker::checker_query_error)
                         })
                         .map_err(FactQueryError::from)?;
 
@@ -249,10 +207,7 @@ impl Compilation {
             .map_err(FactQueryError::from)?;
         }
 
-        Ok(bray_diagnostics::DiagnosticResult::new(
-            completed,
-            diagnostics,
-        ))
+        Ok(bray_diagnostics::DiagnosticResult::new(completed, diagnostics))
     }
 
     fn check_synchronous_cleanup_requirements(
@@ -263,12 +218,7 @@ impl Compilation {
     ) -> Result<DiagnosticBag, FactQueryError> {
         let body = self.body_semantics_with_cancellation(key.clone(), cancellation)?;
 
-        let requirements = body
-            .result()
-            .value()
-            .storage_flow()
-            .dependencies()
-            .synchronous_cleanup();
+        let requirements = body.result().value().storage_flow().dependencies().synchronous_cleanup();
 
         if requirements.is_empty() || body.result().diagnostics().has_errors() {
             return Ok(DiagnosticBag::new());
@@ -277,21 +227,14 @@ impl Compilation {
         let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
         let context = self.checker_context_for(key, cancellation)?;
 
-        let semantic_context =
-            bray_checker::semantic_unit_context(context.symbols(), bound.result().value());
+        let semantic_context = bray_checker::semantic_unit_context(context.symbols(), bound.result().value());
 
-        let request =
-            bray_checker::CheckerUnitView::new(bound.result().value(), &semantic_context, &context);
+        let request = bray_checker::CheckerUnitView::new(bound.result().value(), &semantic_context, &context);
 
         let checked = prepared
             .check_synchronous_cleanup(request, requirements, &mut |call| {
-                self.finalizer_is_complete(
-                    call.callable,
-                    call.result.completion_type(),
-                    None,
-                    cancellation,
-                )
-                .map_err(crate::compilation::checker::checker_query_error)
+                self.finalizer_is_complete(call.callable, call.result.completion_type(), None, cancellation)
+                    .map_err(crate::compilation::checker::checker_query_error)
             })
             .map_err(FactQueryError::from)?;
 
@@ -304,8 +247,7 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
         for dependency in candidate.completion_dependencies() {
-            let bray_bound_tree::BoundCallableTarget::Declaration(callable) = dependency.target
-            else {
+            let bray_bound_tree::BoundCallableTarget::Declaration(callable) = dependency.target else {
                 return Ok(false);
             };
 
@@ -337,10 +279,7 @@ impl Compilation {
         evidence: Option<&ExecutionCallEvidence>,
         cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
-        Ok(
-            self.finalizer_completion(callable, result, evidence, cancellation)?
-                == FinalizerCompletion::Completed,
-        )
+        Ok(self.finalizer_completion(callable, result, evidence, cancellation)? == FinalizerCompletion::Completed)
     }
 
     fn finalizer_completion(
@@ -358,15 +297,11 @@ impl Compilation {
         )?;
 
         let inferred_success = match total {
-            Some(total) => {
-                self.finalizer_returns_success(callable, result, total, evidence, cancellation)?
-            }
+            Some(total) => self.finalizer_returns_success(callable, result, total, evidence, cancellation)?,
             None => false,
         };
 
-        if !inferred_success
-            && !self.finalizer_promises_success(callable, evidence, cancellation)?
-        {
+        if !inferred_success && !self.finalizer_promises_success(callable, evidence, cancellation)? {
             return Ok(FinalizerCompletion::Unresolved);
         }
 
@@ -392,10 +327,7 @@ impl Compilation {
         evidence: Option<&ExecutionCallEvidence>,
         cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
-        let Some(result) = self
-            .available_compiler_known_symbols()
-            .result_representation()
-        else {
+        let Some(result) = self.available_compiler_known_symbols().result_representation() else {
             return Ok(false);
         };
 
@@ -406,21 +338,13 @@ impl Compilation {
 
         let mut diagnostics = DiagnosticBag::new();
 
-        let proof = self.instantiate_execution_proof(
-            evidence,
-            cancellation,
-            &mut diagnostics,
-        )?;
+        let proof = self.instantiate_execution_proof(evidence, cancellation, &mut diagnostics)?;
 
         if diagnostics.has_errors() {
             return Ok(false);
         }
 
-        let contracts = self.callable_completion_contracts(
-            callable,
-            proof.implementation_witnesses(),
-            cancellation,
-        )?;
+        let contracts = self.callable_completion_contracts(callable, proof.implementation_witnesses(), cancellation)?;
 
         if contracts.diagnostics().has_errors() {
             return Ok(false);
@@ -472,17 +396,11 @@ impl Compilation {
         let alternatives = if let Some(body) = self.callable_body_key(callable.definition())? {
             let candidates = self.execution_candidates_with_cancellation(body, cancellation)?;
 
-            candidates
-                .result()
-                .value()
-                .keys()
-                .copied()
-                .collect::<Vec<_>>()
+            candidates.result().value().keys().copied().collect::<Vec<_>>()
         } else {
             let mut diagnostics = DiagnosticBag::new();
 
-            let contract =
-                self.imported_execution_contract(callable, &mut diagnostics, cancellation)?;
+            let contract = self.imported_execution_contract(callable, &mut diagnostics, cancellation)?;
 
             contract
                 .domains
@@ -499,16 +417,12 @@ impl Compilation {
 
         for required in alternatives {
             if required == total
-                || !matches!(
-                    required,
-                    ExecutionObligation::Property(ExecutionProperty::Total, Some(_))
-                )
+                || !matches!(required, ExecutionObligation::Property(ExecutionProperty::Total, Some(_)))
             {
                 continue;
             }
 
-            if let Some(selected) =
-                self.verified_execution_obligation(callable, required, evidence, cancellation)?
+            if let Some(selected) = self.verified_execution_obligation(callable, required, evidence, cancellation)?
                 && self.cleanup_result_is_success(callable, result, selected, cancellation)?
             {
                 return Ok(true);
@@ -532,11 +446,7 @@ impl Compilation {
 
         let data = values.type_data(result);
 
-        let TypeData::Named {
-            definition,
-            substitution,
-        } = data
-        else {
+        let TypeData::Named { definition, substitution } = data else {
             return Ok(false);
         };
 
@@ -562,9 +472,7 @@ impl Compilation {
             return Ok(false);
         };
 
-        if super::super::foreign::compiler_known_representation(self, *definition)
-            != Some(RepresentationRole::Unit)
-        {
+        if super::super::foreign::compiler_known_representation(self, *definition) != Some(RepresentationRole::Unit) {
             return Ok(false);
         }
 
@@ -603,8 +511,7 @@ impl Compilation {
 
         let mut diagnostics = DiagnosticBag::new();
 
-        let contract =
-            self.imported_execution_contract(callable, &mut diagnostics, cancellation)?;
+        let contract = self.imported_execution_contract(callable, &mut diagnostics, cancellation)?;
 
         let domain = contract
             .domains
@@ -624,21 +531,14 @@ impl Compilation {
         ));
 
         for (post, term) in &*domain.postconditions {
-            let conditions = self.imported_execution_conditions(
-                callable,
-                [*term],
-                &[],
-                cancellation,
-                &mut diagnostics,
-            )?;
+            let conditions =
+                self.imported_execution_conditions(callable, [*term], &[], cancellation, &mut diagnostics)?;
 
             if conditions.as_slice() == std::slice::from_ref(&expected)
                 && self
                     .verified_execution_obligation(
                         callable,
-                        ExecutionObligation::Postcondition(
-                            bray_checker::ExecutionClauseId::Imported(*post),
-                        ),
+                        ExecutionObligation::Postcondition(bray_checker::ExecutionClauseId::Imported(*post)),
                         None,
                         cancellation,
                     )?
@@ -688,16 +588,13 @@ impl Compilation {
 
             return Ok((!certified.result().diagnostics().has_errors()
                 && match selected {
-                    ExecutionObligation::Property(property, None) => {
-                        proof.properties.contains(&property)
+                    ExecutionObligation::Property(property, None) => proof.properties.contains(&property),
+                    ExecutionObligation::Property(property, Some(bray_checker::ExecutionClauseId::Source(source))) => {
+                        proof.guarded_properties.contains(&(source, property))
                     }
-                    ExecutionObligation::Property(
-                        property,
-                        Some(bray_checker::ExecutionClauseId::Source(source)),
-                    ) => proof.guarded_properties.contains(&(source, property)),
-                    ExecutionObligation::Postcondition(
-                        bray_checker::ExecutionClauseId::Source(source),
-                    ) => proof.postconditions.contains(&source),
+                    ExecutionObligation::Postcondition(bray_checker::ExecutionClauseId::Source(source)) => {
+                        proof.postconditions.contains(&source)
+                    }
                     _ => false,
                 })
             .then_some(selected));
@@ -705,13 +602,8 @@ impl Compilation {
 
         let mut diagnostics = DiagnosticBag::new();
 
-        let Some(selected) = self.select_imported_execution_obligation(
-            callable,
-            required,
-            evidence,
-            &mut diagnostics,
-            cancellation,
-        )?
+        let Some(selected) =
+            self.select_imported_execution_obligation(callable, required, evidence, &mut diagnostics, cancellation)?
         else {
             return Ok(None);
         };
@@ -737,7 +629,6 @@ impl Compilation {
 
         Ok((failure.is_none() && !diagnostics.has_errors()).then_some(selected))
     }
-
 }
 
 #[cfg(test)]
@@ -774,11 +665,7 @@ mod tests {
                 .execution_properties(source_function_body_key(&compilation, "root"))
                 .expect("fixture callable must resolve its execution properties");
 
-            assert_eq!(
-                !checked.diagnostics().has_errors(),
-                valid,
-                "{source}: {checked:#?}"
-            );
+            assert_eq!(!checked.diagnostics().has_errors(), valid, "{source}: {checked:#?}");
         }
     }
 
@@ -843,16 +730,11 @@ mod tests {
                 .execution_properties(source_function_body_key(&compilation, "root"))
                 .expect("fixture callable must resolve its execution properties");
 
-            assert_eq!(
-                !checked.diagnostics().has_errors(),
-                valid,
-                "{source}: {checked:#?}"
-            );
+            assert_eq!(!checked.diagnostics().has_errors(), valid, "{source}: {checked:#?}");
 
             if !valid {
                 assert!(checked.diagnostics().iter().any(|diagnostic| {
-                    diagnostic.kind()
-                        == bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven
+                    diagnostic.kind() == bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven
                 }));
             }
         }
@@ -896,13 +778,9 @@ mod tests {
             let mir = assert_cleanup_selection(&source, completed);
 
             if completed {
-                let entry = mir
-                    .block(mir.entry())
-                    .expect("fixture MIR block must exist");
+                let entry = mir.block(mir.entry()).expect("fixture MIR block must exist");
 
-                let bray_ir::MirTerminatorKind::Branch { else_edge, .. } =
-                    entry.terminator().kind()
-                else {
+                let bray_ir::MirTerminatorKind::Branch { else_edge, .. } = entry.terminator().kind() else {
                     panic!("async body entry checks cancellation before executing");
                 };
 
@@ -920,18 +798,13 @@ mod tests {
 
                     assert!(
                         block.operations().iter().all(|id| !matches!(
-                            mir.operation(*id)
-                                .expect("fixture MIR operation must exist")
-                                .kind(),
+                            mir.operation(*id).expect("fixture MIR operation must exist").kind(),
                             MirOperationKind::Async(bray_ir::MirAsyncOperation::CreateFrame { .. })
                         )),
                         "discharged finalizer must not construct a future on the executing path: {source}"
                     );
 
-                    block
-                        .terminator()
-                        .kind()
-                        .for_each_successor(|target| pending.push(target));
+                    block.terminator().kind().for_each_successor(|target| pending.push(target));
                 }
             }
         }
@@ -1623,7 +1496,11 @@ mod tests {
             !selected.result().value().is_empty(),
             completed,
             "{source}: {selected:?}; invalidations: {:?}",
-            body.result().value().storage_flow().operation_invalidations().collect::<Vec<_>>(),
+            body.result()
+                .value()
+                .storage_flow()
+                .operation_invalidations()
+                .collect::<Vec<_>>(),
         );
 
         let symbols = compilation
@@ -1644,15 +1521,14 @@ mod tests {
         )
         .expect("fixture `crate::compilation::substitution::named_type` call must succeed");
 
-        let lowered = compilation
-            .lowered_unit(key)
-            .expect("fixture callable must lower successfully");
+        let lowered = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
 
         let mir = crate::test_support::lowered_mir(&lowered);
 
-        let destroys_owner = mir.operations().iter().any(|operation| {
-            matches!(operation.kind(), MirOperationKind::Destroy { place, .. } if place.ty() == ty)
-        });
+        let destroys_owner = mir
+            .operations()
+            .iter()
+            .any(|operation| matches!(operation.kind(), MirOperationKind::Destroy { place, .. } if place.ty() == ty));
 
         assert!(
             destroys_owner,

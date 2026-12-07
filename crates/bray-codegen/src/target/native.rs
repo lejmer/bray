@@ -2,15 +2,12 @@ use std::num::NonZeroU16;
 
 use bray_runtime_interface::PanicAbiIdentity;
 use bray_symbols::CallableAbi;
-use bray_target::{
-    CodeModel, NativeTarget, RelocationModel, TargetScalarKind as ProfileScalarKind,
-};
+use bray_target::{CodeModel, NativeTarget, RelocationModel, TargetScalarKind as ProfileScalarKind};
 
 use super::{
-    CallableAbiMapping, CodegenLinkage, CodegenTarget, TargetAbi, TargetAddressSpace,
-    TargetAddressSpaceKind, TargetCallingConvention, TargetCompatibility, TargetContract,
-    TargetDataLayout, TargetMachineSelection, TargetScalarKind, TargetScalarLayout,
-    TargetSymbolConvention,
+    CallableAbiMapping, CodegenLinkage, CodegenTarget, TargetAbi, TargetAddressSpace, TargetAddressSpaceKind,
+    TargetCallingConvention, TargetCompatibility, TargetContract, TargetDataLayout, TargetMachineSelection,
+    TargetScalarKind, TargetScalarLayout, TargetSymbolConvention,
 };
 
 impl CodegenTarget {
@@ -75,12 +72,8 @@ fn data_layout(profile: &bray_target::TargetProfile) -> TargetDataLayout {
     .into_iter()
     .map(|kind| TargetAddressSpace::new(kind, 0));
 
-    TargetDataLayout::try_new(
-        scalars,
-        profile.machine().pointer_alignment_bytes(),
-        address_spaces,
-    )
-    .unwrap_or_else(|error| panic!("native target data layout must be valid: {error:?}"))
+    TargetDataLayout::try_new(scalars, profile.machine().pointer_alignment_bytes(), address_spaces)
+        .unwrap_or_else(|error| panic!("native target data layout must be valid: {error:?}"))
 }
 
 fn target_abi() -> TargetAbi {
@@ -91,19 +84,17 @@ fn target_abi() -> TargetAbi {
     ]
     .into_iter()
     .map(|(abi, name)| {
-        let convention = TargetCallingConvention::try_new(name)
-            .unwrap_or_else(|| panic!("native calling convention must be valid"));
+        let convention =
+            TargetCallingConvention::try_new(name).unwrap_or_else(|| panic!("native calling convention must be valid"));
 
         CallableAbiMapping::new(abi, convention)
     });
 
-    TargetAbi::try_new(mappings)
-        .unwrap_or_else(|error| panic!("native target ABI must be valid: {error:?}"))
+    TargetAbi::try_new(mappings).unwrap_or_else(|error| panic!("native target ABI must be valid: {error:?}"))
 }
 
 fn panic_abi() -> PanicAbiIdentity {
-    PanicAbiIdentity::try_new("bray.panic.unwind")
-        .unwrap_or_else(|| panic!("native panic ABI identity must be valid"))
+    PanicAbiIdentity::try_new("bray.panic.unwind").unwrap_or_else(|| panic!("native panic ABI identity must be valid"))
 }
 
 fn symbol_convention() -> TargetSymbolConvention {
@@ -126,21 +117,13 @@ fn symbol_convention() -> TargetSymbolConvention {
 }
 
 fn compatibility(target: NativeTarget) -> TargetCompatibility {
-    let revision = format!(
-        "bray-{}-{}",
-        target.architecture().as_str(),
-        target.object_format().as_str()
-    );
+    let revision = format!("bray-{}-{}", target.architecture().as_str(), target.object_format().as_str());
 
     TargetCompatibility::try_new(revision, 1, [target.object_format().as_str()])
         .unwrap_or_else(|| panic!("native target compatibility must be valid"))
 }
 
-fn scalar_layout(
-    kind: TargetScalarKind,
-    size_bytes: u16,
-    alignment_bytes: u64,
-) -> TargetScalarLayout {
+fn scalar_layout(kind: TargetScalarKind, size_bytes: u16, alignment_bytes: u64) -> TargetScalarLayout {
     let alignment_bytes = u16::try_from(alignment_bytes)
         .ok()
         .and_then(NonZeroU16::new)
@@ -194,18 +177,12 @@ mod tests {
             assert_eq!(target.cpu(), native.cpu());
 
             assert_eq!(
-                target
-                    .abi()
-                    .convention(CallableAbi::Bray)
-                    .map(|convention| convention.as_str()),
+                target.abi().convention(CallableAbi::Bray).map(|convention| convention.as_str()),
                 Some("c")
             );
 
             assert_eq!(
-                target
-                    .abi()
-                    .convention(CallableAbi::C)
-                    .map(|convention| convention.as_str()),
+                target.abi().convention(CallableAbi::C).map(|convention| convention.as_str()),
                 Some("c")
             );
 
@@ -222,10 +199,7 @@ mod tests {
     #[test]
     fn native_codegen_contracts_are_reproducible() {
         for native in NativeTarget::ALL {
-            assert_eq!(
-                CodegenTarget::for_native(native),
-                CodegenTarget::for_native(native)
-            );
+            assert_eq!(CodegenTarget::for_native(native), CodegenTarget::for_native(native));
         }
     }
 }

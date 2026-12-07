@@ -4,9 +4,7 @@ use bray_bound_tree::{BoundExecutionSite, BoundExpressionId, StorageDeferredProd
 
 use super::super::ExecutionFlowDomain;
 use crate::analysis::guarantee::{deferred, state::ExecutionState};
-use crate::execution_guarantees::{
-    ExecutionDeferredInvocation, ExecutionFailureRow, ExecutionOutput,
-};
+use crate::execution_guarantees::{ExecutionDeferredInvocation, ExecutionFailureRow, ExecutionOutput};
 use crate::{CheckerRequestContext, ExecutionCondition, ExecutionPlace, ValueName};
 
 impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
@@ -23,9 +21,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             Some(site) => {
                 let expression = site.expression()?;
 
-                let SemanticSelection::Call(call) =
-                    self.semantics.selections().expression(expression)?
-                else {
+                let SemanticSelection::Call(call) = self.semantics.selections().expression(expression)? else {
                     return None;
                 };
 
@@ -34,16 +30,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 (call.target(), anonymous, expression)
             }
             None => {
-                let callee = self
-                    .dependencies
-                    .frame_callees()
-                    .get(candidate.callee.as_deref()?)?;
+                let callee = self.dependencies.frame_callees().get(candidate.callee.as_deref()?)?;
 
-                (
-                    BoundCallableTarget::Declaration(callee.instance),
-                    None,
-                    execution.expression()?,
-                )
+                (BoundCallableTarget::Declaration(callee.instance), None, execution.expression()?)
             }
         };
 
@@ -80,9 +69,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             return None;
         }
 
-        let Some(bray_bound_tree::BoundExpression::Await(awaited)) =
-            self.request.view().expression(expression)
-        else {
+        let Some(bray_bound_tree::BoundExpression::Await(awaited)) = self.request.view().expression(expression) else {
             return None;
         };
 
@@ -94,11 +81,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             trusted_assumptions: state.call_trusted_assumptions([value.clone()]),
             assumptions: state.assumptions.clone(),
             types: std::sync::Arc::clone(self.value_types),
-            arguments: [(
-                ValueName::argument(bray_symbols::SymbolOrdinal::new(0)),
-                value,
-            )]
-            .into(),
+            arguments: [(ValueName::argument(bray_symbols::SymbolOrdinal::new(0)), value)].into(),
             trusted_boundary: !state.trust_boundaries.is_empty(),
             ..Default::default()
         })
@@ -108,10 +91,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         &self,
         state: &mut ExecutionState,
         expression: BoundExpressionId,
-        completed: impl FnOnce() -> Result<
-            std::collections::BTreeSet<bray_symbols::DependencyRequirement>,
-            E,
-        >,
+        completed: impl FnOnce() -> Result<std::collections::BTreeSet<bray_symbols::DependencyRequirement>, E>,
         mut report: impl FnMut(
             Option<(BoundExecutionSite, &bray_bound_tree::BoundCallReport)>,
         ) -> Result<bray_bound_tree::ReportDependencies, E>,
@@ -125,15 +105,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let source = BoundExecutionSite::from(expression);
         let key = source.into();
 
-        let formed = frame
-            .producers
-            .get(&key)
-            .filter(|producer| producer.completed.is_none());
+        let formed = frame.producers.get(&key).filter(|producer| producer.completed.is_none());
 
-        let opaque = frame
-            .unknown
-            .as_ref()
-            .is_some_and(|producer| producer.reports.is_empty());
+        let opaque = frame.unknown.as_ref().is_some_and(|producer| producer.reports.is_empty());
 
         if formed.is_none() && !opaque {
             return Ok(());
@@ -155,18 +129,17 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
             let entry = Arc::make_mut(&mut producer.entry);
 
-            entry.failure_rows = entry.select_failure_rows(
-                self.request.semantic_values(),
-                &self.proofs,
-                reports.failures(),
-            );
+            entry.failure_rows =
+                entry.select_failure_rows(self.request.semantic_values(), &self.proofs, reports.failures());
 
             let candidates = reports
                 .completed()
                 .map(|(row, report)| (CallReportOutput::DeferredCompleted, Some(row), report))
-                .chain(reports.abnormal().map(|(row, kind, report)| {
-                    (CallReportOutput::DeferredAbnormal(kind), Some(row), report)
-                }));
+                .chain(
+                    reports
+                        .abnormal()
+                        .map(|(row, kind, report)| (CallReportOutput::DeferredAbnormal(kind), Some(row), report)),
+                );
 
             for (output, row, contract) in candidates {
                 producer
@@ -186,10 +159,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         }
 
         if opaque {
-            let producer = deferred
-                .unknown
-                .as_mut()
-                .expect("opaque frame retains its alternative");
+            let producer = deferred.unknown.as_mut().expect("opaque frame retains its alternative");
 
             for output in [
                 bray_bound_tree::CallReportOutput::DeferredCompleted,
@@ -197,9 +167,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             ] {
                 producer
                     .reports
-                    .entry(crate::execution_guarantees::FrameReportOwner::Boundary(
-                        output,
-                    ))
+                    .entry(crate::execution_guarantees::FrameReportOwner::Boundary(output))
                     .or_default()
                     .insert(None, Arc::new(report(None)?));
             }
@@ -217,9 +185,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         output: bray_bound_tree::CallReportOutput,
         row: Option<usize>,
     ) -> Option<Arc<bray_bound_tree::ReportDependencies>> {
-        let Some(bray_bound_tree::BoundExpression::Await(_)) =
-            self.request.view().expression(expression)
-        else {
+        let Some(bray_bound_tree::BoundExpression::Await(_)) = self.request.view().expression(expression) else {
             return None;
         };
 
@@ -260,9 +226,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         let frame = entry
             .arguments
-            .get(&ValueName::argument(bray_symbols::SymbolOrdinal::new(
-                0,
-            )))?
+            .get(&ValueName::argument(bray_symbols::SymbolOrdinal::new(0)))?
             .deferred_value()?;
 
         let proof = state.ordinary_proof();
@@ -278,8 +242,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         let (source, producer) = feasible.next()?;
 
-        (feasible.next().is_none() && !self.is_task_observation(source.clone()))
-            .then_some((frame, source, producer))
+        (feasible.next().is_none() && !self.is_task_observation(source.clone())).then_some((frame, source, producer))
     }
 
     pub(in crate::analysis) fn observed_task_reports(
@@ -292,8 +255,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         let (frame, output, row) = match outcome {
             StorageTaskOutcome::Completed { .. } => {
-                let (_, _, frame) =
-                    self.deferred_body(state, state.admitted_receiver(expression.into()))?;
+                let (_, _, frame) = self.deferred_body(state, state.admitted_receiver(expression.into()))?;
 
                 (frame, CallReportOutput::DeferredCompleted, None)
             }
@@ -382,10 +344,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         let task = self.value(state, expression);
 
-        let carriers = state
-            .owned_witnesses([task])
-            .map(|(carrier, _)| carrier.clone())
-            .collect();
+        let carriers = state.owned_witnesses([task]).map(|(carrier, _)| carrier.clone()).collect();
 
         state.suspend_owned_witnesses(&carriers);
     }
@@ -406,13 +365,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         &self,
         state: &ExecutionState,
         operation: crate::analysis::AnalysisOperationKind,
-    ) -> Option<(
-        Arc<crate::ExecutionDeferredValue>,
-        StorageDeferredProducer,
-        Vec<usize>,
-    )> {
-        let (frame, source, producer) =
-            self.direct_await_body(state, operation.awaited_expression()?.into())?;
+    ) -> Option<(Arc<crate::ExecutionDeferredValue>, StorageDeferredProducer, Vec<usize>)> {
+        let (frame, source, producer) = self.direct_await_body(state, operation.awaited_expression()?.into())?;
 
         if producer.entry.outputs.0.len() <= 1 {
             return None;
@@ -443,13 +397,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         if let Some(expression) = operation.awaited_expression() {
             let inputs = if let Some(body) = self.checked_body {
-                body.storage_flow()
-                    .input_captures(point.id(), None)
-                    .unwrap_or_default()
+                body.storage_flow().input_captures(point.id(), None).unwrap_or_default()
             } else {
-                resolve
-                    .expect("physical await supplies its evaluated input")
-                    .2
+                resolve.expect("physical await supplies its evaluated input").2
             };
 
             self.admit_inline_invocation(state, expression, inputs);
@@ -473,11 +423,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         // Await and start both begin the body, so its admission is no longer an inactive
         // frame's. Later effects, including the started task's own, keep its entry evidence.
-        if reached
-            .producers
-            .values()
-            .any(|candidate| candidate.entry.pending_execution)
-        {
+        if reached.producers.values().any(|candidate| candidate.entry.pending_execution) {
             for candidate in Arc::make_mut(&mut reached)
                 .producers
                 .values_mut()
@@ -514,20 +460,19 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let mut reached = std::collections::HashMap::new();
 
         for (source, producer) in &frame.producers {
-            let inputs: Cow<'_, [bray_bound_tree::StorageValueCapture]> =
-                if !producer.entry.pending_execution {
-                    Cow::Borrowed(&[])
-                } else if let Some(body) = self.checked_body {
-                    Cow::Borrowed(
-                        body.storage_flow()
-                            .input_captures(point.id(), Some(source.clone()))
-                            .unwrap_or_default(),
-                    )
-                } else {
-                    Cow::Owned(resolve
-                        .expect("physical frame activation supplies the reached input capture")
-                        .1(&producer.entry))
-                };
+            let inputs: Cow<'_, [bray_bound_tree::StorageValueCapture]> = if !producer.entry.pending_execution {
+                Cow::Borrowed(&[])
+            } else if let Some(body) = self.checked_body {
+                Cow::Borrowed(
+                    body.storage_flow()
+                        .input_captures(point.id(), Some(source.clone()))
+                        .unwrap_or_default(),
+                )
+            } else {
+                Cow::Owned(
+                    resolve.expect("physical frame activation supplies the reached input capture").1(&producer.entry),
+                )
+            };
 
             if !inputs.is_empty() {
                 let producer = Arc::make_mut(&mut started)
@@ -547,10 +492,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             let paired = inputs
                 .iter()
                 .filter_map(|capture| {
-                    let value = producer
-                        .entry
-                        .arguments
-                        .get(&ValueName::argument(capture.input))?;
+                    let value = producer.entry.arguments.get(&ValueName::argument(capture.input))?;
 
                     let target = value.inline_captured_storage()?.known_address()?;
 
@@ -567,9 +509,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 } else {
                     reached
                         .entry(identity)
-                        .or_insert_with(|| {
-                            self.refresh_captured_references(state, value.clone(), None)
-                        })
+                        .or_insert_with(|| self.refresh_captured_references(state, value.clone(), None))
                         .clone()
                 };
 
@@ -579,9 +519,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                         .get_mut(source)
                         .expect("starting preserves the actual selected producer");
 
-                    Arc::make_mut(&mut producer.entry)
-                        .arguments
-                        .insert(slot.clone(), current);
+                    Arc::make_mut(&mut producer.entry).arguments.insert(slot.clone(), current);
                 }
             }
 
@@ -590,23 +528,15 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 .as_deref()
                 .and_then(|callee| self.dependencies.frame_callees().get(callee));
 
-            let local = source
-                .local()
-                .and_then(|source| self.dependencies.calls().get(&source));
+            let local = source.local().and_then(|source| self.dependencies.calls().get(&source));
 
             let entry = &started.producers[source].entry;
 
             let (bindings, storage, failures) = match (local, checked) {
                 (Some(call), _) => {
-                    let reports = call
-                        .deferred_reports()
-                        .and_then(|reports| reports.failures());
+                    let reports = call.deferred_reports().and_then(|reports| reports.failures());
 
-                    let failures = entry.select_failure_rows(
-                        self.request.semantic_values(),
-                        &self.proofs,
-                        reports,
-                    );
+                    let failures = entry.select_failure_rows(self.request.semantic_values(), &self.proofs, reports);
 
                     (call.captured_values(), call.storage(), failures)
                 }
@@ -692,10 +622,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let value = state.admitted_receiver(expression.into());
 
         if let Some(frame) = value.deferred_value()
-            && frame
-                .producers
-                .values()
-                .any(|candidate| !candidate.entry.pending_execution)
+            && frame.producers.values().any(|candidate| !candidate.entry.pending_execution)
         {
             let mut entries = Arc::clone(frame);
 
@@ -717,11 +644,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         invocation: BoundExecutionSite,
         result: ExecutionCondition,
     ) -> ExecutionCondition {
-        let Some(entry) = state
-            .entries
-            .get_mut(&invocation)
-            .filter(|entry| entry.pending_execution)
-        else {
+        let Some(entry) = state.entries.get_mut(&invocation).filter(|entry| entry.pending_execution) else {
             return result;
         };
 
@@ -765,10 +688,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         if !matches!(
             crate::representation::type_representation(self.request, ty.ty()),
-            Some(
-                bray_compiler_known::RepresentationRole::Future
-                    | bray_compiler_known::RepresentationRole::Task
-            )
+            Some(bray_compiler_known::RepresentationRole::Future | bray_compiler_known::RepresentationRole::Task)
         ) {
             return;
         }
@@ -779,9 +699,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             self.publish_expression(
                 state,
                 expression,
-                value.with_deferred_value(Arc::new(deferred::DeferredValue::unknown(
-                    &state.assumptions,
-                ))),
+                value.with_deferred_value(Arc::new(deferred::DeferredValue::unknown(&state.assumptions))),
             );
         }
     }
@@ -792,18 +710,12 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         expression: BoundExpressionId,
         observations: &bray_bound_tree::StorageCompletion,
     ) -> bool {
-        let Some(bray_bound_tree::BoundExpression::Await(_)) =
-            self.request.view().expression(expression)
-        else {
+        let Some(bray_bound_tree::BoundExpression::Await(_)) = self.request.view().expression(expression) else {
             return false;
         };
 
         // Completion owns its producer alternatives while mutating the flow environment.
-        let Some(deferred) = state
-            .admitted_receiver(expression.into())
-            .deferred_value()
-            .cloned()
-        else {
+        let Some(deferred) = state.admitted_receiver(expression.into()).deferred_value().cloned() else {
             return false;
         };
 
@@ -850,10 +762,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             .as_ref()
             .filter(|guard| deferred::possible(&guard.selection, &proof));
 
-        let feasible =
-            |(_, producer): &(&StorageDeferredProducer, &ExecutionDeferredInvocation)| {
-                deferred::possible(&producer.selection, &proof)
-            };
+        let feasible = |(_, producer): &(&StorageDeferredProducer, &ExecutionDeferredInvocation)| {
+            deferred::possible(&producer.selection, &proof)
+        };
 
         let mut producers = deferred.producers.iter();
 
@@ -874,127 +785,105 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             (branch, root.clone())
         });
 
-        let complete = |branch: &mut ExecutionState,
-                        (source, candidate): (
-            &StorageDeferredProducer,
-            &ExecutionDeferredInvocation,
-        )| {
-            let entry = &candidate.entry;
+        let complete =
+            |branch: &mut ExecutionState,
+             (source, candidate): (&StorageDeferredProducer, &ExecutionDeferredInvocation)| {
+                let entry = &candidate.entry;
 
-            branch
-                .assumptions
-                .extend(candidate.selection.iter().cloned());
+                branch.assumptions.extend(candidate.selection.iter().cloned());
 
-            if !self.frame_normal_completion(&branch.assumptions, source, candidate, root) {
-                return None;
-            }
+                if !self.frame_normal_completion(&branch.assumptions, source, candidate, root) {
+                    return None;
+                }
 
-            let result = if let Some(task) = self.task_observation_body(source, candidate) {
-                self.complete_task_observation(
-                    branch,
-                    task,
-                    root.clone(),
-                    output,
-                    expression,
-                    observations,
-                )
-            } else {
-                root.clone()
-            };
-
-            let value = if let Some(source) = source.local() {
-                self.complete_trusted_call(
-                    branch,
-                    (source, expression.into()),
-                    Some(entry),
-                    output,
-                    result,
-                    observations,
-                )
-            } else {
-                let checked = self.frame_storage_outcomes(source, candidate);
-
-                let ordinal = |root: bray_symbols::DependencySubjectRoot| {
-                    root.input_ordinal(candidate.has_receiver())
+                let result = if let Some(task) = self.task_observation_body(source, candidate) {
+                    self.complete_task_observation(branch, task, root.clone(), output, expression, observations)
+                } else {
+                    root.clone()
                 };
 
-                let selected = checked.map(|(storage, _)| (storage, ordinal));
+                let value = if let Some(source) = source.local() {
+                    self.complete_trusted_call(
+                        branch,
+                        (source, expression.into()),
+                        Some(entry),
+                        output,
+                        result,
+                        observations,
+                    )
+                } else {
+                    let checked = self.frame_storage_outcomes(source, candidate);
 
-                self.complete_entry_outputs(
-                    branch,
-                    (None, expression.into()),
-                    &result,
-                    entry,
-                    |branch, value, row| {
-                        let references = checked.map_or_else(Vec::new, |(storage, rows)| {
-                            ExecutionOutput::reference_relations(row, storage, rows)
-                        });
+                    let ordinal =
+                        |root: bray_symbols::DependencySubjectRoot| root.input_ordinal(candidate.has_receiver());
 
-                        let preserved =
-                            self.preserved_borrowed_inputs(&references, &entry.arguments, ordinal);
+                    let selected = checked.map(|(storage, _)| (storage, ordinal));
 
-                        let empty_ownership = bray_symbols::DependencyOwnedResult::default();
-                        let ownership = row.map_or(&empty_ownership, |row| &row.ownership);
-                        let carriers = row.map_or(&[][..], |row| row.carriers.as_ref());
+                    self.complete_entry_outputs(
+                        branch,
+                        (None, expression.into()),
+                        &result,
+                        entry,
+                        |branch, value, row| {
+                            let references = checked.map_or_else(Vec::new, |(storage, rows)| {
+                                ExecutionOutput::reference_relations(row, storage, rows)
+                            });
 
-                        let value = self.complete_transferred_ownership(
-                            branch,
-                            expression.into(),
-                            checked.map(|(storage, _)| storage),
-                            entry,
-                            value,
-                            (ownership, preserved),
-                        );
+                            let preserved = self.preserved_borrowed_inputs(&references, &entry.arguments, ordinal);
 
-                        let mutation =
-                            bray_bound_tree::StorageMutation::Operation(expression.into());
+                            let empty_ownership = bray_symbols::DependencyOwnedResult::default();
+                            let ownership = row.map_or(&empty_ownership, |row| &row.ownership);
+                            let carriers = row.map_or(&[][..], |row| row.carriers.as_ref());
 
-                        let value = self.complete_returned_references(
-                            branch,
-                            mutation,
-                            output,
-                            (&result, value),
-                            observations,
-                        );
+                            let value = self.complete_transferred_ownership(
+                                branch,
+                                expression.into(),
+                                checked.map(|(storage, _)| storage),
+                                entry,
+                                value,
+                                (ownership, preserved),
+                            );
 
-                        let instantiate = |formal: &ExecutionCondition| {
-                            entry
-                                .bind_condition(formal, &value)
-                                .pointer_observations(&self.pointer_predicates)
-                        };
+                            let mutation = bray_bound_tree::StorageMutation::Operation(expression.into());
 
-                        // This carried frame has only its portable evidence at observation.
-                        self.complete_returned_carriers(
-                            branch,
-                            entry,
-                            &value,
-                            carriers,
-                            (selected, output),
-                            (&instantiate, &|_| None),
-                        );
+                            let value = self.complete_returned_references(
+                                branch,
+                                mutation,
+                                output,
+                                (&result, value),
+                                observations,
+                            );
 
-                        value
-                    },
-                )
-                .unwrap_or(result)
+                            let instantiate = |formal: &ExecutionCondition| {
+                                entry
+                                    .bind_condition(formal, &value)
+                                    .pointer_observations(&self.pointer_predicates)
+                            };
+
+                            // This carried frame has only its portable evidence at observation.
+                            self.complete_returned_carriers(
+                                branch,
+                                entry,
+                                &value,
+                                carriers,
+                                (selected, output),
+                                (&instantiate, &|_| None),
+                            );
+
+                            value
+                        },
+                    )
+                    .unwrap_or(result)
+                };
+
+                Some(branch.publish_frame_owners(value, root))
             };
-
-            Some(branch.publish_frame_owners(value, root))
-        };
 
         let merge_producer = |previous: &mut ExecutionState,
                               previous_value: &ExecutionCondition,
                               branch: &ExecutionState,
                               value: &ExecutionCondition| {
-            super::super::merge_returned(
-                previous,
-                branch,
-                previous_value,
-                value,
-                root,
-                expression,
-                None,
-            )
+            super::super::merge_returned(previous, branch, previous_value, value, root, expression, None)
         };
 
         for producer in producers.filter(feasible) {
@@ -1042,10 +931,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         // The nested completion owns its payload path while the outer observation keeps its root.
         let payload_output = output.and_then(|output| output.clone().project(&[projection]));
 
-        let completed = ExecutionCondition::new(crate::ExecutionConditionKind::VariantTest(
-            variant,
-            Arc::new(root.clone()),
-        ));
+        let completed =
+            ExecutionCondition::new(crate::ExecutionConditionKind::VariantTest(variant, Arc::new(root.clone())));
 
         match completed.prove_ordinary(&state.assumptions, Some(&state.proofs)) {
             Some(false) => {
@@ -1054,14 +941,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 if let Some(variant) = bray_symbols::DependencyFailureKind::ALL
                     .into_iter()
                     .map(|kind| self.task_result_variant(Some(kind)))
-                    .find(|variant| {
-                        proof.decide(&root.clone().matches_variant(*variant)) == Some(true)
-                    })
+                    .find(|variant| proof.decide(&root.clone().matches_variant(*variant)) == Some(true))
                 {
-                    return ExecutionCondition::new(crate::ExecutionConditionKind::Tagged(
-                        variant,
-                        Arc::new(root),
-                    ));
+                    return ExecutionCondition::new(crate::ExecutionConditionKind::Tagged(variant, Arc::new(root)));
                 }
 
                 return root;
@@ -1069,13 +951,16 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             Some(true) => {
                 let payload = root.clone().project(projection);
 
-                let value = self.complete_producers(state, &payload, payload_output.as_ref(), expression, deferred, observations)
-                    .unwrap_or_else(|| panic!("completed task observation has no feasible body producer: {expression:?}, producers={:?}", deferred.producers.keys().collect::<Vec<_>>()));
+                let value = self
+                    .complete_producers(state, &payload, payload_output.as_ref(), expression, deferred, observations)
+                    .unwrap_or_else(|| {
+                        panic!(
+                            "completed task observation has no feasible body producer: {expression:?}, producers={:?}",
+                            deferred.producers.keys().collect::<Vec<_>>()
+                        )
+                    });
 
-                let root = ExecutionCondition::new(crate::ExecutionConditionKind::Tagged(
-                    variant,
-                    Arc::new(root),
-                ));
+                let root = ExecutionCondition::new(crate::ExecutionConditionKind::Tagged(variant, Arc::new(root)));
 
                 return ExecutionCondition::constructed(root, [(projection, value)].into());
             }
@@ -1102,22 +987,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             return root;
         };
 
-        let tagged = ExecutionCondition::new(crate::ExecutionConditionKind::Tagged(
-            variant,
-            Arc::new(root.clone()),
-        ));
+        let tagged = ExecutionCondition::new(crate::ExecutionConditionKind::Tagged(variant, Arc::new(root.clone())));
 
         let value = ExecutionCondition::constructed(tagged, [(projection, value)].into());
 
-        let joined = super::super::merge_returned(
-            &mut normal,
-            state,
-            &value,
-            &root,
-            &root,
-            expression,
-            None,
-        );
+        let joined = super::super::merge_returned(&mut normal, state, &value, &root, &root, expression, None);
 
         *state = normal;
 

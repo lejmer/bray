@@ -6,13 +6,10 @@ use bray_package_interface::{InterfaceSymbolResolver, InterfaceValidationLimits}
 use bray_symbols::{AnySymbolId, ImportedSemanticAddress};
 
 use super::diagnostic::{
-    dependency_artifact_diagnostics, executable_template_decode_diagnostics,
-    executable_template_diagnostics, implementation_body_diagnostics,
-    implementation_validation_diagnostics,
+    dependency_artifact_diagnostics, executable_template_decode_diagnostics, executable_template_diagnostics,
+    implementation_body_diagnostics, implementation_validation_diagnostics,
 };
-use crate::fact::{
-    CancellationToken, CompilationFactKey, FactQueryError, ImportedExecutableTemplateAddress,
-};
+use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, ImportedExecutableTemplateAddress};
 
 pub(in crate::compilation) type LoadedImplementation = Result<
     Arc<bray_package_interface::PackageImplementationArtifact>,
@@ -45,10 +42,7 @@ impl super::super::Compilation {
                 self.record_dependency_implementation(interface);
 
                 let input = self.dependency_interface(interface).unwrap_or_else(|| {
-                    panic!(
-                        "imported publication invariant MissingDependencyInput: {:?}",
-                        interface
-                    )
+                    panic!("imported publication invariant MissingDependencyInput: {:?}", interface)
                 });
 
                 let artifact = match input.shared_implementation_artifact() {
@@ -60,9 +54,9 @@ impl super::super::Compilation {
                             dependency_artifact_diagnostics(
                                 error,
                                 input,
-                                input.implementation_artifact_path().expect(
-                                    "implementation load failure requires a selected input",
-                                ),
+                                input
+                                    .implementation_artifact_path()
+                                    .expect("implementation load failure requires a selected input"),
                             ),
                         ));
                     }
@@ -72,14 +66,11 @@ impl super::super::Compilation {
                     .loaded_dependency_interface_with_cancellation(interface, cancellation)?
                     .expect("implementation input must have a loaded dependency interface");
 
-                let (Some(validated), Some(surface)) = (loaded.validated(), loaded.surface())
-                else {
+                let (Some(validated), Some(surface)) = (loaded.validated(), loaded.surface()) else {
                     return Ok(DiagnosticResult::without_diagnostics(None));
                 };
 
-                let configuration = self
-                    .package_implementation_configuration(None)
-                    .map_err(FactQueryError::from)?;
+                let configuration = self.package_implementation_configuration(None).map_err(FactQueryError::from)?;
 
                 let artifact = artifact
                     .validate_interface(validated, surface)
@@ -133,13 +124,9 @@ impl super::super::Compilation {
             return Ok(None);
         };
 
-        let implementation = implementation
-            .as_ref()
-            .map_err(|error| FactQueryError::from(error.clone()))?;
+        let implementation = implementation.as_ref().map_err(|error| FactQueryError::from(error.clone()))?;
 
-        implementation
-            .native_boundary(address.symbol())
-            .map_err(FactQueryError::from)
+        implementation.native_boundary(address.symbol()).map_err(FactQueryError::from)
     }
 
     pub(in crate::compilation) fn imported_executable_template_key_with_cancellation(
@@ -158,19 +145,14 @@ impl super::super::Compilation {
             return Ok(DiagnosticResult::without_diagnostics(None));
         }
 
-        let artifact = self.imported_body_artifact(
-            symbol.interface(),
-            executable_template_diagnostics,
-            cancellation,
-        )?;
+        let artifact =
+            self.imported_body_artifact(symbol.interface(), executable_template_diagnostics, cancellation)?;
 
         let Some(artifact) = artifact.value() else {
             return Ok(DiagnosticResult::new(None, artifact.diagnostics().clone()));
         };
 
-        if let Some(key) =
-            artifact.executable_template_key(symbol.symbol(), owner, address.template())
-        {
+        if let Some(key) = artifact.executable_template_key(symbol.symbol(), owner, address.template()) {
             return Ok(DiagnosticResult::without_diagnostics(Some(key)));
         }
 
@@ -178,10 +160,7 @@ impl super::super::Compilation {
             .dependency_interface_input(symbol.interface())
             .expect("imported executable identity must have a dependency input");
 
-        Ok(DiagnosticResult::new(
-            None,
-            executable_template_diagnostics(input),
-        ))
+        Ok(DiagnosticResult::new(None, executable_template_diagnostics(input)))
     }
 
     pub(in crate::compilation) fn imported_executable_template_with_cancellation(
@@ -195,10 +174,7 @@ impl super::super::Compilation {
             &self.state.fact_runtime,
             CompilationFactKey::ImportedExecutableTemplate(address),
             cancellation,
-            || {
-                self.compute_imported_executable_template(address, cancellation)
-                    .map(Arc::new)
-            },
+            || self.compute_imported_executable_template(address, cancellation).map(Arc::new),
         )?;
 
         Ok(Arc::clone(result))
@@ -209,10 +185,7 @@ impl super::super::Compilation {
         interface: bray_symbols::ImportedInterfaceId,
         unavailable: fn(&crate::request::DependencyInterfaceInput) -> DiagnosticBag,
         cancellation: &CancellationToken,
-    ) -> Result<
-        DiagnosticResult<Option<&bray_package_interface::PackageImplementationArtifact>>,
-        FactQueryError,
-    > {
+    ) -> Result<DiagnosticResult<Option<&bray_package_interface::PackageImplementationArtifact>>, FactQueryError> {
         let input = self
             .dependency_interface_input(interface)
             .expect("imported body must have a dependency input");
@@ -228,10 +201,7 @@ impl super::super::Compilation {
                 // The immutable query cache retains the typed cause for non-diagnostic consumers.
                 implementation_validation_diagnostics(error.clone(), input),
             ),
-            None => DiagnosticResult::new(
-                None,
-                DiagnosticBag::merged_all([loaded.diagnostics(), &unavailable(input)]),
-            ),
+            None => DiagnosticResult::new(None, DiagnosticBag::merged_all([loaded.diagnostics(), &unavailable(input)])),
         })
     }
 
@@ -242,20 +212,15 @@ impl super::super::Compilation {
     ) -> Result<DiagnosticResult<Option<Arc<bray_ir::MirUnit>>>, FactQueryError> {
         let symbol_address = address.symbol();
 
-        let input = self
-            .dependency_interface_input(symbol_address.interface())
-            .unwrap_or_else(|| {
-                panic!(
-                    "imported publication invariant MissingDependencyInput: {:?}",
-                    symbol_address.interface()
-                )
-            });
+        let input = self.dependency_interface_input(symbol_address.interface()).unwrap_or_else(|| {
+            panic!(
+                "imported publication invariant MissingDependencyInput: {:?}",
+                symbol_address.interface()
+            )
+        });
 
         let loaded = self
-            .loaded_dependency_interface_with_cancellation(
-                symbol_address.interface(),
-                cancellation,
-            )?
+            .loaded_dependency_interface_with_cancellation(symbol_address.interface(), cancellation)?
             .unwrap_or_else(|| {
                 panic!(
                     "imported publication invariant MissingLoadedInterface: {:?}",
@@ -267,32 +232,22 @@ impl super::super::Compilation {
             return Ok(DiagnosticResult::without_diagnostics(None));
         }
 
-        let artifact = self.imported_body_artifact(
-            symbol_address.interface(),
-            executable_template_diagnostics,
-            cancellation,
-        )?;
+        let artifact =
+            self.imported_body_artifact(symbol_address.interface(), executable_template_diagnostics, cancellation)?;
 
         let Some(artifact) = artifact.value() else {
             return Ok(DiagnosticResult::new(None, artifact.diagnostics().clone()));
         };
 
-        let template =
-            match artifact.executable_template(symbol_address.symbol(), address.template()) {
-                Ok(Some(template)) => template,
-                Ok(None) => {
-                    return Ok(DiagnosticResult::new(
-                        None,
-                        executable_template_diagnostics(input),
-                    ));
-                }
-                Err(error) => {
-                    return Ok(DiagnosticResult::new(
-                        None,
-                        implementation_validation_diagnostics(error, input),
-                    ));
-                }
-            };
+        let template = match artifact.executable_template(symbol_address.symbol(), address.template()) {
+            Ok(Some(template)) => template,
+            Ok(None) => {
+                return Ok(DiagnosticResult::new(None, executable_template_diagnostics(input)));
+            }
+            Err(error) => {
+                return Ok(DiagnosticResult::new(None, implementation_validation_diagnostics(error, input)));
+            }
+        };
 
         let skeleton = self.imported_symbol_skeleton_result_with_cancellation(cancellation)?;
 
@@ -323,52 +278,35 @@ impl super::super::Compilation {
         };
 
         // The template decodes against only the interface values its body references.
-        let (values, slots) = match validated.decode_selected_template_values(
-            surface,
-            symbol_address.symbol(),
-            &references,
-        ) {
-            Ok(selected) => selected,
-            Err(error) => {
-                return Ok(DiagnosticResult::new(
-                    None,
-                    super::diagnostic::validation_diagnostics(error, input),
-                ));
-            }
-        };
+        let (values, slots) =
+            match validated.decode_selected_template_values(surface, symbol_address.symbol(), &references) {
+                Ok(selected) => selected,
+                Err(error) => {
+                    return Ok(DiagnosticResult::new(
+                        None,
+                        super::diagnostic::validation_diagnostics(error, input),
+                    ));
+                }
+            };
 
-        let graph = self.intern_imported_semantics(
-            symbol_address.interface(),
-            input,
-            values,
-            skeleton,
-            cancellation,
-        )?;
+        let graph =
+            self.intern_imported_semantics(symbol_address.interface(), input, values, skeleton, cancellation)?;
 
         let Some(graph) = graph.value() else {
             return Ok(DiagnosticResult::new(None, graph.diagnostics().clone()));
         };
 
-        let resolver =
-            self.imported_symbol_resolver(symbol_address.interface(), skeleton, cancellation)?;
+        let resolver = self.imported_symbol_resolver(symbol_address.interface(), skeleton, cancellation)?;
 
         let owner = resolver
             .resolve(&bray_package_interface::InterfaceSymbolReference::Local(
                 symbol_address.symbol(),
             ))
-            .unwrap_or_else(|| {
-                panic!(
-                    "imported publication invariant MissingResolvedSymbol: {:?}",
-                    symbol_address
-                )
-            });
+            .unwrap_or_else(|| panic!("imported publication invariant MissingResolvedSymbol: {:?}", symbol_address));
 
         let selected_target = self.selected_target().target();
 
-        let target = bray_ir::MirTargetContract::new(
-            selected_target.profile().clone(),
-            selected_target.runtime_abi(),
-        );
+        let target = bray_ir::MirTargetContract::new(selected_target.profile().clone(), selected_target.runtime_abi());
 
         let template = match bray_package_interface::decode_executable_template(
             &template,
@@ -389,9 +327,7 @@ impl super::super::Compilation {
             }
         };
 
-        Ok(DiagnosticResult::without_diagnostics(Some(Arc::new(
-            template,
-        ))))
+        Ok(DiagnosticResult::without_diagnostics(Some(Arc::new(template))))
     }
 
     pub(in crate::compilation) fn imported_executable_mir(
@@ -413,24 +349,17 @@ impl super::super::Compilation {
 
         let address = ImportedExecutableTemplateAddress::new(address, key.template());
 
-        let template =
-            self.imported_executable_template_with_cancellation(address, cancellation)?;
+        let template = self.imported_executable_template_with_cancellation(address, cancellation)?;
 
         let Some(template) = template.value() else {
             if template.diagnostics().has_errors() {
-                return Err(crate::CodegenPreparationError::Diagnostics(
-                    template.diagnostics().clone(),
-                ));
+                return Err(crate::CodegenPreparationError::Diagnostics(template.diagnostics().clone()));
             }
 
             return Ok(None);
         };
 
-        assert_eq!(
-            template.unit(),
-            unit,
-            "imported template unit at {address:?}"
-        );
+        assert_eq!(template.unit(), unit, "imported template unit at {address:?}");
 
         assert_eq!(
             template.key(),
@@ -438,11 +367,7 @@ impl super::super::Compilation {
             "imported template key at {address:?}"
         );
 
-        assert_eq!(
-            template.target(),
-            &target,
-            "imported template target at {address:?}"
-        );
+        assert_eq!(template.target(), &target, "imported template target at {address:?}");
 
         Ok(Some((**template).clone()))
     }
@@ -472,14 +397,12 @@ impl super::super::Compilation {
         address: ImportedSemanticAddress,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<Option<Arc<CheckedTemplate>>>, FactQueryError> {
-        let input = self
-            .dependency_interface_input(address.interface())
-            .unwrap_or_else(|| {
-                panic!(
-                    "imported publication invariant MissingDependencyInput: {:?}",
-                    address.interface()
-                )
-            });
+        let input = self.dependency_interface_input(address.interface()).unwrap_or_else(|| {
+            panic!(
+                "imported publication invariant MissingDependencyInput: {:?}",
+                address.interface()
+            )
+        });
 
         let loaded = self
             .loaded_dependency_interface_with_cancellation(address.interface(), cancellation)?
@@ -494,11 +417,8 @@ impl super::super::Compilation {
             return Ok(DiagnosticResult::without_diagnostics(None));
         };
 
-        let artifact = self.imported_body_artifact(
-            address.interface(),
-            implementation_body_diagnostics,
-            cancellation,
-        )?;
+        let artifact =
+            self.imported_body_artifact(address.interface(), implementation_body_diagnostics, cancellation)?;
 
         let Some(artifact) = artifact.value() else {
             return Ok(DiagnosticResult::new(None, artifact.diagnostics().clone()));
@@ -514,37 +434,23 @@ impl super::super::Compilation {
             });
 
         let Some(graph) = graph_result.value() else {
-            return Ok(DiagnosticResult::new(
-                None,
-                graph_result.diagnostics().clone(),
-            ));
+            return Ok(DiagnosticResult::new(None, graph_result.diagnostics().clone()));
         };
 
         let body = match artifact.constant_callable_body(address.symbol(), surface) {
             Ok(Some(body)) => body,
             Ok(None) => {
-                return Ok(DiagnosticResult::new(
-                    None,
-                    implementation_body_diagnostics(input),
-                ));
+                return Ok(DiagnosticResult::new(None, implementation_body_diagnostics(input)));
             }
             Err(error) => {
-                return Ok(DiagnosticResult::new(
-                    None,
-                    implementation_validation_diagnostics(error, input),
-                ));
+                return Ok(DiagnosticResult::new(None, implementation_validation_diagnostics(error, input)));
             }
         };
 
-        if let Err(error) = graph.validate_checked_template(
-            surface,
-            body.template(),
-            InterfaceValidationLimits::default(),
-        ) {
-            return Ok(DiagnosticResult::new(
-                None,
-                implementation_validation_diagnostics(error, input),
-            ));
+        if let Err(error) =
+            graph.validate_checked_template(surface, body.template(), InterfaceValidationLimits::default())
+        {
+            return Ok(DiagnosticResult::new(None, implementation_validation_diagnostics(error, input)));
         }
 
         let skeleton = self.imported_symbol_skeleton_result_with_cancellation(cancellation)?;
@@ -555,8 +461,7 @@ impl super::super::Compilation {
 
         cancellation.check()?;
 
-        let resolver =
-            self.imported_symbol_resolver(address.interface(), skeleton, cancellation)?;
+        let resolver = self.imported_symbol_resolver(address.interface(), skeleton, cancellation)?;
 
         let template = match graph.intern_checked_template(body.template(), &resolver, self.semantic_value_store()?) {
             Ok(template) => template,
@@ -585,9 +490,8 @@ mod tests {
     use bray_bound_tree::CheckedTemplateKind;
     use bray_diagnostics::DiagnosticKind;
     use bray_package_interface::{
-        InterfaceLanguageRevision, InterfaceValidationLimits, InterfaceValidationPolicy,
-        PackageImplementationArtifact, ValidatedPackageInterface, encode_package_interface,
-        test_support::package_interface_export_bundle,
+        InterfaceLanguageRevision, InterfaceValidationLimits, InterfaceValidationPolicy, PackageImplementationArtifact,
+        ValidatedPackageInterface, encode_package_interface, test_support::package_interface_export_bundle,
     };
     use bray_symbols::ImportedSemanticAddress;
 
@@ -602,17 +506,11 @@ mod tests {
         let address = constant_body_address(&compilation, owner);
 
         let first = compilation
-            .imported_constant_callable_body_with_cancellation(
-                address,
-                &compilation.state.cancellation,
-            )
+            .imported_constant_callable_body_with_cancellation(address, &compilation.state.cancellation)
             .unwrap_or_else(|error| panic!("imported constant body must load: {error:?}"));
 
         let second = compilation
-            .imported_constant_callable_body_with_cancellation(
-                address,
-                &compilation.state.cancellation,
-            )
+            .imported_constant_callable_body_with_cancellation(address, &compilation.state.cancellation)
             .unwrap_or_else(|error| panic!("imported constant body must be cached: {error:?}"));
 
         assert!(Arc::ptr_eq(&first, &second));
@@ -632,10 +530,7 @@ mod tests {
         let address = constant_body_address(&compilation, owner);
 
         let result = compilation
-            .imported_constant_callable_body_with_cancellation(
-                address,
-                &compilation.state.cancellation,
-            )
+            .imported_constant_callable_body_with_cancellation(address, &compilation.state.cancellation)
             .unwrap_or_else(|error| panic!("missing imported body must recover: {error:?}"));
 
         assert!(result.value().is_none());
@@ -658,14 +553,10 @@ mod tests {
     fn missing_imported_executable_templates_publish_structured_diagnostics() {
         let (compilation, owner) = imported_body_compilation(true);
 
-        let address =
-            ImportedExecutableTemplateAddress::root(constant_body_address(&compilation, owner));
+        let address = ImportedExecutableTemplateAddress::root(constant_body_address(&compilation, owner));
 
         let result = compilation
-            .imported_executable_template_with_cancellation(
-                address,
-                &compilation.state.cancellation,
-            )
+            .imported_executable_template_with_cancellation(address, &compilation.state.cancellation)
             .unwrap_or_else(|error| panic!("missing executable template must recover: {error:?}"));
 
         assert!(result.value().is_none());
@@ -684,13 +575,11 @@ mod tests {
         );
     }
 
-    fn imported_body_compilation(
-        include_artifact: bool,
-    ) -> (Compilation, bray_symbols::InterfaceSymbolId) {
+    fn imported_body_compilation(include_artifact: bool) -> (Compilation, bray_symbols::InterfaceSymbolId) {
         let bundle = package_interface_export_bundle();
 
-        let encoded = encode_package_interface(&bundle)
-            .unwrap_or_else(|error| panic!("test interface must encode: {error:?}"));
+        let encoded =
+            encode_package_interface(&bundle).unwrap_or_else(|error| panic!("test interface must encode: {error:?}"));
 
         let policy = InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0));
 
@@ -722,14 +611,10 @@ mod tests {
         );
 
         if include_artifact {
-            dependency =
-                dependency.with_implementation_artifact("dependency.brayimpl", Arc::new(artifact));
+            dependency = dependency.with_implementation_artifact("dependency.brayimpl", Arc::new(artifact));
         }
 
-        (
-            compilation_with_dependencies("module example.current;", [dependency]),
-            owner,
-        )
+        (compilation_with_dependencies("module example.current;", [dependency]), owner)
     }
 
     fn constant_body_address(
@@ -748,11 +633,7 @@ mod tests {
         let function = skeleton
             .functions()
             .iter()
-            .find(|function| {
-                function
-                    .imported_semantic_key()
-                    .is_some_and(|key| key.symbol() == owner)
-            })
+            .find(|function| function.imported_semantic_key().is_some_and(|key| key.symbol() == owner))
             .unwrap_or_else(|| panic!("imported function must retain its interface address"));
 
         skeleton

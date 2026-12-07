@@ -94,33 +94,23 @@ fn share_file(source: &Path, destination: &Path, private: &Path) -> Result<(), S
         Err(error)
             if matches!(
                 error.kind(),
-                std::io::ErrorKind::Unsupported
-                    | std::io::ErrorKind::CrossesDevices
-                    | std::io::ErrorKind::TooManyLinks
+                std::io::ErrorKind::Unsupported | std::io::ErrorKind::CrossesDevices | std::io::ErrorKind::TooManyLinks
             ) =>
         {
             return Ok(());
         }
         Err(error) => {
-            return Err(StorageError::io(
-                destination,
-                StorageOperation::Create,
-                error,
-            ));
+            return Err(StorageError::io(destination, StorageOperation::Create, error));
         }
     }
 
     // Only the private, uncommitted copy is replaced. Writable public projections remain separate.
-    std::fs::rename(&link, destination)
-        .map_err(|error| StorageError::io(destination, StorageOperation::Rename, error))
+    std::fs::rename(&link, destination).map_err(|error| StorageError::io(destination, StorageOperation::Rename, error))
 }
 
 fn absent(error: &StorageError) -> bool {
     matches!(
         error.kind(),
-        StorageErrorKind::Io {
-            cause: std::io::ErrorKind::NotFound,
-            ..
-        } | StorageErrorKind::Unavailable
+        StorageErrorKind::Io { cause: std::io::ErrorKind::NotFound, .. } | StorageErrorKind::Unavailable
     )
 }

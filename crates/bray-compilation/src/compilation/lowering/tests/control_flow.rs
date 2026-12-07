@@ -27,10 +27,7 @@ fn borrowed_nullable_patterns_test_the_payload_discriminant() {
 
             let lowered = crate::test_support::source_function_lowering(&compilation, "inspect");
 
-            assert!(
-                !lowered.diagnostics().has_errors(),
-                "{source}: {lowered:#?}"
-            );
+            assert!(!lowered.diagnostics().has_errors(), "{source}: {lowered:#?}");
 
             let mir = lowered_mir(&lowered);
             let mut tested = false;
@@ -39,8 +36,7 @@ fn borrowed_nullable_patterns_test_the_payload_discriminant() {
                 if let MirTerminatorKind::PatternBranch {
                     subject: MirOperand::Copy(place),
                     predicate:
-                        bray_ir::MirPatternPredicate::NullableAbsent
-                        | bray_ir::MirPatternPredicate::NullablePresent,
+                        bray_ir::MirPatternPredicate::NullableAbsent | bray_ir::MirPatternPredicate::NullablePresent,
                     ..
                 } = block.terminator().kind()
                 {
@@ -100,10 +96,7 @@ fn operators_and_selectors_lower_with_operands_that_never_return() {
 
         let lowered = crate::test_support::source_function_lowering(&compilation, "run");
 
-        assert!(
-            !lowered.diagnostics().has_errors(),
-            "{source}: {lowered:#?}"
-        );
+        assert!(!lowered.diagnostics().has_errors(), "{source}: {lowered:#?}");
 
         lowered_mir(&lowered);
     }
@@ -373,10 +366,11 @@ fn half_open_ranges_lower_to_aggregate_cursors_and_direct_advancement() {
             .any(|operation| matches!(operation.kind(), MirOperationKind::Call(_)))
     );
 
-    assert!(mir.blocks().iter().any(|block| matches!(
-        block.terminator().kind(),
-        MirTerminatorKind::RangeIterate { .. }
-    )));
+    assert!(
+        mir.blocks()
+            .iter()
+            .any(|block| matches!(block.terminator().kind(), MirTerminatorKind::RangeIterate { .. }))
+    );
 }
 
 #[test]
@@ -396,11 +390,7 @@ fn discard_pattern_reads_parameter_initializer() {
 
     assert!(lowered.value().is_some(), "{lowered:#?}");
 
-    assert!(
-        lowered.diagnostics().is_empty(),
-        "{:#?}",
-        lowered.diagnostics()
-    );
+    assert!(lowered.diagnostics().is_empty(), "{:#?}", lowered.diagnostics());
 }
 
 #[test]
@@ -420,27 +410,17 @@ fn value_producing_blocks_lower_through_a_result_join() {
         .lowered_unit(source_function_body_key(&compilation, "main"))
         .unwrap_or_else(|error| panic!("value-producing block must lower: {error:?}"));
 
-    assert!(
-        lowered.diagnostics().is_empty(),
-        "{:#?}",
-        lowered.diagnostics()
-    );
+    assert!(lowered.diagnostics().is_empty(), "{:#?}", lowered.diagnostics());
 
     let mir = lowered_mir(&lowered);
 
     assert_eq!(mir.blocks().len(), 2);
 
-    assert!(matches!(
-        mir.blocks()[0].terminator().kind(),
-        MirTerminatorKind::Goto(_)
-    ));
+    assert!(matches!(mir.blocks()[0].terminator().kind(), MirTerminatorKind::Goto(_)));
 
     assert!(matches!(
         mir.blocks()[1].terminator().kind(),
-        MirTerminatorKind::Return {
-            value: Some(MirOperand::Value(_)),
-            ..
-        }
+        MirTerminatorKind::Return { value: Some(MirOperand::Value(_)), .. }
     ));
 }
 
@@ -449,7 +429,11 @@ fn checked_control_patterns_and_iteration_lower_to_explicit_mir() {
     let compilation = compilation(CONTROL_LOWERING_SOURCE);
     let key = source_callable_body_key(&compilation);
 
-    assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 
     let result = compilation
         .lowered_unit(key.clone())
@@ -457,9 +441,7 @@ fn checked_control_patterns_and_iteration_lower_to_explicit_mir() {
 
     let mir = lowered_mir(&result);
 
-    let bound = compilation
-        .bound_unit(key)
-        .expect("fixture callable must bind successfully");
+    let bound = compilation.bound_unit(key).expect("fixture callable must bind successfully");
 
     let owners = bray_bound_tree::StorageScopeOwners::collect(bound.value())
         .expect("fixture `bray_bound_tree::StorageScopeOwners::collect` call must succeed");
@@ -496,9 +478,7 @@ fn checked_control_patterns_and_iteration_lower_to_explicit_mir() {
 
     for block in mir.blocks() {
         let calls_next = block.operations().iter().any(|operation| {
-            let operation = mir
-                .operation(*operation)
-                .expect("MIR block retains its operation");
+            let operation = mir.operation(*operation).expect("MIR block retains its operation");
 
             let MirOperationKind::Call(call) = operation.kind() else {
                 return false;
@@ -548,8 +528,7 @@ fn checked_control_patterns_and_iteration_lower_to_explicit_mir() {
         let mut projected_move = false;
 
         operation.kind().for_each_operand(|operand| {
-            projected_move |=
-                matches!(operand, MirOperand::Move(place) if !place.projections().is_empty());
+            projected_move |= matches!(operand, MirOperand::Move(place) if !place.projections().is_empty());
         });
 
         projected_move
@@ -625,11 +604,7 @@ fn contextual_variant_patterns_do_not_require_superseded_binding_candidates() {
 
     assert!(result.value().is_some(), "{:#?}", result.diagnostics());
 
-    assert!(
-        result.diagnostics().is_empty(),
-        "{:#?}",
-        result.diagnostics()
-    );
+    assert!(result.diagnostics().is_empty(), "{:#?}", result.diagnostics());
 }
 
 #[test]
@@ -662,11 +637,7 @@ fn consumed_match_subject_uses_the_unprojected_union_storage() {
         .lowered_unit(source_callable_body_key(&compilation))
         .unwrap_or_else(|error| panic!("consumed union match must lower: {error:?}"));
 
-    assert!(
-        result.diagnostics().is_empty(),
-        "{:?}",
-        result.diagnostics()
-    );
+    assert!(result.diagnostics().is_empty(), "{:?}", result.diagnostics());
 
     lowered_mir(&result);
 }
@@ -687,10 +658,7 @@ fn checked_general_generators_lower_to_accumulation_operations() {
         .iter()
         .filter_map(|operation| match operation.kind() {
             MirOperationKind::Memory(memory)
-                if matches!(
-                    memory.kind(),
-                    bray_bound_tree::CheckedMemoryOperationKind::RawBufferPush { .. }
-                ) =>
+                if matches!(memory.kind(), bray_bound_tree::CheckedMemoryOperationKind::RawBufferPush { .. }) =>
             {
                 Some(memory)
             }
@@ -698,15 +666,9 @@ fn checked_general_generators_lower_to_accumulation_operations() {
         })
         .collect::<Vec<_>>();
 
-    assert_eq!(
-        operations.len(),
-        2,
-        "general generators publish both yielded elements"
-    );
+    assert_eq!(operations.len(), 2, "general generators publish both yielded elements");
 
-    let values = compilation
-        .semantic_value_store()
-        .expect("semantic values must be available");
+    let values = compilation.semantic_value_store().expect("semantic values must be available");
 
     let buffer_type = values.type_data(operations[0].operand_types()[0]);
 
@@ -723,24 +685,18 @@ fn checked_general_generators_lower_to_accumulation_operations() {
     for operation in operations {
         assert_eq!(operation.operand_types()[1], *result_element);
 
-        assert_eq!(
-            mir.operand_type(&operation.operands()[1]),
-            Some(*result_element)
-        );
+        assert_eq!(mir.operand_type(&operation.operands()[1]), Some(*result_element));
     }
 
-    assert!(
-        mir.operations()
-            .iter()
-            .any(|operation| matches!(operation.kind(),
+    assert!(mir.operations().iter().any(|operation| matches!(operation.kind(),
         MirOperationKind::AdmitOutgoing { owner: bray_ir::MirOutgoingOwner::Value(ty), .. }
-            if ty == owner))
-    );
+            if ty == owner)));
 
-    assert!(mir.blocks().iter().any(|block| matches!(
-        block.terminator().kind(),
-        MirTerminatorKind::CheckCallOutcome { .. }
-    )));
+    assert!(
+        mir.blocks()
+            .iter()
+            .any(|block| matches!(block.terminator().kind(), MirTerminatorKind::CheckCallOutcome { .. }))
+    );
 }
 
 #[test]
@@ -775,37 +731,57 @@ fn general_generator_retains_its_partial_owner_on_panic() {
 
     let key = source_function_body_key(&compilation, "main");
     let unit = compilation.bound_unit(key.clone()).expect("generator has one checked body");
-    let storage = compilation.storage_plan(key.clone()).expect("staged element has planned storage");
-    let flow = compilation.storage_flow(key.clone()).expect("generator growth has a checked failure exit");
 
-    let mut growth_failures = flow.value().exits().iter().filter_map(|exit| {
-        let bray_bound_tree::AnyBoundNodeId::Expression(expression) = exit.exit() else { return None; };
+    let storage = compilation
+        .storage_plan(key.clone())
+        .expect("staged element has planned storage");
 
-        let Some(bray_bound_tree::BoundExpression::ControlTransfer(transfer)) = unit.value().view().expression(expression)
-        else { return None; };
+    let flow = compilation
+        .storage_flow(key.clone())
+        .expect("generator growth has a checked failure exit");
 
-        if transfer.kind() != bray_bound_tree::BoundControlTransferKind::Yield {
-            return None;
-        }
+    let mut growth_failures = flow
+        .value()
+        .exits()
+        .iter()
+        .filter_map(|exit| {
+            let bray_bound_tree::AnyBoundNodeId::Expression(expression) = exit.exit() else {
+                return None;
+            };
 
-        let element = storage.value().value_slot(transfer.operand()?)
-            .expect("yield has an evaluated element");
+            let Some(bray_bound_tree::BoundExpression::ControlTransfer(transfer)) =
+                unit.value().view().expression(expression)
+            else {
+                return None;
+            };
 
-        Some((exit, element))
-    }).peekable();
+            if transfer.kind() != bray_bound_tree::BoundControlTransferKind::Yield {
+                return None;
+            }
+
+            let element = storage
+                .value()
+                .value_slot(transfer.operand()?)
+                .expect("yield has an evaluated element");
+
+            Some((exit, element))
+        })
+        .peekable();
 
     assert!(growth_failures.peek().is_some(), "rejected growth exits the yield's scope");
 
-    assert!(growth_failures.any(|(exit, staged)| exit.lifecycle_resolution().iter().any(|access| {
-        storage.value().root_identity(*access) == Some(staged)
-    })), "rejected growth disposes the evaluated element");
+    assert!(
+        growth_failures.any(|(exit, staged)| exit
+            .lifecycle_resolution()
+            .iter()
+            .any(|access| { storage.value().root_identity(*access) == Some(staged) })),
+        "rejected growth disposes the evaluated element"
+    );
 
     let lowered = compilation.lowered_unit(key).expect("generator must lower");
     let mir = lowered_mir(&lowered);
 
-    let values = compilation
-        .semantic_value_store()
-        .expect("semantic values must be available");
+    let values = compilation.semantic_value_store().expect("semantic values must be available");
 
     assert!(mir.operations().iter().any(|operation| matches!(operation.kind(),
         MirOperationKind::Cleanup { phase: bray_ir::MirCleanupPhase::LifecycleResolution, place, .. }
@@ -842,9 +818,10 @@ fn array_generator_uses_yielded_element_type() {
                 kind: bray_ir::MirStoreKind::Initialize,
                 destination,
                 ..
-            } if destination.projections().iter().any(|projection| {
-                matches!(projection.kind(), bray_ir::MirProjectionKind::Index(_))
-            }) =>
+            } if destination
+                .projections()
+                .iter()
+                .any(|projection| matches!(projection.kind(), bray_ir::MirProjectionKind::Index(_))) =>
             {
                 Some(destination)
             }
@@ -852,22 +829,13 @@ fn array_generator_uses_yielded_element_type() {
         })
         .expect("array generator must initialize its yielded element");
 
-    let values = compilation
-        .semantic_value_store()
-        .expect("semantic values must be available");
+    let values = compilation.semantic_value_store().expect("semantic values must be available");
 
-    let projection = destination
-        .projections()
-        .last()
-        .expect("array element has a projection");
+    let projection = destination.projections().last().expect("array element has a projection");
 
     let result_type = values.type_data(projection.source_type());
 
-    let bray_symbols::TypeData::Array {
-        element: result_element,
-        ..
-    } = result_type
-    else {
+    let bray_symbols::TypeData::Array { element: result_element, .. } = result_type else {
         panic!("array generator must retain its result element type");
     };
 
@@ -886,10 +854,7 @@ fn checked_assertion_lowers_to_explicit_failure_control() {
     let mir = lowered_mir(&result);
 
     assert!(mir.operations().iter().any(|operation| {
-        matches!(
-            operation.kind(),
-            MirOperationKind::PanicReport(MirPanicCause::Assertion(None))
-        )
+        matches!(operation.kind(), MirOperationKind::PanicReport(MirPanicCause::Assertion(None)))
     }));
 
     assert!(mir.blocks().iter().any(|block| matches!(
@@ -908,9 +873,7 @@ fn established_assertions_do_not_lower_failure_messages_or_reports() {
         let compilation = compilation(&source);
         let key = source_callable_body_key(&compilation);
 
-        let result = compilation
-            .lowered_unit(key)
-            .expect("fixture callable must lower successfully");
+        let result = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
 
         let mir = lowered_mir(&result);
 
@@ -936,12 +899,20 @@ fn diverging_assertion_messages_leave_the_success_path_available() {
     let reached = bray_ir::reachable_blocks(mir, [mir.entry()], &Default::default());
     let blocks = || reached.iter().map(|id| mir.block(*id).expect("reached MIR block exists"));
 
-    assert!(blocks().any(|block| matches!(block.terminator().kind(), MirTerminatorKind::Return { value: Some(_), .. })), "{mir:?}");
+    assert!(
+        blocks().any(|block| matches!(block.terminator().kind(), MirTerminatorKind::Return { value: Some(_), .. })),
+        "{mir:?}"
+    );
 
-    assert!(blocks().flat_map(|block| block.operations()).any(|id| {
-        matches!(mir.operation(*id).expect("MIR block retains its operations").kind(),
-            MirOperationKind::PanicReport(MirPanicCause::Message(_)))
-    }), "{mir:?}");
+    assert!(
+        blocks().flat_map(|block| block.operations()).any(|id| {
+            matches!(
+                mir.operation(*id).expect("MIR block retains its operations").kind(),
+                MirOperationKind::PanicReport(MirPanicCause::Message(_))
+            )
+        }),
+        "{mir:?}"
+    );
 }
 
 #[test]
@@ -957,10 +928,13 @@ fn constant_false_assertions_terminate_non_unit_callables() {
 
     let reached = bray_ir::reachable_blocks(mir, [mir.entry()], &Default::default());
 
-    assert!(reached.iter().all(|id| !matches!(
-        mir.block(*id).expect("reached MIR block exists").terminator().kind(),
-        MirTerminatorKind::Return { .. }
-    )), "{mir:?}");
+    assert!(
+        reached.iter().all(|id| !matches!(
+            mir.block(*id).expect("reached MIR block exists").terminator().kind(),
+            MirTerminatorKind::Return { .. }
+        )),
+        "{mir:?}"
+    );
 }
 
 #[test]
@@ -987,10 +961,7 @@ fn contextual_constructions_in_yielded_values_retain_checked_selections() {
 
         let lowered = crate::test_support::source_function_lowering(&compilation, "make");
 
-        assert!(
-            !lowered.diagnostics().has_errors(),
-            "{source}: {lowered:#?}"
-        );
+        assert!(!lowered.diagnostics().has_errors(), "{source}: {lowered:#?}");
     }
 }
 
@@ -1078,7 +1049,8 @@ fn iteration_sources_preserve_termination_and_normal_completion() {
                         compilation.check_diagnostics()
                     );
 
-                    let summary = crate::compilation::result_dependencies::source_function_dependencies(&compilation, "main");
+                    let summary =
+                        crate::compilation::result_dependencies::source_function_dependencies(&compilation, "main");
 
                     assert_eq!(summary.normal_completion(), completes, "{source}: {summary:?}");
 
@@ -1100,9 +1072,8 @@ fn temporary_generator_iteration_evaluates_its_producer() {
         "for value in ({ each item in 0..9 { produced += 1; yield true; } }) {}",
         "for value in move ({ each item in 0..9 { produced += 1; yield true; } }) {}",
     ] {
-        let source = format!(
-            "module app; func main() {{ let mut produced: i32 = 0; {consume} assert(produced == 9); }}"
-        );
+        let source =
+            format!("module app; func main() {{ let mut produced: i32 = 0; {consume} assert(produced == 9); }}");
 
         let compilation = compilation(&source);
 
@@ -1127,24 +1098,14 @@ fn temporary_generator_iteration_evaluates_its_producer() {
 #[test]
 fn native_const_generator_folds_reuse_the_checked_storage_elision() {
     for (modifier, result, returned, elided) in [
-        (
-            "const ",
-            "bool",
-            "finished && !all(alias) && (any(alias) == flag)",
-            true,
-        ),
+        ("const ", "bool", "finished && !all(alias) && (any(alias) == flag)", true),
         (
             "const ",
             "i32",
             "if finished && !all(alias) && any(alias) == flag { yield 7; } else { yield 3; }",
             true,
         ),
-        (
-            "",
-            "bool",
-            "finished && !all(alias) && (any(alias) == flag)",
-            false,
-        ),
+        ("", "bool", "finished && !all(alias) && (any(alias) == flag)", false),
     ] {
         let source = format!(
             r#"
@@ -1178,15 +1139,12 @@ fn native_const_generator_folds_reuse_the_checked_storage_elision() {
         assert_eq!(!allocates, elided, "{source}: {mir:?}");
 
         if elided {
-            let values = compilation
-                .semantic_value_store()
-                .expect("checked types publish");
+            let values = compilation.semantic_value_store().expect("checked types publish");
 
             assert!(
-                !mir.storages().iter().any(|storage| matches!(
-                    values.type_data(storage.ty()),
-                    bray_symbols::TypeData::Generator(_)
-                )),
+                !mir.storages()
+                    .iter()
+                    .any(|storage| matches!(values.type_data(storage.ty()), bray_symbols::TypeData::Generator(_))),
                 "scalar observations do not retain a generator cleanup owner: {mir:?}"
             );
         }
@@ -1219,14 +1177,9 @@ fn native_generator_default_reuses_its_checked_observation() {
             compilation.check_diagnostics()
         );
 
-        let key = super::support::declared_unit_key(
-            &compilation,
-            bray_bound_tree::BoundUnitKind::RuntimeDefault,
-        );
+        let key = super::support::declared_unit_key(&compilation, bray_bound_tree::BoundUnitKind::RuntimeDefault);
 
-        let lowered = compilation
-            .lowered_unit(key)
-            .expect("checked generator default lowers");
+        let lowered = compilation.lowered_unit(key).expect("checked generator default lowers");
 
         let mir = lowered_mir(&lowered);
 
@@ -1236,14 +1189,13 @@ fn native_generator_default_reuses_its_checked_observation() {
         assert_eq!(!allocates, elided, "{source}: {mir:?}");
 
         if elided {
-            let values = compilation
-                .semantic_value_store()
-                .expect("checked types publish");
+            let values = compilation.semantic_value_store().expect("checked types publish");
 
-            assert!(!mir.storages().iter().any(|storage| matches!(
-                values.type_data(storage.ty()),
-                bray_symbols::TypeData::Generator(_)
-            )));
+            assert!(
+                !mir.storages()
+                    .iter()
+                    .any(|storage| matches!(values.type_data(storage.ty()), bray_symbols::TypeData::Generator(_)))
+            );
         }
     }
 }
@@ -1261,11 +1213,7 @@ fn predicate_generator_runtime_checks_preserve_private_loop_state() {
     "#,
     );
 
-    assert!(
-        !checked.check_diagnostics().has_errors(),
-        "{:#?}",
-        checked.check_diagnostics()
-    );
+    assert!(!checked.check_diagnostics().has_errors(), "{:#?}", checked.check_diagnostics());
 
     let lowered = crate::test_support::source_function_lowering(&checked, "main");
 
@@ -1347,43 +1295,57 @@ fn shared_generator_values_keep_their_original_reference_dependency() {
 
     let step = crate::test_support::source_function_storage_flow(&checked, "step");
 
-    let [bray_symbols::DependencyRequirement::FixedPoint { definitions, .. }] = step.value().dependencies().requirements()
-        else { panic!("generic iteration retains its symbolic result equation"); };
+    let [bray_symbols::DependencyRequirement::FixedPoint { definitions, .. }] =
+        step.value().dependencies().requirements()
+    else {
+        panic!("generic iteration retains its symbolic result equation");
+    };
 
-    let input = definitions.iter().flat_map(|definition| definition.iter()).find_map(|requirement| {
-        if let bray_symbols::DependencyRequirement::ResultCall { inputs, .. } = requirement {
-            inputs.first()
-        } else { None }
-    }).expect("the iterator result has its supplied receiver");
+    let input = definitions
+        .iter()
+        .flat_map(|definition| definition.iter())
+        .find_map(|requirement| {
+            if let bray_symbols::DependencyRequirement::ResultCall { inputs, .. } = requirement {
+                inputs.first()
+            } else {
+                None
+            }
+        })
+        .expect("the iterator result has its supplied receiver");
 
-    let parameter = bray_symbols::DependencySubject::root(
-        bray_symbols::DependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(0)));
+    let parameter = bray_symbols::DependencySubject::root(bray_symbols::DependencySubjectRoot::Parameter(
+        bray_symbols::SymbolOrdinal::new(0),
+    ));
 
-    assert_eq!(input.values(), &[
-        bray_symbols::DependencyRequirement::direct(parameter.clone(),
-            bray_symbols::DependencyRequirementKind::ValueDependencies),
-    ]);
+    assert_eq!(
+        input.values(),
+        &[bray_symbols::DependencyRequirement::direct(
+            parameter.clone(),
+            bray_symbols::DependencyRequirementKind::ValueDependencies
+        ),]
+    );
 
-    assert_eq!(input.storage(), &[
-        bray_symbols::DependencyRequirement::direct(parameter,
-            bray_symbols::DependencyRequirementKind::StorageAlive),
-    ]);
+    assert_eq!(
+        input.storage(),
+        &[bray_symbols::DependencyRequirement::direct(
+            parameter,
+            bray_symbols::DependencyRequirementKind::StorageAlive
+        ),]
+    );
 
     let flow = crate::test_support::source_function_storage_flow(&checked, "first_cursor");
 
-    assert_eq!(flow.value().dependencies().requirements(), &[
-        bray_symbols::DependencyRequirement::direct(
-            bray_symbols::DependencySubject::root(
-                bray_symbols::DependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(0))),
+    assert_eq!(
+        flow.value().dependencies().requirements(),
+        &[bray_symbols::DependencyRequirement::direct(
+            bray_symbols::DependencySubject::root(bray_symbols::DependencySubjectRoot::Parameter(
+                bray_symbols::SymbolOrdinal::new(0)
+            )),
             bray_symbols::DependencyRequirementKind::ValueDependencies,
-        ),
-    ]);
-
-    assert!(
-        !checked.check_diagnostics().has_errors(),
-        "{:#?}",
-        checked.check_diagnostics()
+        ),]
     );
+
+    assert!(!checked.check_diagnostics().has_errors(), "{:#?}", checked.check_diagnostics());
 }
 
 #[test]
@@ -1435,11 +1397,8 @@ fn generator_elements_cannot_escape_their_original_local_storage() {
             let checked = compilation(&source);
 
             assert!(
-                checked
-                    .check_diagnostics()
-                    .iter()
-                    .any(|diagnostic| diagnostic.kind()
-                        == bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency),
+                checked.check_diagnostics().iter().any(|diagnostic| diagnostic.kind()
+                    == bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency),
                 "{receiver} / {next}: {:#?}",
                 checked.check_diagnostics()
             );

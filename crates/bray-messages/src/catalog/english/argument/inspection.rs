@@ -1,24 +1,28 @@
-pub(super) fn format_english_inspection_failure(
-    failure: &bray_diagnostics::DiagnosticInspectionFailure,
-) -> String {
+pub(super) fn format_english_inspection_failure(failure: &bray_diagnostics::DiagnosticInspectionFailure) -> String {
     use bray_diagnostics::DiagnosticInspectionFailure as Failure;
 
     match failure {
-        Failure::Source { format, cause } => format!(
-            "{} source inspection {}",
-            inspection_format(*format),
-            inspection_detail_cause(cause)
-        ),
-        Failure::Token { format, cause } => format!(
-            "{} token inspection {}",
-            inspection_format(*format),
-            inspection_detail_cause(cause)
-        ),
-        Failure::Syntax { format, cause } => format!(
-            "{} syntax inspection {}",
-            inspection_format(*format),
-            inspection_detail_cause(cause)
-        ),
+        Failure::Source { format, cause } => {
+            format!(
+                "{} source inspection {}",
+                inspection_format(*format),
+                inspection_detail_cause(cause)
+            )
+        }
+        Failure::Token { format, cause } => {
+            format!(
+                "{} token inspection {}",
+                inspection_format(*format),
+                inspection_detail_cause(cause)
+            )
+        }
+        Failure::Syntax { format, cause } => {
+            format!(
+                "{} syntax inspection {}",
+                inspection_format(*format),
+                inspection_detail_cause(cause)
+            )
+        }
         Failure::Declaration { format, cause } => {
             format!(
                 "{} declaration inspection {}",
@@ -26,26 +30,20 @@ pub(super) fn format_english_inspection_failure(
                 inspection_detail_cause(cause)
             )
         }
-        Failure::Symbol { format, cause } => format!(
-            "{} symbol inspection {}",
-            inspection_format(*format),
-            symbol_inspection_cause(cause)
-        ),
-        Failure::Bound {
-            target,
-            format,
-            cause,
-        } => format!(
+        Failure::Symbol { format, cause } => {
+            format!(
+                "{} symbol inspection {}",
+                inspection_format(*format),
+                symbol_inspection_cause(cause)
+            )
+        }
+        Failure::Bound { target, format, cause } => format!(
             "{} bound-tree inspection for {} {}",
             inspection_format(*format),
             inspection_target(*target),
             bound_inspection_cause(cause)
         ),
-        Failure::Lowered {
-            target,
-            format,
-            cause,
-        } => {
+        Failure::Lowered { target, format, cause } => {
             format!(
                 "{} lowered-tree inspection for {} {}",
                 inspection_format(*format),
@@ -53,11 +51,7 @@ pub(super) fn format_english_inspection_failure(
                 lowered_inspection_cause(cause)
             )
         }
-        Failure::Mir {
-            target,
-            format,
-            cause,
-        } => format!(
+        Failure::Mir { target, format, cause } => format!(
             "{} MIR inspection for {} {}",
             inspection_format(*format),
             inspection_target(*target),
@@ -66,9 +60,7 @@ pub(super) fn format_english_inspection_failure(
     }
 }
 
-const fn inspection_format(
-    format: bray_diagnostics::DiagnosticInspectionOutputFormat,
-) -> &'static str {
+const fn inspection_format(format: bray_diagnostics::DiagnosticInspectionOutputFormat) -> &'static str {
     use bray_diagnostics::DiagnosticInspectionOutputFormat as Format;
 
     match format {
@@ -89,9 +81,7 @@ fn symbol_inspection_cause(cause: &bray_diagnostics::DiagnosticSymbolInspectionF
         bray_diagnostics::DiagnosticSymbolInspectionFailure::Evaluation(failure) => {
             super::native::format_english_emission_evaluation_failure(failure)
         }
-        bray_diagnostics::DiagnosticSymbolInspectionFailure::Detail(detail) => {
-            inspection_detail_cause(detail)
-        }
+        bray_diagnostics::DiagnosticSymbolInspectionFailure::Detail(detail) => inspection_detail_cause(detail),
     }
 }
 
@@ -108,9 +98,7 @@ fn bound_inspection_cause(cause: &bray_diagnostics::DiagnosticBoundInspectionFai
     .to_owned()
 }
 
-fn lowered_inspection_cause(
-    cause: &bray_diagnostics::DiagnosticLoweredInspectionFailure,
-) -> String {
+fn lowered_inspection_cause(cause: &bray_diagnostics::DiagnosticLoweredInspectionFailure) -> String {
     use bray_diagnostics::DiagnosticLoweredInspectionFailure as Cause;
 
     match cause {
@@ -145,9 +133,7 @@ fn inspection_detail_cause(detail: &bray_diagnostics::DiagnosticInspectionFailur
                 "source_text_bytes" => "exceeds the supported source size",
                 "source_line_count" => "exceeds the supported source line count",
                 "type_depth" => "exceeds the supported type nesting depth",
-                "inspection_storage_alternative_count" => {
-                    "exceeds the supported number of storage alternatives"
-                }
+                "inspection_storage_alternative_count" => "exceeds the supported number of storage alternatives",
                 _ => panic!("inspection capacity has no English message: {resource}"),
             }
         }
@@ -166,23 +152,15 @@ fn inspection_detail_cause(detail: &bray_diagnostics::DiagnosticInspectionFailur
 
 #[cfg(test)]
 mod tests {
-    use bray_diagnostics::{
-        DiagnosticFailureField, DiagnosticFailureValue, DiagnosticInspectionFailureDetail,
-    };
+    use bray_diagnostics::{DiagnosticFailureField, DiagnosticFailureValue, DiagnosticInspectionFailureDetail};
 
     #[test]
     fn inspection_failures_render_their_specific_limit_and_report() {
         let limit = DiagnosticInspectionFailureDetail::new(
             "inspection_resource_limit",
             [
-                DiagnosticFailureField::new(
-                    "resource",
-                    DiagnosticFailureValue::Key("type_depth"),
-                ),
-                DiagnosticFailureField::new(
-                    "maximum",
-                    DiagnosticFailureValue::Natural(256),
-                ),
+                DiagnosticFailureField::new("resource", DiagnosticFailureValue::Key("type_depth")),
+                DiagnosticFailureField::new("maximum", DiagnosticFailureValue::Natural(256)),
             ],
         );
 
@@ -195,7 +173,9 @@ mod tests {
             "bound_inspection_json",
             [DiagnosticFailureField::new(
                 "report",
-                DiagnosticFailureValue::Foreign(bray_diagnostics::DiagnosticForeignText::of(&std::io::Error::other("invalid map key"))),
+                DiagnosticFailureValue::Foreign(bray_diagnostics::DiagnosticForeignText::of(&std::io::Error::other(
+                    "invalid map key",
+                ))),
             )],
         );
 

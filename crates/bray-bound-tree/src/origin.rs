@@ -62,16 +62,8 @@ pub struct SynthesizedBoundNodeOrigin {
 
 impl SynthesizedBoundNodeOrigin {
     /// Creates synthesized provenance tied to a source construct and semantic role.
-    pub const fn new(
-        source: BoundSourceAnchor,
-        role: BoundSynthesisRole,
-        ordinal: BoundNodeOrdinal,
-    ) -> Self {
-        Self {
-            source,
-            role,
-            ordinal,
-        }
+    pub const fn new(source: BoundSourceAnchor, role: BoundSynthesisRole, ordinal: BoundNodeOrdinal) -> Self {
+        Self { source, role, ordinal }
     }
 
     /// Returns the source construct that required the synthesized node.
@@ -106,11 +98,7 @@ impl BoundNodeOrigin {
     }
 
     /// Creates provenance for a synthesized node.
-    pub const fn synthesized(
-        source: BoundSourceAnchor,
-        role: BoundSynthesisRole,
-        ordinal: BoundNodeOrdinal,
-    ) -> Self {
+    pub const fn synthesized(source: BoundSourceAnchor, role: BoundSynthesisRole, ordinal: BoundNodeOrdinal) -> Self {
         Self::Synthesized(SynthesizedBoundNodeOrigin::new(source, role, ordinal))
     }
 
@@ -143,11 +131,8 @@ mod tests {
 
         let source_origin = BoundNodeOrigin::source(source);
 
-        let synthesized = BoundNodeOrigin::synthesized(
-            source,
-            BoundSynthesisRole::Conversion,
-            BoundNodeOrdinal::new(2),
-        );
+        let synthesized =
+            BoundNodeOrigin::synthesized(source, BoundSynthesisRole::Conversion, BoundNodeOrdinal::new(2));
 
         assert_eq!(source_origin.source_anchor(), source);
         assert_eq!(source_origin.synthesized_origin(), None);
@@ -165,17 +150,9 @@ mod tests {
     fn synthesized_ordinals_distinguish_repeated_roles() {
         let source = source_anchor();
 
-        let first = BoundNodeOrigin::synthesized(
-            source,
-            BoundSynthesisRole::Temporary,
-            BoundNodeOrdinal::new(0),
-        );
+        let first = BoundNodeOrigin::synthesized(source, BoundSynthesisRole::Temporary, BoundNodeOrdinal::new(0));
 
-        let second = BoundNodeOrigin::synthesized(
-            source,
-            BoundSynthesisRole::Temporary,
-            BoundNodeOrdinal::new(1),
-        );
+        let second = BoundNodeOrigin::synthesized(source, BoundSynthesisRole::Temporary, BoundNodeOrdinal::new(1));
 
         assert_ne!(first, second);
     }

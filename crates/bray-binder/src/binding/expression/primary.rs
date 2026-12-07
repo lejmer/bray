@@ -1,15 +1,14 @@
 use bray_bound_tree::{
-    BoundAnonymousCallableExpression, BoundBlockExpression, BoundExpression, BoundExpressionId,
-    BoundNameExpression, BoundPatternReferenceExpression, BoundStructuredExpressionKind,
-    BoundUnqualifiedVariantExpression, BoundUnresolvedReferenceExpression,
+    BoundAnonymousCallableExpression, BoundBlockExpression, BoundExpression, BoundExpressionId, BoundNameExpression,
+    BoundPatternReferenceExpression, BoundStructuredExpressionKind, BoundUnqualifiedVariantExpression,
+    BoundUnresolvedReferenceExpression,
 };
 use bray_symbols::{LocalScopeId, SymbolName};
 use bray_syntax::{
-    AccessExpressionSyntax, ArrayExpressionSyntax, AwaitExpressionSyntax,
-    BooleanFoldExpressionSyntax, ConditionalExpressionSyntax, ForExpressionSyntax,
-    GeneralGeneratorExpressionSyntax, LambdaExpressionSyntax, LeadingDotVariantExpressionSyntax,
-    LiteralExpressionSyntax, MatchExpressionSyntax, PrimaryExpressionSyntax, SourceSyntaxNode,
-    SyntaxKind, SyntaxNodeView, SyntaxWalkControl, TypeExpressionSyntax, WhileExpressionSyntax,
+    AccessExpressionSyntax, ArrayExpressionSyntax, AwaitExpressionSyntax, BooleanFoldExpressionSyntax,
+    ConditionalExpressionSyntax, ForExpressionSyntax, GeneralGeneratorExpressionSyntax, LambdaExpressionSyntax,
+    LeadingDotVariantExpressionSyntax, LiteralExpressionSyntax, MatchExpressionSyntax, PrimaryExpressionSyntax,
+    SourceSyntaxNode, SyntaxKind, SyntaxNodeView, SyntaxWalkControl, TypeExpressionSyntax, WhileExpressionSyntax,
     WithExpressionSyntax, walk_direct_child_nodes,
 };
 
@@ -38,9 +37,7 @@ impl ExpressionBinder {
         let access = self.path_context.access();
         let result = binder.bind_value_path(self.path_context_for(scope, access), &path)?;
 
-        let resolution = classify_reference_result(
-            result.map(ResolvedValueName::into_name, |candidate| candidate),
-        );
+        let resolution = classify_reference_result(result.map(ResolvedValueName::into_name, |candidate| candidate));
 
         match resolution {
             ReferenceResolution::Resolved(target) => {
@@ -88,9 +85,7 @@ impl ExpressionBinder {
             .filter_map(|token| token.text(syntax.source().text()))
             .collect::<Vec<_>>();
 
-        let lookup = bray_symbols::MemberLookupResult::Found(crate::lookup::ResolvedName::Surface(
-            namespace,
-        ));
+        let lookup = bray_symbols::MemberLookupResult::Found(crate::lookup::ResolvedName::Surface(namespace));
 
         if crate::lookup::lookup_dependency_declared(
             binder.binding_context().symbols(),
@@ -102,11 +97,7 @@ impl ExpressionBinder {
             return true;
         }
 
-        let reference = crate::lookup::NameReference::new(
-            components.join("."),
-            syntax.source(),
-            syntax.range(),
-        );
+        let reference = crate::lookup::NameReference::new(components.join("."), syntax.source(), syntax.range());
 
         binder.add_diagnostic(
             crate::lookup::lookup_diagnostic(
@@ -275,8 +266,7 @@ impl ExpressionBinder {
             return self.bind_first_descendant_expression(binder, scope, root, recovery_origin);
         }
 
-        if let Some(construction) = root.cast::<bray_syntax::TypeFormConstructionExpressionSyntax>()
-        {
+        if let Some(construction) = root.cast::<bray_syntax::TypeFormConstructionExpressionSyntax>() {
             return self.bind_box_construction(binder, scope, &construction);
         }
 
@@ -362,15 +352,10 @@ impl ExpressionBinder {
         let context = self.path_context_for(scope, access);
 
         let route = if let Some(token) = root_token.as_ref() {
-            let root =
-                binder.lookup_reference_identifier(context, syntax.source(), token.clone())?;
+            let root = binder.lookup_reference_identifier(context, syntax.source(), token.clone())?;
 
             if matches!(root, bray_symbols::MemberLookupResult::NotFound) {
-                binder.lookup_module_route(
-                    context,
-                    syntax.source(),
-                    route_tokens.iter().cloned(),
-                )?
+                binder.lookup_module_route(context, syntax.source(), route_tokens.iter().cloned())?
             } else {
                 None
             }
@@ -413,9 +398,7 @@ impl ExpressionBinder {
                     self.push_error(binder, Some(syntax))?
                 }
             },
-            (None, Some(token)) => {
-                self.bind_root_reference(binder, scope, syntax, token, access)?
-            }
+            (None, Some(token)) => self.bind_root_reference(binder, scope, syntax, token, access)?,
             (None, None) => match syntax.access_expressions().next() {
                 Some(nested) => {
                     let nested_access = if syntax.internal_token().is_some() {
@@ -476,8 +459,7 @@ impl ExpressionBinder {
                         return SyntaxWalkControl::Continue;
                     }
 
-                    let Some(member) = operation.cast::<bray_syntax::MemberAccessOperationSyntax>()
-                    else {
+                    let Some(member) = operation.cast::<bray_syntax::MemberAccessOperationSyntax>() else {
                         failure = Some(BindingError::UnsupportedSyntax);
 
                         return SyntaxWalkControl::Stop;
@@ -524,9 +506,7 @@ impl ExpressionBinder {
     where
         C: BindingQueryContext + ?Sized,
     {
-        let name = token
-            .text(syntax.source().text())
-            .and_then(SymbolName::try_new);
+        let name = token.text(syntax.source().text()).and_then(SymbolName::try_new);
 
         let context = self.path_context_for(scope, access);
 
@@ -540,11 +520,8 @@ impl ExpressionBinder {
                 return self.push_error(binder, Some(syntax));
             };
 
-            let resolution = classify_reference_result(binder.lookup_reference_identifier(
-                context,
-                syntax.source(),
-                token,
-            )?);
+            let resolution =
+                classify_reference_result(binder.lookup_reference_identifier(context, syntax.source(), token)?);
 
             return match resolution {
                 ReferenceResolution::Unresolved(kind, candidates) => self.push(
@@ -562,13 +539,7 @@ impl ExpressionBinder {
                 ReferenceResolution::Resolved(target) => {
                     let origin = binder.source_origin(syntax);
 
-                    self.push_resolved_reference(
-                        binder,
-                        origin,
-                        syntax.is_recovered(),
-                        target,
-                        access,
-                    )
+                    self.push_resolved_reference(binder, origin, syntax.is_recovered(), target, access)
                 }
             };
         }
@@ -577,9 +548,7 @@ impl ExpressionBinder {
             UnresolvedNameBinding::ContextualVariant => {
                 binder.bind_contextual_variant_identifier(context, syntax.source(), token)?
             }
-            UnresolvedNameBinding::Diagnostic => {
-                binder.bind_reference_identifier(context, syntax.source(), token)?
-            }
+            UnresolvedNameBinding::Diagnostic => binder.bind_reference_identifier(context, syntax.source(), token)?,
         };
 
         let resolution = classify_reference_result(result);
@@ -590,11 +559,8 @@ impl ExpressionBinder {
 
                 self.push_resolved_reference(binder, origin, syntax.is_recovered(), target, access)
             }
-            ReferenceResolution::Unresolved(
-                bray_bound_tree::BoundUnresolvedReferenceKind::NotFound,
-                _,
-            ) if name.is_some()
-                && self.unresolved_names == UnresolvedNameBinding::ContextualVariant =>
+            ReferenceResolution::Unresolved(bray_bound_tree::BoundUnresolvedReferenceKind::NotFound, _)
+                if name.is_some() && self.unresolved_names == UnresolvedNameBinding::ContextualVariant =>
             {
                 let Some(name) = name else {
                     return self.push_error(binder, Some(syntax));
@@ -637,13 +603,7 @@ impl ExpressionBinder {
 
         self.push(
             binder,
-            BoundExpression::Name(BoundNameExpression::new(
-                origin,
-                target,
-                ty,
-                is_recovered,
-                access,
-            )),
+            BoundExpression::Name(BoundNameExpression::new(origin, target, ty, is_recovered, access)),
         )
     }
 }

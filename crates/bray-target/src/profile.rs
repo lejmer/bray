@@ -1,6 +1,6 @@
 use crate::{
-    TargetIdentity, TargetMachineProperties, TargetProperties, TargetPropertyKind,
-    TargetPropertyValue, TargetScalarKind,
+    TargetIdentity, TargetMachineProperties, TargetProperties, TargetPropertyKind, TargetPropertyValue,
+    TargetScalarKind,
 };
 
 /// The language-level identity and machine properties of one compilation target.
@@ -43,9 +43,7 @@ pub enum TargetProfileBuildError {
 impl std::fmt::Display for TargetProfileBuildError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::TargetPropertyNotRepresentable => {
-                formatter.write_str("a target usize property is not representable")
-            }
+            Self::TargetPropertyNotRepresentable => formatter.write_str("a target usize property is not representable"),
             Self::StorageAlignmentBelowPointerAlignment => {
                 formatter.write_str("maximum storage alignment is below pointer alignment")
             }
@@ -64,18 +62,12 @@ impl std::fmt::Display for TargetProfileBuildError {
             Self::AtomicAlignmentAboveStorageMaximum => {
                 formatter.write_str("an atomic alignment exceeds the storage maximum")
             }
-            Self::AbiAcceptsUnavailableScalar => {
-                formatter.write_str("a callable ABI accepts an unavailable scalar")
+            Self::AbiAcceptsUnavailableScalar => formatter.write_str("a callable ABI accepts an unavailable scalar"),
+            Self::CAbiMapsUnavailableScalar => formatter.write_str("the C ABI maps to an unavailable scalar"),
+            Self::CScalarMappingWithoutCAbi => formatter.write_str("C scalar mappings exist without a C callable ABI"),
+            Self::CAbiRejectsMappedScalar => {
+                formatter.write_str("a C scalar mapping is incompatible with the C ABI transparent-wrapper contract")
             }
-            Self::CAbiMapsUnavailableScalar => {
-                formatter.write_str("the C ABI maps to an unavailable scalar")
-            }
-            Self::CScalarMappingWithoutCAbi => {
-                formatter.write_str("C scalar mappings exist without a C callable ABI")
-            }
-            Self::CAbiRejectsMappedScalar => formatter.write_str(
-                "a C scalar mapping is incompatible with the C ABI transparent-wrapper contract",
-            ),
             Self::AbiAlignmentAboveStorageMaximum => {
                 formatter.write_str("a callable ABI alignment exceeds the storage maximum")
             }
@@ -116,9 +108,7 @@ impl TargetProfile {
 
         let scalars = properties.scalars();
 
-        if (scalars.complex32() && !scalars.real16())
-            || (scalars.complex256() && !scalars.real128())
-        {
+        if (scalars.complex32() && !scalars.real16()) || (scalars.complex256() && !scalars.real128()) {
             return Err(TargetProfileBuildError::ComplexScalarMissingComponent);
         }
 
@@ -129,17 +119,10 @@ impl TargetProfile {
             return Err(TargetProfileBuildError::ScalarAlignmentAboveStorageMaximum);
         }
 
-        if crate::TargetAtomicRepresentation::ALL
-            .into_iter()
-            .any(|representation| {
-                properties
-                    .atomics()
-                    .representation(representation)
-                    .required_alignment()
-                    .get()
-                    > alignments.max_storage().get()
-            })
-        {
+        if crate::TargetAtomicRepresentation::ALL.into_iter().any(|representation| {
+            properties.atomics().representation(representation).required_alignment().get()
+                > alignments.max_storage().get()
+        }) {
             return Err(TargetProfileBuildError::AtomicAlignmentAboveStorageMaximum);
         }
 
@@ -163,20 +146,13 @@ impl TargetProfile {
             Some(_) | None => {}
         }
 
-        for contract in [abis.c_contract(), abis.system_contract()]
-            .into_iter()
-            .flatten()
-        {
+        for contract in [abis.c_contract(), abis.system_contract()].into_iter().flatten() {
             if contract.max_alignment().get() > alignments.max_storage().get() {
                 return Err(TargetProfileBuildError::AbiAlignmentAboveStorageMaximum);
             }
         }
 
-        Ok(Self {
-            identity,
-            machine,
-            properties,
-        })
+        Ok(Self { identity, machine, properties })
     }
 
     /// Returns the stable identity of this target profile.
@@ -206,11 +182,10 @@ mod tests {
 
     use crate::test_support::{test_target_machine, test_target_profile, test_target_properties};
     use crate::{
-        Endianness, ObjectFormat, TargetAbiScalars, TargetAbiSupport, TargetAddressSpaces,
-        TargetAlignmentLimits, TargetArchitecture, TargetAtomicSupport, TargetCDataModel,
-        TargetCScalarKind, TargetForeignAbiContract, TargetIdentity, TargetMachineProperties,
-        TargetOperationSupport, TargetPlatformIdentity, TargetProfile, TargetProfileBuildError,
-        TargetProperties, TargetScalarKind, TargetScalarSupport,
+        Endianness, ObjectFormat, TargetAbiScalars, TargetAbiSupport, TargetAddressSpaces, TargetAlignmentLimits,
+        TargetArchitecture, TargetAtomicSupport, TargetCDataModel, TargetCScalarKind, TargetForeignAbiContract,
+        TargetIdentity, TargetMachineProperties, TargetOperationSupport, TargetPlatformIdentity, TargetProfile,
+        TargetProfileBuildError, TargetProperties, TargetScalarKind, TargetScalarSupport,
     };
 
     #[test]
@@ -232,9 +207,7 @@ mod tests {
             panic!("test target identity must be valid");
         };
 
-        let Some(platform_identity) =
-            TargetPlatformIdentity::try_new("unknown", "linux", "gnu", "gnu")
-        else {
+        let Some(platform_identity) = TargetPlatformIdentity::try_new("unknown", "linux", "gnu", "gnu") else {
             panic!("test target platform identity must be valid");
         };
 
@@ -272,8 +245,8 @@ mod tests {
         let machine = test_target_machine();
         let maximum = NonZeroU64::new(8).unwrap_or(NonZeroU64::MIN);
 
-        let alignments = TargetAlignmentLimits::try_new(maximum, maximum)
-            .unwrap_or_else(|| panic!("test alignments must be valid"));
+        let alignments =
+            TargetAlignmentLimits::try_new(maximum, maximum).unwrap_or_else(|| panic!("test alignments must be valid"));
 
         let properties = properties_with(TargetScalarSupport::default(), None, alignments);
 
@@ -301,8 +274,8 @@ mod tests {
 
         let maximum = NonZeroU64::new(1 << 40).unwrap_or(NonZeroU64::MIN);
 
-        let alignments = TargetAlignmentLimits::try_new(maximum, maximum)
-            .unwrap_or_else(|| panic!("test alignments must be valid"));
+        let alignments =
+            TargetAlignmentLimits::try_new(maximum, maximum).unwrap_or_else(|| panic!("test alignments must be valid"));
 
         let properties = properties_with(TargetScalarSupport::default(), None, alignments);
 
@@ -316,8 +289,8 @@ mod tests {
     fn profiles_reject_scalar_and_abi_cross_group_contradictions() {
         let maximum = NonZeroU64::new(1 << 29).unwrap_or(NonZeroU64::MIN);
 
-        let alignments = TargetAlignmentLimits::try_new(maximum, maximum)
-            .unwrap_or_else(|| panic!("test alignments must be valid"));
+        let alignments =
+            TargetAlignmentLimits::try_new(maximum, maximum).unwrap_or_else(|| panic!("test alignments must be valid"));
 
         let inconsistent_scalars = TargetScalarSupport::new(false, false, true, false);
         let properties = properties_with(inconsistent_scalars, None, alignments);
@@ -327,15 +300,7 @@ mod tests {
             Err(TargetProfileBuildError::ComplexScalarMissingComponent)
         );
 
-        let abi = TargetForeignAbiContract::new(
-            TargetAbiScalars::all(),
-            true,
-            true,
-            true,
-            true,
-            true,
-            maximum,
-        );
+        let abi = TargetForeignAbiContract::new(TargetAbiScalars::all(), true, true, true, true, true, maximum);
 
         let properties = properties_with(
             TargetScalarSupport::default(),
@@ -357,15 +322,8 @@ mod tests {
         let alignments = TargetAlignmentLimits::try_new(storage_maximum, storage_maximum)
             .unwrap_or_else(|| panic!("test alignments must be valid"));
 
-        let abi = TargetForeignAbiContract::new(
-            TargetAbiScalars::required(),
-            true,
-            true,
-            true,
-            true,
-            true,
-            abi_maximum,
-        );
+        let abi =
+            TargetForeignAbiContract::new(TargetAbiScalars::required(), true, true, true, true, true, abi_maximum);
 
         let properties = properties_with(
             TargetScalarSupport::default(),
@@ -401,19 +359,11 @@ mod tests {
             Err(TargetProfileBuildError::CScalarMappingWithoutCAbi)
         );
 
-        let c_abi =
-            TargetCDataModel::try_new(&[(TargetCScalarKind::LongDouble, TargetScalarKind::R128)])
-                .unwrap_or_else(|| panic!("test C scalar mapping must be valid"));
+        let c_abi = TargetCDataModel::try_new(&[(TargetCScalarKind::LongDouble, TargetScalarKind::R128)])
+            .unwrap_or_else(|| panic!("test C scalar mapping must be valid"));
 
-        let contract = TargetForeignAbiContract::new(
-            TargetAbiScalars::required(),
-            true,
-            true,
-            true,
-            true,
-            true,
-            maximum,
-        );
+        let contract =
+            TargetForeignAbiContract::new(TargetAbiScalars::required(), true, true, true, true, true, maximum);
 
         let properties = TargetProperties::new(
             baseline.identity().clone(),
@@ -434,15 +384,8 @@ mod tests {
         let c_abi = TargetCDataModel::try_new(&[(TargetCScalarKind::Int, TargetScalarKind::I32)])
             .unwrap_or_else(|| panic!("test C scalar mapping must be valid"));
 
-        let contract = TargetForeignAbiContract::new(
-            TargetAbiScalars::required(),
-            true,
-            true,
-            true,
-            false,
-            true,
-            maximum,
-        );
+        let contract =
+            TargetForeignAbiContract::new(TargetAbiScalars::required(), true, true, true, false, true, maximum);
 
         let properties = TargetProperties::new(
             baseline.identity().clone(),
@@ -460,8 +403,7 @@ mod tests {
             Err(TargetProfileBuildError::CAbiRejectsMappedScalar)
         );
 
-        let c_abi = TargetCDataModel::try_new(&[])
-            .unwrap_or_else(|| panic!("empty C scalar mapping must be valid"));
+        let c_abi = TargetCDataModel::try_new(&[]).unwrap_or_else(|| panic!("empty C scalar mapping must be valid"));
 
         let properties = TargetProperties::new(
             baseline.identity().clone(),

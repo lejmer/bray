@@ -38,9 +38,7 @@ impl QueryPriority {
 
 impl QueryPriorityDemand {
     pub(crate) fn new(priority: QueryPriority) -> Self {
-        Self {
-            value: Arc::new(AtomicU8::new(priority.rank())),
-        }
+        Self { value: Arc::new(AtomicU8::new(priority.rank())) }
     }
 
     pub(crate) fn promote(&self, priority: QueryPriority) {

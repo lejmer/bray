@@ -2,9 +2,7 @@ use bray_declarations::SyntaxAnchor;
 use std::borrow::Cow;
 
 use bray_diagnostics::DiagnosticBag;
-use bray_source::{
-    LineIndex, SourceLocation, SourceSnapshot, SourceSpan, SourceStore, TextRange, TextSizeOverflow,
-};
+use bray_source::{LineIndex, SourceLocation, SourceSnapshot, SourceSpan, SourceStore, TextRange, TextSizeOverflow};
 use bray_symbols::{AnySymbolId, SymbolGraph};
 use bray_syntax::SyntaxTrivia;
 use serde::Serialize;
@@ -19,10 +17,7 @@ pub struct InspectionOutput {
 
 impl InspectionOutput {
     pub(crate) const fn new(stdout: String, diagnostics: DiagnosticBag) -> Self {
-        Self {
-            stdout,
-            diagnostics,
-        }
+        Self { stdout, diagnostics }
     }
 
     /// Separates rendered report text from inspection diagnostics.
@@ -46,11 +41,7 @@ pub(crate) fn push_report_value(output: &mut String, key: &str, value: impl std:
     output.push('\n');
 }
 
-pub(crate) fn push_indented_report_value(
-    output: &mut String,
-    key: &str,
-    value: impl std::fmt::Display,
-) {
+pub(crate) fn push_indented_report_value(output: &mut String, key: &str, value: impl std::fmt::Display) {
     output.push_str("  ");
     push_report_value(output, key, value);
 }
@@ -67,16 +58,10 @@ impl<'source> InspectionSources<'source> {
             .map(|snapshot| LineIndex::new(snapshot.text()))
             .collect::<Result<_, _>>()?;
 
-        Ok(Self {
-            sources,
-            line_indices,
-        })
+        Ok(Self { sources, line_indices })
     }
 
-    fn snapshot_and_index(
-        &self,
-        source_id: bray_source::SourceId,
-    ) -> (&SourceSnapshot, &LineIndex) {
+    fn snapshot_and_index(&self, source_id: bray_source::SourceId) -> (&SourceSnapshot, &LineIndex) {
         let snapshot = self
             .sources
             .get(source_id)
@@ -122,11 +107,7 @@ impl InspectionSymbolIdentity {
     }
 
     pub(crate) fn text(&self) -> String {
-        let name = self
-            .name
-            .as_ref()
-            .map(|name| format!(" {name}"))
-            .unwrap_or_default();
+        let name = self.name.as_ref().map(|name| format!(" {name}")).unwrap_or_default();
 
         format!("{}{name} [symbol:{}]", self.symbol_kind, self.id)
     }
@@ -142,9 +123,7 @@ impl InspectionSymbolIdentity {
 fn symbol_name(symbols: &SymbolGraph, id: AnySymbolId) -> Option<String> {
     match id {
         AnySymbolId::CompilerKnownEnvironment(_) => Some(String::from("compiler-known")),
-        AnySymbolId::Package(id) => symbols
-            .package(id)
-            .map(|package| package.identity().as_str().to_owned()),
+        AnySymbolId::Package(id) => symbols.package(id).map(|package| package.identity().as_str().to_owned()),
         AnySymbolId::Module(id) => symbols.module(id).map(|module| {
             let path = module.path().segments().collect::<Vec<_>>().join(".");
 
@@ -193,15 +172,15 @@ impl InspectionSyntaxAnchor {
     }
 
     pub(crate) fn location_text(&self) -> String {
-        format!(
-            "{} @{}",
-            location_range_text(self.location),
-            range_text(self.span)
-        )
+        format!("{} @{}", location_range_text(self.location), range_text(self.span))
     }
 
     pub(crate) const fn recovery_text(&self) -> &'static str {
-        if self.recovered { " [recovered]" } else { "" }
+        if self.recovered {
+            " [recovered]"
+        } else {
+            ""
+        }
     }
 }
 
@@ -215,17 +194,13 @@ pub(crate) struct InspectionTrivia {
 }
 
 impl InspectionTrivia {
-    fn from_trivia(
-        snapshot: &SourceSnapshot,
-        line_index: &LineIndex,
-        trivia: &SyntaxTrivia,
-    ) -> Self {
+    fn from_trivia(snapshot: &SourceSnapshot, line_index: &LineIndex, trivia: &SyntaxTrivia) -> Self {
         let text = trivia
             .text(snapshot.text())
             .expect("lexed trivia must reference its source text");
 
-        let location = location_for_range(snapshot, line_index, trivia.range())
-            .expect("lexed trivia must have a source location");
+        let location =
+            location_for_range(snapshot, line_index, trivia.range()).expect("lexed trivia must have a source location");
 
         Self {
             kind: trivia.kind().as_str(),
@@ -248,10 +223,7 @@ pub(crate) fn trivia_entries(
         .collect()
 }
 
-pub(crate) fn trivia_summary(
-    leading: &[InspectionTrivia],
-    trailing: &[InspectionTrivia],
-) -> String {
+pub(crate) fn trivia_summary(leading: &[InspectionTrivia], trailing: &[InspectionTrivia]) -> String {
     let mut output = String::new();
 
     push_trivia_summary(&mut output, "leading", leading);
@@ -303,10 +275,19 @@ impl TreeWriter {
         self.output.push_str(&self.prefix);
 
         for continues in &self.continuations {
-            self.output.push_str(if *continues { "│  " } else { "   " });
+            self.output.push_str(if *continues {
+                "│  "
+            } else {
+                "   "
+            });
         }
 
-        self.output.push_str(if is_last { "└─ " } else { "├─ " });
+        self.output.push_str(if is_last {
+            "└─ "
+        } else {
+            "├─ "
+        });
+
         self.output.push_str(text);
         self.output.push('\n');
     }
@@ -351,13 +332,7 @@ pub(crate) fn location_range_text(location: SourceLocationOutput) -> String {
         return format!("{}:{}", start.line(), start.column());
     }
 
-    format!(
-        "{}:{}..{}:{}",
-        start.line(),
-        start.column(),
-        end.line(),
-        end.column()
-    )
+    format!("{}:{}..{}:{}", start.line(), start.column(), end.line(), end.column())
 }
 
 pub(crate) fn range_text(range: TextRangeOutput) -> String {

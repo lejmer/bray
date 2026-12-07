@@ -21,11 +21,7 @@ impl FrameExecutionState {
         frame: bray_runtime_model::ProtectedAsyncFrameId,
         descriptor: ProtectedFrameStateDescriptor,
     ) -> Self {
-        Self {
-            frame,
-            origin: None,
-            descriptor,
-        }
+        Self { frame, origin: None, descriptor }
     }
 
     pub(crate) const fn with_origin(mut self, origin: bray_platform::RuntimeThreadId) -> Self {
@@ -63,9 +59,7 @@ pub struct FrameContext {
 impl FrameContext {
     /// Creates a resume context from the current run-cancellation state.
     pub const fn new(cancellation_requested: bool) -> Self {
-        Self {
-            cancellation_requested,
-        }
+        Self { cancellation_requested }
     }
 
     /// Returns whether cancellation has been requested for the current run.
@@ -180,17 +174,12 @@ struct RustPanicBackings {
 }
 
 // Reports cross native threads, so their Rust payload provider must outlive every producer.
-static RUST_PANIC_BACKINGS: Mutex<RustPanicBackings> = Mutex::new(RustPanicBackings {
-    slots: Vec::new(),
-    free: Vec::new(),
-});
+static RUST_PANIC_BACKINGS: Mutex<RustPanicBackings> =
+    Mutex::new(RustPanicBackings { slots: Vec::new(), free: Vec::new() });
 
 impl RuntimePanic {
     #[cfg(test)]
-    pub(crate) fn new(
-        payload: impl Any + Send,
-        admitted: &mut crate::outgoing::OutgoingRecords,
-    ) -> Self {
+    pub(crate) fn new(payload: impl Any + Send, admitted: &mut crate::outgoing::OutgoingRecords) -> Self {
         Self::from_payload(Box::new(payload), admitted)
     }
 
@@ -217,10 +206,7 @@ impl RuntimePanic {
         }
     }
 
-    pub(crate) fn from_payload(
-        payload: Box<dyn Any + Send>,
-        admitted: &mut crate::outgoing::OutgoingRecords,
-    ) -> Self {
+    pub(crate) fn from_payload(payload: Box<dyn Any + Send>, admitted: &mut crate::outgoing::OutgoingRecords) -> Self {
         match payload.downcast::<Self>() {
             Ok(panic) => *panic,
             Err(payload) => {
@@ -248,10 +234,7 @@ impl RuntimePanic {
         let mut remaining = crate::outgoing::OutgoingRecords::from_parts(head, tail, count);
 
         let Some(mut primary) = primary else {
-            assert_eq!(
-                reserved, 0,
-                "a chain-only report needs no primary reservation"
-            );
+            assert_eq!(reserved, 0, "a chain-only report needs no primary reservation");
 
             return remaining;
         };
@@ -284,17 +267,10 @@ impl RuntimePanic {
         self.append(Self::from_payload(payload, admitted), admitted);
     }
 
-    pub(crate) fn append(
-        &mut self,
-        mut incident: Self,
-        admitted: &mut crate::outgoing::OutgoingRecords,
-    ) {
+    pub(crate) fn append(&mut self, mut incident: Self, admitted: &mut crate::outgoing::OutgoingRecords) {
         incident.reserve_from(admitted);
 
-        crate::report_provider::bray_runtime_panic_report_suppression(
-            &mut self.report,
-            &mut incident.report,
-        );
+        crate::report_provider::bray_runtime_panic_report_suppression(&mut self.report, &mut incident.report);
     }
 
     pub(crate) fn record(
@@ -383,18 +359,11 @@ fn rust_panic_message(payload: &(dyn Any + Send)) -> &[u8] {
     payload
         .downcast_ref::<String>()
         .map(String::as_bytes)
-        .or_else(|| {
-            payload
-                .downcast_ref::<&'static str>()
-                .map(|message| message.as_bytes())
-        })
+        .or_else(|| payload.downcast_ref::<&'static str>().map(|message| message.as_bytes()))
         .unwrap_or_default()
 }
 
-#[expect(
-    unsafe_code,
-    reason = "the panic-message ABI callback writes the caller-validated destination range"
-)]
+#[expect(unsafe_code, reason = "the panic-message ABI callback writes the caller-validated destination range")]
 extern "C" fn copy_rust_panic_message(
     handle: usize,
     offset: usize,
@@ -424,11 +393,7 @@ extern "C" fn copy_rust_panic_message(
     bray_runtime_abi::NativeRuntimeStatus::SUCCESS
 }
 
-extern "C" fn release_rust_panic(
-    handle: usize,
-    _: usize,
-    outcome: &mut bray_runtime_abi::NativeRunOutcome,
-) {
+extern "C" fn release_rust_panic(handle: usize, _: usize, outcome: &mut bray_runtime_abi::NativeRunOutcome) {
     let index = handle
         .checked_sub(1)
         .unwrap_or_else(|| unreachable!("Rust panic backing handles are nonzero"));
@@ -455,9 +420,7 @@ extern "C" fn release_rust_panic(
 
         rust_panic_backings().slots[index] = Some(payload);
 
-        *outcome = bray_runtime_abi::NativeRunOutcome::panicked(native_report(rust_panic_primary(
-            handle, length,
-        )));
+        *outcome = bray_runtime_abi::NativeRunOutcome::panicked(native_report(rust_panic_primary(handle, length)));
 
         return;
     }
@@ -471,8 +434,7 @@ impl RustPanicBackings {
 
         self.slots.try_reserve(additional)?;
 
-        self.free
-            .try_reserve(self.slots.len() + additional - self.free.len())?;
+        self.free.try_reserve(self.slots.len() + additional - self.free.len())?;
 
         for _ in 0..additional {
             let index = self.slots.len();
@@ -501,18 +463,11 @@ impl RustPanicBackings {
 }
 
 fn rust_panic_backings() -> MutexGuard<'static, RustPanicBackings> {
-    RUST_PANIC_BACKINGS
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
+    RUST_PANIC_BACKINGS.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-pub(crate) fn native_report(
-    primary: bray_runtime_abi::NativePanicPrimary,
-) -> bray_runtime_abi::NativePanicReport {
-    bray_runtime_abi::NativePanicReport::new(
-        primary,
-        crate::report_provider::bray_runtime_report_consumer,
-    )
+pub(crate) fn native_report(primary: bray_runtime_abi::NativePanicPrimary) -> bray_runtime_abi::NativePanicReport {
+    bray_runtime_abi::NativePanicReport::new(primary, crate::report_provider::bray_runtime_report_consumer)
 }
 
 impl fmt::Debug for RuntimePanic {
@@ -558,8 +513,7 @@ impl<F> SendableProtectedFrame for F where F: ProtectedFrame + Send {}
 pub type ErasedProtectedFrame<T> = Pin<Box<dyn ProtectedFrame<Output = T> + 'static>>;
 
 /// Type-erased pinned frame whose retained state may cross threads.
-pub type ErasedSendableProtectedFrame<T> =
-    Pin<Box<dyn SendableProtectedFrame<Output = T> + 'static>>;
+pub type ErasedSendableProtectedFrame<T> = Pin<Box<dyn SendableProtectedFrame<Output = T> + 'static>>;
 
 /// Moves a concrete inactive frame into stable erased storage.
 pub fn erase_protected_frame<F>(frame: F) -> ErasedProtectedFrame<F::Output>
@@ -611,15 +565,9 @@ where
 fn terminal_outcome<T>(progress: FrameProgress<T>) -> (Option<crate::RunOutcome<T>>, FrameExit) {
     match progress {
         FrameProgress::Suspended(_) => unreachable!("suspended frames are not terminalized"),
-        FrameProgress::Completed(value) => (
-            Some(crate::RunOutcome::Completed(value)),
-            FrameExit::Completed,
-        ),
+        FrameProgress::Completed(value) => (Some(crate::RunOutcome::Completed(value)), FrameExit::Completed),
         FrameProgress::Cancelled => (Some(crate::RunOutcome::Cancelled), FrameExit::Cancelled),
-        FrameProgress::Panicked(panic) => (
-            Some(crate::RunOutcome::Panicked(panic)),
-            FrameExit::Panicked,
-        ),
+        FrameProgress::Panicked(panic) => (Some(crate::RunOutcome::Panicked(panic)), FrameExit::Panicked),
         FrameProgress::RuntimeFailure => (None, FrameExit::RuntimeFailure),
     }
 }
@@ -679,8 +627,8 @@ mod tests {
     use bray_runtime_model::ProtectedFrameStateId;
 
     use super::{
-        ErasedProtectedFrame, FrameContext, FrameExit, FrameProgress, ProtectedFrame,
-        erase_protected_frame, resume_direct,
+        ErasedProtectedFrame, FrameContext, FrameExit, FrameProgress, ProtectedFrame, erase_protected_frame,
+        resume_direct,
     };
     use crate::test_support::TestFrame;
 
@@ -690,9 +638,7 @@ mod tests {
         let mut handles = Vec::new();
 
         for _ in 0..3 {
-            backings
-                .reserve_free(4)
-                .expect("fixture `reserve_free` call must succeed");
+            backings.reserve_free(4).expect("fixture `reserve_free` call must succeed");
 
             handles.extend((0..4).map(|_| backings.take_free()));
         }
@@ -717,10 +663,7 @@ mod tests {
 
         impl Drop for Release {
             fn drop(&mut self) {
-                self.1
-                    .lock()
-                    .expect("fixture mutex must not be poisoned")
-                    .push(self.0);
+                self.1.lock().expect("fixture mutex must not be poisoned").push(self.0);
             }
         }
 
@@ -731,8 +674,7 @@ mod tests {
             let mut admitted = crate::outgoing::OutgoingRecords::admit(2)
                 .expect("fixture outgoing records must admit the supplied values");
 
-            let mut report =
-                super::RuntimePanic::new(Release(1, Arc::clone(&producer_events)), &mut admitted);
+            let mut report = super::RuntimePanic::new(Release(1, Arc::clone(&producer_events)), &mut admitted);
 
             report.push_suppressed(Box::new(Release(2, producer_events)), &mut admitted);
 
@@ -741,12 +683,7 @@ mod tests {
         .join()
         .expect("fixture worker must join successfully");
 
-        assert!(
-            released
-                .lock()
-                .expect("fixture mutex must not be poisoned")
-                .is_empty()
-        );
+        assert!(released.lock().expect("fixture mutex must not be poisoned").is_empty());
 
         std::thread::spawn(move || {
             let mut report = report;
@@ -758,9 +695,7 @@ mod tests {
         .expect("fixture worker must join successfully");
 
         assert_eq!(
-            *released
-                .lock()
-                .expect("fixture release counter mutex must not be poisoned"),
+            *released.lock().expect("fixture release counter mutex must not be poisoned"),
             [1, 2]
         );
     }
@@ -773,10 +708,7 @@ mod tests {
 
         assert!(matches!(progress, FrameProgress::Completed(17)));
 
-        assert_eq!(
-            frame.frame(),
-            bray_runtime_model::ProtectedAsyncFrameId::new([7; 32])
-        );
+        assert_eq!(frame.frame(), bray_runtime_model::ProtectedAsyncFrameId::new([7; 32]));
     }
 
     #[test]
@@ -832,17 +764,11 @@ mod tests {
             self.child.frame()
         }
 
-        fn execution_state(
-            &self,
-            state: ProtectedFrameStateId,
-        ) -> Option<crate::FrameExecutionState> {
+        fn execution_state(&self, state: ProtectedFrameStateId) -> Option<crate::FrameExecutionState> {
             self.child.execution_state(state)
         }
 
-        fn resume(
-            mut self: std::pin::Pin<&mut Self>,
-            context: FrameContext,
-        ) -> FrameProgress<Self::Output> {
+        fn resume(mut self: std::pin::Pin<&mut Self>, context: FrameContext) -> FrameProgress<Self::Output> {
             self.child.as_mut().resume(context)
         }
 

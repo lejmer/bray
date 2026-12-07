@@ -9,8 +9,8 @@ use bray_base::sorted_unique_shared_slice;
 use bray_target::TargetIdentity;
 
 use crate::{
-    AnySymbolId, IntegerConstant, IntegerSign, RealConstantBits, SemanticSymbol,
-    StaticReferenceSelection, SymbolName, SymbolOrdinal, TypeExpressionTemplate,
+    AnySymbolId, IntegerConstant, IntegerSign, RealConstantBits, SemanticSymbol, StaticReferenceSelection, SymbolName,
+    SymbolOrdinal, TypeExpressionTemplate,
 };
 
 /// One identity of a semantic value inside an ID space.
@@ -131,10 +131,7 @@ pub trait SemanticValue<I: SemanticIds>: Clone + Debug + Eq + Hash + Ord {
     type Mapped<J: SemanticIds>: SemanticValue<J>;
 
     /// Rebuilds the value with every ID mapped into another space.
-    fn map_ids<J: SemanticIds, M: IdMap<I, J> + ?Sized>(
-        &self,
-        map: &mut M,
-    ) -> Result<Self::Mapped<J>, M::Error>;
+    fn map_ids<J: SemanticIds, M: IdMap<I, J> + ?Sized>(&self, map: &mut M) -> Result<Self::Mapped<J>, M::Error>;
 
     /// Visits the value's structure and IDs in encoding order.
     fn visit<V: SemanticVisitor<I> + ?Sized>(&self, visitor: &mut V) -> Result<(), V::Error>;
@@ -182,7 +179,10 @@ pub trait IdMap<I: SemanticIds, J: SemanticIds> {
     /// Maps a selected static reference.
     fn static_reference(&mut self, id: &I::StaticReference) -> Result<J::StaticReference, Self::Error>;
     /// Maps a static selection. Substitution closes it when its last open argument is known.
-    fn static_selection(&mut self, selection: &StaticReferenceSelection<I>) -> Result<StaticReferenceSelection<J>, Self::Error> {
+    fn static_selection(
+        &mut self,
+        selection: &StaticReferenceSelection<I>,
+    ) -> Result<StaticReferenceSelection<J>, Self::Error> {
         selection.map_parts(self)
     }
     /// Maps a declared type. Only an export maps one that is not checked yet.
@@ -392,10 +392,7 @@ pub trait SemanticDecoder<I: SemanticIds> {
     /// Reads raw data.
     fn bytes(&mut self) -> Result<Arc<[u8]>, Self::Error>;
     /// Reads a sequence length, then each item. A bounded decoder limits the length here.
-    fn sequence<T>(
-        &mut self,
-        item: impl FnMut(&mut Self) -> Result<T, Self::Error>,
-    ) -> Result<Vec<T>, Self::Error>;
+    fn sequence<T>(&mut self, item: impl FnMut(&mut Self) -> Result<T, Self::Error>) -> Result<Vec<T>, Self::Error>;
     /// Accounts for a value about to be moved to the heap.
     fn allocate(&mut self, bytes: usize) -> Result<(), Self::Error>;
     /// Reports plain data that is not a valid value.

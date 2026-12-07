@@ -2,10 +2,9 @@ use std::path::{Path, PathBuf};
 
 use crate::test_support::{interface_artifact, product_identity, target_identity};
 use crate::{
-    ArtifactId, ArtifactKind, ArtifactProducer, ArtifactRequirement, ArtifactRole,
-    DependencyMetadataProducerId, EmissionPlan, EmissionRequest, OutputSink, OutputSinkId,
-    PlannedArtifact, PlannedArtifactDestination, ProductKind, ReplacementPolicy, RequestedArtifact,
-    RequestedArtifactDestination,
+    ArtifactId, ArtifactKind, ArtifactProducer, ArtifactRequirement, ArtifactRole, DependencyMetadataProducerId,
+    EmissionPlan, EmissionRequest, OutputSink, OutputSinkId, PlannedArtifact, PlannedArtifactDestination, ProductKind,
+    ReplacementPolicy, RequestedArtifact, RequestedArtifactDestination,
 };
 
 pub(super) fn memory_plan(collector: OutputSinkId) -> EmissionPlan {
@@ -123,11 +122,7 @@ pub(super) fn publication_plan(
     };
 
     let artifact = PlannedArtifact::new(
-        ArtifactId::new(
-            request.product().clone(),
-            ArtifactKind::DependencyMetadata,
-            0,
-        ),
+        ArtifactId::new(request.product().clone(), ArtifactKind::DependencyMetadata, 0),
         ArtifactRequirement::Required,
         ArtifactRole::Companion,
         ArtifactProducer::DependencyMetadata(DependencyMetadataProducerId::new(0)),
@@ -174,10 +169,7 @@ pub(super) fn memory_artifact_plan(
             artifact.requirement,
             artifact.role,
             artifact.producer,
-            PlannedArtifactDestination::Publish(OutputSink::Memory {
-                collector: collector.clone(),
-                artifact: id,
-            }),
+            PlannedArtifactDestination::Publish(OutputSink::Memory { collector: collector.clone(), artifact: id }),
         )
     });
 

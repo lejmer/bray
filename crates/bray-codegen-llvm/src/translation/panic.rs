@@ -42,14 +42,7 @@ pub(crate) fn branch_on_pending_outcome<'context>(
     builder: &Builder<'context>,
     ty: StructType<'context>,
     storage: PointerValue<'context>,
-) -> Result<
-    (
-        BasicValueEnum<'context>,
-        BasicBlock<'context>,
-        BasicBlock<'context>,
-    ),
-    CodegenFailure,
-> {
+) -> Result<(BasicValueEnum<'context>, BasicBlock<'context>, BasicBlock<'context>), CodegenFailure> {
     let outcome = builder
         .build_load(ty, storage, "call.panic.report")
         .map_err(CodegenFailure::backend_library)?;
@@ -60,8 +53,7 @@ pub(crate) fn branch_on_pending_outcome<'context>(
         .build_extract_value(outcome.into_struct_value(), 2, "call.report")
         .map_err(CodegenFailure::backend_library)?;
 
-    let completed =
-        native_run_state_is(builder, state, NativeRunState::COMPLETED, "call.completed")?;
+    let completed = native_run_state_is(builder, state, NativeRunState::COMPLETED, "call.completed")?;
 
     let function = builder
         .get_insert_block()
@@ -81,8 +73,7 @@ pub(crate) fn branch_on_pending_outcome<'context>(
 
     builder.position_at_end(inspect);
 
-    let cancellation =
-        native_run_state_is(builder, state, NativeRunState::CANCELLED, "call.cancelled")?;
+    let cancellation = native_run_state_is(builder, state, NativeRunState::CANCELLED, "call.cancelled")?;
 
     builder
         .build_conditional_branch(cancellation, cancelled, propagate)
@@ -111,8 +102,7 @@ pub(crate) fn merge_pending_outcomes<'context>(
 
         let value = builder
             .build_load(
-                ty.get_field_type_at_index(index)
-                    .expect("native outcome field exists"),
+                ty.get_field_type_at_index(index).expect("native outcome field exists"),
                 field,
                 name,
             )
@@ -147,9 +137,7 @@ pub(crate) fn merge_pending_outcomes<'context>(
         .build_select(keep_first, first_state, second_state, "outcome.state")
         .map_err(CodegenFailure::backend_library)?;
 
-    builder
-        .build_store(state, selected)
-        .map_err(CodegenFailure::backend_library)?;
+    builder.build_store(state, selected).map_err(CodegenFailure::backend_library)?;
 
     let (payload, first_payload) = load_field(destination, 1, "outcome.first.payload")?;
 
@@ -171,15 +159,7 @@ pub(crate) fn merge_pending_outcomes<'context>(
         .build_struct_gep(ty, secondary, 2, "outcome.second.report")
         .map_err(CodegenFailure::backend_library)?;
 
-    suppress_report_slot(
-        module,
-        context,
-        builder,
-        target,
-        runtime_abi,
-        first_report,
-        second_report,
-    )?;
+    suppress_report_slot(module, context, builder, target, runtime_abi, first_report, second_report)?;
 
     builder
         .build_store(secondary, ty.const_zero())
@@ -264,9 +244,7 @@ pub(crate) fn clear_report_slot<'context>(
             .expect("report ownership field exists")
             .const_zero();
 
-        builder
-            .build_store(field, zero)
-            .map_err(CodegenFailure::backend_library)?;
+        builder.build_store(field, zero).map_err(CodegenFailure::backend_library)?;
     }
 
     Ok(())
@@ -291,9 +269,7 @@ pub(crate) fn clear_outcome_slot<'context>(
             .expect("native outcome field exists")
             .const_zero();
 
-        builder
-            .build_store(field, zero)
-            .map_err(CodegenFailure::backend_library)?;
+        builder.build_store(field, zero).map_err(CodegenFailure::backend_library)?;
     }
 
     let report = builder
@@ -317,8 +293,7 @@ pub(crate) fn report_slot_has_ownership<'context>(
 
         builder
             .build_load(
-                ty.get_field_type_at_index(index)
-                    .expect("report ownership field exists"),
+                ty.get_field_type_at_index(index).expect("report ownership field exists"),
                 pointer,
                 "report.ownership",
             )
@@ -343,9 +318,7 @@ pub(crate) fn report_has_ownership<'context>(
                 value.get_type().const_zero(),
                 "report.owned",
             ),
-            BasicValueEnum::PointerValue(value) => {
-                builder.build_is_not_null(value, "report.provider.owned")
-            }
+            BasicValueEnum::PointerValue(value) => builder.build_is_not_null(value, "report.provider.owned"),
             _ => panic!("report ownership fields have established scalar or pointer types"),
         }
         .map_err(CodegenFailure::backend_library)?;
@@ -391,9 +364,7 @@ pub(crate) fn require_runtime_success<'context>(
     builder.position_at_end(failed);
     crate::native::call_void_intrinsic(module, context, builder, "llvm.trap")?;
 
-    builder
-        .build_unreachable()
-        .map_err(CodegenFailure::backend_library)?;
+    builder.build_unreachable().map_err(CodegenFailure::backend_library)?;
 
     builder.position_at_end(succeeded);
 
@@ -434,22 +405,14 @@ mod tests {
                 let builder = context.create_builder();
                 let pointer = context.ptr_type(inkwell::AddressSpace::default());
 
-                let wrapper = module.add_function(
-                    "wrapper",
-                    context.void_type().fn_type(&[pointer.into()], false),
-                    None,
-                );
+                let wrapper =
+                    module.add_function("wrapper", context.void_type().fn_type(&[pointer.into()], false), None);
 
                 builder.position_at_end(context.append_basic_block(wrapper, "entry"));
 
                 // Non-owning header fields do not make an incident worth transferring.
                 let mut incident = builder
-                    .build_insert_value(
-                        report.const_zero(),
-                        context.i32_type().const_int(1, false),
-                        0,
-                        "incident",
-                    )
+                    .build_insert_value(report.const_zero(), context.i32_type().const_int(1, false), 0, "incident")
                     .expect("report source field exists")
                     .into_struct_value();
 
@@ -459,12 +422,10 @@ mod tests {
                         .expect("ownership field exists")
                     {
                         BasicTypeEnum::IntType(integer) => integer.const_int(1, false).into(),
-                        BasicTypeEnum::PointerType(pointer) => {
-                            crate::native::pointer_integer_type(&context, &target)
-                                .const_int(1, false)
-                                .const_to_pointer(pointer)
-                                .into()
-                        }
+                        BasicTypeEnum::PointerType(pointer) => crate::native::pointer_integer_type(&context, &target)
+                            .const_int(1, false)
+                            .const_to_pointer(pointer)
+                            .into(),
                         _ => panic!("native ownership fields are scalar values"),
                     };
 
@@ -478,9 +439,7 @@ mod tests {
                     .build_alloca(report, "incident.slot")
                     .expect("incident has stack storage");
 
-                builder
-                    .build_store(slot, incident)
-                    .expect("incident slot is writable");
+                builder.build_store(slot, incident).expect("incident slot is writable");
 
                 let retained = wrapper
                     .get_nth_param(0)

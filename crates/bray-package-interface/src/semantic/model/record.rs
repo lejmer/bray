@@ -151,11 +151,6 @@ impl InterfaceSourceProvenance {
             return None;
         }
 
-        Some(Self {
-            symbol,
-            document,
-            start,
-            end,
-        })
+        Some(Self { symbol, document, start, end })
     }
 }

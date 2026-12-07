@@ -13,9 +13,9 @@ use super::validation::{linked_product, should_plan_artifact};
 use super::{EmissionPlanner, EmissionPlanningError};
 use crate::sink::{OutputSinkCollisionKey, is_valid_host_file_name};
 use crate::{
-    ArtifactId, ArtifactKind, ArtifactProducer, ArtifactRequirement, ArtifactRole,
-    DependencyMetadataProducerId, EmissionRequest, LinkerProducerId, ManagedArtifactPath,
-    OutputSink, RequestedArtifact, RequestedArtifactDestination,
+    ArtifactId, ArtifactKind, ArtifactProducer, ArtifactRequirement, ArtifactRole, DependencyMetadataProducerId,
+    EmissionRequest, LinkerProducerId, ManagedArtifactPath, OutputSink, RequestedArtifact,
+    RequestedArtifactDestination,
 };
 
 pub(super) struct PlanBuilder<'planner> {
@@ -23,8 +23,7 @@ pub(super) struct PlanBuilder<'planner> {
     request: EmissionRequest,
     package_interface: Option<InterfaceArtifact>,
     artifacts: Vec<PlannedArtifact>,
-    backend_entries:
-        BTreeMap<bray_codegen::CodegenUnitKey, BTreeMap<BackendArtifactKind, ArtifactRequirement>>,
+    backend_entries: BTreeMap<bray_codegen::CodegenUnitKey, BTreeMap<BackendArtifactKind, ArtifactRequirement>>,
     next_artifact_ordinals: BTreeMap<ArtifactKind, u32>,
     output_sinks: BTreeSet<OutputSinkCollisionKey>,
 }
@@ -51,12 +50,7 @@ impl<'planner> PlanBuilder<'planner> {
         let package_interface_available = self.package_interface.is_some();
 
         for artifact in requested {
-            if should_plan_artifact(
-                self.planner,
-                &self.request,
-                artifact,
-                package_interface_available,
-            ) {
+            if should_plan_artifact(self.planner, &self.request, artifact, package_interface_available) {
                 self.add_requested_artifact(artifact)?;
             }
         }
@@ -102,10 +96,7 @@ impl<'planner> PlanBuilder<'planner> {
             .filter(|&artifact| should_plan_artifact(self.planner, &self.request, artifact, false))
     }
 
-    fn add_requested_artifact(
-        &mut self,
-        requested: RequestedArtifact,
-    ) -> Result<(), EmissionPlanningError> {
+    fn add_requested_artifact(&mut self, requested: RequestedArtifact) -> Result<(), EmissionPlanningError> {
         let Some(backend_kind) = requested.kind().backend_kind() else {
             return self.add_compiler_artifact(requested);
         };
@@ -125,11 +116,7 @@ impl<'planner> PlanBuilder<'planner> {
 
             let role = published_backend_role(requested.kind());
 
-            let destination = self.published_destination(
-                &id,
-                include_unit_ordinal.then_some(unit_ordinal),
-                role,
-            )?;
+            let destination = self.published_destination(&id, include_unit_ordinal.then_some(unit_ordinal), role)?;
 
             self.record_backend_entry(unit, backend_kind, requested.requirement());
 
@@ -149,18 +136,12 @@ impl<'planner> PlanBuilder<'planner> {
         Ok(())
     }
 
-    fn add_compiler_artifact(
-        &mut self,
-        requested: RequestedArtifact,
-    ) -> Result<(), EmissionPlanningError> {
+    fn add_compiler_artifact(&mut self, requested: RequestedArtifact) -> Result<(), EmissionPlanningError> {
         let producer = self.compiler_artifact_producer(requested.kind());
 
         // A link transaction stages its inputs and outputs in managed storage.
         if matches!(producer, ArtifactProducer::Linker(_))
-            && !matches!(
-                self.request.destination(),
-                RequestedArtifactDestination::FilesystemDirectory(_)
-            )
+            && !matches!(self.request.destination(), RequestedArtifactDestination::FilesystemDirectory(_))
         {
             return Err(EmissionPlanningError::ManagedProductDestinationRequired);
         }
@@ -169,13 +150,8 @@ impl<'planner> PlanBuilder<'planner> {
         let role = compiler_artifact_role(requested.kind());
         let destination = self.published_destination(&id, None, role)?;
 
-        self.artifacts.push(PlannedArtifact::new(
-            id,
-            requested.requirement(),
-            role,
-            producer,
-            destination,
-        ));
+        self.artifacts
+            .push(PlannedArtifact::new(id, requested.requirement(), role, producer, destination));
 
         Ok(())
     }
@@ -226,15 +202,9 @@ impl<'planner> PlanBuilder<'planner> {
         &mut self,
         requirement: ArtifactRequirement,
     ) -> Result<(), EmissionPlanningError> {
-        let backend = self
-            .planner
-            .backend()
-            .ok_or(EmissionPlanningError::MissingBackend)?;
+        let backend = self.planner.backend().ok_or(EmissionPlanningError::MissingBackend)?;
 
-        if !backend
-            .capabilities()
-            .supports_artifact(BackendArtifactKind::BackendBitcode)
-        {
+        if !backend.capabilities().supports_artifact(BackendArtifactKind::BackendBitcode) {
             return Err(EmissionPlanningError::UnsupportedBackendArtifact(
                 BackendArtifactKind::BackendBitcode,
             ));
@@ -243,13 +213,9 @@ impl<'planner> PlanBuilder<'planner> {
         for unit in backend.units() {
             if self.artifacts.iter().any(|planned| {
                 planned.destination() == &PlannedArtifactDestination::Stage
-                    && planned
-                        .producer()
-                        .backend_artifact()
-                        .is_some_and(|artifact| {
-                            artifact.unit() == unit
-                                && artifact.kind() == BackendArtifactKind::BackendBitcode
-                        })
+                    && planned.producer().backend_artifact().is_some_and(|artifact| {
+                        artifact.unit() == unit && artifact.kind() == BackendArtifactKind::BackendBitcode
+                    })
             }) {
                 continue;
             }
@@ -263,11 +229,7 @@ impl<'planner> PlanBuilder<'planner> {
                 requirement,
                 ArtifactRole::PackageInput,
                 ArtifactProducer::Backend {
-                    artifact: BackendArtifactId::new(
-                        unit.clone(),
-                        BackendArtifactKind::BackendBitcode,
-                        0,
-                    ),
+                    artifact: BackendArtifactId::new(unit.clone(), BackendArtifactKind::BackendBitcode, 0),
                     backend: backend.identity().clone(),
                 },
                 PlannedArtifactDestination::Stage,
@@ -370,11 +332,7 @@ impl<'planner> PlanBuilder<'planner> {
         Ok(file_name)
     }
 
-    fn validate_explicit_file_name(
-        &self,
-        kind: ArtifactKind,
-        path: &Path,
-    ) -> Result<(), EmissionPlanningError> {
+    fn validate_explicit_file_name(&self, kind: ArtifactKind, path: &Path) -> Result<(), EmissionPlanningError> {
         let Some(file_name) = path.file_name() else {
             return Err(EmissionPlanningError::MissingExplicitFileName);
         };
@@ -391,20 +349,14 @@ impl<'planner> PlanBuilder<'planner> {
             return Ok(());
         }
 
-        if file_name
-            .to_str()
-            .is_some_and(|file_name| file_name.ends_with(name.suffix()))
-        {
+        if file_name.to_str().is_some_and(|file_name| file_name.ends_with(name.suffix())) {
             return Ok(());
         }
 
         Err(EmissionPlanningError::ExplicitOutputSuffixMismatch(kind))
     }
 
-    fn next_artifact_id(
-        &mut self,
-        kind: ArtifactKind,
-    ) -> Result<ArtifactId, EmissionPlanningError> {
+    fn next_artifact_id(&mut self, kind: ArtifactKind) -> Result<ArtifactId, EmissionPlanningError> {
         let next = self.next_artifact_ordinals.entry(kind).or_default();
         let ordinal = *next;
 
@@ -415,11 +367,7 @@ impl<'planner> PlanBuilder<'planner> {
         *next = following;
 
         // Every artifact identity independently retains the Arc-backed selected product.
-        Ok(ArtifactId::new(
-            self.request.product().clone(),
-            kind,
-            ordinal,
-        ))
+        Ok(ArtifactId::new(self.request.product().clone(), kind, ordinal))
     }
 
     fn record_backend_entry(
@@ -447,9 +395,10 @@ impl<'planner> PlanBuilder<'planner> {
         };
 
         let linkable_artifact = self.planned_linked_product().and_then(|artifact| {
-            backend.policy().linkable_artifact().map(|kind| {
-                LinkableArtifactRequirement::new(kind, backend_requirement(artifact.requirement()))
-            })
+            backend
+                .policy()
+                .linkable_artifact()
+                .map(|kind| LinkableArtifactRequirement::new(kind, backend_requirement(artifact.requirement())))
         });
 
         self.backend_entries
@@ -545,22 +494,20 @@ mod tests {
     use std::path::Path;
 
     use bray_codegen::{
-        AssemblySyntaxKind, BackendArtifactKind, BackendArtifactRequirement,
-        BackendBitcodeSemantics, BackendCapabilities, BackendOutputCapabilities,
-        BackendSerializationOptions, DebugInformationMode, DebugInformationOutputMode,
-        LinkableArtifactKind, LinkableArtifactRequirement,
+        AssemblySyntaxKind, BackendArtifactKind, BackendArtifactRequirement, BackendBitcodeSemantics,
+        BackendCapabilities, BackendOutputCapabilities, BackendSerializationOptions, DebugInformationMode,
+        DebugInformationOutputMode, LinkableArtifactKind, LinkableArtifactRequirement,
     };
     use bray_target::TargetOutputKind;
 
     use super::super::{EmissionPlanner, EmissionPlanningError};
     use crate::test_support::{
-        backend_capabilities, backend_identity, codegen_unit_key, emission_request_for,
-        interface_artifact, output_name, target_output_description, target_output_description_from,
+        backend_capabilities, backend_identity, codegen_unit_key, emission_request_for, interface_artifact,
+        output_name, target_output_description, target_output_description_from,
     };
     use crate::{
-        ArtifactKind, ArtifactRequirement, BackendEmissionPolicy, EmissionBackend,
-        ManagedArtifactPath, OutputSink, OutputSinkId, PlannedArtifactDestination, ProductKind,
-        RequestedArtifact, RequestedArtifactDestination,
+        ArtifactKind, ArtifactRequirement, BackendEmissionPolicy, EmissionBackend, ManagedArtifactPath, OutputSink,
+        OutputSinkId, PlannedArtifactDestination, ProductKind, RequestedArtifact, RequestedArtifactDestination,
     };
 
     #[test]
@@ -569,17 +516,9 @@ mod tests {
         let second_unit = codegen_unit_key(2);
         let policy = backend_policy(Some(LinkableArtifactKind::RelocatableObject));
 
-        let first_planner = planner(
-            backend_capabilities(),
-            [second_unit.clone(), first_unit.clone()],
-            policy,
-        );
+        let first_planner = planner(backend_capabilities(), [second_unit.clone(), first_unit.clone()], policy);
 
-        let second_planner = planner(
-            backend_capabilities(),
-            [first_unit.clone(), second_unit.clone()],
-            policy,
-        );
+        let second_planner = planner(backend_capabilities(), [first_unit.clone(), second_unit.clone()], policy);
 
         let request = emission_request_for(
             ProductKind::Executable,
@@ -616,14 +555,8 @@ mod tests {
                     .map(|entry| (entry.id().kind(), entry.requirement()))
                     .collect::<Vec<_>>(),
                 [
-                    (
-                        BackendArtifactKind::RelocatableObject,
-                        BackendArtifactRequirement::Required,
-                    ),
-                    (
-                        BackendArtifactKind::Assembly,
-                        BackendArtifactRequirement::Optional,
-                    ),
+                    (BackendArtifactKind::RelocatableObject, BackendArtifactRequirement::Required,),
+                    (BackendArtifactKind::Assembly, BackendArtifactRequirement::Optional,),
                 ]
             );
 
@@ -639,10 +572,9 @@ mod tests {
         let published_paths = first_plan
             .published_artifacts()
             .map(|artifact| match artifact.destination() {
-                PlannedArtifactDestination::Publish(OutputSink::ManagedFilesystem {
-                    published,
-                    ..
-                }) => published.clone(),
+                PlannedArtifactDestination::Publish(OutputSink::ManagedFilesystem { published, .. }) => {
+                    published.clone()
+                }
                 PlannedArtifactDestination::Publish(
                     OutputSink::Filesystem(_) | OutputSink::Memory { .. } | OutputSink::Stream(_),
                 )
@@ -672,8 +604,7 @@ mod tests {
             backend_policy(Some(LinkableArtifactKind::RelocatableObject)),
         );
 
-        let sink = OutputSinkId::try_new("test.linked")
-            .unwrap_or_else(|| panic!("test sink identity must be valid"));
+        let sink = OutputSinkId::try_new("test.linked").unwrap_or_else(|| panic!("test sink identity must be valid"));
 
         for destination in [
             RequestedArtifactDestination::Memory(sink.clone()),
@@ -697,11 +628,7 @@ mod tests {
 
     #[test]
     fn package_interfaces_plan_without_backend_participation() {
-        let planner = EmissionPlanner::new(
-            target_output_description(),
-            None,
-            Some(interface_artifact()),
-        );
+        let planner = EmissionPlanner::new(target_output_description(), None, Some(interface_artifact()));
 
         let request = emission_request_for(
             ProductKind::Library,
@@ -761,11 +688,7 @@ mod tests {
 
     #[test]
     fn package_interface_planning_rejects_unrequested_completed_artifacts() {
-        let planner = EmissionPlanner::new(
-            target_output_description(),
-            None,
-            Some(interface_artifact()),
-        );
+        let planner = EmissionPlanner::new(target_output_description(), None, Some(interface_artifact()));
 
         let request = emission_request_for(
             ProductKind::Library,
@@ -790,14 +713,8 @@ mod tests {
             ProductKind::Library,
             RequestedArtifactDestination::FilesystemDirectory("out".into()),
             [
-                RequestedArtifact::new(
-                    ArtifactKind::PackageInterface,
-                    ArtifactRequirement::Optional,
-                ),
-                RequestedArtifact::new(
-                    ArtifactKind::DependencyMetadata,
-                    ArtifactRequirement::Required,
-                ),
+                RequestedArtifact::new(ArtifactKind::PackageInterface, ArtifactRequirement::Optional),
+                RequestedArtifact::new(ArtifactKind::DependencyMetadata, ArtifactRequirement::Required),
             ],
         );
 
@@ -868,20 +785,12 @@ mod tests {
             ProductKind::Library,
             RequestedArtifactDestination::FilesystemDirectory("out".into()),
             [
-                RequestedArtifact::new(
-                    ArtifactKind::PackageInterface,
-                    ArtifactRequirement::Required,
-                ),
-                RequestedArtifact::new(
-                    ArtifactKind::PackageNativeImplementation,
-                    ArtifactRequirement::Optional,
-                ),
+                RequestedArtifact::new(ArtifactKind::PackageInterface, ArtifactRequirement::Required),
+                RequestedArtifact::new(ArtifactKind::PackageNativeImplementation, ArtifactRequirement::Optional),
             ],
         );
 
-        let plan = planner
-            .plan(request)
-            .expect("unavailable optional companion must be omitted");
+        let plan = planner.plan(request).expect("unavailable optional companion must be omitted");
 
         assert_eq!(plan.artifacts().len(), 1);
         assert!(plan.backend_requests().is_empty());
@@ -905,10 +814,7 @@ mod tests {
             RequestedArtifactDestination::FilesystemDirectory("out".into()),
             [
                 RequestedArtifact::new(ArtifactKind::StaticLibrary, ArtifactRequirement::Required),
-                RequestedArtifact::new(
-                    ArtifactKind::PackageNativeImplementation,
-                    ArtifactRequirement::Required,
-                ),
+                RequestedArtifact::new(ArtifactKind::PackageNativeImplementation, ArtifactRequirement::Required),
             ],
         );
 
@@ -922,14 +828,8 @@ mod tests {
         assert_eq!(
             staged,
             [
-                (
-                    ArtifactKind::BackendBitcode,
-                    crate::ArtifactRole::PackageInput
-                ),
-                (
-                    ArtifactKind::RelocatableObject,
-                    crate::ArtifactRole::LinkInput
-                ),
+                (ArtifactKind::BackendBitcode, crate::ArtifactRole::PackageInput),
+                (ArtifactKind::RelocatableObject, crate::ArtifactRole::LinkInput),
             ]
         );
 
@@ -953,10 +853,7 @@ mod tests {
             ProductKind::Library,
             RequestedArtifactDestination::FilesystemDirectory("out".into()),
             [
-                RequestedArtifact::new(
-                    ArtifactKind::PackageInterface,
-                    ArtifactRequirement::Required,
-                ),
+                RequestedArtifact::new(ArtifactKind::PackageInterface, ArtifactRequirement::Required),
                 RequestedArtifact::new(ArtifactKind::StaticLibrary, ArtifactRequirement::Optional),
             ],
         );
@@ -975,9 +872,7 @@ mod tests {
             plan.backend_requests()[0]
                 .entries()
                 .iter()
-                .filter(|entry| {
-                    entry.requirement() == bray_codegen::BackendArtifactRequirement::Optional
-                })
+                .filter(|entry| { entry.requirement() == bray_codegen::BackendArtifactRequirement::Optional })
                 .count(),
             1
         );
@@ -1004,10 +899,7 @@ mod tests {
             RequestedArtifactDestination::FilesystemDirectory("out".into()),
             [
                 RequestedArtifact::new(ArtifactKind::Executable, ArtifactRequirement::Required),
-                RequestedArtifact::new(
-                    ArtifactKind::LinkedCompanion,
-                    ArtifactRequirement::Required,
-                ),
+                RequestedArtifact::new(ArtifactKind::LinkedCompanion, ArtifactRequirement::Required),
             ],
         );
 
@@ -1046,20 +938,14 @@ mod tests {
             ],
         );
 
-        assert_eq!(
-            planner.plan(request),
-            Err(EmissionPlanningError::MultipleLinkedProducts)
-        );
+        assert_eq!(planner.plan(request), Err(EmissionPlanningError::MultipleLinkedProducts));
 
         let requirement_mismatch = emission_request_for(
             ProductKind::Library,
             RequestedArtifactDestination::FilesystemDirectory("out".into()),
             [
                 RequestedArtifact::new(ArtifactKind::StaticLibrary, ArtifactRequirement::Optional),
-                RequestedArtifact::new(
-                    ArtifactKind::LinkedCompanion,
-                    ArtifactRequirement::Required,
-                ),
+                RequestedArtifact::new(ArtifactKind::LinkedCompanion, ArtifactRequirement::Required),
             ],
         );
 
@@ -1071,11 +957,7 @@ mod tests {
 
     #[test]
     fn planning_rejects_backend_capability_and_single_sink_conflicts() {
-        let unsupported = planner(
-            BackendCapabilities::default(),
-            [codegen_unit_key(1)],
-            backend_policy(None),
-        );
+        let unsupported = planner(BackendCapabilities::default(), [codegen_unit_key(1)], backend_policy(None));
 
         let assembly_request = emission_request_for(
             ProductKind::Executable,
@@ -1095,11 +977,7 @@ mod tests {
 
         let missing_assembly = capabilities_with_artifacts([]);
 
-        let unsupported_artifact = planner(
-            missing_assembly,
-            [codegen_unit_key(1)],
-            backend_policy(None),
-        );
+        let unsupported_artifact = planner(missing_assembly, [codegen_unit_key(1)], backend_policy(None));
 
         let assembly_request = emission_request_for(
             ProductKind::Executable,
@@ -1112,9 +990,7 @@ mod tests {
 
         assert_eq!(
             unsupported_artifact.plan(assembly_request),
-            Err(EmissionPlanningError::UnsupportedBackendArtifact(
-                BackendArtifactKind::Assembly
-            ))
+            Err(EmissionPlanningError::UnsupportedBackendArtifact(BackendArtifactKind::Assembly))
         );
 
         let multiple_units = planner(
@@ -1137,11 +1013,7 @@ mod tests {
             Err(EmissionPlanningError::MultipleArtifactsForSingleSink)
         );
 
-        let single_unit = planner(
-            backend_capabilities(),
-            [codegen_unit_key(1)],
-            backend_policy(None),
-        );
+        let single_unit = planner(backend_capabilities(), [codegen_unit_key(1)], backend_policy(None));
 
         let wrong_suffix = emission_request_for(
             ProductKind::Executable,
@@ -1154,9 +1026,7 @@ mod tests {
 
         assert_eq!(
             single_unit.plan(wrong_suffix),
-            Err(EmissionPlanningError::ExplicitOutputSuffixMismatch(
-                ArtifactKind::Assembly
-            ))
+            Err(EmissionPlanningError::ExplicitOutputSuffixMismatch(ArtifactKind::Assembly))
         );
     }
 
@@ -1169,11 +1039,7 @@ mod tests {
 
         let collision_planner = EmissionPlanner::new(
             target_output_description_from(duplicate_suffix_names),
-            emission_backend(
-                backend_capabilities(),
-                [codegen_unit_key(1)],
-                backend_policy(None),
-            ),
+            emission_backend(backend_capabilities(), [codegen_unit_key(1)], backend_policy(None)),
             None,
         );
 
@@ -1188,21 +1054,15 @@ mod tests {
 
         assert_eq!(
             collision_planner.plan(collision_request),
-            Err(EmissionPlanningError::OutputCollision(
-                OutputSink::ManagedFilesystem {
-                    root: "out".into(),
-                    artifact: ManagedArtifactPath::try_new("application.out")
-                        .unwrap_or_else(|| panic!("test managed path must be valid")),
-                    published: "out/application.out".into(),
-                }
-            ))
+            Err(EmissionPlanningError::OutputCollision(OutputSink::ManagedFilesystem {
+                root: "out".into(),
+                artifact: ManagedArtifactPath::try_new("application.out")
+                    .unwrap_or_else(|| panic!("test managed path must be valid")),
+                published: "out/application.out".into(),
+            }))
         );
 
-        let interface_planner = EmissionPlanner::new(
-            target_output_description(),
-            None,
-            Some(interface_artifact()),
-        );
+        let interface_planner = EmissionPlanner::new(target_output_description(), None, Some(interface_artifact()));
 
         let executable_interface = emission_request_for(
             ProductKind::Executable,
@@ -1221,8 +1081,7 @@ mod tests {
             })
         );
 
-        let missing_interface_planner =
-            EmissionPlanner::new(target_output_description(), None, None);
+        let missing_interface_planner = EmissionPlanner::new(target_output_description(), None, None);
 
         let library_interface = emission_request_for(
             ProductKind::Library,
@@ -1244,11 +1103,7 @@ mod tests {
     fn planning_rejects_host_invalid_and_equivalent_file_names() {
         let invalid_name_planner = EmissionPlanner::new(
             target_output_description_from([output_name(TargetOutputKind::Assembly, "", ":")]),
-            emission_backend(
-                backend_capabilities(),
-                [codegen_unit_key(1)],
-                backend_policy(None),
-            ),
+            emission_backend(backend_capabilities(), [codegen_unit_key(1)], backend_policy(None)),
             None,
         );
 
@@ -1263,9 +1118,7 @@ mod tests {
 
         assert_eq!(
             invalid_name_planner.plan(assembly_request),
-            Err(EmissionPlanningError::InvalidGeneratedFileName(
-                ArtifactKind::Assembly
-            ))
+            Err(EmissionPlanningError::InvalidGeneratedFileName(ArtifactKind::Assembly))
         );
 
         let collision_planner = EmissionPlanner::new(
@@ -1273,11 +1126,7 @@ mod tests {
                 output_name(TargetOutputKind::Assembly, "", ".out"),
                 output_name(TargetOutputKind::BackendIr, "", ".OUT"),
             ]),
-            emission_backend(
-                backend_capabilities(),
-                [codegen_unit_key(1)],
-                backend_policy(None),
-            ),
+            emission_backend(backend_capabilities(), [codegen_unit_key(1)], backend_policy(None)),
             None,
         );
 
@@ -1292,14 +1141,12 @@ mod tests {
 
         assert_eq!(
             collision_planner.plan(collision_request),
-            Err(EmissionPlanningError::OutputCollision(
-                OutputSink::ManagedFilesystem {
-                    root: "out".into(),
-                    artifact: ManagedArtifactPath::try_new("application.OUT")
-                        .unwrap_or_else(|| panic!("test managed path must be valid")),
-                    published: "out/application.OUT".into(),
-                }
-            ))
+            Err(EmissionPlanningError::OutputCollision(OutputSink::ManagedFilesystem {
+                root: "out".into(),
+                artifact: ManagedArtifactPath::try_new("application.OUT")
+                    .unwrap_or_else(|| panic!("test managed path must be valid")),
+                published: "out/application.OUT".into(),
+            }))
         );
     }
 
@@ -1314,11 +1161,7 @@ mod tests {
             serialization,
         );
 
-        let planner = planner(
-            backend_capabilities(),
-            [codegen_unit_key(1)],
-            invalid_policy,
-        );
+        let planner = planner(backend_capabilities(), [codegen_unit_key(1)], invalid_policy);
 
         let request = emission_request_for(
             ProductKind::Executable,
@@ -1405,11 +1248,7 @@ mod tests {
         units: impl IntoIterator<Item = bray_codegen::CodegenUnitKey>,
         policy: BackendEmissionPolicy,
     ) -> EmissionPlanner {
-        EmissionPlanner::new(
-            target_output_description(),
-            emission_backend(capabilities, units, policy),
-            None,
-        )
+        EmissionPlanner::new(target_output_description(), emission_backend(capabilities, units, policy), None)
     }
 
     fn emission_backend(
@@ -1417,17 +1256,10 @@ mod tests {
         units: impl IntoIterator<Item = bray_codegen::CodegenUnitKey>,
         policy: BackendEmissionPolicy,
     ) -> Option<EmissionBackend> {
-        Some(EmissionBackend::new(
-            backend_identity(),
-            capabilities,
-            units,
-            policy,
-        ))
+        Some(EmissionBackend::new(backend_identity(), capabilities, units, policy))
     }
 
-    fn capabilities_with_artifacts(
-        artifacts: impl IntoIterator<Item = BackendArtifactKind>,
-    ) -> BackendCapabilities {
+    fn capabilities_with_artifacts(artifacts: impl IntoIterator<Item = BackendArtifactKind>) -> BackendCapabilities {
         let complete = backend_capabilities();
 
         BackendCapabilities::new(

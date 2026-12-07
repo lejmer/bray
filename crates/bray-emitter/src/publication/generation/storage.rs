@@ -14,8 +14,8 @@ use crate::storage::{
     managed_directory_exists, remove_owned_tree, write_owned_json,
 };
 use crate::{
-    ManagedArtifactPath, StorageCategory, StorageEntryReport, StorageError, StorageKind,
-    StorageOperation, StorageSelection,
+    ManagedArtifactPath, StorageCategory, StorageEntryReport, StorageError, StorageKind, StorageOperation,
+    StorageSelection,
 };
 
 pub(crate) fn product_storage_rows(
@@ -29,29 +29,22 @@ pub(crate) fn product_storage_rows(
 ) -> Result<Vec<StorageEntryReport>, StorageError> {
     let reference_path = store.join(PUBLISHED_REFERENCE);
 
-    let reference = GenerationReference::read(&reference_path)
-        .map_err(|error| error.into_storage_error(&reference_path))?;
+    let reference =
+        GenerationReference::read(&reference_path).map_err(|error| error.into_storage_error(&reference_path))?;
 
     let mut rows = Vec::new();
     let mut retained = BTreeSet::new();
 
     if let Some(reference) = &reference {
-        for (entry, category) in
-            std::iter::once((&reference.current, StorageCategory::RetainedRerun)).chain(
-                reference
-                    .previous
-                    .iter()
-                    .map(|entry| (entry, StorageCategory::RetainedHistory)),
-            )
+        for (entry, category) in std::iter::once((&reference.current, StorageCategory::RetainedRerun))
+            .chain(reference.previous.iter().map(|entry| (entry, StorageCategory::RetainedHistory)))
         {
             let manifest = read_manifest(store, entry)?;
             let directory = store.join(&entry.locator);
 
             retained.insert(directory.clone());
 
-            if selection.kind == Some(StorageKind::Intermediates)
-                || !selection.matches_context(&manifest.context)
-            {
+            if selection.kind == Some(StorageKind::Intermediates) || !selection.matches_context(&manifest.context) {
                 continue;
             }
 
@@ -69,11 +62,9 @@ pub(crate) fn product_storage_rows(
                 let mut shared = 0_u64;
 
                 for artifact in manifest.artifacts {
-                    let relative = ManagedArtifactPath::try_new(artifact.published_path)
-                        .ok_or_else(|| {
-                            PublishedGenerationReadError::InvalidArtifact
-                                .into_storage_error(&reference_path)
-                        })?;
+                    let relative = ManagedArtifactPath::try_new(artifact.published_path).ok_or_else(|| {
+                        PublishedGenerationReadError::InvalidArtifact.into_storage_error(&reference_path)
+                    })?;
 
                     let path = root.join(relative.to_path_buf());
                     let parent = relative.to_path_buf();
@@ -83,19 +74,11 @@ pub(crate) fn product_storage_rows(
                         let (file_bytes, file_shared) = accounting.measure(&path, cancellation)?;
 
                         bytes = bytes.checked_add(file_bytes).ok_or_else(|| {
-                            StorageError::io(
-                                &path,
-                                StorageOperation::Inspect,
-                                std::io::ErrorKind::FileTooLarge.into(),
-                            )
+                            StorageError::io(&path, StorageOperation::Inspect, std::io::ErrorKind::FileTooLarge.into())
                         })?;
 
                         shared = shared.checked_add(file_shared).ok_or_else(|| {
-                            StorageError::io(
-                                &path,
-                                StorageOperation::Inspect,
-                                std::io::ErrorKind::FileTooLarge.into(),
-                            )
+                            StorageError::io(&path, StorageOperation::Inspect, std::io::ErrorKind::FileTooLarge.into())
                         })?;
                     }
                 }
@@ -121,10 +104,7 @@ pub(crate) fn product_storage_rows(
 
         let name = path.file_name().and_then(|name| name.to_str());
 
-        let category = if matches!(
-            name,
-            Some(PUBLISHED_REFERENCE | "entry.lock" | "publication.lock")
-        ) {
+        let category = if matches!(name, Some(PUBLISHED_REFERENCE | "entry.lock" | "publication.lock")) {
             StorageCategory::RetainedRerun
         } else {
             StorageCategory::Reclaimable
@@ -136,14 +116,9 @@ pub(crate) fn product_storage_rows(
             None
         };
 
-        let context = manifest
-            .as_ref()
-            .map_or(fallback_context, |manifest| &manifest.context);
+        let context = manifest.as_ref().map_or(fallback_context, |manifest| &manifest.context);
 
-        let product = manifest
-            .as_ref()
-            .map(|manifest| &manifest.product)
-            .or(fallback_product);
+        let product = manifest.as_ref().map(|manifest| &manifest.product).or(fallback_product);
 
         let child_kind = if name.is_some_and(is_product_intermediate) {
             StorageKind::Intermediates
@@ -151,11 +126,7 @@ pub(crate) fn product_storage_rows(
             StorageKind::Products
         };
 
-        if !selection.matches_context(context)
-            || selection
-                .kind
-                .is_some_and(|selected| selected != child_kind)
-        {
+        if !selection.matches_context(context) || selection.kind.is_some_and(|selected| selected != child_kind) {
             continue;
         }
 
@@ -182,24 +153,21 @@ pub(crate) fn clean_product_rows(
 
     let reference_path = store.join(PUBLISHED_REFERENCE);
 
-    let mut reference = GenerationReference::read(&reference_path)
-        .map_err(|error| error.into_storage_error(&reference_path))?;
+    let mut reference =
+        GenerationReference::read(&reference_path).map_err(|error| error.into_storage_error(&reference_path))?;
 
     if let Some(reference) = &mut reference
-        && reference.previous.as_ref().is_some_and(|previous| {
-            rows.iter()
-                .any(|row| row.path == store.join(&previous.locator))
-        })
+        && reference
+            .previous
+            .as_ref()
+            .is_some_and(|previous| rows.iter().any(|row| row.path == store.join(&previous.locator)))
     {
         reference.previous = None;
         write_owned_json(&reference_path, reference)?;
     }
 
     for row in rows {
-        if !matches!(
-            row.category,
-            StorageCategory::Reclaimable | StorageCategory::RetainedHistory
-        ) {
+        if !matches!(row.category, StorageCategory::Reclaimable | StorageCategory::RetainedHistory) {
             continue;
         }
 
@@ -218,15 +186,14 @@ pub(crate) fn selected_current_product(
 ) -> Result<Option<bool>, StorageError> {
     let reference_path = store.join(PUBLISHED_REFERENCE);
 
-    let reference = GenerationReference::read(&reference_path)
-        .map_err(|error| error.into_storage_error(&reference_path))?;
+    let reference =
+        GenerationReference::read(&reference_path).map_err(|error| error.into_storage_error(&reference_path))?;
 
     reference
         .map(|reference| {
             let current = read_manifest(store, &reference.current)?;
 
-            Ok(selection.kind != Some(StorageKind::Intermediates)
-                && selection.matches_context(&current.context))
+            Ok(selection.kind != Some(StorageKind::Intermediates) && selection.matches_context(&current.context))
         })
         .transpose()
 }

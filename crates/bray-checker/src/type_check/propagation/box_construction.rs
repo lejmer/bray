@@ -22,11 +22,7 @@ pub(super) fn infer_box<C>(
         return;
     };
 
-    let Some(operand) = construction
-        .arguments()
-        .first()
-        .map(|argument| argument.expression())
-    else {
+    let Some(operand) = construction.arguments().first().map(|argument| argument.expression()) else {
         return;
     };
 
@@ -36,15 +32,10 @@ pub(super) fn infer_box<C>(
 
     let values = request.semantic_values();
 
-    let expected = super::aggregate::contextual_container_element(
-        request,
-        variable,
-        inference,
-        |ty| match ty {
-            TypeData::OwnedIndirection { target, .. } => Some(*target),
-            _ => None,
-        },
-    );
+    let expected = super::aggregate::contextual_container_element(request, variable, inference, |ty| match ty {
+        TypeData::OwnedIndirection { target, .. } => Some(*target),
+        _ => None,
+    });
 
     let expected = expected.map(|(ty, _)| values.type_data(ty));
 
@@ -73,11 +64,7 @@ pub(super) fn infer_box<C>(
     } else if let Some((storage, _)) = expected {
         storage
     } else {
-        let Some(heap) = request
-            .symbols()
-            .compiler_known_provider()
-            .heap_storage_policy()
-        else {
+        let Some(heap) = request.symbols().compiler_known_provider().heap_storage_policy() else {
             return;
         };
 
@@ -90,8 +77,11 @@ pub(super) fn infer_box<C>(
         heap
     };
 
-    let ty = values
-        .intern_type(TypeData::OwnedIndirection { storage, target }).unwrap_or_else(|error| panic!("The canonical semantic value store rejected a construction or lookup operation. in infer_box: {error:?}"));
+    let ty = values.intern_type(TypeData::OwnedIndirection { storage, target }).unwrap_or_else(|error| {
+        panic!(
+            "The canonical semantic value store rejected a construction or lookup operation. in infer_box: {error:?}"
+        )
+    });
 
     inference.add_evidence(variable, ty, expression);
 }

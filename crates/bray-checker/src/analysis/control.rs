@@ -1,6 +1,4 @@
-use bray_bound_tree::{
-    BoundBlockId, BoundExpressionId, BoundOperator, BoundPatternId, BoundStructuredExpressionKind,
-};
+use bray_bound_tree::{BoundBlockId, BoundExpressionId, BoundOperator, BoundPatternId, BoundStructuredExpressionKind};
 use bray_declarations::SyntaxAnchor;
 
 use crate::CheckerRequestContext;
@@ -34,12 +32,7 @@ where
                 self.push_bound(completion, id.into());
                 self.scopes.pop();
 
-                Some(Some(self.push_scope_exit(
-                    completion,
-                    (*scope).into(),
-                    id.into(),
-                    None,
-                )))
+                Some(Some(self.push_scope_exit(completion, (*scope).into(), id.into(), None)))
             }
             BoundStructuredExpressionKind::Conditional => {
                 self.build_branches(id, expression.blocks(), expression.operands(), current)
@@ -67,25 +60,16 @@ where
                     return Some(Some(current));
                 };
 
-                self.build_unconditional_loop(
-                    id,
-                    body,
-                    expression.origin().source_anchor().syntax(),
-                    current,
-                )
+                self.build_unconditional_loop(id, body, expression.origin().source_anchor().syntax(), current)
             }
-            BoundStructuredExpressionKind::Assertion => {
-                self.build_assertion(id, expression.operands(), current)
-            }
+            BoundStructuredExpressionKind::Assertion => self.build_assertion(id, expression.operands(), current),
             BoundStructuredExpressionKind::TrustBoundary => {
                 self.build_trust_boundary(id, expression.operands(), expression.blocks(), current)
             }
-            BoundStructuredExpressionKind::BooleanAllFold
-            | BoundStructuredExpressionKind::BooleanAnyFold => {
+            BoundStructuredExpressionKind::BooleanAllFold | BoundStructuredExpressionKind::BooleanAnyFold => {
                 self.build_boolean_fold(id, expression.operands(), current)
             }
-            BoundStructuredExpressionKind::ArrayGenerator
-            | BoundStructuredExpressionKind::GeneralGenerator => {
+            BoundStructuredExpressionKind::ArrayGenerator | BoundStructuredExpressionKind::GeneralGenerator => {
                 self.build_generator_region(id, expression, current)
             }
             BoundStructuredExpressionKind::Catch => {
@@ -115,9 +99,7 @@ where
                 current = self.push_source_operation(id, current);
 
                 for block in expression.blocks() {
-                    current = self
-                        .build_block(*block, current)?
-                        .unwrap_or_else(|| self.push_block());
+                    current = self.build_block(*block, current)?.unwrap_or_else(|| self.push_block());
                 }
 
                 Some(Some(current))
@@ -131,11 +113,8 @@ where
         expression: &bray_bound_tree::BoundStructuredExpression,
         current: AnalysisBlockId,
     ) -> Option<Option<AnalysisBlockId>> {
-        let ([initializer], [pattern], [body]) = (
-            expression.operands(),
-            expression.patterns(),
-            expression.blocks(),
-        ) else {
+        let ([initializer], [pattern], [body]) = (expression.operands(), expression.patterns(), expression.blocks())
+        else {
             panic!("with occurrence {id:?} retains its initializer, pattern and body");
         };
 
@@ -149,9 +128,9 @@ where
             let completed = self.push_block();
             let invocation = bray_bound_tree::BoundExecutionSite::ScopedEnter(id);
 
-            let Some(bray_bound_tree::SemanticSelection::ScopedUse(scoped)) = self
-                .selections()
-                .and_then(|selections| selections.expression(id)) else {
+            let Some(bray_bound_tree::SemanticSelection::ScopedUse(scoped)) =
+                self.selections().and_then(|selections| selections.expression(id))
+            else {
                 panic!("checked scope entry retains its lifecycle selection");
             };
 
@@ -161,8 +140,11 @@ where
 
             let reserves_backing = suspends
                 || matches!(exit, bray_bound_tree::BoundCallResult::LazyFuture(_))
-                || self.request().available_compiler_known_symbols()
-                    .result_payloads(self.request().semantic_values(), exit.completion_type()).is_some();
+                || self
+                    .request()
+                    .available_compiler_known_symbols()
+                    .result_payloads(self.request().semantic_values(), exit.completion_type())
+                    .is_some();
 
             let entry_callable = self.request().semantic_values().type_data(scoped.enter().1.callable_type());
 
@@ -177,7 +159,8 @@ where
             // Admission follows the requirements and leaves the receiver with the caller on failure.
             // Backing also secures the exit's capacity. Otherwise the exit admits it alone.
             current = self.push_storage_admission(
-                current, id.into(),
+                current,
+                id.into(),
                 Some(if reserves_backing {
                     super::model::AnalysisRefinement::InvocationBackingFailure(invocation)
                 } else {
@@ -185,18 +168,10 @@ where
                 }),
             );
 
-            self.push_call(
-                current,
-                invocation,
-                super::model::AnalysisCallPhase::Attempt,
-            );
+            self.push_call(current, invocation, super::model::AnalysisCallPhase::Attempt);
 
             if suspends {
-                self.push_suspension(
-                    current,
-                    invocation,
-                    super::model::AnalysisSuspensionKind::ScopedCall,
-                );
+                self.push_suspension(current, invocation, super::model::AnalysisSuspensionKind::ScopedCall);
 
                 let suspended = self.push_block();
 
@@ -207,9 +182,7 @@ where
                     current,
                     completed,
                     AnalysisEdgeKind::Sequential,
-                    Some(super::model::AnalysisRefinement::InvocationCompletion(
-                        invocation,
-                    )),
+                    Some(super::model::AnalysisRefinement::InvocationCompletion(invocation)),
                 );
 
                 self.push_dependency_failures(current, invocation);
@@ -221,45 +194,84 @@ where
                 use super::model::{AnalysisOperationKind, ScopedResultDestination, ScopedResultTransfer};
                 use bray_bound_tree::StorageProjection;
 
-                let (_, representation) = self.request().available_compiler_known_symbols()
+                let (_, representation) = self
+                    .request()
+                    .available_compiler_known_symbols()
                     .result_payloads(self.request().semantic_values(), entry_type)
                     .expect("fallible entry retains its checked Result representation");
 
                 let storage = self.checked_storage().expect("fallible entry retains its storage plan");
 
-                let source = storage.invocation_result(invocation).and_then(|access| storage.root_identity(access))
+                let source = storage
+                    .invocation_result(invocation)
+                    .and_then(|access| storage.root_identity(access))
                     .expect("fallible entry retains its raw result slot");
 
-                let capability = storage.implicit_input_plan(bray_bound_tree::BoundExecutionSite::ScopedExit(id))
+                let capability = storage
+                    .implicit_input_plan(bray_bound_tree::BoundExecutionSite::ScopedExit(id))
                     .and_then(|input| storage.root_identity(input.access()))
                     .expect("selected exit consumes the exact entered capability");
 
                 let result = storage.value_slot(id).expect("fallible scope has a private result slot");
-                let success = StorageProjection::ActiveUnionPayloadField { variant: representation.success_variant(), field: representation.success_field() };
-                let error = StorageProjection::ActiveUnionPayloadField { variant: representation.error_variant(), field: representation.error_field() };
+
+                let success = StorageProjection::ActiveUnionPayloadField {
+                    variant: representation.success_variant(),
+                    field: representation.success_field(),
+                };
+
+                let error = StorageProjection::ActiveUnionPayloadField {
+                    variant: representation.error_variant(),
+                    field: representation.error_field(),
+                };
 
                 let entered = self.push_block();
                 let failed = self.push_block();
 
-                self.push_edge(completed, entered, AnalysisEdgeKind::ResultSuccess,
-                    Some(AnalysisRefinement::InvocationVariant(invocation, representation.success_variant())));
+                self.push_edge(
+                    completed,
+                    entered,
+                    AnalysisEdgeKind::ResultSuccess,
+                    Some(AnalysisRefinement::InvocationVariant(
+                        invocation,
+                        representation.success_variant(),
+                    )),
+                );
 
                 self.push_edge(
                     completed,
                     failed,
                     AnalysisEdgeKind::ResultErrorPropagation,
-                    Some(AnalysisRefinement::InvocationVariant(invocation, representation.error_variant())),
+                    Some(AnalysisRefinement::InvocationVariant(
+                        invocation,
+                        representation.error_variant(),
+                    )),
                 );
 
-                self.storage.push_operation(entered, AnalysisOperationKind::ScopedResult(ScopedResultTransfer {
-                    invocation, source: Some(source), projection: success, destination: ScopedResultDestination::Capability(capability),
-                }));
+                self.storage.push_operation(
+                    entered,
+                    AnalysisOperationKind::ScopedResult(ScopedResultTransfer {
+                        invocation,
+                        source: Some(source),
+                        projection: success,
+                        destination: ScopedResultDestination::Capability(capability),
+                    }),
+                );
 
-                self.storage.push_operation(failed, AnalysisOperationKind::ScopedResult(ScopedResultTransfer {
-                    invocation, source: Some(source), projection: error, destination: ScopedResultDestination::Region { slot: result, displaced: None },
-                }));
+                self.storage.push_operation(
+                    failed,
+                    AnalysisOperationKind::ScopedResult(ScopedResultTransfer {
+                        invocation,
+                        source: Some(source),
+                        projection: error,
+                        destination: ScopedResultDestination::Region { slot: result, displaced: None },
+                    }),
+                );
 
-                let failed = if suspends { self.continue_committed_invocation(failed, id) } else { failed };
+                let failed = if suspends {
+                    self.continue_committed_invocation(failed, id)
+                } else {
+                    failed
+                };
 
                 self.push_edge(failed, completion, AnalysisEdgeKind::Sequential, None);
 
@@ -286,13 +298,7 @@ where
         let current = current.unwrap_or_else(|| self.push_block());
 
         self.result_yields.push(super::build::ResultYieldContext {
-            target: self
-                .request()
-                .view()
-                .block(*body)?
-                .origin()
-                .source_anchor()
-                .syntax(),
+            target: self.request().view().block(*body)?.origin().source_anchor().syntax(),
             completion,
             scope_depth: self.scope_depth(),
             destination: self.checked_storage().and_then(|storage| storage.value_slot(id)),
@@ -303,12 +309,7 @@ where
         self.result_yields.pop();
 
         if let Some(body_completion) = body_completion? {
-            self.push_edge(
-                body_completion,
-                completion,
-                AnalysisEdgeKind::Sequential,
-                None,
-            );
+            self.push_edge(body_completion, completion, AnalysisEdgeKind::Sequential, None);
         }
 
         Some(Some(completion))
@@ -317,32 +318,56 @@ where
     pub(super) fn push_scoped_fallthrough(&mut self, current: AnalysisBlockId, scope: bray_bound_tree::StorageScope) {
         use super::model::{AnalysisOperationKind, ScopedResultDestination, ScopedResultTransfer};
 
-        let Some(&expression) = self.scoped_uses.get(&scope) else { return; };
+        let Some(&expression) = self.scoped_uses.get(&scope) else {
+            return;
+        };
 
-        let Some(bray_bound_tree::SemanticSelection::ScopedUse(scoped)) = self.selections().and_then(|selections| selections.expression(expression)) else {
+        let Some(bray_bound_tree::SemanticSelection::ScopedUse(scoped)) =
+            self.selections().and_then(|selections| selections.expression(expression))
+        else {
             unreachable!("scoped fallthrough retains its checked selection");
         };
 
-        if scoped.failure_type().is_none() { return; }
+        if scoped.failure_type().is_none() {
+            return;
+        }
 
         let storage = self.checked_storage().expect("scoped fallthrough retains its storage plan");
 
-        let Some(slot) = storage.value_slot(expression) else { return; };
+        let Some(slot) = storage.value_slot(expression) else {
+            return;
+        };
 
-        let ty = storage.storage_type(slot).expect("scoped fallthrough has its checked region type");
+        let ty = storage
+            .storage_type(slot)
+            .expect("scoped fallthrough has its checked region type");
 
-        let Some(([body, _], representation)) = self.request().available_compiler_known_symbols()
-            .result_payloads(self.request().semantic_values(), ty) else { return; };
+        let Some(([body, _], representation)) = self
+            .request()
+            .available_compiler_known_symbols()
+            .result_payloads(self.request().semantic_values(), ty)
+        else {
+            return;
+        };
 
-        if crate::representation::type_representation(self.request(), body) != Some(bray_compiler_known::RepresentationRole::Unit) { return; }
+        if crate::representation::type_representation(self.request(), body)
+            != Some(bray_compiler_known::RepresentationRole::Unit)
+        {
+            return;
+        }
 
-        self.storage.push_operation(current, AnalysisOperationKind::ScopedResult(ScopedResultTransfer {
-            invocation: expression.into(), source: None,
-            projection: bray_bound_tree::StorageProjection::ActiveUnionPayloadField {
-                variant: representation.success_variant(), field: representation.success_field(),
-            },
-            destination: ScopedResultDestination::Region { slot, displaced: None },
-        }));
+        self.storage.push_operation(
+            current,
+            AnalysisOperationKind::ScopedResult(ScopedResultTransfer {
+                invocation: expression.into(),
+                source: None,
+                projection: bray_bound_tree::StorageProjection::ActiveUnionPayloadField {
+                    variant: representation.success_variant(),
+                    field: representation.success_field(),
+                },
+                destination: ScopedResultDestination::Region { slot, displaced: None },
+            }),
+        );
     }
 
     fn build_generator_region(
@@ -352,24 +377,26 @@ where
         current: AnalysisBlockId,
     ) -> Option<Option<AnalysisBlockId>> {
         let current = if expression.kind() == BoundStructuredExpressionKind::GeneralGenerator {
-            self.push_storage_admission(current, id.into(), Some(super::model::AnalysisRefinement::GeneratorStorageFailure(id)))
+            self.push_storage_admission(
+                current,
+                id.into(),
+                Some(super::model::AnalysisRefinement::GeneratorStorageFailure(id)),
+            )
         } else {
             current
         };
 
         let owner = self.checked_storage().and_then(|storage| storage.value_slot(id));
 
-        let abandoned = owner.map(|value| bray_bound_tree::StorageScope::AbandonedTransfer {
-            transfer: id.into(), value,
-        });
+        let abandoned =
+            owner.map(|value| bray_bound_tree::StorageScope::AbandonedTransfer { transfer: id.into(), value });
 
         let depth = self.scopes.len();
 
         self.push_result(current, id, super::model::AnalysisResultPhase::Begin);
         self.scopes.extend(abandoned);
 
-        self.yield_regions
-            .push((expression.origin().source_anchor().syntax(), id));
+        self.yield_regions.push((expression.origin().source_anchor().syntax(), id));
 
         let completion = (|| {
             let mut current = self.build_operands(expression.operands(), current)?;
@@ -417,12 +444,33 @@ where
         let skipped = self.push_block();
         let join = self.push_block();
 
-        self.build_value_branch(operands[0], current,
-            (if shortcut { skipped } else { right }, AnalysisEdgeKind::ConditionalTrue),
-            (if shortcut { right } else { skipped }, AnalysisEdgeKind::ConditionalFalse))?;
+        self.build_value_branch(
+            operands[0],
+            current,
+            (
+                if shortcut {
+                    skipped
+                } else {
+                    right
+                },
+                AnalysisEdgeKind::ConditionalTrue,
+            ),
+            (
+                if shortcut {
+                    right
+                } else {
+                    skipped
+                },
+                AnalysisEdgeKind::ConditionalFalse,
+            ),
+        )?;
 
-        self.push_edge(skipped, join, AnalysisEdgeKind::Sequential,
-            Some(AnalysisRefinement::Condition { expression: id, value: shortcut }));
+        self.push_edge(
+            skipped,
+            join,
+            AnalysisEdgeKind::Sequential,
+            Some(AnalysisRefinement::Condition { expression: id, value: shortcut }),
+        );
 
         if let Some(completed) = self.build_expression(operands[1], right)? {
             self.push_result(completed, id, AnalysisResultPhase::Production);
@@ -621,9 +669,7 @@ where
         let mut completion = self.build_operands(operands, entry)?;
 
         for block in blocks {
-            completion = self
-                .build_block(*block, completion)?
-                .unwrap_or_else(|| self.push_block());
+            completion = self.build_block(*block, completion)?.unwrap_or_else(|| self.push_block());
         }
 
         self.catches.pop();
@@ -683,12 +729,7 @@ where
                 value: true,
             };
 
-            self.push_edge(
-                candidate,
-                arm_entry,
-                AnalysisEdgeKind::MatchArm,
-                Some(refinement),
-            );
+            self.push_edge(candidate, arm_entry, AnalysisEdgeKind::MatchArm, Some(refinement));
 
             self.push_edge(
                 candidate,
@@ -723,9 +764,7 @@ where
                 .build_pattern(arm.pattern(), body_entry)?
                 .unwrap_or_else(|| self.push_block());
 
-            if let Some(completion) =
-                self.build_result_branch(id, arm.body(), body_entry, join, self.scope_depth())?
-            {
+            if let Some(completion) = self.build_result_branch(id, arm.body(), body_entry, join, self.scope_depth())? {
                 self.push_edge(completion, join, AnalysisEdgeKind::Sequential, None);
             }
 
@@ -867,9 +906,7 @@ where
             scope_depth: self.scope_depth(),
         });
 
-        let item = self
-            .build_pattern(pattern, item)?
-            .unwrap_or_else(|| self.push_block());
+        let item = self.build_pattern(pattern, item)?.unwrap_or_else(|| self.push_block());
 
         if let Some(body_exit) = self.build_block(body, item)? {
             self.push_edge(body_exit, header, AnalysisEdgeKind::LoopBack, None);

@@ -4,15 +4,14 @@ use std::sync::Arc;
 
 use bray_base::{StableDigestHasher, shared_slice};
 use bray_package_interface::{
-    InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceValidationPolicy,
-    PackageInterfaceIdentity,
+    InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceValidationPolicy, PackageInterfaceIdentity,
 };
 use bray_runtime_interface::{PlatformServiceBinding, RuntimeRoleSourceBinding};
 use bray_source::{SourceInput, SourceSpan};
 pub use bray_standard_library::PackageSourceAuthority;
 use bray_standard_library::{
-    PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY, PUBLIC_STANDARD_LIBRARY_PRODUCT_IDENTITY,
-    StandardLibraryLoadError, StandardLibraryResolver,
+    PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY, PUBLIC_STANDARD_LIBRARY_PRODUCT_IDENTITY, StandardLibraryLoadError,
+    StandardLibraryResolver,
 };
 use bray_symbols::{NativeLinkRequirement, PackageIdentity, ProductKind};
 
@@ -29,10 +28,7 @@ pub struct SemanticAnalysisLimits {
 impl SemanticAnalysisLimits {
     /// Creates explicit recursion-depth and pairwise-comparison limits.
     pub const fn new(recursion_depth: usize, pairwise_comparisons: u64) -> Self {
-        Self {
-            recursion_depth,
-            pairwise_comparisons,
-        }
+        Self { recursion_depth, pairwise_comparisons }
     }
 
     /// Returns the maximum active semantic recursion depth.
@@ -64,11 +60,7 @@ pub struct CompilationOptions {
 
 impl CompilationOptions {
     /// Creates compilation options.
-    pub fn new(
-        worker_budget: WorkerBudget,
-        product_kind: ProductKind,
-        selected_target: SelectedTarget,
-    ) -> Self {
+    pub fn new(worker_budget: WorkerBudget, product_kind: ProductKind, selected_target: SelectedTarget) -> Self {
         Self {
             worker_budget,
             product_kind,
@@ -79,10 +71,7 @@ impl CompilationOptions {
     }
 
     /// Returns these options with the native link inputs supplied by the host.
-    pub fn with_native_link_inputs(
-        mut self,
-        inputs: impl IntoIterator<Item = NativeLinkRequirement>,
-    ) -> Self {
+    pub fn with_native_link_inputs(mut self, inputs: impl IntoIterator<Item = NativeLinkRequirement>) -> Self {
         self.native_link_inputs = shared_slice(inputs);
 
         self
@@ -123,11 +112,7 @@ impl CompilationOptions {
 
 impl Default for CompilationOptions {
     fn default() -> Self {
-        Self::new(
-            WorkerBudget::default(),
-            ProductKind::Library,
-            SelectedTarget::default(),
-        )
+        Self::new(WorkerBudget::default(), ProductKind::Library, SelectedTarget::default())
     }
 }
 
@@ -166,14 +151,8 @@ pub struct PackageInterfaceExportRequest {
 
 impl PackageInterfaceExportRequest {
     /// Creates an export request from one validated package-layer product identity.
-    pub const fn new(
-        identity: PackageInterfaceIdentity,
-        language_revision: InterfaceLanguageRevision,
-    ) -> Self {
-        Self {
-            identity,
-            language_revision,
-        }
+    pub const fn new(identity: PackageInterfaceIdentity, language_revision: InterfaceLanguageRevision) -> Self {
+        Self { identity, language_revision }
     }
 
     /// Returns the selected package, product, and public-surface identity.
@@ -233,12 +212,10 @@ impl DependencyInterfaceInput {
         artifact: Arc<bray_package_interface::PackageImplementationArtifact>,
     ) -> Self {
         // The input retains the immutable implementation independently of the caller.
-        self.implementation = Some(
-            bray_package_interface::PackageArtifactInput::implementation(
-                artifact_path,
-                artifact.as_ref().clone(),
-            ),
-        );
+        self.implementation = Some(bray_package_interface::PackageArtifactInput::implementation(
+            artifact_path,
+            artifact.as_ref().clone(),
+        ));
 
         self
     }
@@ -273,10 +250,7 @@ impl DependencyInterfaceInput {
     }
 
     /// Supplies an immutable implementation file without reading its payloads.
-    pub fn with_implementation_input(
-        mut self,
-        input: bray_package_interface::PackageArtifactInput,
-    ) -> Self {
+    pub fn with_implementation_input(mut self, input: bray_package_interface::PackageArtifactInput) -> Self {
         self.implementation = Some(input);
 
         self
@@ -300,9 +274,7 @@ impl DependencyInterfaceInput {
         }
     }
 
-    pub(crate) fn implementation_input(
-        &self,
-    ) -> Option<&bray_package_interface::PackageArtifactInput> {
+    pub(crate) fn implementation_input(&self) -> Option<&bray_package_interface::PackageArtifactInput> {
         self.implementation.as_ref()
     }
 
@@ -320,9 +292,7 @@ impl DependencyInterfaceInput {
         &self.native_implementations
     }
 
-    pub(crate) fn shared_bytes(
-        &self,
-    ) -> Result<Arc<[u8]>, bray_package_interface::PackageArtifactLoadError> {
+    pub(crate) fn shared_bytes(&self) -> Result<Arc<[u8]>, bray_package_interface::PackageArtifactLoadError> {
         self.source.read()
     }
 
@@ -341,14 +311,10 @@ impl DependencyInterfaceInput {
     pub(crate) fn for_standard_library(
         resolver: StandardLibraryResolver,
         target: SelectedTarget,
-    ) -> Result<(Self, Vec<bray_package_interface::PackageArtifactInput>), StandardLibraryLoadError>
-    {
-        let inventory =
-            resolver.target_inventory(target.profile().identity(), target.runtime_abi())?;
+    ) -> Result<(Self, Vec<bray_package_interface::PackageArtifactInput>), StandardLibraryLoadError> {
+        let inventory = resolver.target_inventory(target.profile().identity(), target.runtime_abi())?;
 
-        let artifact = |record: &bray_standard_library::StandardLibraryArtifact| {
-            record.input(resolver.root().path())
-        };
+        let artifact = |record: &bray_standard_library::StandardLibraryArtifact| record.input(resolver.root().path());
 
         let interface = Self::from_artifact(
             PackageIdentity::try_new(PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY)
@@ -361,10 +327,7 @@ impl DependencyInterfaceInput {
         .with_implementation_input(artifact(inventory.package_implementation()))
         .with_native_implementations(inventory.native_implementations().map(artifact));
 
-        Ok((
-            interface,
-            inventory.native_dependencies().map(artifact).collect(),
-        ))
+        Ok((interface, inventory.native_dependencies().map(artifact).collect()))
     }
 
     pub(crate) fn is_standard_library(&self) -> bool {
@@ -436,10 +399,7 @@ impl CompilationRequest {
     }
 
     /// Returns a copy with one explicit immutable standard library bundle root.
-    pub fn with_standard_library_root(
-        mut self,
-        root: bray_standard_library::StandardLibraryRoot,
-    ) -> Self {
+    pub fn with_standard_library_root(mut self, root: bray_standard_library::StandardLibraryRoot) -> Self {
         self.standard_library_root = Some(root);
 
         self
@@ -466,10 +426,7 @@ impl CompilationRequest {
     }
 
     /// Returns a copy with explicit private platform-service declaration bindings.
-    pub fn with_platform_services(
-        mut self,
-        bindings: impl IntoIterator<Item = PlatformServiceBinding>,
-    ) -> Self {
+    pub fn with_platform_services(mut self, bindings: impl IntoIterator<Item = PlatformServiceBinding>) -> Self {
         self.platform_services = bindings.into_iter().collect();
 
         self
@@ -479,20 +436,14 @@ impl CompilationRequest {
     ///
     /// This compiler API is intentionally not represented in package manifests. Runtime artifact
     /// tooling owns the authority to associate source declarations with private runtime roles.
-    pub fn with_runtime_roles(
-        mut self,
-        bindings: impl IntoIterator<Item = RuntimeRoleSourceBinding>,
-    ) -> Self {
+    pub fn with_runtime_roles(mut self, bindings: impl IntoIterator<Item = RuntimeRoleSourceBinding>) -> Self {
         self.runtime_roles = bindings.into_iter().collect();
 
         self
     }
 
     /// Returns a copy configured to produce one library interface.
-    pub fn with_package_interface_export(
-        mut self,
-        package_interface_export: PackageInterfaceExportRequest,
-    ) -> Self {
+    pub fn with_package_interface_export(mut self, package_interface_export: PackageInterfaceExportRequest) -> Self {
         self.package_interface_export = Some(package_interface_export);
 
         self
@@ -523,9 +474,7 @@ impl CompilationRequest {
     }
 
     /// Returns the explicit standard library root, when selected.
-    pub const fn standard_library_root(
-        &self,
-    ) -> Option<&bray_standard_library::StandardLibraryRoot> {
+    pub const fn standard_library_root(&self) -> Option<&bray_standard_library::StandardLibraryRoot> {
         self.standard_library_root.as_ref()
     }
 
@@ -597,9 +546,7 @@ impl CompilationRequest {
 mod tests {
     use std::sync::Arc;
 
-    use bray_package_interface::{
-        InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceValidationPolicy,
-    };
+    use bray_package_interface::{InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceValidationPolicy};
     use bray_source::{SourceIdentity, SourceInput, SourceVersion};
     use bray_symbols::{PackageIdentity, ProductKind};
 
@@ -607,30 +554,21 @@ mod tests {
     use crate::worker::WorkerBudget;
 
     use super::{
-        CompilationOptions, CompilationRequest, DependencyInterfaceInput,
-        PackageInterfaceExportRequest, PackageSourceAuthority, SemanticAnalysisLimits,
-        source_input_digest,
+        CompilationOptions, CompilationRequest, DependencyInterfaceInput, PackageInterfaceExportRequest,
+        PackageSourceAuthority, SemanticAnalysisLimits, source_input_digest,
     };
 
     #[test]
     fn source_input_identity_covers_exact_input_content_and_order() {
         let source = |identity, name, text| {
-            SourceInput::virtual_text(
-                SourceIdentity::new(identity),
-                name,
-                SourceVersion::new(1),
-                text,
-            )
+            SourceInput::virtual_text(SourceIdentity::new(identity), name, SourceVersion::new(1), text)
         };
 
-        let baseline =
-            source_input_digest(&[source(1, "first", "one"), source(2, "second", "two")]);
+        let baseline = source_input_digest(&[source(1, "first", "one"), source(2, "second", "two")]);
 
-        let changed_content =
-            source_input_digest(&[source(1, "first", "one"), source(2, "second", "changed")]);
+        let changed_content = source_input_digest(&[source(1, "first", "one"), source(2, "second", "changed")]);
 
-        let changed_order =
-            source_input_digest(&[source(2, "second", "two"), source(1, "first", "one")]);
+        let changed_order = source_input_digest(&[source(2, "second", "two"), source(1, "first", "one")]);
 
         assert_ne!(baseline, changed_content);
         assert_ne!(baseline, changed_order);
@@ -640,19 +578,11 @@ mod tests {
     fn compilation_requests_hold_sources_and_options() {
         let limits = SemanticAnalysisLimits::new(17, 23);
 
-        let options = CompilationOptions::new(
-            WorkerBudget::serial(),
-            ProductKind::Library,
-            crate::SelectedTarget::baseline(),
-        )
-        .with_semantic_analysis_limits(limits);
+        let options =
+            CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, crate::SelectedTarget::baseline())
+                .with_semantic_analysis_limits(limits);
 
-        let source = SourceInput::virtual_text(
-            SourceIdentity::new(1),
-            "source-1",
-            SourceVersion::new(1),
-            "one",
-        );
+        let source = SourceInput::virtual_text(SourceIdentity::new(1), "source-1", SourceVersion::new(1), "one");
 
         let Some(package_identity) = PackageIdentity::try_new("test.package") else {
             panic!("test package identity must be valid");
@@ -668,23 +598,15 @@ mod tests {
             panic!("test export identity must be valid");
         };
 
-        let export =
-            PackageInterfaceExportRequest::new(export_identity, InterfaceLanguageRevision::new(0));
+        let export = PackageInterfaceExportRequest::new(export_identity, InterfaceLanguageRevision::new(0));
 
-        let request = CompilationRequest::with_options(
-            package_identity.clone(),
-            vec![source],
-            options.clone(),
-        )
-        .with_dependency_interfaces([dependency_interface()])
-        .with_package_interface_export(export);
+        let request = CompilationRequest::with_options(package_identity.clone(), vec![source], options.clone())
+            .with_dependency_interfaces([dependency_interface()])
+            .with_package_interface_export(export);
 
         assert_eq!(request.package_identity(), &package_identity);
 
-        assert_eq!(
-            request.package_source_authority(),
-            PackageSourceAuthority::Ordinary
-        );
+        assert_eq!(request.package_source_authority(), PackageSourceAuthority::Ordinary);
 
         assert_eq!(request.options(), &options);
         assert_eq!(request.options().product_kind(), ProductKind::Library);
@@ -707,26 +629,20 @@ mod tests {
         let package_identity = PackageIdentity::try_new("std")
             .unwrap_or_else(|| panic!("standard library package identity must be valid"));
 
-        let request = CompilationRequest::new(package_identity, Vec::new())
-            .with_standard_library_source_authority();
+        let request = CompilationRequest::new(package_identity, Vec::new()).with_standard_library_source_authority();
 
-        assert_eq!(
-            request.package_source_authority(),
-            PackageSourceAuthority::StandardLibrary
-        );
+        assert_eq!(request.package_source_authority(), PackageSourceAuthority::StandardLibrary);
     }
 
     #[test]
     fn native_artifact_inputs_are_independent_of_standard_library_discovery() {
         let directory = std::path::absolute("standard-library").expect("absolute fixture path");
 
-        let root =
-            bray_standard_library::StandardLibraryRoot::try_new(directory).expect("valid root");
+        let root = bray_standard_library::StandardLibraryRoot::try_new(directory).expect("valid root");
 
         let package = PackageIdentity::try_new("test.package").expect("valid package");
 
-        let artifact =
-            bray_package_interface::PackageArtifactInput::file("dependency.brayimpl", None);
+        let artifact = bray_package_interface::PackageArtifactInput::file("dependency.brayimpl", None);
 
         let request = CompilationRequest::new(package, Vec::new())
             .with_native_implementations([artifact.clone()])
@@ -762,7 +678,6 @@ mod tests {
     }
 
     fn product(value: &str) -> InterfaceProductIdentity {
-        InterfaceProductIdentity::try_new(value)
-            .unwrap_or_else(|| panic!("test product identity must be valid"))
+        InterfaceProductIdentity::try_new(value).unwrap_or_else(|| panic!("test product identity must be valid"))
     }
 }

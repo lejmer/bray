@@ -1,21 +1,20 @@
 // rust-style: allow(module-too-large, reason = "core expression lowering keeps one exhaustive bound-to-MIR operation dispatch")
 
 use bray_bound_tree::{
-    BoundAssignmentOperator, BoundCallResult, BoundCallableTarget, BoundExpression,
-    BoundExpressionId, BoundNameExpression, BoundOperator, BoundReferenceTarget, ConversionTarget,
-    OperatorTarget, SelectedArgument, SelectedConversion, SelectedOperation, SemanticSelection,
-    StorageAccessPurpose, StorageIdentity, StorageIdentityId, StorageOperationStatus,
+    BoundAssignmentOperator, BoundCallResult, BoundCallableTarget, BoundExpression, BoundExpressionId,
+    BoundNameExpression, BoundOperator, BoundReferenceTarget, ConversionTarget, OperatorTarget, SelectedArgument,
+    SelectedConversion, SelectedOperation, SemanticSelection, StorageAccessPurpose, StorageIdentity, StorageIdentityId,
+    StorageOperationStatus,
 };
 use bray_compiler_known::{CompilerKnownOperationRole, RepresentationRole};
 use bray_ir::{
-    MirAggregate, MirAggregateKind, MirBinaryOperator, MirBlockId, MirBlockKind, MirCall,
-    MirCallArgument, MirCallIntrinsic, MirCallTarget, MirCallableReference, MirEdge,
-    MirImmediateValue, MirOperand, MirOperationKind, MirPatternPredicate, MirPlace,
-    MirSourceAnchor, MirStorageKind, MirTerminatorKind, MirUnaryOperator,
+    MirAggregate, MirAggregateKind, MirBinaryOperator, MirBlockId, MirBlockKind, MirCall, MirCallArgument,
+    MirCallIntrinsic, MirCallTarget, MirCallableReference, MirEdge, MirImmediateValue, MirOperand, MirOperationKind,
+    MirPatternPredicate, MirPlace, MirSourceAnchor, MirStorageKind, MirTerminatorKind, MirUnaryOperator,
 };
 use bray_symbols::{
-    BorrowKind, CallableAbi, CallableDefinitionId, CallableInstanceData, ConstantValueData,
-    ConstantValueKind, GenericOwnerId, GenericSubstitutionData, TypeData, TypeId,
+    BorrowKind, CallableAbi, CallableDefinitionId, CallableInstanceData, ConstantValueData, ConstantValueKind,
+    GenericOwnerId, GenericSubstitutionData, TypeData, TypeId,
 };
 
 use super::super::super::LoweringError;
@@ -50,11 +49,7 @@ impl Lowerer<'_> {
         });
 
         if let Some(scope) = scope {
-            assert_eq!(
-                self.active_scopes.pop(),
-                Some(scope),
-                "iteration cleanup scopes remain nested"
-            );
+            assert_eq!(self.active_scopes.pop(), Some(scope), "iteration cleanup scopes remain nested");
         }
 
         self.materialize_temporary(id, lowered?)
@@ -65,41 +60,30 @@ impl Lowerer<'_> {
         id: BoundExpressionId,
         current: MirBlockId,
     ) -> Result<LoweredExpression, LoweringError> {
-        let expression = self.input.unit().view().expression(id).unwrap_or_else(|| {
-            panic!(
-                "lowering contract violation: MissingBoundNode {value:?}",
-                value = id
-            )
-        });
+        let expression = self
+            .input
+            .unit()
+            .view()
+            .expression(id)
+            .unwrap_or_else(|| panic!("lowering contract violation: MissingBoundNode {value:?}", value = id));
 
         if expression.is_recovered() {
-            panic!(
-                "lowering contract violation: RecoveredBoundNode {value:?}",
-                value = id
-            );
+            panic!("lowering contract violation: RecoveredBoundNode {value:?}", value = id);
         }
 
-        if self
-            .input
-            .observed_generator(id)
-            .is_some_and(|producer| producer != id)
-        {
+        if self.input.observed_generator(id).is_some_and(|producer| producer != id) {
             assert!(
                 matches!(expression, BoundExpression::Name(_)),
                 "elided generator aliases retain only their eager producer identity"
             );
 
-            return Ok(LoweredExpression::continuing(
-                current,
-                None,
-                self.source(expression.origin()),
-            ));
+            return Ok(LoweredExpression::continuing(current, None, self.source(expression.origin())));
         }
 
         let constant = match expression {
-            BoundExpression::Name(_)
-            | BoundExpression::MemberAccess(_)
-            | BoundExpression::TraitQualifiedMember(_) => self.input.constant_reference_operand(id),
+            BoundExpression::Name(_) | BoundExpression::MemberAccess(_) | BoundExpression::TraitQualifiedMember(_) => {
+                self.input.constant_reference_operand(id)
+            }
             _ => None,
         };
 
@@ -111,22 +95,13 @@ impl Lowerer<'_> {
             ))
         } else {
             match expression {
-                BoundExpression::Block(expression) => {
-                    self.lower_block_expression(id, expression, current)
-                }
+                BoundExpression::Block(expression) => self.lower_block_expression(id, expression, current),
                 BoundExpression::Literal(expression) => {
                     let source = self.source(expression.origin());
 
-                    let value = self
-                        .input
-                        .literal_values()
-                        .expression(id)
-                        .unwrap_or_else(|| {
-                            panic!(
-                                "lowering contract violation: MissingLiteralValue {value:?}",
-                                value = id
-                            )
-                        });
+                    let value = self.input.literal_values().expression(id).unwrap_or_else(|| {
+                        panic!("lowering contract violation: MissingLiteralValue {value:?}", value = id)
+                    });
 
                     let ty = self.expression_type(id);
 
@@ -157,9 +132,7 @@ impl Lowerer<'_> {
                     self.lower_unary(id, expression.operator(), expression.operands(), current)
                 }
                 BoundExpression::Binary(expression) => {
-                    if let Some(components) =
-                        self.input.unit().view().complex_literal_components(id)
-                    {
+                    if let Some(components) = self.input.unit().view().complex_literal_components(id) {
                         self.lower_complex_literal(id, expression.operator(), components, current)
                     } else {
                         self.lower_binary(id, expression.operator(), expression.operands(), current)
@@ -171,9 +144,7 @@ impl Lowerer<'_> {
                 BoundExpression::Call(_) => {
                     if matches!(
                         self.input.semantic_selections().expression(id),
-                        Some(SemanticSelection::Operation(
-                            SelectedOperation::Construction(_)
-                        ))
+                        Some(SemanticSelection::Operation(SelectedOperation::Construction(_)))
                     ) {
                         self.lower_construction(id, current)
                     } else {
@@ -198,34 +169,18 @@ impl Lowerer<'_> {
                     let selection = self.selected_operation(id).clone();
 
                     let SelectedOperation::Conversion(conversion) = selection else {
-                        panic!(
-                            "lowering contract violation: MissingSemanticSelection {value:?}",
-                            value = id
-                        );
+                        panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = id);
                     };
 
                     let source = self.source(expression.origin());
 
-                    let (current, operand) = self.convert_operand(
-                        id,
-                        current,
-                        Self::retained_source(&source),
-                        operand,
-                        &conversion,
-                    )?;
+                    let (current, operand) =
+                        self.convert_operand(id, current, Self::retained_source(&source), operand, &conversion)?;
 
-                    Ok(LoweredExpression::continuing(
-                        current,
-                        Some(operand),
-                        source,
-                    ))
+                    Ok(LoweredExpression::continuing(current, Some(operand), source))
                 }
-                BoundExpression::Structured(expression) => {
-                    self.lower_structured(id, expression, current)
-                }
-                BoundExpression::ControlTransfer(expression) => {
-                    self.lower_control_transfer(id, expression, current)
-                }
+                BoundExpression::Structured(expression) => self.lower_structured(id, expression, current),
+                BoundExpression::ControlTransfer(expression) => self.lower_control_transfer(id, expression, current),
                 BoundExpression::StructConstruction(_)
                 | BoundExpression::BoxConstruction(_)
                 | BoundExpression::LeadingDotVariant(_)
@@ -235,9 +190,7 @@ impl Lowerer<'_> {
                 }
                 BoundExpression::For(expression) => self.lower_for(id, expression, current),
                 BoundExpression::Match(expression) => self.lower_match(id, expression, current),
-                BoundExpression::Generator(expression) => {
-                    self.lower_generator_iteration(id, expression, current)
-                }
+                BoundExpression::Generator(expression) => self.lower_generator_iteration(id, expression, current),
                 BoundExpression::AnonymousCallable(expression) => {
                     let source = self.source(expression.origin());
 
@@ -245,12 +198,10 @@ impl Lowerer<'_> {
                         id,
                         current,
                         Self::retained_source(&source),
-                        MirOperationKind::AnonymousCallable(
-                            bray_ir::MirAnonymousCallableReference::bound(
-                                // MIR owns the same immutable nested-unit identity independently of HIR.
-                                expression.unit().clone(),
-                            ),
-                        ),
+                        MirOperationKind::AnonymousCallable(bray_ir::MirAnonymousCallableReference::bound(
+                            // MIR owns the same immutable nested-unit identity independently of HIR.
+                            expression.unit().clone(),
+                        )),
                     )?;
 
                     Ok(LoweredExpression::continuing(current, Some(value), source))
@@ -259,29 +210,19 @@ impl Lowerer<'_> {
                 BoundExpression::UnresolvedReference(_)
                 | BoundExpression::ErrorCall(_)
                 | BoundExpression::ErrorConversion(_)
-                | BoundExpression::Error(_) => panic!(
-                    "lowering contract violation: UnsupportedExpression {value:?}",
-                    value = id
-                ),
+                | BoundExpression::Error(_) => {
+                    panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id)
+                }
             }
         }?;
 
         if let Some(current) = lowered.block
-            && (self.type_representation(self.expression_type(id))
-                == Some(RepresentationRole::Never)
-                || (self
-                    .input
-                    .dependency_contracts()
-                    .calls()
-                    .contains_key(&id.into())
+            && (self.type_representation(self.expression_type(id)) == Some(RepresentationRole::Never)
+                || (self.input.dependency_contracts().calls().contains_key(&id.into())
                     || matches!(expression, BoundExpression::Await(_)))
                     && !self.invocation_completes(id.into()))
         {
-            self.set_terminator(
-                current,
-                Self::retained_source(&lowered.source),
-                MirTerminatorKind::Unreachable,
-            )?;
+            self.set_terminator(current, Self::retained_source(&lowered.source), MirTerminatorKind::Unreachable)?;
 
             return Ok(LoweredExpression::terminated(lowered.source));
         }
@@ -289,13 +230,8 @@ impl Lowerer<'_> {
         Ok(lowered)
     }
 
-    pub(in crate::lowering) fn invocation_completes(
-        &self,
-        occurrence: bray_bound_tree::BoundExecutionSite,
-    ) -> bool {
-        self.input
-            .storage_flow()
-            .invocation_completes(occurrence)
+    pub(in crate::lowering) fn invocation_completes(&self, occurrence: bray_bound_tree::BoundExecutionSite) -> bool {
+        self.input.storage_flow().invocation_completes(occurrence)
     }
 
     pub(in crate::lowering) fn terminate_noncompleting_invocation(
@@ -341,12 +277,11 @@ impl Lowerer<'_> {
                 value = expression
             ),
             None => {
-                let owner = GenericOwnerId::try_new(definition.symbol())
-                    .unwrap_or_else(|| {
-                        panic!(
-                            "lowering callable-reference contract violated: definition {definition:?} has no generic owner"
-                        )
-                    });
+                let owner = GenericOwnerId::try_new(definition.symbol()).unwrap_or_else(|| {
+                    panic!(
+                        "lowering callable-reference contract violated: definition {definition:?} has no generic owner"
+                    )
+                });
 
                 let substitution = GenericSubstitutionData::try_new(owner, [], [])
                     .unwrap_or_else(|error| {
@@ -355,10 +290,7 @@ impl Lowerer<'_> {
                         )
                     });
 
-                let substitution = self
-                    .input
-                    .semantic_values()
-                    .intern_generic_substitution(substitution)?;
+                let substitution = self.input.semantic_values().intern_generic_substitution(substitution)?;
 
                 CallableInstanceData::new(definition, substitution)
             }
@@ -375,10 +307,7 @@ impl Lowerer<'_> {
         current: MirBlockId,
     ) -> Result<LoweredExpression, LoweringError> {
         let [operand] = operands else {
-            panic!(
-                "lowering contract violation: UnsupportedExpression {value:?}",
-                value = id
-            );
+            panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
         };
 
         let selection = self.selected_operator(id);
@@ -388,21 +317,14 @@ impl Lowerer<'_> {
         if matches!(selection, OperatorTarget::BuiltIn(_))
             && operator == BoundOperator::Subtract
             && let Some(value) = self.input.literal_values().expression(*operand)
-            && let ConstantValueKind::Integer(integer) = self
-                .input
-                .semantic_values()
-                .constant_value_data(value)
-                .kind()
+            && let ConstantValueKind::Integer(integer) = self.input.semantic_values().constant_value_data(value).kind()
         {
             let ty = self.expression_type(id);
 
-            let value =
-                self.input
-                    .semantic_values()
-                    .intern_constant_value(ConstantValueData::new(
-                        ty,
-                        ConstantValueKind::Integer(integer.negated()),
-                    ))?;
+            let value = self
+                .input
+                .semantic_values()
+                .intern_constant_value(ConstantValueData::new(ty, ConstantValueKind::Integer(integer.negated())))?;
 
             return Ok(LoweredExpression::continuing(
                 current,
@@ -429,20 +351,14 @@ impl Lowerer<'_> {
         let (current, value) = match selection {
             OperatorTarget::BuiltIn(_) => {
                 if operator == BoundOperator::Add {
-                    return Ok(LoweredExpression::continuing(
-                        current,
-                        Some(operand),
-                        source,
-                    ));
+                    return Ok(LoweredExpression::continuing(current, Some(operand), source));
                 }
 
                 let operator = match operator {
                     BoundOperator::Subtract => MirUnaryOperator::Negate,
                     BoundOperator::LogicalNot => MirUnaryOperator::Not,
                     BoundOperator::BitwiseNot => MirUnaryOperator::BitwiseNot,
-                    _ => panic!(
-                        "lowering contract violation: operator {operator:?} is invalid for {id:?}"
-                    ),
+                    _ => panic!("lowering contract violation: operator {operator:?} is invalid for {id:?}"),
                 };
 
                 let value = self.push_value_operation(
@@ -454,20 +370,12 @@ impl Lowerer<'_> {
 
                 (current, value)
             }
-            OperatorTarget::Trait {
-                fulfillment,
-                requirement,
-                witness,
-                ..
-            } => self.push_checked_call(
+            OperatorTarget::Trait { fulfillment, requirement, witness, .. } => self.push_checked_call(
                 id,
                 current,
                 Self::retained_source(&source),
                 MirCall::protocol(
-                    MirCallTarget::Direct(MirCallableReference::new(
-                        fulfillment,
-                        CallableAbi::Bray,
-                    )),
+                    MirCallTarget::Direct(MirCallableReference::new(fulfillment, CallableAbi::Bray)),
                     BoundCallResult::Immediate(self.expression_type(id)),
                     [operand],
                     [bray_bound_tree::SelectedImplementationWitness::new(
@@ -477,16 +385,10 @@ impl Lowerer<'_> {
                 ),
                 self.expression_type(id),
             )?,
-            OperatorTarget::TraitConstraint {
-                member, dispatch, ..
-            } => {
-                let intrinsic = unary_operator(operator)
-                    .map(MirCallIntrinsic::Unary)
-                    .unwrap_or_else(|| {
-                        panic!(
-                            "lowering contract violation: operator {operator:?} is invalid for {id:?}"
-                        )
-                    });
+            OperatorTarget::TraitConstraint { member, dispatch, .. } => {
+                let intrinsic = unary_operator(operator).map(MirCallIntrinsic::Unary).unwrap_or_else(|| {
+                    panic!("lowering contract violation: operator {operator:?} is invalid for {id:?}")
+                });
 
                 self.push_checked_call(
                     id,
@@ -522,15 +424,9 @@ impl Lowerer<'_> {
         for component in components {
             let lowered = self.lower_expression(component, current)?;
 
-            current = lowered
-                .block
-                .expect("complex literal component continues evaluation");
+            current = lowered.block.expect("complex literal component continues evaluation");
 
-            operands.push(
-                lowered
-                    .value
-                    .expect("checked complex literal component produces a value"),
-            );
+            operands.push(lowered.value.expect("checked complex literal component produces a value"));
         }
 
         if operator == BoundOperator::Subtract {
@@ -550,10 +446,7 @@ impl Lowerer<'_> {
             operands.push(imaginary);
         }
 
-        let tuple_type = self
-            .input
-            .semantic_values()
-            .intern_type(TypeData::tuple([component_type; 2]))?;
+        let tuple_type = self.input.semantic_values().intern_type(TypeData::tuple([component_type; 2]))?;
 
         let tuple = self.push_typed_value_operation(
             id,
@@ -567,25 +460,11 @@ impl Lowerer<'_> {
             tuple_type,
             self.expression_type(id),
             ConversionTarget::Composite(
-                vec![
-                    SelectedConversion::new(
-                        component_type,
-                        component_type,
-                        ConversionTarget::Identity,
-                    );
-                    2
-                ]
-                .into(),
+                vec![SelectedConversion::new(component_type, component_type, ConversionTarget::Identity,); 2].into(),
             ),
         );
 
-        let (current, value) = self.convert_operand(
-            id,
-            current,
-            Self::retained_source(&source),
-            tuple,
-            &conversion,
-        )?;
+        let (current, value) = self.convert_operand(id, current, Self::retained_source(&source), tuple, &conversion)?;
 
         Ok(LoweredExpression::continuing(current, Some(value), source))
     }
@@ -597,18 +476,12 @@ impl Lowerer<'_> {
         operands: &[BoundExpressionId],
         current: MirBlockId,
     ) -> Result<LoweredExpression, LoweringError> {
-        if matches!(
-            operator,
-            BoundOperator::LogicalAnd | BoundOperator::LogicalOr
-        ) {
+        if matches!(operator, BoundOperator::LogicalAnd | BoundOperator::LogicalOr) {
             return self.lower_short_circuit(id, operator, operands, current);
         }
 
         let [left_id, right_id] = operands else {
-            panic!(
-                "lowering contract violation: UnsupportedExpression {value:?}",
-                value = id
-            );
+            panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
         };
 
         let (selection, result_type) = self.selected_operator_operation(id);
@@ -693,20 +566,11 @@ impl Lowerer<'_> {
                 if matches!(operator, BoundOperator::Equal | BoundOperator::NotEqual)
                     && self.type_representation(operand_type) == Some(RepresentationRole::String)
                 {
-                    return self.lower_string_equality(
-                        id,
-                        current,
-                        source,
-                        operator,
-                        operand_type,
-                        [left, right],
-                    );
+                    return self.lower_string_equality(id, current, source, operator, operand_type, [left, right]);
                 }
 
                 let operator = binary_operator(operator).unwrap_or_else(|| {
-                    panic!(
-                        "lowering contract violation: operator {operator:?} is invalid for {id:?}"
-                    )
+                    panic!("lowering contract violation: operator {operator:?} is invalid for {id:?}")
                 });
 
                 let representation = self.type_representation(operand_type);
@@ -721,22 +585,13 @@ impl Lowerer<'_> {
                     id,
                     current,
                     Self::retained_source(&source),
-                    MirOperationKind::Binary {
-                        operator,
-                        left,
-                        right,
-                    },
+                    MirOperationKind::Binary { operator, left, right },
                     result_type,
                 )?;
 
                 Ok((current, value))
             }
-            OperatorTarget::Trait {
-                fulfillment,
-                requirement,
-                witness,
-                ..
-            } => {
+            OperatorTarget::Trait { fulfillment, requirement, witness, .. } => {
                 let call_result_type = self.trait_binary_result_type(operator, result_type)?;
 
                 let (current, value) = self.push_checked_call(
@@ -744,10 +599,7 @@ impl Lowerer<'_> {
                     current,
                     Self::retained_source(&source),
                     MirCall::protocol(
-                        MirCallTarget::Direct(MirCallableReference::new(
-                            fulfillment,
-                            CallableAbi::Bray,
-                        )),
+                        MirCallTarget::Direct(MirCallableReference::new(fulfillment, CallableAbi::Bray)),
                         BoundCallResult::Immediate(call_result_type),
                         [left, right],
                         [bray_bound_tree::SelectedImplementationWitness::new(
@@ -760,9 +612,7 @@ impl Lowerer<'_> {
 
                 self.lower_trait_binary_result(id, operator, current, source, value)
             }
-            OperatorTarget::TraitConstraint {
-                member, dispatch, ..
-            } => {
+            OperatorTarget::TraitConstraint { member, dispatch, .. } => {
                 let intrinsic_operator = match operator {
                     BoundOperator::NotEqual => BoundOperator::Equal,
                     _ => operator,
@@ -771,9 +621,7 @@ impl Lowerer<'_> {
                 let intrinsic = binary_operator(intrinsic_operator)
                     .map(MirCallIntrinsic::Binary)
                     .unwrap_or_else(|| {
-                        panic!(
-                            "lowering contract violation: operator {operator:?} is invalid for {id:?}"
-                        )
+                        panic!("lowering contract violation: operator {operator:?} is invalid for {id:?}")
                     });
 
                 let (current, value) = self.push_checked_call(
@@ -796,10 +644,7 @@ impl Lowerer<'_> {
                         id,
                         current,
                         Self::retained_source(&source),
-                        MirOperationKind::Unary {
-                            operator: MirUnaryOperator::Not,
-                            operand: value,
-                        },
+                        MirOperationKind::Unary { operator: MirUnaryOperator::Not, operand: value },
                         result_type,
                     )?;
 
@@ -811,11 +656,7 @@ impl Lowerer<'_> {
         }
     }
 
-    fn trait_binary_result_type(
-        &self,
-        operator: BoundOperator,
-        result_type: TypeId,
-    ) -> Result<TypeId, LoweringError> {
+    fn trait_binary_result_type(&self, operator: BoundOperator, result_type: TypeId) -> Result<TypeId, LoweringError> {
         if operator.ordering_test((), ()).is_some() {
             return Ok(self.ordering_representation()?.ty);
         }
@@ -836,10 +677,7 @@ impl Lowerer<'_> {
                 expression,
                 current,
                 Self::retained_source(&source),
-                MirOperationKind::Unary {
-                    operator: MirUnaryOperator::Not,
-                    operand: value,
-                },
+                MirOperationKind::Unary { operator: MirUnaryOperator::Not, operand: value },
             )?;
 
             return Ok((current, value));
@@ -856,9 +694,9 @@ impl Lowerer<'_> {
             .builder
             .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
-        let result =
-            self.builder
-                .push_block_parameter(join, Self::retained_source(&source), result_type)?;
+        let result = self
+            .builder
+            .push_block_parameter(join, Self::retained_source(&source), result_type)?;
 
         let (variant, matched_result) = operator
             .ordering_test(representation.less_variant, representation.greater_variant)
@@ -886,22 +724,17 @@ impl Lowerer<'_> {
         current: MirBlockId,
     ) -> Result<LoweredExpression, LoweringError> {
         let [destination_id, value_id] = operands else {
-            panic!(
-                "lowering contract violation: UnsupportedExpression {value:?}",
-                value = id
-            );
+            panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
         };
 
-        let decision =
-            self.storage_decision(id.into(), |purpose| purpose == StorageAccessPurpose::Write);
+        let decision = self.storage_decision(id.into(), |purpose| purpose == StorageAccessPurpose::Write);
 
-        let (current, destination) =
-            match self.lower_access_place(*destination_id, decision.access(), current)? {
-                super::super::access::LoweredPlace::Continuing { block, place } => (block, place),
-                super::super::access::LoweredPlace::Terminated(completion) => {
-                    return Ok(completion);
-                }
-            };
+        let (current, destination) = match self.lower_access_place(*destination_id, decision.access(), current)? {
+            super::super::access::LoweredPlace::Continuing { block, place } => (block, place),
+            super::super::access::LoweredPlace::Terminated(completion) => {
+                return Ok(completion);
+            }
+        };
 
         let destination = self.capture_replacement_place(id, current, destination)?;
 
@@ -998,19 +831,16 @@ impl Lowerer<'_> {
                 MirOperand::Copy(captured)
             }
             OperatorTarget::Trait { .. } | OperatorTarget::TraitConstraint { .. } => {
-                let borrow_type = self.input.semantic_values().intern_type(TypeData::Borrow {
-                    kind: BorrowKind::Shared,
-                    target: destination.ty(),
-                })?;
+                let borrow_type = self
+                    .input
+                    .semantic_values()
+                    .intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target: destination.ty() })?;
 
                 self.push_typed_value_operation(
                     id,
                     current,
                     Self::retained_source(&source),
-                    MirOperationKind::Borrow {
-                        kind: BorrowKind::Shared,
-                        place: destination,
-                    },
+                    MirOperationKind::Borrow { kind: BorrowKind::Shared, place: destination },
                     borrow_type,
                 )?
             }
@@ -1023,10 +853,7 @@ impl Lowerer<'_> {
         };
 
         let Some(right) = right.value else {
-            panic!(
-                "lowering contract violation: MissingOperationResult {value:?}",
-                value = value
-            );
+            panic!("lowering contract violation: MissingOperationResult {value:?}", value = value);
         };
 
         let (current, value) = self.lower_binary_operation(
@@ -1048,11 +875,7 @@ impl Lowerer<'_> {
         Ok(LoweredExpression::continuing(current, Some(value), source))
     }
 
-    fn lower_call(
-        &mut self,
-        id: BoundExpressionId,
-        current: MirBlockId,
-    ) -> Result<LoweredExpression, LoweringError> {
+    fn lower_call(&mut self, id: BoundExpressionId, current: MirBlockId) -> Result<LoweredExpression, LoweringError> {
         let retained = self.input_temporaries.len();
         let result = self.lower_call_inputs(id, current);
 
@@ -1075,12 +898,7 @@ impl Lowerer<'_> {
                 BoundExpression::Call(call) => Some(call),
                 _ => None,
             })
-            .unwrap_or_else(|| {
-                panic!(
-                    "lowering contract violation: MissingBoundNode {value:?}",
-                    value = id
-                )
-            });
+            .unwrap_or_else(|| panic!("lowering contract violation: MissingBoundNode {value:?}", value = id));
 
         // Retain the checked call before recursively mutating lowering state.
         let selection = self
@@ -1102,21 +920,15 @@ impl Lowerer<'_> {
 
         let source = self.source(expression.origin());
 
-        if let Some(lowered) =
-            self.lower_run_call(id, current, Self::retained_source(&source), &selection)?
-        {
+        if let Some(lowered) = self.lower_run_call(id, current, Self::retained_source(&source), &selection)? {
             return Ok(lowered);
         }
 
-        if let Some(lowered) =
-            self.lower_testing_call(id, current, Self::retained_source(&source), &selection)?
-        {
+        if let Some(lowered) = self.lower_testing_call(id, current, Self::retained_source(&source), &selection)? {
             return Ok(lowered);
         }
 
-        if let Some(lowered) =
-            self.lower_numeric_call(id, current, Self::retained_source(&source), &selection)?
-        {
+        if let Some(lowered) = self.lower_numeric_call(id, current, Self::retained_source(&source), &selection)? {
             return Ok(lowered);
         }
 
@@ -1161,14 +973,12 @@ impl Lowerer<'_> {
 
         let target = if self.is_trait_view_call(selection) {
             None
-        } else if let Some(role) =
-            super::super::run::runtime_call_role(selection.implementation_hook()).or_else(|| {
-                selection
-                    .target()
-                    .declaration()
-                    .and_then(|declaration| self.input.runtime_call(declaration))
-            })
-        {
+        } else if let Some(role) = super::super::run::runtime_call_role(selection.implementation_hook()).or_else(|| {
+            selection
+                .target()
+                .declaration()
+                .and_then(|declaration| self.input.runtime_call(declaration))
+        }) {
             Some(MirCallTarget::Runtime(self.runtime_reference(role)))
         } else {
             Some(match selection.target() {
@@ -1179,8 +989,7 @@ impl Lowerer<'_> {
                     let callee = self.lower_expression(callee_expression, current)?;
 
                     // Preserve the evaluated callee through argument evaluation and admission.
-                    let callee =
-                        self.materialize_for_later_evaluation(callee_expression, callee)?;
+                    let callee = self.materialize_for_later_evaluation(callee_expression, callee)?;
 
                     let Some(continuation) = callee.block else {
                         return Ok(callee);
@@ -1195,19 +1004,13 @@ impl Lowerer<'_> {
                         );
                     };
 
-                    MirCallTarget::Indirect {
-                        callee,
-                        abi: selection.abi(),
-                    }
+                    MirCallTarget::Indirect { callee, abi: selection.abi() }
                 }
-                BoundCallableTarget::TraitView { .. } => unreachable!(
-                    "view calls resolve their table entry before ordinary callable lowering"
-                ),
+                BoundCallableTarget::TraitView { .. } => {
+                    unreachable!("view calls resolve their table entry before ordinary callable lowering")
+                }
                 BoundCallableTarget::Predicate(_) => {
-                    panic!(
-                        "lowering contract violation: UnsupportedExpression {value:?}",
-                        value = id
-                    );
+                    panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
                 }
             })
         };
@@ -1215,7 +1018,9 @@ impl Lowerer<'_> {
         if let Some(receiver) = selection.receiver() {
             let (lowered, _) = self.lower_selected_receiver_input(id, receiver, current, &source)?;
 
-            let Some(continuation) = lowered.block else { return Ok(lowered); };
+            let Some(continuation) = lowered.block else {
+                return Ok(lowered);
+            };
 
             current = continuation;
 
@@ -1228,23 +1033,21 @@ impl Lowerer<'_> {
         for argument in selection.arguments() {
             match argument {
                 argument @ SelectedArgument::Default { .. } => {
-                    let continuation = self.lower_default_call_input(
-                        id,
-                        current,
-                        &source,
-                        selection,
-                        argument,
-                        &mut arguments,
-                    )?;
+                    let continuation =
+                        self.lower_default_call_input(id, current, &source, selection, argument, &mut arguments)?;
 
-                    let Some(continuation) = continuation else { return Ok(LoweredExpression::terminated(source)); };
+                    let Some(continuation) = continuation else {
+                        return Ok(LoweredExpression::terminated(source));
+                    };
 
                     current = continuation;
                 }
                 SelectedArgument::Explicit { parameter, ordinal, .. } => {
                     let lowered = self.lower_selected_argument_input(id, argument, current, &source)?;
 
-                    let Some(continuation) = lowered.block else { return Ok(lowered); };
+                    let Some(continuation) = lowered.block else {
+                        return Ok(lowered);
+                    };
 
                     current = continuation;
 
@@ -1260,22 +1063,14 @@ impl Lowerer<'_> {
         current = self.lower_call_requirements(id, current, &source, selection, &arguments)?;
 
         let target = if self.is_trait_view_call(selection) {
-            self.lower_trait_view_call_target(
-                id,
-                callee_expression,
-                current,
-                selection,
-                &mut arguments,
-                &source,
-            )?
+            self.lower_trait_view_call_target(id, callee_expression, current, selection, &mut arguments, &source)?
         } else {
             target.expect("selected call retains its invocation target")
         };
 
         let call = self.selected_mir_call(id, selection, target, arguments);
 
-        let (current, value) =
-            self.lower_call_operation(id, current, Self::retained_source(&source), call)?;
+        let (current, value) = self.lower_call_operation(id, current, Self::retained_source(&source), call)?;
 
         Ok(LoweredExpression::continuing(current, Some(value), source))
     }
@@ -1292,19 +1087,11 @@ impl Lowerer<'_> {
             target,
             selection.resolution().result(),
             arguments,
-            selection
-                .phase_behaviors()
-                .clone()
-                .with_invocation_may_unwind(
-                    !self.input.call_cannot_unwind(expression)
-                        && selection.phase_behaviors().invocation().may_unwind(),
-                ),
+            selection.phase_behaviors().clone().with_invocation_may_unwind(
+                !self.input.call_cannot_unwind(expression) && selection.phase_behaviors().invocation().may_unwind(),
+            ),
             selection.contract().cloned(),
-            selection
-                .resolution()
-                .implementation_witnesses()
-                .iter()
-                .copied(),
+            selection.resolution().implementation_witnesses().iter().copied(),
             selection.resolution().trait_dispatch(),
             selection.witnesses().iter().copied(),
         )
@@ -1434,10 +1221,7 @@ impl Lowerer<'_> {
         self.selected_operator_operation(expression).0
     }
 
-    fn selected_operator_operation(
-        &self,
-        expression: BoundExpressionId,
-    ) -> (OperatorTarget, TypeId) {
+    fn selected_operator_operation(&self, expression: BoundExpressionId) -> (OperatorTarget, TypeId) {
         let operation = self.selected_operation(expression);
 
         let target = operation.operator_target().unwrap_or_else(|| {
@@ -1512,16 +1296,9 @@ impl Lowerer<'_> {
     ) -> Result<(MirBlockId, MirOperand), LoweringError> {
         let occurrence = occurrence.into();
 
-        let (current, call) =
-            self.lower_protocol_requirements(occurrence, current, &source, call)?;
+        let (current, call) = self.lower_protocol_requirements(occurrence, current, &source, call)?;
 
-        self.push_checked_value_operation(
-            occurrence,
-            current,
-            source,
-            MirOperationKind::Call(call),
-            result_type,
-        )
+        self.push_checked_value_operation(occurrence, current, source, MirOperationKind::Call(call), result_type)
     }
 
     pub(in crate::lowering) fn push_checked_value_operation(
@@ -1534,17 +1311,12 @@ impl Lowerer<'_> {
     ) -> Result<(MirBlockId, MirOperand), LoweringError> {
         let occurrence = occurrence.into();
 
-        let expression = occurrence
-            .expression()
-            .expect("checked value operation has its source owner");
+        let expression = occurrence.expression().expect("checked value operation has its source owner");
 
-        let preserved =
-            operation
-                .input_preserved_on_rejection()
-                .and_then(|operand| match operand {
-                    MirOperand::Move(place) => Some(Self::retained_place(place)),
-                    _ => None,
-                });
+        let preserved = operation.input_preserved_on_rejection().and_then(|operand| match operand {
+            MirOperand::Move(place) => Some(Self::retained_place(place)),
+            _ => None,
+        });
 
         let admission = operation.input_preserved_on_rejection().is_some();
 
@@ -1579,8 +1351,7 @@ impl Lowerer<'_> {
         } else {
             let mut value = Some(value);
 
-            let completed =
-                self.take_completion_report(occurrence, current, &source, &mut value)?;
+            let completed = self.take_completion_report(occurrence, current, &source, &mut value)?;
 
             (completed, value.expect("normal call retains its result"))
         };
@@ -1605,31 +1376,20 @@ impl Lowerer<'_> {
             })
     }
 
-    pub(in crate::lowering) fn expression_source(
-        &self,
-        expression: BoundExpressionId,
-    ) -> MirSourceAnchor {
+    pub(in crate::lowering) fn expression_source(&self, expression: BoundExpressionId) -> MirSourceAnchor {
         self.input
             .unit()
             .view()
             .expression(expression)
             .map(|expression| self.source(expression.origin()))
-            .unwrap_or_else(|| {
-                panic!(
-                    "lowering contract violation: MissingBoundNode {value:?}",
-                    value = expression
-                )
-            })
+            .unwrap_or_else(|| panic!("lowering contract violation: MissingBoundNode {value:?}", value = expression))
     }
 
     pub(in crate::lowering) const fn unit_operand(&self, ty: TypeId) -> MirOperand {
         Self::immediate_operand(ty, MirImmediateValue::Unit)
     }
 
-    pub(in crate::lowering::expression) const fn immediate_operand(
-        ty: TypeId,
-        value: MirImmediateValue,
-    ) -> MirOperand {
+    pub(in crate::lowering::expression) const fn immediate_operand(ty: TypeId, value: MirImmediateValue) -> MirOperand {
         MirOperand::Immediate { value, ty }
     }
 
@@ -1656,10 +1416,7 @@ impl Lowerer<'_> {
                 let mut kind = storage_kind(&self.input, &identity, self.parameter_positions.get(&id).copied());
 
                 if (identity.borrows_input_storage(self.input.unit().key().kind())
-                    || self
-                        .receiver_cleanup
-                        .as_ref()
-                        .is_some_and(|receiver| receiver.identity == id))
+                    || self.receiver_cleanup.as_ref().is_some_and(|receiver| receiver.identity == id))
                     && let MirStorageKind::Parameter(position) = kind
                 {
                     kind = MirStorageKind::BorrowedParameter(position);
@@ -1712,15 +1469,17 @@ fn unary_operator(operator: BoundOperator) -> Option<MirUnaryOperator> {
     }
 }
 
-fn storage_kind(input: &crate::LoweringInput<'_>, identity: &StorageIdentity, parameter_position: Option<u32>) -> MirStorageKind {
+fn storage_kind(
+    input: &crate::LoweringInput<'_>,
+    identity: &StorageIdentity,
+    parameter_position: Option<u32>,
+) -> MirStorageKind {
     match identity {
         StorageIdentity::Parameter(_)
         | StorageIdentity::Receiver(_)
         | StorageIdentity::AnonymousParameter(_)
         | StorageIdentity::PredicateParameter(_)
-        | StorageIdentity::ContractParameter(_) => {
-            MirStorageKind::Parameter(parameter_position.unwrap_or(u32::MAX))
-        }
+        | StorageIdentity::ContractParameter(_) => MirStorageKind::Parameter(parameter_position.unwrap_or(u32::MAX)),
         StorageIdentity::Static(reference) => {
             let reference = reference.as_ref().clone();
 
@@ -1730,9 +1489,7 @@ fn storage_kind(input: &crate::LoweringInput<'_>, identity: &StorageIdentity, pa
                 MirStorageKind::Static(reference)
             }
         }
-        StorageIdentity::LocalOwned(_) | StorageIdentity::Alternative { .. } => {
-            MirStorageKind::Local
-        }
+        StorageIdentity::LocalOwned(_) | StorageIdentity::Alternative { .. } => MirStorageKind::Local,
         StorageIdentity::Result(_) => MirStorageKind::Return,
         StorageIdentity::Temporary(_)
         | StorageIdentity::Evaluated(_)

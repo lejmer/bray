@@ -1,9 +1,9 @@
 use super::model::CleanupOutcome;
 use bray_bound_tree::BoundCallResult;
 use bray_ir::{
-    MirBlockId, MirBlockKind, MirCapacityError, MirCleanupEdge, MirCleanupPhase, MirCleanupState,
-    MirEdge, MirImmediateValue, MirOperand, MirOperationKind, MirPlace, MirRuntimeReference,
-    MirSourceAnchor, MirStorageKind, MirStoreKind, MirTerminatorKind, MirUnitBuilder,
+    MirBlockId, MirBlockKind, MirCapacityError, MirCleanupEdge, MirCleanupPhase, MirCleanupState, MirEdge,
+    MirImmediateValue, MirOperand, MirOperationKind, MirPlace, MirRuntimeReference, MirSourceAnchor, MirStorageKind,
+    MirStoreKind, MirTerminatorKind, MirUnitBuilder,
 };
 use bray_runtime_interface::RuntimeAbiRole;
 use bray_symbols::TypeId;
@@ -25,8 +25,7 @@ impl CleanupOutcome {
         payloads: Option<([TypeId; 2], bray_symbols::CompilerKnownResultRepresentation)>,
         reports: bool,
     ) -> Result<(MirBlockId, MirOperand), MirCapacityError> {
-        let (completed, value, failed) =
-            self.check_completion(builder, block, source, Some(value), reports)?;
+        let (completed, value, failed) = self.check_completion(builder, block, source, Some(value), reports)?;
 
         let value = value.expect("completed finalizer retains its result");
         let continuation = builder.push_block(source.clone(), builder.block_kind(block))?;
@@ -36,21 +35,12 @@ impl CleanupOutcome {
         builder.set_terminator(
             failed,
             source.clone(),
-            MirTerminatorKind::Goto(MirEdge::new(
-                continuation,
-                [Self::boolean(true, self.boolean)],
-            )),
+            MirTerminatorKind::Goto(MirEdge::new(continuation, [Self::boolean(true, self.boolean)])),
         );
 
         if let Some((types, representation)) = payloads {
-            let (branch, [(success, _), (error, incident)]) = crate::operand::branch_result(
-                builder,
-                completed,
-                source,
-                value,
-                types,
-                representation,
-            )?;
+            let (branch, [(success, _), (error, incident)]) =
+                crate::operand::branch_result(builder, completed, source, value, types, representation)?;
 
             builder.set_terminator(completed, source.clone(), branch);
 
@@ -60,28 +50,21 @@ impl CleanupOutcome {
                 builder.set_terminator(
                     branch,
                     source.clone(),
-                    MirTerminatorKind::Goto(MirEdge::new(
-                        continuation,
-                        [Self::boolean(branch == error, self.boolean)],
-                    )),
+                    MirTerminatorKind::Goto(MirEdge::new(continuation, [Self::boolean(branch == error, self.boolean)])),
                 );
             }
         } else {
             builder.set_terminator(
                 completed,
                 source.clone(),
-                MirTerminatorKind::Goto(MirEdge::new(
-                    continuation,
-                    [Self::boolean(false, self.boolean)],
-                )),
+                MirTerminatorKind::Goto(MirEdge::new(continuation, [Self::boolean(false, self.boolean)])),
             );
         }
 
         let pending = builder.push_block(source.clone(), builder.block_kind(continuation))?;
         let destruction = builder.push_block(source.clone(), builder.block_kind(continuation))?;
 
-        let disposition =
-            builder.push_block_parameter(destruction, source.clone(), self.boolean)?;
+        let disposition = builder.push_block_parameter(destruction, source.clone(), self.boolean)?;
 
         builder.set_terminator(
             continuation,
@@ -100,10 +83,7 @@ impl CleanupOutcome {
         builder.set_terminator(
             pending,
             source.clone(),
-            MirTerminatorKind::Goto(MirEdge::new(
-                destruction,
-                [Self::boolean(true, self.boolean)],
-            )),
+            MirTerminatorKind::Goto(MirEdge::new(destruction, [Self::boolean(true, self.boolean)])),
         );
 
         Ok((destruction, MirOperand::Value(disposition)))
@@ -158,11 +138,7 @@ impl CleanupOutcome {
 
         self.store_state(builder, initialize, source, MirCleanupState::Incidents)?;
 
-        builder.set_terminator(
-            initialize,
-            source.clone(),
-            MirTerminatorKind::Goto(MirEdge::new(transfer, [])),
-        );
+        builder.set_terminator(initialize, source.clone(), MirTerminatorKind::Goto(MirEdge::new(transfer, [])));
 
         builder.push_operation(
             transfer,
@@ -172,10 +148,7 @@ impl CleanupOutcome {
                 report: self.report.clone(),
                 producer: producer.0,
                 invocation: producer.1,
-                runtime: MirRuntimeReference::new(
-                    RuntimeAbiRole::CleanupIncidentTransfer,
-                    self.runtime_abi,
-                ),
+                runtime: MirRuntimeReference::new(RuntimeAbiRole::CleanupIncidentTransfer, self.runtime_abi),
             }),
             None,
         )?;
@@ -227,10 +200,7 @@ impl CleanupOutcome {
         builder.push_operation(
             resolution,
             source.clone(),
-            MirOperationKind::Quiesce {
-                place: place.clone(),
-                collection: None,
-            },
+            MirOperationKind::Quiesce { place: place.clone(), collection: None },
             None,
         )?;
 

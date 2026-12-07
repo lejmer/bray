@@ -40,14 +40,13 @@ impl SemanticUnifier<'_> {
 mod tests {
     use super::SemanticUnifier;
     use bray_symbols::{
-        ConstantProjection, ConstantProjectionKind, ConstantTermData, GenericConstParameterSymbolId,
-        SemanticReference, SemanticValueStore, SymbolId,
+        ConstantProjection, ConstantProjectionKind, ConstantTermData, GenericConstParameterSymbolId, SemanticReference,
+        SemanticValueStore, SymbolId,
     };
 
     #[test]
     fn occurrence_checks_include_index_and_slice_bounds() {
-        let values =
-            SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
+        let values = SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
 
         let parameter = GenericConstParameterSymbolId::from_symbol_id(SymbolId::new(1));
 
@@ -63,24 +62,19 @@ mod tests {
 
         for kind in [
             ConstantProjectionKind::ArrayElement(parameter_term),
-            ConstantProjectionKind::ArraySlice {
-                lower: Some(parameter_term),
-                upper: None,
-            },
-            ConstantProjectionKind::ArraySlice {
-                lower: None,
-                upper: Some(parameter_term),
-            },
+            ConstantProjectionKind::ArraySlice { lower: Some(parameter_term), upper: None },
+            ConstantProjectionKind::ArraySlice { lower: None, upper: Some(parameter_term) },
         ] {
             let term = values
-                .intern_constant_term(ConstantTermData::Projection(ConstantProjection::new(
-                    subject, kind,
-                )))
+                .intern_constant_term(ConstantTermData::Projection(ConstantProjection::new(subject, kind)))
                 .expect("fixture constant term must be interned");
 
             assert!(unifier.contains_parameter(SemanticReference::ConstantTerm(term), parameter.into()));
 
-            assert!(!unifier.contains_parameter(SemanticReference::ConstantTerm(term), GenericConstParameterSymbolId::from_symbol_id(SymbolId::new(2)).into()));
+            assert!(!unifier.contains_parameter(
+                SemanticReference::ConstantTerm(term),
+                GenericConstParameterSymbolId::from_symbol_id(SymbolId::new(2)).into()
+            ));
         }
     }
 }

@@ -16,10 +16,7 @@ pub struct SelectedTarget {
 impl SelectedTarget {
     /// Creates a selected target from validated language properties and runtime contracts.
     pub const fn new(profile: TargetProfile, runtime_abi: RuntimeAbiVersion) -> Self {
-        Self {
-            profile,
-            runtime_abi,
-        }
+        Self { profile, runtime_abi }
     }
 
     /// Creates the compiler's deterministic baseline target.
@@ -29,10 +26,7 @@ impl SelectedTarget {
 
     /// Creates a selected target from one native toolchain profile.
     pub fn for_native(target: NativeTarget) -> Self {
-        Self::new(
-            target.profile(),
-            bray_runtime_interface::EXECUTION_ABI_VERSION,
-        )
+        Self::new(target.profile(), bray_runtime_interface::EXECUTION_ABI_VERSION)
     }
 
     /// Returns the native selected target with the supplied canonical identity.
@@ -104,10 +98,7 @@ impl SelectedTargetContext {
         target: SelectedTarget,
         available_compiler_known_symbols: AvailableCompilerKnownSymbols,
     ) -> Self {
-        Self {
-            target,
-            available_compiler_known_symbols,
-        }
+        Self { target, available_compiler_known_symbols }
     }
 
     /// Returns the selected target properties and product ABI contract.
@@ -132,17 +123,11 @@ mod tests {
     fn baseline_target_is_explicit_and_host_independent() {
         let target = SelectedTarget::baseline();
 
-        assert_eq!(
-            target.profile().identity().as_str(),
-            "x86_64-unknown-linux-gnu"
-        );
+        assert_eq!(target.profile().identity().as_str(), "x86_64-unknown-linux-gnu");
 
         assert_eq!(target.integer_width_bits().get(), 64);
 
-        assert_eq!(
-            target.runtime_abi(),
-            bray_runtime_interface::EXECUTION_ABI_VERSION
-        );
+        assert_eq!(target.runtime_abi(), bray_runtime_interface::EXECUTION_ABI_VERSION);
     }
 
     #[test]

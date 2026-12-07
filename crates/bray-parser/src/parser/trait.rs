@@ -1,6 +1,5 @@
 use bray_syntax::{
-    SyntaxKind, TraitBodySyntax, TraitDeclarationSyntax, TraitDeclarationSyntaxBuilder,
-    TraitModifiersSyntax,
+    SyntaxKind, TraitBodySyntax, TraitDeclarationSyntax, TraitDeclarationSyntaxBuilder, TraitModifiersSyntax,
 };
 
 use super::contract::BRACED_DECLARATION_CONSTRAINT_BOUNDARY_KINDS;
@@ -54,8 +53,7 @@ impl Parser {
     }
 
     fn at_trait_constraint_boundary(&mut self) -> bool {
-        self.at_any(&BRACED_DECLARATION_CONSTRAINT_BOUNDARY_KINDS)
-            || self.at_any(&MODULE_ITEM_START_KINDS)
+        self.at_any(&BRACED_DECLARATION_CONSTRAINT_BOUNDARY_KINDS) || self.at_any(&MODULE_ITEM_START_KINDS)
     }
 
     fn parse_trait_body(&mut self) -> TraitBodySyntax {
@@ -122,17 +120,11 @@ mod tests {
         assert_eq!(declaration.full_text(), "public trait Display {}");
 
         assert_eq!(
-            declaration
-                .trait_modifiers()
-                .visibility_token()
-                .map(|token| token.kind()),
+            declaration.trait_modifiers().visibility_token().map(|token| token.kind()),
             Some(SyntaxKind::PublicKeyword)
         );
 
-        assert_eq!(
-            declaration.identifier_token().kind(),
-            SyntaxKind::IdentifierToken
-        );
+        assert_eq!(declaration.identifier_token().kind(), SyntaxKind::IdentifierToken);
 
         assert_eq!(declaration.trait_body().full_text(), "{}");
         assert!(result.diagnostics().is_empty());
@@ -208,9 +200,7 @@ mod tests {
 
         let body = declaration.trait_body();
 
-        let members = body
-            .trait_callable_member_declarations()
-            .collect::<Vec<_>>();
+        let members = body.trait_callable_member_declarations().collect::<Vec<_>>();
 
         let [member] = members.as_slice() else {
             panic!("expected one trait callable member: {members:?}");
@@ -249,13 +239,9 @@ mod tests {
 
         let body = declaration.trait_body();
 
-        let constants = body
-            .trait_constant_member_declarations()
-            .collect::<Vec<_>>();
+        let constants = body.trait_constant_member_declarations().collect::<Vec<_>>();
 
-        let callables = body
-            .trait_callable_member_declarations()
-            .collect::<Vec<_>>();
+        let callables = body.trait_callable_member_declarations().collect::<Vec<_>>();
 
         let [required_constant, defaulted_constant] = constants.as_slice() else {
             panic!("expected two trait constant members: {constants:?}");
@@ -269,17 +255,12 @@ mod tests {
         assert_eq!(required_constant.full_text(), "const Size: Int; ");
         assert!(required_constant.equals_token().is_none());
 
-        assert_eq!(
-            defaulted_constant.full_text(),
-            "const Name: String = \"bray\"; "
-        );
+        assert_eq!(defaulted_constant.full_text(), "const Name: String = \"bray\"; ");
 
         assert!(defaulted_constant.equals_token().is_some());
 
         assert_eq!(
-            defaulted_constant
-                .expression()
-                .map(|expression| expression.full_text()),
+            defaulted_constant.expression().map(|expression| expression.full_text()),
             Some(String::from("\"bray\""))
         );
 

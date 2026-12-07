@@ -4,9 +4,8 @@ use bray_base::sorted_unique_shared_slice;
 use bray_target::TargetIdentity;
 
 use crate::{
-    ExecutionLaneRequirement, PanicAbiIdentity, ProtectedFrameAbiOperation,
-    ProtectedFrameAbiVersions, RuntimeAbiRole, RuntimeAbiVersion, RuntimeCapability,
-    RuntimeIdentity,
+    ExecutionLaneRequirement, PanicAbiIdentity, ProtectedFrameAbiOperation, ProtectedFrameAbiVersions, RuntimeAbiRole,
+    RuntimeAbiVersion, RuntimeCapability, RuntimeIdentity,
 };
 
 /// Runtime facilities and compatibility requirements for reachable code.
@@ -40,11 +39,9 @@ impl RuntimeRequirements {
         let roles = sorted_unique_shared_slice(roles);
 
         let capabilities = sorted_unique_shared_slice(
-            capabilities.into_iter().chain(
-                roles
-                    .iter()
-                    .flat_map(|role| role.required_capabilities().iter().copied()),
-            ),
+            capabilities
+                .into_iter()
+                .chain(roles.iter().flat_map(|role| role.required_capabilities().iter().copied())),
         );
 
         Self {
@@ -148,10 +145,9 @@ impl RuntimeRequirements {
         )?;
 
         self.frame_abi = match (self.frame_abi, other.frame_abi) {
-            (Some(left), Some(right)) => Some(
-                left.merge(right)
-                    .map_err(RuntimeRequirementsMergeError::FrameAbiMismatch)?,
-            ),
+            (Some(left), Some(right)) => {
+                Some(left.merge(right).map_err(RuntimeRequirementsMergeError::FrameAbiMismatch)?)
+            }
             (left @ Some(_), None) | (None, left @ Some(_)) => left,
             (None, None) => None,
         };
@@ -164,26 +160,12 @@ impl RuntimeRequirements {
             return Err(RuntimeRequirementsMergeError::PanicAbiMismatch);
         }
 
-        self.roles = sorted_unique_shared_slice(
-            self.roles
-                .iter()
-                .copied()
-                .chain(other.roles.iter().copied()),
-        );
+        self.roles = sorted_unique_shared_slice(self.roles.iter().copied().chain(other.roles.iter().copied()));
 
-        self.capabilities = sorted_unique_shared_slice(
-            self.capabilities
-                .iter()
-                .copied()
-                .chain(other.capabilities.iter().copied()),
-        );
+        self.capabilities =
+            sorted_unique_shared_slice(self.capabilities.iter().copied().chain(other.capabilities.iter().copied()));
 
-        self.lanes = sorted_unique_shared_slice(
-            self.lanes
-                .iter()
-                .copied()
-                .chain(other.lanes.iter().copied()),
-        );
+        self.lanes = sorted_unique_shared_slice(self.lanes.iter().copied().chain(other.lanes.iter().copied()));
 
         Ok(())
     }
@@ -229,19 +211,12 @@ fn merge_optional_exact<T: Eq>(
     }
 }
 
-fn merge_version<E>(
-    left: RuntimeAbiVersion,
-    right: RuntimeAbiVersion,
-    error: E,
-) -> Result<RuntimeAbiVersion, E> {
+fn merge_version<E>(left: RuntimeAbiVersion, right: RuntimeAbiVersion, error: E) -> Result<RuntimeAbiVersion, E> {
     if left.major() != right.major() {
         return Err(error);
     }
 
-    Ok(RuntimeAbiVersion::new(
-        left.major(),
-        left.minor().max(right.minor()),
-    ))
+    Ok(RuntimeAbiVersion::new(left.major(), left.minor().max(right.minor())))
 }
 
 #[cfg(test)]
@@ -249,12 +224,9 @@ mod tests {
     use bray_target::TargetIdentity;
 
     use super::{
-        ProtectedFrameAbiOperation, ProtectedFrameAbiVersions, RuntimeRequirements,
-        RuntimeRequirementsMergeError,
+        ProtectedFrameAbiOperation, ProtectedFrameAbiVersions, RuntimeRequirements, RuntimeRequirementsMergeError,
     };
-    use crate::{
-        PanicAbiIdentity, RuntimeAbiRole, RuntimeAbiVersion, RuntimeCapability, RuntimeIdentity,
-    };
+    use crate::{PanicAbiIdentity, RuntimeAbiRole, RuntimeAbiVersion, RuntimeCapability, RuntimeIdentity};
 
     #[test]
     fn requirement_merging_is_canonical_and_keeps_strongest_compatible_versions() {
@@ -276,10 +248,7 @@ mod tests {
 
         assert_eq!(merged.abi_version(), RuntimeAbiVersion::new(1, 2));
 
-        assert_eq!(
-            merged.roles(),
-            [RuntimeAbiRole::TaskStart, RuntimeAbiRole::FrameResume]
-        );
+        assert_eq!(merged.roles(), [RuntimeAbiRole::TaskStart, RuntimeAbiRole::FrameResume]);
 
         assert!(merged.requires_role(RuntimeAbiRole::TaskStart));
         assert!(!merged.requires_role(RuntimeAbiRole::Wake));
@@ -295,29 +264,13 @@ mod tests {
 
     #[test]
     fn observation_capability_is_not_implied_by_ordinary_runtime_initialization() {
-        let ordinary = requirements(
-            RuntimeAbiVersion::new(1, 0),
-            [RuntimeAbiRole::RuntimeInitialization],
-            [],
-        );
+        let ordinary = requirements(RuntimeAbiVersion::new(1, 0), [RuntimeAbiRole::RuntimeInitialization], []);
 
-        assert!(
-            !ordinary
-                .capabilities()
-                .contains(&RuntimeCapability::PerformanceObservation)
-        );
+        assert!(!ordinary.capabilities().contains(&RuntimeCapability::PerformanceObservation));
 
-        let observed = requirements(
-            RuntimeAbiVersion::new(1, 0),
-            [RuntimeAbiRole::PerformanceIntervalEnd],
-            [],
-        );
+        let observed = requirements(RuntimeAbiVersion::new(1, 0), [RuntimeAbiRole::PerformanceIntervalEnd], []);
 
-        assert!(
-            observed
-                .capabilities()
-                .contains(&RuntimeCapability::PerformanceObservation)
-        );
+        assert!(observed.capabilities().contains(&RuntimeCapability::PerformanceObservation));
     }
 
     #[test]
@@ -387,9 +340,7 @@ mod tests {
         RuntimeRequirements::new(
             Some(runtime),
             version,
-            Some(ProtectedFrameAbiVersions::uniform(RuntimeAbiVersion::new(
-                1, 0,
-            ))),
+            Some(ProtectedFrameAbiVersions::uniform(RuntimeAbiVersion::new(1, 0))),
             target,
             panic_abi,
             roles,

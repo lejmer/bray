@@ -1,8 +1,7 @@
 use bray_checker::{TargetAbiValue, TargetAggregateAbi};
 use bray_compiler_known::RepresentationRole;
 use bray_symbols::{
-    DeclaredLayoutMode, GenericSubstitutionId, NamedTypeSymbolId, TypeData, TypeExpressionTemplate,
-    TypeId,
+    DeclaredLayoutMode, GenericSubstitutionId, NamedTypeSymbolId, TypeData, TypeExpressionTemplate, TypeId,
 };
 use bray_target::TargetLayoutContract;
 
@@ -26,14 +25,11 @@ pub(super) fn target_abi_value(
     template: &TypeExpressionTemplate,
     cancellation: &CancellationToken,
 ) -> Result<Option<TargetAbiValue>, FactQueryError> {
-    let checked = compilation
-        .checked_constant_terms_for_templates_with_cancellation([template], cancellation)?;
+    let checked = compilation.checked_constant_terms_for_templates_with_cancellation([template], cancellation)?;
 
-    let Some(ty) = bray_checker::resolve_type_expression_template(
-        compilation.semantic_value_store()?,
-        template,
-        checked.value(),
-    ) else {
+    let Some(ty) =
+        bray_checker::resolve_type_expression_template(compilation.semantic_value_store()?, template, checked.value())
+    else {
         return Ok(None);
     };
 
@@ -59,16 +55,8 @@ fn target_abi_value_from_data(
         TypeData::ExactInteger { .. } => {
             panic!("internal exact integer cannot cross a foreign ABI")
         }
-        TypeData::Named {
-            definition,
-            substitution,
-        } => {
-            return target_abi_value_from_named(
-                compilation,
-                *definition,
-                *substitution,
-                cancellation,
-            );
+        TypeData::Named { definition, substitution } => {
+            return target_abi_value_from_named(compilation, *definition, *substitution, cancellation);
         }
         TypeData::Callable(callable) => Some(TargetAbiValue::Callable(callable.abi())),
         TypeData::Error
@@ -94,20 +82,14 @@ fn target_abi_value_from_named(
     cancellation: &CancellationToken,
 ) -> Result<Option<TargetAbiValue>, FactQueryError> {
     if let Some(role) = compiler_known_representation(compilation, definition) {
-        if matches!(
-            role,
-            RepresentationRole::RawPointer | RepresentationRole::FunctionPointer
-        ) {
+        if matches!(role, RepresentationRole::RawPointer | RepresentationRole::FunctionPointer) {
             return Ok(Some(TargetAbiValue::RawPointer));
         }
 
-        return Ok(
-            super::super::super::representation::target_scalar(role).map(TargetAbiValue::Scalar)
-        );
+        return Ok(super::super::super::representation::target_scalar(role).map(TargetAbiValue::Scalar));
     }
 
-    let representation =
-        compilation.declared_type_representation_with_cancellation(definition, cancellation)?;
+    let representation = compilation.declared_type_representation_with_cancellation(definition, cancellation)?;
 
     let contract = match representation.value().layout() {
         DeclaredLayoutMode::Default => TargetLayoutContract::Default,
@@ -116,17 +98,11 @@ fn target_abi_value_from_named(
         DeclaredLayoutMode::Transparent => TargetLayoutContract::Transparent,
     };
 
-    let Some(alignment) = super::super::layout::aggregate_alignment(
-        compilation,
-        definition,
-        substitution,
-        cancellation,
-    )?
+    let Some(alignment) =
+        super::super::layout::aggregate_alignment(compilation, definition, substitution, cancellation)?
     else {
         return Ok(None);
     };
 
-    Ok(Some(TargetAbiValue::Aggregate(TargetAggregateAbi::new(
-        contract, alignment,
-    ))))
+    Ok(Some(TargetAbiValue::Aggregate(TargetAggregateAbi::new(contract, alignment))))
 }

@@ -3,9 +3,7 @@ use std::sync::Arc;
 use bray_base::shared_slice;
 use bray_symbols::{ConstantTermId, ConstantValueId, StructSymbolId, TypeId, UnionVariantSymbolId};
 
-use crate::{
-    MirBlockId, MirCallableReference, MirFrameStateId, MirOperand, MirPlace, MirSourceAnchor,
-};
+use crate::{MirBlockId, MirCallableReference, MirFrameStateId, MirOperand, MirPlace, MirSourceAnchor};
 
 /// Borrowed storage for the enclosing cleanup sequence's state and owned report.
 /// Structural cleanup updates this collection without dispatching or shielding it again.
@@ -19,11 +17,7 @@ pub struct MirCleanupCollection {
 impl MirCleanupCollection {
     /// Names the collection retained by the caller across this cleanup operation.
     pub const fn new(state: MirPlace, report: MirPlace) -> Self {
-        Self {
-            state,
-            report,
-            retention: None,
-        }
+        Self { state, report, retention: None }
     }
 
     /// Preserves checked enclosing state until concrete cleanup is expanded.
@@ -154,9 +148,7 @@ impl From<bray_bound_tree::PatternPredicate> for MirPatternPredicate {
             bray_bound_tree::PatternPredicate::Constant(term) => Self::Constant(term),
             bray_bound_tree::PatternPredicate::NullableAbsent => Self::NullableAbsent,
             bray_bound_tree::PatternPredicate::NullablePresent => Self::NullablePresent,
-            bray_bound_tree::PatternPredicate::ActiveUnionVariant(variant) => {
-                Self::ActiveUnionVariant(variant)
-            }
+            bray_bound_tree::PatternPredicate::ActiveUnionVariant(variant) => Self::ActiveUnionVariant(variant),
             bray_bound_tree::PatternPredicate::ProductShape(product) => Self::ProductShape(product),
             bray_bound_tree::PatternPredicate::TupleShape(arity) => Self::TupleShape(arity),
             bray_bound_tree::PatternPredicate::ArrayShape(length) => Self::ArrayShape(length),
@@ -175,10 +167,7 @@ pub struct MirEdge {
 impl MirEdge {
     /// Creates an edge from its target and ordered block arguments.
     pub fn new(target: MirBlockId, arguments: impl IntoIterator<Item = MirOperand>) -> Self {
-        Self {
-            target,
-            arguments: shared_slice(arguments),
-        }
+        Self { target, arguments: shared_slice(arguments) }
     }
 
     /// Returns the destination block.
@@ -322,11 +311,7 @@ impl MirRunResultVariants {
         panicked: UnionVariantSymbolId,
         cancelled: UnionVariantSymbolId,
     ) -> Self {
-        Self {
-            completed,
-            panicked,
-            cancelled,
-        }
+        Self { completed, panicked, cancelled }
     }
 
     /// Returns the normal completion variant.
@@ -571,30 +556,19 @@ impl MirTerminator {
 
 impl MirTerminatorKind {
     /// Rewrites explicit edges in execution-selection order, leaving implicit result edges intact.
-    pub fn try_for_each_edge_mut<E>(
-        &mut self,
-        mut visit: impl FnMut(&mut MirEdge) -> Result<(), E>,
-    ) -> Result<(), E> {
+    pub fn try_for_each_edge_mut<E>(&mut self, mut visit: impl FnMut(&mut MirEdge) -> Result<(), E>) -> Result<(), E> {
         match self {
             Self::Goto(edge) => visit(edge)?,
-            Self::Branch {
-                then_edge,
-                else_edge,
-                ..
-            } => {
+            Self::Branch { then_edge, else_edge, .. } => {
                 visit(then_edge)?;
                 visit(else_edge)?;
             }
-            Self::PatternBranch {
-                matched, unmatched, ..
-            } => {
+            Self::PatternBranch { matched, unmatched, .. } => {
                 visit(matched)?;
                 visit(unmatched)?;
             }
             Self::RangeIterate { exhausted, .. } => visit(exhausted)?,
-            Self::Switch {
-                cases, otherwise, ..
-            } => {
+            Self::Switch { cases, otherwise, .. } => {
                 // A rewritten terminator owns its cases independently of any retained snapshot.
                 for case in Arc::make_mut(cases) {
                     visit(&mut case.edge)?;
@@ -602,11 +576,7 @@ impl MirTerminatorKind {
 
                 visit(otherwise)?;
             }
-            Self::Suspend {
-                resume,
-                cancellation,
-                ..
-            } => {
+            Self::Suspend { resume, cancellation, .. } => {
                 visit(resume)?;
                 visit(&mut cancellation.edge)?;
             }
@@ -615,9 +585,7 @@ impl MirTerminatorKind {
                 visit(&mut edges.panicked.edge)?;
                 visit(&mut edges.cancelled.edge)?;
             }
-            Self::CheckCallOutcome { completed, .. } | Self::TakeCallReport { completed, .. } => {
-                visit(completed)?
-            }
+            Self::CheckCallOutcome { completed, .. } | Self::TakeCallReport { completed, .. } => visit(completed)?,
             Self::BeginCleanup(cleanup)
             | Self::ContinueCleanup(cleanup)
             | Self::Panic { cleanup, .. }
@@ -636,35 +604,23 @@ impl MirTerminatorKind {
     pub fn for_each_edge<'unit>(&'unit self, mut visit: impl FnMut(&'unit MirEdge)) {
         match self {
             Self::Goto(edge) => visit(edge),
-            Self::Branch {
-                then_edge,
-                else_edge,
-                ..
-            } => {
+            Self::Branch { then_edge, else_edge, .. } => {
                 visit(then_edge);
                 visit(else_edge);
             }
-            Self::PatternBranch {
-                matched, unmatched, ..
-            } => {
+            Self::PatternBranch { matched, unmatched, .. } => {
                 visit(matched);
                 visit(unmatched);
             }
             Self::RangeIterate { exhausted, .. } => visit(exhausted),
-            Self::Switch {
-                cases, otherwise, ..
-            } => {
+            Self::Switch { cases, otherwise, .. } => {
                 for case in cases.iter() {
                     visit(&case.edge);
                 }
 
                 visit(otherwise);
             }
-            Self::Suspend {
-                resume,
-                cancellation,
-                ..
-            } => {
+            Self::Suspend { resume, cancellation, .. } => {
                 visit(resume);
                 visit(&cancellation.edge);
             }
@@ -692,29 +648,19 @@ impl MirTerminatorKind {
     pub fn for_each_successor(&self, mut visit: impl FnMut(MirBlockId)) {
         match self {
             Self::Goto(edge) => visit(edge.target()),
-            Self::Branch {
-                then_edge,
-                else_edge,
-                ..
-            } => {
+            Self::Branch { then_edge, else_edge, .. } => {
                 visit(then_edge.target());
                 visit(else_edge.target());
             }
-            Self::PatternBranch {
-                matched, unmatched, ..
-            } => {
+            Self::PatternBranch { matched, unmatched, .. } => {
                 visit(matched.target());
                 visit(unmatched.target());
             }
-            Self::RangeIterate {
-                item, exhausted, ..
-            } => {
+            Self::RangeIterate { item, exhausted, .. } => {
                 visit(*item);
                 visit(exhausted.target());
             }
-            Self::Switch {
-                cases, otherwise, ..
-            } => {
+            Self::Switch { cases, otherwise, .. } => {
                 for case in cases.iter() {
                     visit(case.edge().target());
                 }
@@ -728,11 +674,7 @@ impl MirTerminatorKind {
                     visit(*alternate);
                 }
             }
-            Self::Suspend {
-                resume,
-                cancellation,
-                ..
-            } => {
+            Self::Suspend { resume, cancellation, .. } => {
                 visit(resume.target());
                 visit(cancellation.edge().target());
             }
@@ -742,12 +684,7 @@ impl MirTerminatorKind {
                 visit(edges.cancelled().edge().target());
             }
             Self::TakeCallReport { completed, .. } => visit(completed.target()),
-            Self::CheckCallOutcome {
-                completed,
-                panicked,
-                cancelled,
-                ..
-            } => {
+            Self::CheckCallOutcome { completed, panicked, cancelled, .. } => {
                 visit(completed.target());
                 visit(panicked.target());
                 visit(cancelled.target());
@@ -778,8 +715,7 @@ impl MirTerminatorKind {
     pub const fn pattern_literal_value(&self) -> Option<ConstantValueId> {
         match self {
             Self::PatternBranch {
-                predicate: MirPatternPredicate::Literal(literal),
-                ..
+                predicate: MirPatternPredicate::Literal(literal), ..
             } => Some(*literal),
             _ => None,
         }
@@ -788,10 +724,7 @@ impl MirTerminatorKind {
     /// Returns the closed constant term tested by a pattern branch, when present.
     pub const fn pattern_constant_term(&self) -> Option<ConstantTermId> {
         match self {
-            Self::PatternBranch {
-                predicate: MirPatternPredicate::Constant(term),
-                ..
-            } => Some(*term),
+            Self::PatternBranch { predicate: MirPatternPredicate::Constant(term), .. } => Some(*term),
             Self::Goto(_)
             | Self::Branch { .. }
             | Self::PatternBranch { .. }
@@ -817,8 +750,7 @@ impl MirTerminatorKind {
 #[cfg(test)]
 mod tests {
     use bray_bound_tree::{
-        InlineAssemblyContract, InlineAssemblyOperand, InlineAssemblyOperandKind,
-        MAX_INLINE_ASSEMBLY_OPERANDS,
+        InlineAssemblyContract, InlineAssemblyOperand, InlineAssemblyOperandKind, MAX_INLINE_ASSEMBLY_OPERANDS,
     };
 
     use super::{MirInlineAssemblyTerminator, MirTerminatorKind};
@@ -852,24 +784,19 @@ mod tests {
             5,
         ));
 
-        let contract = InlineAssemblyContract::try_new(
-            constant, constant, constant, constant, constant, operands, 1, "", "label",
-        )
-        .unwrap_or_else(|| panic!("test assembly contract must validate"));
+        let contract =
+            InlineAssemblyContract::try_new(constant, constant, constant, constant, constant, operands, 1, "", "label")
+                .unwrap_or_else(|| panic!("test assembly contract must validate"));
 
-        let terminator =
-            MirTerminatorKind::InlineAssembly(Box::new(MirInlineAssemblyTerminator::new(
-                contract,
-                MirOperand::Immediate {
-                    value: MirImmediateValue::Unit,
-                    ty,
-                },
-                ty,
-                ty,
-                normal,
-                [first, second],
-                [],
-            )));
+        let terminator = MirTerminatorKind::InlineAssembly(Box::new(MirInlineAssemblyTerminator::new(
+            contract,
+            MirOperand::Immediate { value: MirImmediateValue::Unit, ty },
+            ty,
+            ty,
+            normal,
+            [first, second],
+            [],
+        )));
 
         let mut successors = Vec::new();
 
@@ -883,10 +810,7 @@ mod tests {
         let unit = MirUnitId::new(8);
         let ty = crate::test_support::test_type();
 
-        let argument = MirOperand::Immediate {
-            value: MirImmediateValue::Unit,
-            ty,
-        };
+        let argument = MirOperand::Immediate { value: MirImmediateValue::Unit, ty };
 
         let first = MirBlockId::from_slot(unit, 1);
         let second = MirBlockId::from_slot(unit, 2);
