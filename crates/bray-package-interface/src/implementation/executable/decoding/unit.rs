@@ -1396,4 +1396,142 @@ mod tests {
             }))
         );
     }
+
+    #[test]
+    fn operation_results_and_operation_values_must_name_each_other() {
+        let one_block = |operations: Vec<u32>| vec![(0, Vec::new(), operations)];
+
+        let cases = [
+            (
+                Payload::valid().with(|payload| payload.values = vec![(1, 5)]),
+                InterfaceMalformedCause::InvalidReference {
+                    field: ExecutableTemplateField::ValueOrigin.into(),
+                    index: 5,
+                    available: 1,
+                },
+            ),
+            (
+                Payload::valid().with(|payload| {
+                    payload.blocks = one_block(vec![0, 1]);
+                    payload.values = vec![(1, 1), (1, 0)];
+                    payload.operations = vec![Some(1), Some(0)];
+                }),
+                InterfaceMalformedCause::OrderingViolation {
+                    field: ExecutableTemplateField::ValueOrigin.into(),
+                    previous: 1,
+                    actual: 0,
+                },
+            ),
+            (
+                Payload::valid().with(|payload| payload.operations = vec![Some(3)]),
+                InterfaceMalformedCause::ValueMismatch {
+                    field: ExecutableTemplateField::OperationResult.into(),
+                    expected: 0,
+                    actual: 3,
+                },
+            ),
+            (
+                Payload::valid().with(|payload| payload.operations = vec![None]),
+                InterfaceMalformedCause::MissingAt {
+                    field: ExecutableTemplateField::OperationResult.into(),
+                    index: 0,
+                },
+            ),
+            (
+                Payload::valid().with(|payload| {
+                    payload.values = Vec::new();
+                    payload.operations = vec![Some(4)];
+                }),
+                InterfaceMalformedCause::InvalidReference {
+                    field: ExecutableTemplateField::OperationResult.into(),
+                    index: 4,
+                    available: 0,
+                },
+            ),
+            (
+                Payload::valid().with(|payload| {
+                    payload.blocks = one_block(vec![0, 1]);
+                    payload.operations = vec![Some(0), Some(0)];
+                }),
+                InterfaceMalformedCause::ValueMismatch {
+                    field: ExecutableTemplateField::ValueOrigin.into(),
+                    expected: 1,
+                    actual: 0,
+                },
+            ),
+            (
+                Payload::valid().with(|payload| {
+                    payload.blocks = vec![(0, vec![0], vec![0])];
+                    payload.values = vec![(0, 0)];
+                }),
+                InterfaceMalformedCause::InvalidValueAt {
+                    field: ExecutableTemplateField::OperationResult.into(),
+                    index: 0,
+                },
+            ),
+        ];
+
+        for (payload, cause) in cases {
+            assert_eq!(payload.decode().map(|_| ()), Err(template_error(cause)));
+        }
+    }
+
+    #[test]
+    fn frame_states_must_be_numbered_distinct_and_cover_their_references() {
+        let frame = |completion, capture, states| {
+            Payload::valid().with(|payload| {
+                payload.blocks = vec![(0, Vec::new(), vec![0]), (0, Vec::new(), Vec::new())];
+                payload.frame = Some(FramePayload { completion, capture, states });
+            })
+        };
+
+        let cases = [
+            (
+                frame(None, None, Vec::new()),
+                InterfaceMalformedCause::Missing { field: ExecutableTemplateField::FrameState.into() },
+            ),
+            (
+                frame(None, None, vec![(1, 0)]),
+                InterfaceMalformedCause::ValueMismatch {
+                    field: ExecutableTemplateField::FrameState.into(),
+                    expected: 0,
+                    actual: 1,
+                },
+            ),
+            (
+                frame(None, None, vec![(0, 1), (1, 1)]),
+                InterfaceMalformedCause::Duplicate {
+                    field: ExecutableTemplateField::FrameStateEntry.into(),
+                    index: 1,
+                },
+            ),
+            (
+                frame(Some(2), None, vec![(0, 0)]),
+                InterfaceMalformedCause::InvalidReference {
+                    field: ExecutableTemplateField::FrameCompletionState.into(),
+                    index: 2,
+                    available: 1,
+                },
+            ),
+            (
+                frame(None, Some((0, 3)), vec![(0, 0), (1, 1)]),
+                InterfaceMalformedCause::InvalidReference {
+                    field: ExecutableTemplateField::FrameCaptureCleanup.into(),
+                    index: 3,
+                    available: 2,
+                },
+            ),
+            (
+                frame(None, Some((1, 1)), vec![(0, 0), (1, 1)]),
+                InterfaceMalformedCause::Duplicate {
+                    field: ExecutableTemplateField::FrameCaptureCleanup.into(),
+                    index: 1,
+                },
+            ),
+        ];
+
+        for (payload, cause) in cases {
+            assert_eq!(payload.decode().map(|_| ()), Err(template_error(cause)));
+        }
+    }
 }
