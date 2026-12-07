@@ -59,11 +59,15 @@ pub(super) fn dependency_artifact_diagnostics(
     input: &DependencyInterfaceInput,
     path: &std::path::Path,
 ) -> DiagnosticBag {
-    DiagnosticBag::single(with_dependency_context_path(
-        error.into_diagnostic(DiagnosticId::new(0)),
-        input,
-        path,
-    ))
+    let diagnostic = match error {
+        // A read failure names the path it could not read.
+        bray_package_interface::PackageArtifactLoadError::Read { .. } => error.into_diagnostic(DiagnosticId::new(0)),
+        bray_package_interface::PackageArtifactLoadError::Validation(_) => error
+            .into_diagnostic(DiagnosticId::new(0))
+            .with_arg(DiagnosticArg::file_path(path)),
+    };
+
+    DiagnosticBag::single(with_dependency_context_path(diagnostic, input, path))
 }
 
 pub(in crate::compilation) fn standard_library_diagnostics(
