@@ -62,7 +62,7 @@ fn llvm_library_path(producer: &Path, search: &OsStr) -> Result<PathBuf, String>
     }
 
     // Cargo puts dependency DLL directories on PATH when running build scripts.
-    resolve_in_path(OsStr::new("LLVM-C.dll"), search).ok_or_else(|| {
+    resolve_in_path(OsStr::new("LLVM-C.dll"), search)?.ok_or_else(|| {
         format!(
             "preparation library LLVM-C.dll is absent beside {} and from PATH",
             producer.display()
@@ -220,26 +220,31 @@ fn resolve_program(root: &Path, path: &Path) -> Result<PathBuf, String> {
 
     let search = env::var_os("PATH").unwrap_or_default();
 
-    resolve_in_path(path.as_os_str(), &search)
+    resolve_in_path(path.as_os_str(), &search)?
         .ok_or_else(|| format!("preparation tool {} is absent from PATH", path.display()))
 }
 
-fn resolve_in_path(program: &OsStr, search: &OsStr) -> Option<PathBuf> {
-    env::split_paths(search).find_map(|directory| {
+/// Returns the first executable candidate on `search`, and reports a candidate that exists but cannot be inspected.
+fn resolve_in_path(program: &OsStr, search: &OsStr) -> Result<Option<PathBuf>, String> {
+    for directory in env::split_paths(search) {
         let path = directory.join(program);
 
         if cfg!(windows) && path.extension().is_none() {
             let executable = path.with_extension("exe");
 
             if executable.is_file() {
-                return Some(executable);
+                return Ok(Some(executable));
             }
         }
 
-        let metadata = path.metadata().ok()?;
+        let metadata = match path.metadata() {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(format!("could not inspect PATH candidate {}: {error}", path.display())),
+        };
 
         if !metadata.is_file() {
-            return None;
+            continue;
         }
 
         #[cfg(unix)]
@@ -247,12 +252,14 @@ fn resolve_in_path(program: &OsStr, search: &OsStr) -> Option<PathBuf> {
             use std::os::unix::fs::PermissionsExt as _;
 
             if metadata.permissions().mode() & 0o111 == 0 {
-                return None;
+                continue;
             }
         }
 
-        Some(path)
-    })
+        return Ok(Some(path));
+    }
+
+    Ok(None)
 }
 
 #[cfg(test)]
@@ -542,6 +549,6 @@ mod tests {
 
         let search = std::env::join_paths([&first, &second]).expect("search path");
 
-        assert_eq!(resolve_in_path(name.as_ref(), &search), Some(first.join(name)));
+        assert_eq!(resolve_in_path(name.as_ref(), &search), Ok(Some(first.join(name))));
     }
 }

@@ -227,13 +227,16 @@ fn render_metadata(inputs: &[Input], tables: &Tables, source: &str) -> Result<Ve
 }
 
 fn check_outputs(outputs: &[(PathBuf, Vec<u8>)]) -> Result<(), String> {
-    let stale = outputs
-        .iter()
-        .filter_map(|(path, expected)| match std::fs::read(path) {
-            Ok(actual) if normalize_line_endings(&actual) == normalize_line_endings(expected) => None,
-            _ => Some(path.display().to_string()),
-        })
-        .collect::<Vec<_>>();
+    let mut stale = Vec::new();
+
+    for (path, expected) in outputs {
+        match std::fs::read(path) {
+            Ok(actual) if normalize_line_endings(&actual) == normalize_line_endings(expected) => {}
+            Ok(_) => stale.push(path.display().to_string()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => stale.push(path.display().to_string()),
+            Err(error) => return Err(workspace::io_error("read", path, error)),
+        }
+    }
 
     if stale.is_empty() {
         Ok(())
@@ -248,9 +251,14 @@ fn synchronize_outputs(outputs: &[(PathBuf, Vec<u8>)]) -> Result<(), String> {
 
         std::fs::create_dir_all(parent).map_err(|error| workspace::io_error("create", parent, error))?;
 
-        if std::fs::read(path).ok().as_deref() != Some(contents) {
-            std::fs::write(path, contents).map_err(|error| workspace::io_error("write", path, error))?;
+        match std::fs::read(path) {
+            Ok(existing) if existing == *contents => continue,
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(workspace::io_error("read", path, error)),
         }
+
+        std::fs::write(path, contents).map_err(|error| workspace::io_error("write", path, error))?;
     }
 
     Ok(())

@@ -41,10 +41,19 @@ fn main() -> ExitCode {
         ]);
     }
 
-    if let Some(root) = env::current_dir().ok().as_deref().and_then(checkout_root) {
-        command
-            .env("SCCACHE_BASEDIRS", &root)
-            .env("SCCACHE_SERVER_PORT", port(&root).to_string());
+    match env::current_dir() {
+        Ok(directory) => {
+            if let Some(root) = checkout_root(&directory) {
+                command
+                    .env("SCCACHE_BASEDIRS", &root)
+                    .env("SCCACHE_SERVER_PORT", port(&root).to_string());
+            }
+        }
+        Err(error) => {
+            eprintln!(
+                "bray-worktree-cache: could not read the current directory, so sccache uses its shared server: {error}"
+            );
+        }
     }
 
     match command.status() {
@@ -96,8 +105,19 @@ fn builds_only_archives(crate_types: &[&str]) -> bool {
 /// take this form, because the MSVC linker does not reliably open verbatim paths. A missing
 /// directory keeps its plain form, because `rustc` creates it.
 fn with_verbatim_out_dir(arguments: &[OsString]) -> Vec<OsString> {
-    let verbatim =
-        |directory: &OsStr| fs::canonicalize(directory).map_or_else(|_| directory.to_owned(), PathBuf::into_os_string);
+    let verbatim = |directory: &OsStr| match fs::canonicalize(directory) {
+        Ok(canonical) => canonical.into_os_string(),
+        Err(error) => {
+            if error.kind() != std::io::ErrorKind::NotFound {
+                eprintln!(
+                    "bray-worktree-cache: could not resolve output directory {}, so it keeps its plain form: {error}",
+                    Path::new(directory).display()
+                );
+            }
+
+            directory.to_owned()
+        }
+    };
 
     let mut rewritten = Vec::with_capacity(arguments.len());
     let mut arguments = arguments.iter();
