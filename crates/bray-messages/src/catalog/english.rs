@@ -38,7 +38,7 @@ pub(crate) use suggestion::template as suggestion_template;
 pub(crate) use test_report::{
     activity_operation as test_report_activity_operation, captured_stream as test_report_captured_stream,
     fields as test_report_fields, heading as test_report_heading, host_exit_code as test_report_host_exit_code,
-    host_signal as test_report_host_signal, result_operation as test_report_result_operation,
-    summary_counts as test_report_summary_counts, summary_operation as test_report_summary_operation,
-    timeout_admission_failure as test_report_timeout_admission_failure, worker_failure as test_report_worker_failure,
+    host_signal as test_report_host_signal, infrastructure_failure as test_report_infrastructure_failure,
+    result_operation as test_report_result_operation, summary_counts as test_report_summary_counts,
+    summary_operation as test_report_summary_operation, worker_failure as test_report_worker_failure,
 };

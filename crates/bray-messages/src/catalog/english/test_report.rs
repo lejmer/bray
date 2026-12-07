@@ -104,11 +104,28 @@ pub(crate) fn worker_failure(identity: &str, report: &bray_test_protocol::TestPa
     ))
 }
 
-pub(crate) fn timeout_admission_failure(
+pub(crate) fn infrastructure_failure(
     identity: &str,
     failure: bray_test_protocol::TestInfrastructureFailure,
 ) -> Option<String> {
-    use bray_test_protocol::TestInfrastructureFailureKind;
+    use bray_test_protocol::{TestHostOperation, TestInfrastructureFailureKind};
+
+    if let Some(host) = failure.failed_host_operation() {
+        let operation = match host.operation {
+            TestHostOperation::Start => "start the test host",
+            TestHostOperation::SendCommand => "send the test host its command",
+            TestHostOperation::CheckStatus => "check the test host's status",
+            TestHostOperation::Stop => "stop the test host",
+            TestHostOperation::Wait => "wait for the test host",
+            TestHostOperation::CreateResultFile => "create the result file",
+            TestHostOperation::ReadResultFile => "read the result file",
+        };
+
+        return Some(format!(
+            "Test {identity}: could not {operation}: {}",
+            super::argument::format_english_process_failure_cause(host.failure)
+        ));
+    }
 
     let description = match failure.kind() {
         TestInfrastructureFailureKind::TimeoutRuntime => "execution services are unavailable",

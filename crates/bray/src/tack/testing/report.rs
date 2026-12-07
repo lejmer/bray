@@ -141,7 +141,7 @@ pub(super) fn render_details(report: &TestCommandReport, show_output: bool) -> S
 
         let admission = match result.outcome() {
             TestOutcome::Panicked(report) => renderer.worker_failure(&identity, report),
-            TestOutcome::InfrastructureFailed(failure) => renderer.timeout_admission_failure(&identity, *failure),
+            TestOutcome::InfrastructureFailed(failure) => renderer.infrastructure_failure(&identity, *failure),
             _ => None,
         };
 

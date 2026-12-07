@@ -139,13 +139,13 @@ impl TestReportMessageRenderer {
         self.catalog.test_report_worker_failure(identity, report)
     }
 
-    /// Renders the specific cause of timeout admission failure, when applicable.
-    pub fn timeout_admission_failure(
+    /// Renders the specific cause of an infrastructure failure, when one is known.
+    pub fn infrastructure_failure(
         self,
         identity: &str,
         failure: bray_test_protocol::TestInfrastructureFailure,
     ) -> Option<String> {
-        self.catalog.test_report_timeout_admission_failure(identity, failure)
+        self.catalog.test_report_infrastructure_failure(identity, failure)
     }
 }
 

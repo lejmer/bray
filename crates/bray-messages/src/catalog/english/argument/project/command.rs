@@ -370,6 +370,16 @@ fn format_english_profile_validation_problem(problem: &bray_diagnostics::Diagnos
     }
 }
 
+/// Renders a platform failure as the cause that follows "could not <operation>: ".
+pub(crate) fn format_english_process_failure_cause(
+    failure: bray_diagnostics::DiagnosticProjectProcessFailure,
+) -> String {
+    match failure {
+        bray_diagnostics::DiagnosticProjectProcessFailure::Io(error) => format_english_io_error_kind(error).to_owned(),
+        other => format_english_project_process_failure(other),
+    }
+}
+
 fn format_english_project_process_failure(failure: bray_diagnostics::DiagnosticProjectProcessFailure) -> String {
     use bray_diagnostics::DiagnosticProjectProcessFailure as Failure;
 

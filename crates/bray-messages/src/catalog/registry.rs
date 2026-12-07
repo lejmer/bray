@@ -177,13 +177,13 @@ impl MessageCatalog {
         }
     }
 
-    pub(crate) fn test_report_timeout_admission_failure(
+    pub(crate) fn test_report_infrastructure_failure(
         self,
         identity: &str,
         failure: bray_test_protocol::TestInfrastructureFailure,
     ) -> Option<String> {
         match self.locale {
-            DiagnosticLocale::English => super::english::test_report_timeout_admission_failure(identity, failure),
+            DiagnosticLocale::English => super::english::test_report_infrastructure_failure(identity, failure),
         }
     }
 
