@@ -176,6 +176,7 @@ fn read(path: &Path) -> Result<RecordedExecution, String> {
     };
 
     let (records, partial_record) = records.as_chunks::<RECORD_BYTES>();
+
     let mut duration_nanoseconds = None;
 
     let mut storage = StorageExpectation {
