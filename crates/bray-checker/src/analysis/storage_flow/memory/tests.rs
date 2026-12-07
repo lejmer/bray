@@ -364,6 +364,7 @@ fn projected_region_types_keep_array_elements_distinct_from_array_valued_cells()
     let values = semantic_values();
     let element = tuple_type([]);
     let array = array_type(element, 2);
+
     let generator = values
         .intern_type(bray_symbols::TypeData::Generator(array))
         .expect("test type interns");
@@ -683,6 +684,7 @@ fn typed_root_discharge_covers_nested_duties_after_source_retirement() {
     let discharge = bray_bound_tree::StorageDischarge { cell: root.clone(), ty: tuple_type([]) };
 
     assert_eq!(state.retirement_obligations(&root, &[], None), Some(vec![origins[0]]));
+
     assert_eq!(
         state.retirement_obligations(&root, std::slice::from_ref(&discharge), None),
         None
@@ -2943,6 +2945,7 @@ fn stored_whole_sources_follow_transfers_and_weak_replay() {
     let possible = state.capture_reached_value(&copied);
 
     assert!(possible.known_address().is_none());
+
     assert!(
         possible
             .address_regions()
@@ -3362,9 +3365,11 @@ fn slice_projection_retains_the_element_allocation_without_retyping_it() {
     let ([owner, view, nested, _], selectors) = places();
 
     let element = error_type();
+
     let slice = values
         .intern_type(bray_symbols::TypeData::Slice(element))
         .expect("test type interns");
+
     let mut state = State::default();
     let owner = Target::storage(owner);
     let view = Target::storage(view);
@@ -3771,9 +3776,11 @@ fn unread_owning_backing_bounds_direct_effects_to_its_owner() {
 
     let pointer = bray_symbols::StructFieldSymbolId::from_symbol_id(bray_symbols::SymbolId::new(3));
     let values = crate::test_support::semantic_values();
+
     let slice = values
         .intern_type(bray_symbols::TypeData::Slice(error_type()))
         .expect("test type interns");
+
     let descriptor = Target::storage(owner);
 
     // The descriptor's pointer is unknown, as for a buffer returned by an opaque call.
@@ -3816,6 +3823,7 @@ fn nested_backing_survives_descriptor_moves_and_pruning() {
         .owned_regions(&descriptor, buffer_pointer)
         .expect("test buffer has owned regions")
         .remove(0);
+
     let element = outer.project(&[StorageProjection::AnyElement]);
 
     state.declare_owned_buffer(element.clone(), element.project(&[buffer_pointer]), error_type());
@@ -3826,6 +3834,7 @@ fn nested_backing_survives_descriptor_moves_and_pruning() {
         .remove(0);
 
     let values = crate::test_support::semantic_values();
+
     let slice = values
         .intern_type(bray_symbols::TypeData::Slice(error_type()))
         .expect("test type interns");
@@ -3912,6 +3921,7 @@ fn nested_backing_survives_descriptor_moves_and_pruning() {
         .get_mut(&inner)
         .expect("test contents track the place")
         .observe_initialized(error_type());
+
     Arc::make_mut(&mut state.values).insert(Target::storage(alias.clone()), AddressValue::one(inner.clone()).into());
     state.transfer_value(&descriptor, moved.clone());
     state.forget(owner.root);
@@ -6149,6 +6159,7 @@ fn input_writes_stay_with_the_retiring_allocation_when_the_same_call_produces_an
     );
 
     let field = old.commit_producer().project(&[BUFFER_POINTER]);
+
     let fresh = state
         .stage_owned_backing(call, owner, slot, None, true)
         .expect("test owned backing stages");
@@ -6473,8 +6484,16 @@ fn retired_returned_projection_keeps_its_bound_after_a_new_publication() {
     };
 
     assert!(historical.previous);
-    assert_eq!(state.effect_origins(historical).0.cloned().collect::<Vec<_>>(), std::slice::from_ref(&first));
-    assert_eq!(state.effect_origins(&parent).0.cloned().collect::<Vec<_>>(), std::slice::from_ref(&first));
+
+    assert_eq!(
+        state.effect_origins(historical).0.cloned().collect::<Vec<_>>(),
+        std::slice::from_ref(&first)
+    );
+
+    assert_eq!(
+        state.effect_origins(&parent).0.cloned().collect::<Vec<_>>(),
+        std::slice::from_ref(&first)
+    );
 
     state.stage_returned_reference(call, output.clone(), result, error_type(), [second.clone()]);
     state.complete_transition(call);
@@ -7428,11 +7447,13 @@ fn staged_future_moves_retain_completion_effects_and_references() {
     );
 
     let mut outer = Arc::clone(value.deferred_value().expect("test value is a deferred frame"));
+
     let entry = &mut Arc::make_mut(&mut outer)
         .producers
         .get_mut(&producer.into())
         .expect("test frame records the producer")
         .entry;
+
     let ordinal = bray_symbols::SymbolOrdinal::new(0);
 
     Arc::make_mut(entry)
@@ -7546,6 +7567,7 @@ fn typed_scalar_publication_does_not_load_aliased_pointer_slots() {
 
     let scalar = error_type();
     let container = crate::test_support::nullable_type(scalar);
+
     let mut memory = State {
         complete_reference_types: Arc::new([(scalar, true), (container, false)].into()),
         ..Default::default()
@@ -7571,10 +7593,12 @@ fn typed_scalar_publication_does_not_load_aliased_pointer_slots() {
         .value_targets(&Target::storage(left))
         .expect("test storage has value targets")[0]
         .clone();
+
     let right = memory
         .value_targets(&Target::storage(right))
         .expect("test storage has value targets")[0]
         .clone();
+
     let allocation = memory.fresh(owner.clone(), origins[0]);
     let call = origins[1].into();
 
@@ -8058,6 +8082,7 @@ fn escape_roots_keep_stored_values_without_exporting_possible_aliases() {
     );
 
     let slot = pointer.project(&[field]);
+
     let bounds = Arc::make_mut(&mut state.values)
         .remove(&slot)
         .expect("test slot holds bounds")

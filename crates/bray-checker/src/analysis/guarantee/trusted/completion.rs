@@ -482,7 +482,14 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         admission: Option<bray_bound_tree::BoundExecutionSite>,
         result: &ExecutionCondition,
     ) {
-        let TrustedCall { invocation, publication, contract, entry, observations, .. } = *call;
+        let TrustedCall {
+            invocation,
+            publication,
+            contract,
+            entry,
+            observations,
+            ..
+        } = *call;
 
         let expression = match invocation {
             bray_bound_tree::BoundExecutionSite::Node(bray_bound_tree::AnyBoundNodeId::Expression(expression)) => {
@@ -552,7 +559,14 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         result: ExecutionCondition,
         row: Option<&ExecutionOutput>,
     ) -> ExecutionCondition {
-        let TrustedCall { invocation, publication, output, contract, entry, observations } = *call;
+        let TrustedCall {
+            invocation,
+            publication,
+            output,
+            contract,
+            entry,
+            observations,
+        } = *call;
 
         let selection = invocation
             .expression()

@@ -19,12 +19,14 @@ pub(crate) struct Normalization<'inputs, V: ?Sized, E> {
     pub(crate) known: &'inputs bray_symbols::AvailableCompilerKnownSymbols,
     pub(crate) storage: Option<&'inputs bray_bound_tree::StoragePlan>,
     pub(crate) literals: &'inputs BTreeMap<BoundExpressionId, ExecutionCondition>,
-    pub(crate) patterns: &'inputs BTreeMap<bray_bound_tree::BoundPatternId, crate::execution_guarantees::PatternMeaning>,
+    pub(crate) patterns:
+        &'inputs BTreeMap<bray_bound_tree::BoundPatternId, crate::execution_guarantees::PatternMeaning>,
     /// Current values of places that expressions read.
     pub(crate) current: &'inputs V,
     /// Conditions that the caller already established for some expressions.
     pub(crate) evaluated: &'inputs E,
-    pub(crate) predicates: Option<&'inputs BTreeMap<bray_symbols::PredicateInstanceData, crate::PredicateConditionInput>>,
+    pub(crate) predicates:
+        Option<&'inputs BTreeMap<bray_symbols::PredicateInstanceData, crate::PredicateConditionInput>>,
 }
 
 impl<V: ?Sized, E> Clone for Normalization<'_, V, E> {
@@ -50,12 +52,25 @@ fn is_floating_point(
         .is_some_and(|role| matches!(role.numeric_kind(), Some(Real | Complex)))
 }
 
-pub(crate) fn expression_condition<V, E>(normalization: &Normalization<'_, V, E>, expression: BoundExpressionId) -> ExecutionCondition
+pub(crate) fn expression_condition<V, E>(
+    normalization: &Normalization<'_, V, E>,
+    expression: BoundExpressionId,
+) -> ExecutionCondition
 where
     V: crate::execution_guarantees::ExecutionValues + ?Sized,
     E: Fn(BoundExpressionId) -> Option<ExecutionCondition>,
 {
-    let Normalization { unit, semantics, values, known, literals, patterns, current, evaluated, .. } = *normalization;
+    let Normalization {
+        unit,
+        semantics,
+        values,
+        known,
+        literals,
+        patterns,
+        current,
+        evaluated,
+        ..
+    } = *normalization;
 
     let Some(bound) = unit.view().expression(expression).filter(|bound| !bound.is_recovered()) else {
         return ExecutionCondition::unknown();
@@ -123,10 +138,9 @@ where
             .unwrap_or_else(ExecutionCondition::unknown),
         BoundExpression::MemberAccess(member) => {
             if let Some(bray_bound_tree::BoundMemberSelector::TupleElement(index)) = member.selector() {
-                return expression_condition(normalization, member.receiver())
-                .project(bray_bound_tree::StorageProjection::TupleElement(
-                    bray_symbols::SymbolOrdinal::new(*index),
-                ));
+                return expression_condition(normalization, member.receiver()).project(
+                    bray_bound_tree::StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(*index)),
+                );
             }
 
             let Some(SemanticSelection::Operation(SelectedOperation::Member(target))) =
@@ -191,9 +205,7 @@ where
 
             let operands = operands
                 .iter()
-                .map(|operand| {
-                    expression_condition(normalization, *operand)
-                })
+                .map(|operand| expression_condition(normalization, *operand))
                 .collect();
 
             let operation = if floating {

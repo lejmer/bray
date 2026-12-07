@@ -113,6 +113,7 @@ fn conditions_follow_from_and_or_and_not() {
     assert_eq!(decide(std::slice::from_ref(&either), &a), None);
     assert_eq!(decide(&[either.clone(), not(a.clone())], &b), Some(true));
     assert_eq!(decide(&[not(either.clone())], &b), Some(false));
+
     assert_eq!(
         decide(std::slice::from_ref(&either), &or([c.clone(), either.clone()])),
         Some(true)
@@ -448,6 +449,7 @@ fn only_trusted_evidence_establishes_trusted_conditions() {
         decide_trusted(std::slice::from_ref(&promise), std::slice::from_ref(&guard), &claim),
         Some(true)
     );
+
     assert_eq!(
         decide_trusted(std::slice::from_ref(&promise), &[], &trusted(claim.clone())),
         None

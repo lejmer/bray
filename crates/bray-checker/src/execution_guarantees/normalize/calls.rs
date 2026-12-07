@@ -7,7 +7,10 @@ use crate::ExecutionCondition;
 
 use super::expression::{Normalization, expression_condition};
 
-pub(super) fn selected_condition<V, E>(normalization: &Normalization<'_, V, E>, expression: BoundExpressionId) -> Option<ExecutionCondition>
+pub(super) fn selected_condition<V, E>(
+    normalization: &Normalization<'_, V, E>,
+    expression: BoundExpressionId,
+) -> Option<ExecutionCondition>
 where
     V: crate::execution_guarantees::ExecutionValues + ?Sized,
     E: Fn(BoundExpressionId) -> Option<ExecutionCondition>,
@@ -182,7 +185,10 @@ pub(crate) fn array_length(
     })
 }
 
-fn call_argument_conditions<V, E>(call: &bray_bound_tree::SelectedCall, normalization: &Normalization<'_, V, E>) -> Vec<ExecutionCondition>
+fn call_argument_conditions<V, E>(
+    call: &bray_bound_tree::SelectedCall,
+    normalization: &Normalization<'_, V, E>,
+) -> Vec<ExecutionCondition>
 where
     V: crate::execution_guarantees::ExecutionValues + ?Sized,
     E: Fn(BoundExpressionId) -> Option<ExecutionCondition>,

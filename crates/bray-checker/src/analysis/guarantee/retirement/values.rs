@@ -1021,6 +1021,7 @@ mod tests {
 
         let value = state.current.live_value(&ExecutionPlace::slot(2)).expect("test value is live");
         let frame = value.deferred_value().expect("test value is a deferred frame");
+
         let selection = &frame
             .unknown
             .as_ref()

@@ -47,14 +47,9 @@ pub(super) fn join_snapshots<'value>(
     }
 
     for (source, joined) in results {
-        collect_observations(
-            &mut join,
-            source,
-            joined,
-            &ExecutionCondition::boolean(true),
-            None,
-            &mut { ExecutionCondition::WORK_LIMIT },
-        );
+        collect_observations(&mut join, source, joined, &ExecutionCondition::boolean(true), None, &mut {
+            ExecutionCondition::WORK_LIMIT
+        });
     }
 
     inputs
@@ -110,7 +105,14 @@ fn collect_observations(
         let payload = joined.clone().project(bray_bound_tree::StorageProjection::NullableValue);
         let sources = project_sources(sources, joined, &payload, bray_bound_tree::StorageProjection::NullableValue);
 
-        collect_observations(join, [sources[0].as_ref(), sources[1].as_ref()], &payload, active, origin, budget);
+        collect_observations(
+            join,
+            [sources[0].as_ref(), sources[1].as_ref()],
+            &payload,
+            active,
+            origin,
+            budget,
+        );
 
         return;
     }
@@ -286,14 +288,21 @@ fn collect_observations(
                 let opposite = ExecutionCondition::operation(BoundOperator::LogicalNot, vec![predicate]);
 
                 insert_guard(
-                join.guards,
+                    join.guards,
                     &owner,
                     ExecutionCondition::operation(BoundOperator::LogicalAnd, vec![active.clone(), opposite]),
                 );
             }
         }
 
-        collect_observations(join, [values[0].as_ref(), values[1].as_ref()], &selected, &active, origin, budget);
+        collect_observations(
+            join,
+            [values[0].as_ref(), values[1].as_ref()],
+            &selected,
+            &active,
+            origin,
+            budget,
+        );
     }
 }
 

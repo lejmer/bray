@@ -457,7 +457,9 @@ pub(super) fn borrowed_condition<V, E>(
 where
     V: crate::execution_guarantees::ExecutionValues + ?Sized,
 {
-    let Normalization { unit, semantics, values, known, storage, current, .. } = *normalization;
+    let Normalization {
+        unit, semantics, values, known, storage, current, ..
+    } = *normalization;
 
     let scalar = semantics
         .types()
