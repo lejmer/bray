@@ -5,7 +5,7 @@ use bray_symbols::SemanticValueStore;
 
 use crate::ExecutionCondition;
 
-use super::{condition_literals, expression_condition};
+use super::{Normalization, condition_literals, expression_condition};
 
 /// The normalized meaning of one predicate entry of a clause.
 #[derive(Clone, Debug)]
@@ -45,6 +45,20 @@ pub fn predicate_conditions_with_inputs(
     let patterns = super::pattern_conditions(unit, patterns, values);
 
     let references = storage.map_or_else(BTreeMap::new, |(plan, flow)| reference_conditions(plan, flow));
+    let evaluated = |expression| references.get(&expression).cloned();
+
+    let normalization = Normalization {
+        unit,
+        semantics,
+        values,
+        known,
+        storage: storage.map(|(plan, _)| plan),
+        literals: &literals,
+        patterns: &patterns,
+        current: inputs,
+        evaluated: &evaluated,
+        predicates,
+    };
 
     // An assertion that forms a whole entry asks for a runtime check of its condition.
     let mut pending = roots
@@ -86,19 +100,7 @@ pub fn predicate_conditions_with_inputs(
             _ => {}
         }
 
-        let mut condition = expression_condition(
-            unit,
-            semantics,
-            values,
-            known,
-            storage.map(|(plan, _)| plan),
-            &literals,
-            &patterns,
-            inputs,
-            &|expression| references.get(&expression).cloned(),
-            root,
-            predicates,
-        );
+        let mut condition = expression_condition(&normalization, root);
 
         let domain = predicate_domain(unit, semantics, root, predicates).max(if trusted {
             bray_symbols::PredicateDomain::Trusted

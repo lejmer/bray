@@ -8,6 +8,8 @@ use bray_symbols::{ConstantValueKind, SemanticValueStore};
 
 use crate::ExecutionCondition;
 
+use super::expression::Normalization;
+
 pub(crate) fn construction_condition(
     expression: BoundExpressionId,
     construction: &bray_bound_tree::SelectedConstruction,
@@ -446,17 +448,17 @@ pub(crate) fn storage_borrow_identity(
     Some(identity)
 }
 
-pub(super) fn borrowed_condition(
-    unit: &BoundUnit,
-    semantics: &CheckedExpressionSemantics,
-    values: &SemanticValueStore,
-    known: &bray_symbols::AvailableCompilerKnownSymbols,
-    storage: Option<&bray_bound_tree::StoragePlan>,
-    current: &(impl crate::execution_guarantees::ExecutionValues + ?Sized),
+pub(super) fn borrowed_condition<V, E>(
+    normalization: &Normalization<'_, V, E>,
     expression: BoundExpressionId,
     operand: BoundExpressionId,
     value: ExecutionCondition,
-) -> ExecutionCondition {
+) -> ExecutionCondition
+where
+    V: crate::execution_guarantees::ExecutionValues + ?Sized,
+{
+    let Normalization { unit, semantics, values, known, storage, current, .. } = *normalization;
+
     let scalar = semantics
         .types()
         .expression(operand)
@@ -510,17 +512,17 @@ pub(super) fn borrowed_condition(
     value.borrowed()
 }
 
-pub(super) fn structured_condition(
-    unit: &BoundUnit,
-    semantics: &CheckedExpressionSemantics,
-    values: &SemanticValueStore,
-    known: &bray_symbols::AvailableCompilerKnownSymbols,
-    storage: Option<&bray_bound_tree::StoragePlan>,
-    current: &(impl crate::execution_guarantees::ExecutionValues + ?Sized),
+pub(super) fn structured_condition<V, E>(
+    normalization: &Normalization<'_, V, E>,
     expression: BoundExpressionId,
     operation: &bray_bound_tree::BoundStructuredExpression,
     evaluate: &mut impl FnMut(BoundExpressionId) -> ExecutionCondition,
-) -> ExecutionCondition {
+) -> ExecutionCondition
+where
+    V: crate::execution_guarantees::ExecutionValues + ?Sized,
+{
+    let Normalization { unit, semantics, values, .. } = *normalization;
+
     match operation {
         operation if operation.kind() == bray_bound_tree::BoundStructuredExpressionKind::Absence => {
             let ty = semantics
@@ -650,7 +652,7 @@ pub(super) fn structured_condition(
             match operation.kind() {
                 bray_bound_tree::BoundStructuredExpressionKind::TrustBoundary => value.requiring_trusted_predicates(),
                 bray_bound_tree::BoundStructuredExpressionKind::Borrow => {
-                    borrowed_condition(unit, semantics, values, known, storage, current, expression, *operand, value)
+                    borrowed_condition(normalization, expression, *operand, value)
                 }
                 _ => value,
             }

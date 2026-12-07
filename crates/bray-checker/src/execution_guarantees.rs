@@ -49,7 +49,8 @@ pub use model::{
     PostconditionInputReference,
 };
 pub(crate) use normalize::{
-    PatternMeaning, array_length, condition_literals, construction_condition, expression_condition, expression_place,
+    Normalization, PatternMeaning, array_length, condition_literals, construction_condition, expression_condition,
+    expression_place,
     pattern_conditions, pattern_value, selected_call_condition, storage_borrow_identity,
 };
 pub use normalize::{PredicateEntry, predicate_conditions_with_inputs};
