@@ -100,8 +100,11 @@ fn format_english_callable_type(
 
     let mut signature = String::new();
 
-    if abi != DiagnosticCallableAbi::Bray {
-        write!(signature, "@abi({}) ", abi.as_str()).expect("writing a string cannot fail");
+    // Bray is the default ABI, which source spells by omitting the directive.
+    match abi {
+        DiagnosticCallableAbi::Bray => {}
+        DiagnosticCallableAbi::C => signature.push_str("@abi(c) "),
+        DiagnosticCallableAbi::System => signature.push_str("@abi(system) "),
     }
 
     if trust == DiagnosticCallableTrust::Trusted {
