@@ -74,7 +74,7 @@ impl Compilation {
 
     #[expect(
         clippy::too_many_arguments,
-        reason = "constant call evaluation keeps semantic inputs, limits, and cancellation explicit"
+        reason = "reference collection resolves one call under its substitution and selected implementation within the evaluation limits"
     )]
     pub(in crate::compilation) fn concrete_call_references(
         &self,

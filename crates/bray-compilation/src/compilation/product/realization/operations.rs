@@ -1,8 +1,6 @@
-use std::collections::{BTreeMap, BTreeSet};
-
 use bray_codegen::{
     CodegenHelperMapping, CodegenInstance, CodegenOperationMapping, CodegenSymbolKey, CodegenSymbolMapping,
-    CodegenTarget, CodegenTypeMapping, CodegenUnit, frame_creation_runtime_role,
+    CodegenTarget, CodegenUnit, frame_creation_runtime_role,
 };
 use bray_ir::{
     MirAsyncOperation, MirHelperReference, MirOperationId, MirOperationKind, MirUnit, MirUnitId, MirUnitKey,
@@ -13,6 +11,7 @@ use super::super::super::CodegenPreparationError;
 use super::super::super::Compilation;
 use super::super::specialization::{ConcreteCodegenInstance, ConcreteCodegenReachability};
 use super::support::{dependency_symbol, direct_helper_symbol, helper_runtime_symbol, operation_result_type};
+use super::types::CodegenTypeRealization;
 use crate::compilation::{ProductDataKind, ProductQueryContext, ProductQueryFailure};
 use crate::fact::CancellationToken;
 
@@ -109,17 +108,14 @@ impl Compilation {
     pub(super) fn classify_codegen_symbols(
         &self,
         symbols: Vec<CodegenSymbolMapping>,
-        target: &CodegenTarget,
-        cancellation: &CancellationToken,
-        mappings: &mut BTreeMap<TypeId, CodegenTypeMapping>,
+        realization: &mut CodegenTypeRealization<'_>,
     ) -> Result<Vec<CodegenSymbolMapping>, CodegenPreparationError> {
         let mut classified = Vec::with_capacity(symbols.len());
-        let mut pending = BTreeSet::new();
 
         for symbol in symbols {
             let (key, name, linkage, signature, native_entry) = symbol.into_parts();
 
-            let signature = self.classify_codegen_signature(signature, target, cancellation, mappings, &mut pending)?;
+            let signature = self.classify_codegen_signature(signature, realization)?;
 
             let mut symbol = CodegenSymbolMapping::new(key, name, linkage, signature);
 

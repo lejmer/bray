@@ -66,7 +66,7 @@ impl NativeBoundaryMapping {
 impl Compilation {
     #[expect(
         clippy::too_many_arguments,
-        reason = "symbol boundaries require the existing product, target, and reachability contracts"
+        reason = "an instance's linkage depends on the product's roots, reachability and platform service overrides on its target"
     )]
     pub(in crate::compilation::product) fn codegen_emitted_symbol_boundary(
         &self,

@@ -14,6 +14,7 @@ use crate::compilation::implementation::{implementation_match_query_error, match
 use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use crate::fact::FactQueryError;
 
+use super::super::model::OperationSite;
 use super::super::model::SemanticResolution;
 use super::super::query::{expression_contract_failure, symbol_contract_failure};
 use super::super::signature::member_callable_signature;
@@ -45,23 +46,18 @@ pub(super) fn payload_fields(
 impl Compilation {
     pub(in crate::compilation::operation) fn resolve_member_operation(
         &self,
-        binding_context: &CompilationBindingContext<'_>,
-        unit: &bray_bound_tree::BoundUnit,
+        site: &OperationSite<'_, '_>,
         semantics: &bray_bound_tree::CheckedExpressionSemantics,
-        expression: BoundExpressionId,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<SemanticResolution>, FactQueryError> {
+        let binding_context = site.binding_context;
+        let unit = site.unit;
+        let expression = site.expression;
+
         let types = semantics.types();
 
         if let Some(BoundExpression::TraitQualifiedMember(member)) = unit.view().expression(expression) {
-            return self.resolve_trait_qualified_member_operation(
-                binding_context,
-                unit,
-                semantics,
-                expression,
-                member,
-                diagnostics,
-            );
+            return self.resolve_trait_qualified_member_operation(site, semantics, member, diagnostics);
         }
 
         let (receiver, selector) = match unit.view().expression(expression) {
@@ -85,15 +81,7 @@ impl Compilation {
         let data = binding_context.semantic_values().type_data(receiver_type);
 
         if let TypeData::TraitView(application) = data {
-            return self.resolve_trait_view_member(
-                binding_context,
-                unit,
-                expression,
-                receiver_type,
-                *application,
-                selector,
-                diagnostics,
-            );
+            return self.resolve_trait_view_member(site, receiver_type, *application, selector, diagnostics);
         }
 
         if let (TypeData::Tuple(elements), Some(BoundMemberSelector::TupleElement(index))) = (data, selector) {
@@ -117,19 +105,15 @@ impl Compilation {
             let resolution = match data {
                 TypeData::ContextualSelf(SelfTypeContext::Trait(trait_definition)) => self
                     .resolve_trait_default_body_member_operation(
-                        binding_context,
-                        unit,
-                        expression,
+                        site,
                         receiver_type,
                         *trait_definition,
                         name.as_str(),
                         diagnostics,
                     )?,
                 _ => self.resolve_constrained_member_operation(
-                    binding_context,
-                    unit,
+                    site,
                     semantics,
-                    expression,
                     receiver,
                     receiver_type,
                     name.as_str(),
@@ -169,10 +153,8 @@ impl Compilation {
                 let previous_diagnostics = diagnostics.len();
 
                 let resolution = self.resolve_participating_trait_member_operation(
-                    binding_context,
-                    unit,
+                    site,
                     semantics,
-                    expression,
                     receiver,
                     raw_receiver_type,
                     receiver_type,
@@ -234,9 +216,7 @@ impl Compilation {
             (receiver_type, None)
         } else {
             let Some(target) = self.resolve_direct_member_target(
-                binding_context,
-                unit,
-                expression,
+                site,
                 member,
                 member_substitution,
                 receiver_type,
@@ -253,12 +233,9 @@ impl Compilation {
         Ok(Some(SemanticResolution::new(expression, result_type, [], operation)))
     }
 
-    #[expect(clippy::too_many_arguments, reason = "payload selection retains source, qualifier kind and substitution")]
     pub(super) fn resolve_payload_field(
         &self,
-        context: &CompilationBindingContext<'_>,
-        unit: &bray_bound_tree::BoundUnit,
-        expression: BoundExpressionId,
+        site: &OperationSite<'_, '_>,
         (union, fields): (
             bray_symbols::UnionSymbolId,
             &[(bray_symbols::UnionVariantSymbolId, bray_symbols::UnionPayloadFieldSymbolId)],
@@ -267,6 +244,10 @@ impl Compilation {
         qualifier: bool,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<SemanticResolution>, FactQueryError> {
+        let context = site.binding_context;
+        let unit = site.unit;
+        let expression = site.expression;
+
         let (variant, field) = match fields {
             [field] if !qualifier => *field,
             _ => {
@@ -312,21 +293,19 @@ impl Compilation {
         }))
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "direct member selection retains source, receiver type, qualifier kind and substitution"
-    )]
     fn resolve_direct_member_target(
         &self,
-        context: &CompilationBindingContext<'_>,
-        unit: &bray_bound_tree::BoundUnit,
-        expression: BoundExpressionId,
+        site: &OperationSite<'_, '_>,
         member: AnySymbolId,
         substitution: bray_symbols::GenericSubstitutionId,
         receiver: TypeId,
         qualifier: bool,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<MemberTarget>, FactQueryError> {
+        let context = site.binding_context;
+        let unit = site.unit;
+        let expression = site.expression;
+
         if let AnySymbolId::StructField(field) = member {
             if qualifier {
                 diagnostics.add(super::super::query::member_selection_diagnostic(
@@ -387,9 +366,7 @@ impl Compilation {
             return Ok(None);
         }
 
-        let Some(callable) =
-            self.resolve_callable_member_signature(context, unit, expression, member, substitution, diagnostics)?
-        else {
+        let Some(callable) = self.resolve_callable_member_signature(site, member, substitution, diagnostics)? else {
             return Ok(None);
         };
 

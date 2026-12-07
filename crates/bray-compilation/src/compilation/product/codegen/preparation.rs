@@ -42,7 +42,10 @@ pub(super) struct NativeCodegenPreparation {
 }
 
 impl Compilation {
-    #[expect(clippy::too_many_arguments, reason = "host closure combines existing semantic and native phase contracts")]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "host closure extends the shared source reachability for one product's entry roots, runtime and capabilities under its target, codegen options and bitcode route"
+    )]
     pub(super) fn close_executable_host(
         &self,
         product: &ProductIdentity,
@@ -220,7 +223,10 @@ impl Compilation {
         }
     }
 
-    #[expect(clippy::too_many_arguments, reason = "native product preparation keeps each selected contract explicit")]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "preparation selects one product's roots, runtime and capabilities and forwards the same target, codegen options and bitcode route to host closure"
+    )]
     pub(super) fn prepare_native_codegen(
         &self,
         product: &ProductIdentity,
@@ -507,7 +513,10 @@ impl Compilation {
         Ok(partition)
     }
 
-    #[expect(clippy::too_many_arguments, reason = "unit mapping requires the complete selected native product context")]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each partition unit is mapped against the product's shared roots, reachability, runtime host and platform service overrides"
+    )]
     fn map_native_codegen_units(
         &self,
         product: &ProductIdentity,

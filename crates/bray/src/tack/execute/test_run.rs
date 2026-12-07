@@ -6,20 +6,18 @@ use bray_diagnostics::{
     DiagnosticBag, DiagnosticDocumentParseKind, DiagnosticIoErrorKind, DiagnosticProjectCommandFailure,
     DiagnosticProjectOperation, DiagnosticProjectSelectionProblem,
 };
-use bray_project::ProjectGraph;
 use bray_test_protocol::{MAXIMUM_TEST_BATCH_REQUEST_BYTES, TestBatchRequest};
-use bray_tooling::{CommandLineText, OutputFormat};
+use bray_tooling::CommandLineText;
 
 use crate::tack::compiler::ProjectCompiler;
 use crate::tack::error::{operation_diagnostics, selection_diagnostics};
-use crate::tack::model::{TackProfileConfiguration, TackSelection};
+use crate::tack::model::TackSelection;
 use crate::tack::output::{failure, test_build_result};
 use crate::tack::progress::WorkflowProgress;
 use crate::tack::project::{PlannedProduct, ProductSelectionKind, select_products};
 use crate::tack::result::TackRunResult;
 use crate::tack::testing::{BuiltTestHost, TestBuildProvenance};
-use crate::tack::tool::{ToolExecutor, ToolOutput};
-use crate::tack::toolchain::Toolchain;
+use crate::tack::tool::ToolOutput;
 
 /// Converts command-line test filters into selection filters.
 pub(super) fn test_filters(filters: &[CommandLineText]) -> Result<Vec<bray_test_protocol::TestFilter>, DiagnosticBag> {
@@ -35,39 +33,28 @@ pub(super) fn test_filters(filters: &[CommandLineText]) -> Result<Vec<bray_test_
         .collect()
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "test routing keeps the selected project, process, and command inputs explicit"
-)]
 pub(super) fn run_tests(
-    workspace_root: &Path,
-    graph: &ProjectGraph,
-    toolchain: &Toolchain,
-    worker_count: usize,
+    mut compiler: ProjectCompiler<'_>,
     selection: &TackSelection,
     configuration: crate::tack::model::TackBuildConfiguration,
     no_build: bool,
     batch_request: Option<&Path>,
-    native_link_inputs: Vec<String>,
     options: crate::tack::model::TackTestOptions,
-    profile: Option<&TackProfileConfiguration>,
-    output_format: OutputFormat,
-    executor: &dyn ToolExecutor,
     progress: &WorkflowProgress,
 ) -> TackRunResult {
+    let output_format = compiler.output_format();
+    let workspace_root = compiler.workspace_root();
+    let worker_count = compiler.worker_count();
+
     let batch_request = match batch_request.map(load_test_batch_request).transpose() {
         Ok(request) => request,
         Err(diagnostics) => return failure(diagnostics, output_format),
     };
 
-    let products = match select_products(graph, selection, ProductSelectionKind::Test, false) {
+    let products = match select_products(compiler.graph(), selection, ProductSelectionKind::Test, false) {
         Ok(products) => products,
         Err(diagnostics) => return failure(diagnostics, output_format),
     };
-
-    let mut compiler =
-        ProjectCompiler::new(workspace_root, graph, toolchain, worker_count, output_format, profile, executor)
-            .with_native_link_inputs(native_link_inputs);
 
     let mut outputs = Vec::new();
     let mut hosts = Vec::new();

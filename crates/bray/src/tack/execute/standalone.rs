@@ -16,7 +16,7 @@ use crate::tack::tool::{Tool, ToolExecutor, ToolRequest};
 
 #[expect(
     clippy::too_many_arguments,
-    reason = "language-server routing keeps the selected tool and protocol streams explicit"
+    reason = "the language server needs the loaded graph and tool settings without a toolchain, plus its protocol input and output streams"
 )]
 pub(super) fn run_language_server(
     workspace_root: PathBuf,

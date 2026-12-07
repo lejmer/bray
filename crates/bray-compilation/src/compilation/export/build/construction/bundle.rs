@@ -59,25 +59,41 @@ impl Compilation {
             .product_source_graph()
             .map_err(super::super::super::fact_query_export_error)?;
 
-        if self.source_diagnostics().has_errors()
-            || self.syntax_tree_result().diagnostics().has_errors()
-            || source_graph.diagnostics().has_errors()
-            || self
-                .execution_guarantee_diagnostics()
-                .map_err(super::super::super::fact_query_export_error)?
-                .has_errors()
-            || self.imported_diagnostics().has_errors()
+        let source_bags = [
+            self.source_diagnostics(),
+            self.syntax_tree_result().diagnostics(),
+            source_graph.diagnostics(),
+        ];
+
+        if let Some(error) = source_bags
+            .into_iter()
+            .find_map(super::super::super::error::source_diagnostic_export_error)
         {
-            // rust-style: allow(context-erasing-failure-conversion, reason = "source and semantic diagnostics retain the exact causes")
-            return Err(PackageInterfaceExportError::InvalidCompilation);
+            return Err(error);
+        }
+
+        let guarantees = self
+            .execution_guarantee_diagnostics()
+            .map_err(super::super::super::fact_query_export_error)?;
+
+        if let Some(error) = [guarantees, self.imported_diagnostics()]
+            .into_iter()
+            .find_map(super::super::super::error::source_diagnostic_export_error)
+        {
+            return Err(error);
         }
 
         let product = self.product_semantics().map_err(super::super::super::fact_query_export_error)?;
 
-        if product.diagnostics().has_errors() || product.value().is_recovered() {
-            // rust-style: allow(context-erasing-failure-conversion, reason = "source and semantic diagnostics retain the exact causes")
-            return Err(PackageInterfaceExportError::InvalidCompilation);
+        if let Some(error) = super::super::super::error::source_diagnostic_export_error(product.diagnostics()) {
+            return Err(error);
         }
+
+        assert!(
+            !product.value().is_recovered(),
+            "recovered library product semantics must report an error diagnostic: kind={:?}",
+            product.value().kind()
+        );
 
         let symbols = self.symbol_graph().map_err(super::super::super::fact_query_export_error)?;
 

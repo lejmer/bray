@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::num::{NonZeroU16, NonZeroU64};
 
 use bray_codegen::{
@@ -13,6 +13,7 @@ use bray_target::{NativeTarget, TargetLayoutContract, TargetValueLayout};
 use super::targets::baseline_codegen_target;
 use super::type_fixtures::realized_types;
 
+use super::super::super::types::CodegenTypeRealization;
 use crate::CancellationToken;
 use crate::compilation::product::realization::support::{indirect_abi_value, indirect_parameter_kind};
 use crate::test_support::compilation;
@@ -33,7 +34,6 @@ fn bray_abi_passes_large_composites_indirectly_and_rejects_unsized_values() {
     let generator = intern_type(values, TypeData::Generator(scalar));
     let slice = intern_type(values, TypeData::Slice(scalar));
     let mut mappings = realized_types(&compilation, &target, [generator, slice]);
-    let mut pending = BTreeSet::new();
 
     let signature = CodegenCallableSignature::new(
         [CodegenParameterMapping::direct(generator, None, [])],
@@ -43,7 +43,10 @@ fn bray_abi_passes_large_composites_indirectly_and_rejects_unsized_values() {
     );
 
     let classified = compilation
-        .classify_codegen_signature(signature, &target, &CancellationToken::new(), &mut mappings, &mut pending)
+        .classify_codegen_signature(
+            signature,
+            &mut CodegenTypeRealization::new(&target, &CancellationToken::new(), &mut mappings),
+        )
         .unwrap_or_else(|error| panic!("Bray ABI must classify: {error:?}"));
 
     assert!(matches!(
@@ -63,10 +66,7 @@ fn bray_abi_passes_large_composites_indirectly_and_rejects_unsized_values() {
     let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         compilation.classify_codegen_signature(
             unsized_signature,
-            &target,
-            &CancellationToken::new(),
-            &mut mappings,
-            &mut pending,
+            &mut CodegenTypeRealization::new(&target, &CancellationToken::new(), &mut mappings),
         )
     }))
     .expect_err("compiler invariant must panic");

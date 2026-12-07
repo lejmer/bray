@@ -70,10 +70,7 @@ pub(in crate::compilation::implementation::conformance) fn fulfillment_is_compat
     fulfillment: TraitMemberFulfillmentId,
     diagnostics: &mut DiagnosticBag,
 ) -> Result<Option<TraitFulfillmentMismatch>, FactQueryError> {
-    let values = context.values;
     let binding_context = context.binding_context;
-    let trait_application = context.trait_application;
-    let type_bindings = context.type_bindings;
 
     match (requirement, fulfillment) {
         (TraitMemberRequirementId::Callable(requirement), TraitMemberFulfillmentId::Callable(fulfillment)) => {
@@ -97,14 +94,11 @@ pub(in crate::compilation::implementation::conformance) fn fulfillment_is_compat
             );
 
             let compatible = type_templates_are_compatible(
-                values,
-                context.subject,
-                trait_application,
+                context,
                 fulfillment_context,
                 None,
                 requirement.value(),
                 fulfillment.value(),
-                type_bindings,
             )?;
 
             Ok((!compatible).then(|| TraitFulfillmentMismatch::ConstantType {
@@ -152,20 +146,15 @@ pub(in crate::compilation::implementation::conformance) fn subject_lifecycle_is_
     callable_is_compatible(context, requirement, fulfillment, diagnostics)
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "generic conformance joins subject, trait application, requirement and fulfillment identities, and type bindings"
-)]
 pub(super) fn generic_surfaces_are_compatible(
-    values: &bray_symbols::SemanticValueStore,
-    subject: bray_symbols::TypeId,
-    binding_context: &CompilationBindingContext<'_>,
-    trait_application: TraitApplicationId,
+    context: &CompatibilityContext<'_, '_>,
     requirement: bray_symbols::AnySymbolId,
     fulfillment: bray_symbols::AnySymbolId,
-    type_bindings: &BTreeMap<bray_symbols::TraitTypeMemberSymbolId, TypeExpressionTemplate>,
     diagnostics: &mut DiagnosticBag,
 ) -> Result<(Option<GenericSurfaceMismatch>, Option<GenericSubstitutionId>), FactQueryError> {
+    let values = context.values;
+    let binding_context = context.binding_context;
+
     let fulfillment_context = fulfillment_self_context(binding_context, fulfillment)?;
 
     let Some(requirement_owner) = GenericOwnerId::try_new(requirement) else {
@@ -274,14 +263,11 @@ pub(super) fn generic_surfaces_are_compatible(
         );
 
         if !type_templates_are_compatible(
-            values,
-            subject,
-            trait_application,
+            context,
             fulfillment_context,
             Some(substitution),
             requirement_type.value(),
             fulfillment_type.value(),
-            type_bindings,
         )? {
             return Ok((
                 Some(GenericSurfaceMismatch::ConstantParameterType {
@@ -301,9 +287,7 @@ pub(super) fn generic_surfaces_are_compatible(
         resolve_query!(binding_context, diagnostics, GenericConstraintsQuery, fulfillment_owner);
 
     if let Some(mismatch) = constraints_are_compatible(
-        values,
-        subject,
-        trait_application,
+        context,
         substitution,
         requirement_constraints.value(),
         fulfillment_constraints.value(),
@@ -322,10 +306,7 @@ fn predicate_is_compatible(
 ) -> Result<Option<TraitFulfillmentMismatch>, FactQueryError> {
     let symbols = context.symbols;
     let imported = context.imported;
-    let values = context.values;
     let binding_context = context.binding_context;
-    let trait_application = context.trait_application;
-    let type_bindings = context.type_bindings;
     let fulfillment_context = fulfillment_self_context(binding_context, fulfillment.into_any())?;
 
     let requirement_signature =
@@ -334,16 +315,8 @@ fn predicate_is_compatible(
     let fulfillment_signature =
         resolve_query!(binding_context, diagnostics, PredicateSignatureTemplateQuery, fulfillment);
 
-    let (generic_mismatch, generic_substitution) = generic_surfaces_are_compatible(
-        values,
-        context.subject,
-        binding_context,
-        trait_application,
-        requirement.into_any(),
-        fulfillment.into_any(),
-        type_bindings,
-        diagnostics,
-    )?;
+    let (generic_mismatch, generic_substitution) =
+        generic_surfaces_are_compatible(context, requirement.into_any(), fulfillment.into_any(), diagnostics)?;
 
     if let Some(mismatch) = generic_mismatch {
         return Ok(Some(TraitFulfillmentMismatch::Generic(mismatch)));
@@ -403,14 +376,11 @@ fn predicate_is_compatible(
         }
 
         if !type_templates_are_compatible(
-            values,
-            context.subject,
-            trait_application,
+            context,
             fulfillment_context,
             generic_substitution,
             requirement.ty(),
             fulfillment.ty(),
-            type_bindings,
         )? {
             return Ok(Some(TraitFulfillmentMismatch::PredicateParameterType {
                 ordinal,

@@ -617,7 +617,7 @@ impl Compilation {
 
     #[expect(
         clippy::too_many_arguments,
-        reason = "operation signatures require each selected receiver and callable component explicitly"
+        reason = "an operation signature combines the trait member with the selected receiver, parameters, result and receiver mode"
     )]
     fn operation_signature(
         &self,

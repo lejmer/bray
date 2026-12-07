@@ -1,20 +1,22 @@
 use bray_symbols::{
-    CheckedConstraintKind, GenericConstraintSet, GenericSubstitutionId, SemanticValueStore, TraitApplicationId, TypeId,
+    CheckedConstraintKind, GenericConstraintSet, GenericSubstitutionId, SemanticValueStore, TraitApplicationId,
 };
 
 use crate::fact::FactQueryError;
 
+use super::check::CompatibilityContext;
 use super::mismatch::{ConstraintCategory, GenericConstraintMismatch};
 use super::types::{dependency_contracts_are_compatible, substitute_requirement_type};
 
 pub(super) fn constraints_are_compatible(
-    values: &SemanticValueStore,
-    subject: TypeId,
-    trait_application: TraitApplicationId,
+    context: &CompatibilityContext<'_, '_>,
     generic_substitution: GenericSubstitutionId,
     requirement: &GenericConstraintSet,
     fulfillment: &GenericConstraintSet,
 ) -> Result<Option<GenericConstraintMismatch>, FactQueryError> {
+    let values = context.values;
+    let trait_application = context.trait_application;
+
     if requirement.constraints().len() != fulfillment.constraints().len() {
         return Ok(Some(GenericConstraintMismatch::Count {
             required: requirement.constraints().len(),
@@ -32,8 +34,7 @@ pub(super) fn constraints_are_compatible(
         let mismatch = match (requirement.kind(), fulfillment.kind()) {
             (CheckedConstraintKind::Predicate(requirement), CheckedConstraintKind::Predicate(fulfillment)) => {
                 (!dependency_contracts_are_compatible(
-                    values,
-                    trait_application,
+                    context,
                     Some(generic_substitution),
                     requirement.dependency_contract(),
                     fulfillment.dependency_contract(),
@@ -49,13 +50,8 @@ pub(super) fn constraints_are_compatible(
                     subject: fulfillment_subject,
                     application: fulfillment_application,
                 },
-            ) => (!(substitute_requirement_type(
-                values,
-                subject,
-                trait_application,
-                Some(generic_substitution),
-                requirement_subject,
-            )? == fulfillment_subject
+            ) => (!(substitute_requirement_type(context, Some(generic_substitution), requirement_subject)?
+                == fulfillment_subject
                 && substitute_requirement_trait_application(
                     values,
                     trait_application,
@@ -66,20 +62,9 @@ pub(super) fn constraints_are_compatible(
             (
                 CheckedConstraintKind::TypeEquality { left: required_left, right: required_right },
                 CheckedConstraintKind::TypeEquality { left: provided_left, right: provided_right },
-            ) => (!(substitute_requirement_type(
-                values,
-                subject,
-                trait_application,
-                Some(generic_substitution),
-                required_left,
-            )? == provided_left
-                && substitute_requirement_type(
-                    values,
-                    subject,
-                    trait_application,
-                    Some(generic_substitution),
-                    required_right,
-                )? == provided_right))
+            ) => (!(substitute_requirement_type(context, Some(generic_substitution), required_left)? == provided_left
+                && substitute_requirement_type(context, Some(generic_substitution), required_right)?
+                    == provided_right))
                 .then_some(GenericConstraintMismatch::TypeEquality { index }),
             (requirement, fulfillment) => Some(GenericConstraintMismatch::Category {
                 index,

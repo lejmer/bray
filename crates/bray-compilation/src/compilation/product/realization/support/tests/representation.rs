@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use bray_codegen::{CodegenFieldLayout, CodegenTypeKind, TargetAddressSpaceKind};
 use bray_compiler_known::RepresentationRole;
@@ -9,6 +9,7 @@ use bray_target::TargetValueLayout;
 use super::targets::{baseline_codegen_target, codegen_target};
 use super::type_fixtures::{realized_types, source_union_type};
 
+use super::super::super::types::CodegenTypeRealization;
 use crate::CancellationToken;
 use crate::compilation::product::realization::support::pointer_layout;
 use crate::compilation::substitution::{empty_substitution, named_type};
@@ -39,10 +40,12 @@ fn nullable_and_union_codegen_use_checked_payload_layouts() {
         .expect("nullable union type must intern");
 
     let mut mappings = BTreeMap::new();
-    let mut pending = BTreeSet::new();
 
     compilation
-        .codegen_type(nullable, &target, &CancellationToken::new(), &mut mappings, &mut pending)
+        .codegen_type(
+            nullable,
+            &mut CodegenTypeRealization::new(&target, &CancellationToken::new(), &mut mappings),
+        )
         .expect("nullable union must realize");
 
     let nullable = mappings.get(&nullable).expect("nullable mapping must be present");

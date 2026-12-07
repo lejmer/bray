@@ -432,6 +432,37 @@ fn non_library_products_cannot_export_package_interfaces() {
 }
 
 #[test]
+fn export_failures_carry_the_first_source_diagnostic() {
+    let compilation = compilation(
+        r#"
+            module app;
+
+            internal struct Hidden
+            {
+            }
+
+            public func expose(pos value: Hidden)
+            {
+            }
+        "#,
+    );
+
+    let Some(Err(super::super::super::PackageInterfaceExportError::SourceDiagnostic(diagnostic))) =
+        compilation.package_interface_export_bundle()
+    else {
+        panic!(
+            "export of a product with a source error must carry that diagnostic: {:?}",
+            compilation.package_interface_export_bundle()
+        );
+    };
+
+    assert_eq!(
+        diagnostic.kind(),
+        bray_diagnostics::DiagnosticKind::CheckingExportDependsOnInternalDeclaration
+    );
+}
+
+#[test]
 fn target_gated_contributions_do_not_invalidate_package_interface_export() {
     let compilation = compilation_from_sources([
         DISABLED_TARGET_GATED_MODULE,

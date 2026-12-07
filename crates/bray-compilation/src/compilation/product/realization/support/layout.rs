@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::num::{NonZeroU16, NonZeroU64};
 
 use bray_codegen::{CodegenTarget, CodegenTypeKind, CodegenTypeMapping, TargetAddressSpaceKind};
@@ -6,6 +6,7 @@ use bray_compiler_known::RepresentationRole;
 use bray_symbols::{DeclaredLayoutMode, TypeData, TypeId};
 use bray_target::{TargetAtomicRepresentation, TargetLayoutContract, TargetScalarKind, TargetValueLayout};
 
+use super::super::types::CodegenTypeRealization;
 use crate::compilation::{CodegenPreparationError, Compilation};
 use crate::fact::CancellationToken;
 
@@ -130,21 +131,14 @@ pub(in crate::compilation::product::realization) const fn target_layout_contract
     }
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "scalar layout construction retains semantic role, target representation, recursive maps, and pending types"
-)]
 pub(in crate::compilation::product::realization) fn scalar_mapping(
     compilation: &Compilation,
     ty: TypeId,
     role: RepresentationRole,
     scalar: TargetScalarKind,
-    target: &CodegenTarget,
-    cancellation: &CancellationToken,
-    mappings: &mut BTreeMap<TypeId, CodegenTypeMapping>,
-    pending: &mut BTreeSet<TypeId>,
+    realization: &mut CodegenTypeRealization<'_>,
 ) -> Result<CodegenTypeMapping, CodegenPreparationError> {
-    if !target.profile().properties().scalars().supports(scalar) {
+    if !realization.target.profile().properties().scalars().supports(scalar) {
         return Err(CodegenPreparationError::UnsupportedType(ty));
     }
 
@@ -155,16 +149,13 @@ pub(in crate::compilation::product::realization) fn scalar_mapping(
             ty,
             [(None, component), (None, component)],
             TargetLayoutContract::Default,
-            Some(target.profile().properties().scalars().alignment(scalar).get()),
+            Some(realization.target.profile().properties().scalars().alignment(scalar).get()),
             None,
-            target,
-            cancellation,
-            mappings,
-            pending,
+            realization,
         );
     }
 
-    let pointer_width = target.machine().pointer_width_bits().get();
+    let pointer_width = realization.target.machine().pointer_width_bits().get();
 
     let (size, kind) = match scalar {
         TargetScalarKind::Bool => (1, CodegenTypeKind::Boolean),
@@ -200,7 +191,7 @@ pub(in crate::compilation::product::realization) fn scalar_mapping(
         ty,
         TargetValueLayout::new(
             size,
-            target.profile().properties().scalars().alignment(scalar),
+            realization.target.profile().properties().scalars().alignment(scalar),
             TargetLayoutContract::Default,
         ),
         kind,

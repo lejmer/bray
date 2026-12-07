@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use bray_bound_tree::{
-    BoundExpressionId, BoundOperator, BoundUnitKey, ConversionTarget, SelectedConversion, SelectedOperation,
+    BoundExpressionId, BoundOperator, BoundUnit, BoundUnitKey, ConversionTarget, SelectedConversion, SelectedOperation,
     SemanticSelection, SemanticSelectionEntry,
 };
 use bray_checker::{
@@ -9,6 +9,7 @@ use bray_checker::{
 };
 use bray_symbols::{SymbolKey, TypeId};
 
+use crate::compilation::binder::CompilationBindingContext;
 use crate::compilation::{SemanticDataKind, SemanticQueryViolation};
 use crate::fact::FactQueryError;
 
@@ -32,6 +33,23 @@ impl OperationSubject {
 
     pub(in crate::compilation) const fn expression(&self) -> BoundExpressionId {
         self.expression
+    }
+}
+
+/// The bound expression whose operation is being resolved, with its unit and binding context.
+pub(in crate::compilation::operation) struct OperationSite<'site, 'compilation> {
+    pub(in crate::compilation::operation) binding_context: &'site CompilationBindingContext<'compilation>,
+    pub(in crate::compilation::operation) unit: &'site BoundUnit,
+    pub(in crate::compilation::operation) expression: BoundExpressionId,
+}
+
+impl<'site, 'compilation> OperationSite<'site, 'compilation> {
+    pub(in crate::compilation::operation) const fn new(
+        binding_context: &'site CompilationBindingContext<'compilation>,
+        unit: &'site BoundUnit,
+        expression: BoundExpressionId,
+    ) -> Self {
+        Self { binding_context, unit, expression }
     }
 }
 

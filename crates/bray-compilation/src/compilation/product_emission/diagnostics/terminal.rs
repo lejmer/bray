@@ -141,12 +141,6 @@ fn package_interface_export_failure_diagnostic(
             // The emitted diagnostic must outlive the cached export failure.
             diagnostic.as_ref().clone()
         }
-        PackageInterfaceExportError::InvalidCompilation => package_failure_diagnostic(
-            // rust-style: allow(context-erasing-failure-conversion, reason = "the package-interface diagnostic bag retains the exact causes")
-            DiagnosticPackageInterfaceFailure::InvalidCompilation,
-            product,
-            target,
-        ),
         PackageInterfaceExportError::InvalidCompilationCause(cause) => {
             package_failure_diagnostic(package_interface_invalid_compilation_cause(cause), product, target)
         }

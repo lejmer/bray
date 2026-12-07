@@ -290,9 +290,8 @@ fn native_boundaries(
                     .foreign_callable_contract(function)
                     .map_err(super::super::fact_query_export_error)?;
 
-                if contract.diagnostics().has_errors() {
-                    // rust-style: allow(context-erasing-failure-conversion, reason = "source and semantic diagnostics retain the exact causes")
-                    return Err(PackageInterfaceExportError::InvalidCompilation);
+                if let Some(error) = super::super::error::source_diagnostic_export_error(contract.diagnostics()) {
+                    return Err(error);
                 }
 
                 let Some(contract) = contract.value() else {
@@ -311,9 +310,8 @@ fn native_boundaries(
                     .foreign_static_contract(declaration)
                     .map_err(super::super::fact_query_export_error)?;
 
-                if contract.diagnostics().has_errors() {
-                    // rust-style: allow(context-erasing-failure-conversion, reason = "source and semantic diagnostics retain the exact causes")
-                    return Err(PackageInterfaceExportError::InvalidCompilation);
+                if let Some(error) = super::super::error::source_diagnostic_export_error(contract.diagnostics()) {
+                    return Err(error);
                 }
 
                 let Some(contract) = contract.value() else {

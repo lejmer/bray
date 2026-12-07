@@ -23,24 +23,14 @@ pub(super) fn callable_is_compatible(
     let imported = context.imported;
     let values = context.values;
     let binding_context = context.binding_context;
-    let trait_application = context.trait_application;
-    let type_bindings = context.type_bindings;
     let fulfillment_context = fulfillment_self_context(binding_context, fulfillment.into_any())?;
 
     let requirement_signature = resolve_query!(binding_context, diagnostics, CallableSignatureQuery, requirement);
 
     let fulfillment_signature = resolve_query!(binding_context, diagnostics, CallableSignatureQuery, fulfillment);
 
-    let (generic_mismatch, generic_substitution) = generic_surfaces_are_compatible(
-        values,
-        context.subject,
-        binding_context,
-        trait_application,
-        requirement.into_any(),
-        fulfillment.into_any(),
-        type_bindings,
-        diagnostics,
-    )?;
+    let (generic_mismatch, generic_substitution) =
+        generic_surfaces_are_compatible(context, requirement.into_any(), fulfillment.into_any(), diagnostics)?;
 
     if let Some(mismatch) = generic_mismatch {
         return Ok(Some(TraitFulfillmentMismatch::Generic(mismatch)));
@@ -140,14 +130,11 @@ pub(super) fn callable_is_compatible(
         }
 
         if !type_templates_are_compatible(
-            values,
-            context.subject,
-            trait_application,
+            context,
             fulfillment_context,
             generic_substitution,
             requirement.ty(),
             fulfillment.ty(),
-            type_bindings,
         )? {
             return Ok(Some(TraitFulfillmentMismatch::CallableParameterType {
                 ordinal,
@@ -158,14 +145,11 @@ pub(super) fn callable_is_compatible(
     }
 
     if !type_templates_are_compatible(
-        values,
-        context.subject,
-        trait_application,
+        context,
         fulfillment_context,
         generic_substitution,
         requirement_type.result(),
         fulfillment_type.result(),
-        type_bindings,
     )? {
         return Ok(Some(TraitFulfillmentMismatch::CallableResultType {
             required: requirement_type.result().clone(),
@@ -191,16 +175,8 @@ pub(super) fn callable_is_compatible(
         return Ok(Some(mismatch));
     }
 
-    let contract_mismatch = callable_contract_mismatch(
-        values,
-        context.subject,
-        binding_context,
-        trait_application,
-        generic_substitution,
-        requirement,
-        fulfillment,
-        diagnostics,
-    )?;
+    let contract_mismatch =
+        callable_contract_mismatch(context, generic_substitution, requirement, fulfillment, diagnostics)?;
 
     Ok(contract_mismatch.map(TraitFulfillmentMismatch::CallableContract))
 }

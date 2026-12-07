@@ -161,7 +161,6 @@ fn format_english_package_interface_failure(failure: &bray_diagnostics::Diagnost
 
     match failure {
         Failure::Unavailable => "package-interface output was requested without export configuration".to_owned(),
-        Failure::InvalidCompilation => "source or semantic errors prevent package-interface export".to_owned(),
         Failure::InvalidCompilationCause { reason, context } => {
             let message = match *reason {
                 "invalid_compilation_capacity" => {

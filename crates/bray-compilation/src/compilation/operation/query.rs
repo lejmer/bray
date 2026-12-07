@@ -23,6 +23,7 @@ use super::super::checker::checker_result;
 use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use crate::fact::{CancellationToken, FactQueryError};
 
+use super::model::OperationSite;
 use super::model::{OperationSubject, SemanticResolution};
 
 impl Compilation {
@@ -119,12 +120,17 @@ impl Compilation {
         }
 
         let resolution = match selection_kind {
-            bray_bound_tree::SelectionKind::Member => {
-                self.resolve_member_operation(binding_context, unit, semantics, key.expression(), diagnostics)?
-            }
+            bray_bound_tree::SelectionKind::Member => self.resolve_member_operation(
+                &OperationSite::new(binding_context, unit, key.expression()),
+                semantics,
+                diagnostics,
+            )?,
             bray_bound_tree::SelectionKind::Index => {
-                let built_in =
-                    self.resolve_index_operation(binding_context, unit, types, key.expression(), diagnostics)?;
+                let built_in = self.resolve_index_operation(
+                    &OperationSite::new(binding_context, unit, key.expression()),
+                    types,
+                    diagnostics,
+                )?;
 
                 match built_in {
                     Some(resolution) => Some(resolution),
@@ -155,7 +161,7 @@ impl Compilation {
 
     #[expect(
         clippy::too_many_arguments,
-        reason = "operation selection keeps lazy query inputs, cancellation, and diagnostics explicit"
+        reason = "selection ranks the subject's precomputed candidates against its operand types inside one bound unit"
     )]
     pub(super) fn select_operation(
         &self,
