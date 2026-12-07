@@ -17,6 +17,14 @@ struct ReturnedValue {
 
 type ReturnedValues = BTreeMap<bray_symbols::DependencyOwnedTransfer, ReturnedValue>;
 
+/// The fixed inputs while a completed call's result ownership layout is resolved case by case.
+struct OwnedResultCall<'call> {
+    invocation: BoundExecutionSite,
+    entry: &'call crate::ExecutionCallEvidence,
+    /// The owned values that the call returns, by transfer.
+    returned: &'call ReturnedValues,
+}
+
 impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     pub(in crate::analysis) fn reference_value_source(
         &self,
@@ -390,15 +398,15 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
     fn complete_owned_result(
         &self,
-        invocation: BoundExecutionSite,
+        call: &OwnedResultCall<'_>,
         state: &mut super::super::state::ExecutionState,
         mut result: ExecutionCondition,
-        entry: &crate::ExecutionCallEvidence,
-        returned: &ReturnedValues,
         ownership: &bray_symbols::DependencyOwnedResult,
         outside: &std::collections::BTreeSet<ExecutionCondition>,
     ) -> Option<ExecutionCondition> {
         use bray_symbols::DependencyOwnedResult;
+
+        let OwnedResultCall { invocation, entry, returned } = *call;
 
         match ownership {
             DependencyOwnedResult::Case { condition, result: layout } => {
@@ -412,7 +420,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
                 condition.assume(true, &mut state.assumptions);
 
-                self.complete_owned_result(invocation, state, result, entry, returned, layout, outside)
+                self.complete_owned_result(call, state, result, layout, outside)
             }
             DependencyOwnedResult::Transfer(transfer) => {
                 let Some(returned) = returned.get(transfer) else {
@@ -457,8 +465,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                             .flat_map(|returned| state.witness_values(&returned.value)),
                     );
 
-                    result =
-                        self.complete_owned_result(invocation, state, result, entry, returned, value, &retained)?;
+                    result = self.complete_owned_result(call, state, result, value, &retained)?;
                 }
 
                 Some(result)
@@ -471,15 +478,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 for value in values.iter() {
                     let mut branch = baseline.clone();
 
-                    let Some(value) = self.complete_owned_result(
-                        invocation,
-                        &mut branch,
-                        root.clone(),
-                        entry,
-                        returned,
-                        value,
-                        outside,
-                    ) else {
+                    let Some(value) = self.complete_owned_result(call, &mut branch, root.clone(), value, outside)
+                    else {
                         continue;
                     };
 
@@ -562,8 +562,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         outside.extend(preserved);
 
+        let call = OwnedResultCall { invocation, entry, returned: &returned };
+
         let result = self
-            .complete_owned_result(invocation, state, result, entry, &returned, ownership, &outside)
+            .complete_owned_result(&call, state, result, ownership, &outside)
             .expect("completed checked call has a feasible ownership layout");
 
         self.retire_owned_alternative(state, entry, &result, &outside);

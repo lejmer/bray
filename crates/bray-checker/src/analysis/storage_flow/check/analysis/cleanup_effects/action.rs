@@ -79,16 +79,11 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             effects.as_deref(),
         );
 
-        self.retain_cleanup_reports(
-            state,
-            execution,
-            operation,
-            mutation,
-            operands,
-            failure,
-            broadcasts,
-            input.is_some(),
-        );
+        self.retain_inactive_part_report(state, operation, mutation, operands, input.is_some());
+
+        if !broadcasts {
+            self.retain_frame_reports(state, execution, operation, operands, failure);
+        }
 
         if inherited_tail
             && matches!(
@@ -194,17 +189,13 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         completion
     }
 
-    /// Retain the inactive cleanup report of an opaque part and, outside a broadcast, the reports of the
-    /// captured task frame that the cleanup completes or abandons.
-    fn retain_cleanup_reports(
+    /// Retain the inactive cleanup report of an opaque part.
+    fn retain_inactive_part_report(
         &mut self,
         state: &mut StorageFlowState,
-        execution: &ExecutionState,
         operation: AnalysisOperationKind,
         mutation: &CleanupMutation<'_>,
         operands: &CleanupOperands<'_>,
-        failure: Option<(bray_symbols::DependencyFailureKind, Option<usize>)>,
-        broadcasts: bool,
         received_input: bool,
     ) {
         // The report names the ended part as the access names it. A replacement's task path can
@@ -216,10 +207,19 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         {
             state.retain_reports(self.report_boundary, report, pending);
         }
+    }
 
+    /// Retain the reports of the captured task frame that a cleanup outside a broadcast completes or abandons.
+    fn retain_frame_reports(
+        &mut self,
+        state: &mut StorageFlowState,
+        execution: &ExecutionState,
+        operation: AnalysisOperationKind,
+        operands: &CleanupOperands<'_>,
+        failure: Option<(bray_symbols::DependencyFailureKind, Option<usize>)>,
+    ) {
         if let Some(frame) = operands.frame.as_deref()
             && !operands.inactive
-            && !broadcasts
         {
             let (output, row) = failure
                 .map_or((bray_bound_tree::CallReportOutput::DeferredCompleted, None), |(kind, row)| {

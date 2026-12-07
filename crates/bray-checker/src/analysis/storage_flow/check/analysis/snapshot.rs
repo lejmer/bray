@@ -497,7 +497,7 @@ mod tests {
         selection.record([third, second, first].into());
         selection.record([second].into());
 
-        assert!(matches!(&selection, ReachedLifecycle::Ordered(order) if order.as_ref() == &[third, second, first]));
+        assert!(matches!(&selection, ReachedLifecycle::Ordered(order) if order.as_ref() == [third, second, first]));
 
         selection.record([first, third].into());
 
@@ -524,7 +524,7 @@ mod tests {
             selection.record(std::sync::Arc::clone(&orders[permutation[2]]));
 
             assert!(
-                matches!(&selection, ReachedLifecycle::Ordered(order) if order.as_ref() == &[first, second, third]),
+                matches!(&selection, ReachedLifecycle::Ordered(order) if order.as_ref() == [first, second, third]),
                 "{permutation:?}"
             );
         }

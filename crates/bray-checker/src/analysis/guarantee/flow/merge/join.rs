@@ -403,17 +403,19 @@ fn join_observations<'a>(
         let conditional = super::super::witnesses::conditional_facts(
             (target, &left_substitution),
             (incoming_joined.as_ref(), &right_substitution),
-            &joined_values,
-            results
-                .iter()
-                .filter(|_| published.is_none())
-                .map(|(expression, joined)| (join.result_inputs(*expression, [target, incoming]), joined)),
+            super::super::snapshots::JoinedValues {
+                current: &joined_values,
+                results: results
+                    .iter()
+                    .filter(|_| published.is_none())
+                    .map(|(expression, joined)| (join.result_inputs(*expression, [target, incoming]), joined)),
+                collected: collected_places.as_ref(),
+            },
             &availability_guards,
             match join {
                 ExecutionJoin::Selection(condition) => Some(condition),
                 _ => None,
             },
-            collected_places.as_ref(),
             &mut joined_facts,
         );
 

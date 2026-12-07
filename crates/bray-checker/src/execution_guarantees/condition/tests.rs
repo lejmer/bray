@@ -25,7 +25,7 @@ fn nonidentity_rewrites_keep_unchanged_structure_and_selected_subtrees_shared() 
 
     let unrelated = BTreeMap::from([(input(99), ExecutionCondition::boolean(false))]);
 
-    let crate::ExecutionConditionKind::Operation(_, operands) = (&choice).kind() else {
+    let crate::ExecutionConditionKind::Operation(_, operands) = choice.kind() else {
         unreachable!();
     };
 
@@ -55,7 +55,7 @@ fn nonidentity_rewrites_keep_unchanged_structure_and_selected_subtrees_shared() 
 
     let selected = BTreeMap::from([(input(0), ExecutionCondition::boolean(false))]);
 
-    let crate::ExecutionConditionKind::Trusted(original) = (&claim).kind() else {
+    let crate::ExecutionConditionKind::Trusted(original) = claim.kind() else {
         unreachable!();
     };
 
@@ -72,7 +72,7 @@ fn nonidentity_rewrites_keep_unchanged_structure_and_selected_subtrees_shared() 
         };
 
         assert!(
-            Arc::ptr_eq(original, &current),
+            Arc::ptr_eq(original, current),
             "normalization must keep the selected unchanged claim shared"
         );
     }
@@ -297,7 +297,7 @@ fn identity_substitutions_preserve_the_existing_shared_value_and_qualifiers() {
         ));
     }
 
-    let crate::ExecutionConditionKind::Operation(_, original) = (&value).kind() else {
+    let crate::ExecutionConditionKind::Operation(_, original) = value.kind() else {
         unreachable!();
     };
 
@@ -562,7 +562,7 @@ fn predicate_reference_arguments_keep_referents_owners_and_changed_contents_dist
         input(1),
         [(bray_bound_tree::StorageProjection::TupleElement(index), captured(0))].into(),
     )
-    .captured_value(captured(1).captured_storage().unwrap().clone());
+    .captured_value(captured(1).captured_storage().expect("test value captures storage").clone());
 
     let selected = ExecutionCondition::new(crate::ExecutionConditionKind::Projection(
         bray_bound_tree::StorageProjection::TupleElement(index),
@@ -584,7 +584,7 @@ fn predicate_reference_arguments_keep_referents_owners_and_changed_contents_dist
         bray_symbols::SymbolId::new(951),
     ));
 
-    let snapshot = captured(0).captured_storage().unwrap().clone();
+    let snapshot = captured(0).captured_storage().expect("test value captures storage").clone();
     let projected = root.clone().project(field).captured_value(snapshot.clone());
     let published = ExecutionCondition::constructed(root.clone(), [(field, projected.clone())].into());
 
@@ -607,7 +607,7 @@ fn predicate_reference_arguments_keep_referents_owners_and_changed_contents_dist
         .collect::<Vec<_>>();
 
     let expected = ExecutionCondition::constructed(input(1), fields.clone().into());
-    let snapshot = captured(0).captured_storage().unwrap().clone();
+    let snapshot = captured(0).captured_storage().expect("test value captures storage").clone();
 
     let observed = ExecutionCondition::owned_value(input(0), input(1)).captured_value(snapshot.clone());
 
@@ -630,7 +630,7 @@ fn predicate_reference_arguments_keep_referents_owners_and_changed_contents_dist
 
     assert_eq!(copied.copied_value(), &copied, "copy transport retains the physical snapshot");
 
-    let fresh_snapshot = captured(1).captured_storage().unwrap().clone();
+    let fresh_snapshot = captured(1).captured_storage().expect("test value captures storage").clone();
     let fresh = input(3).captured_value(fresh_snapshot.clone());
 
     for (previous, role) in [
@@ -904,7 +904,10 @@ fn predicate_substitution_distinguishes_value_reads_from_explicit_loans() {
 
     let arguments = BTreeMap::from([(ValueName::argument(SymbolOrdinal::new(0)), input(1).borrowed())]);
 
-    let instantiated = condition.substitute(&|name| name.value_in(&arguments).unwrap(), &ExecutionCondition::unknown());
+    let instantiated = condition.substitute(
+        &|name| name.value_in(&arguments).expect("test substitution binds the input"),
+        &ExecutionCondition::unknown(),
+    );
 
     let expected = input(1).project(projection);
 

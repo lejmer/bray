@@ -270,9 +270,10 @@ impl Compilation {
             if matches!(condition.kind(), bray_checker::ExecutionConditionKind::Trusted(_)) {
                 contract.guarantees.push(condition.clone());
 
-                contract
-                    .witness_subjects
-                    .push((condition.clone(), ExecutionCondition::result()));
+                contract.witness_subjects.push(bray_checker::TrustedWitnessSubject {
+                    condition: condition.clone(),
+                    subject: ExecutionCondition::result(),
+                });
             } else {
                 contract.postconditions.push(condition.clone());
             }

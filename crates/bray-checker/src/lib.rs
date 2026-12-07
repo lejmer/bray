@@ -38,7 +38,8 @@ mod type_representation;
 mod unit;
 
 pub use trusted_contracts::{
-    PredicateConditionInput, TrustedAddressSubject, TrustedCallContract, TrustedContractInputs,
+    PredicateConditionInput, TrustedAddressSubject, TrustedCallContract, TrustedContractInputs, TrustedRequiredWitness,
+    TrustedWitnessSubject,
 };
 
 #[cfg(test)]

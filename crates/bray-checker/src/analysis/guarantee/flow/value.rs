@@ -2,7 +2,7 @@ use super::model::ExecutionFlowDomain;
 
 use bray_bound_tree::{AnyBoundNodeId, BoundExpressionId};
 
-use crate::execution_guarantees::{ExecutionCondition, expression_condition};
+use crate::execution_guarantees::{ExecutionCondition, Normalization, expression_condition};
 use crate::{CheckerRequestContext, ValueName};
 
 use super::super::state::ExecutionState;
@@ -228,19 +228,22 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             return value.clone();
         }
 
-        expression_condition(
-            self.request.unit(),
-            self.semantics,
-            self.request.semantic_values(),
-            self.request.available_compiler_known_symbols(),
-            Some(self.storage),
-            self.literals,
-            self.pattern_conditions,
-            &state.current,
-            &|source| (source != expression).then(|| self.value(state, source)),
-            expression,
-            self.request.trusted_contracts().map(|input| &input.predicates),
-        )
+        let evaluated = |source| (source != expression).then(|| self.value(state, source));
+
+        let normalization = Normalization {
+            unit: self.request.unit(),
+            semantics: self.semantics,
+            values: self.request.semantic_values(),
+            known: self.request.available_compiler_known_symbols(),
+            storage: Some(self.storage),
+            literals: self.literals,
+            patterns: self.pattern_conditions,
+            current: &state.current,
+            evaluated: &evaluated,
+            predicates: self.request.trusted_contracts().map(|input| &input.predicates),
+        };
+
+        expression_condition(&normalization, expression)
     }
 
     /// The value of a constant. Like a literal, it has no storage that a call can change.

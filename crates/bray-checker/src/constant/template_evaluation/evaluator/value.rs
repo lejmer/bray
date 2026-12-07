@@ -241,7 +241,7 @@ where
             unary_operator(operation),
             operand.kind(),
             representation,
-            target_integer_width(self.context, &self.budget, representation),
+            target_integer_width(self.context, self.budget, representation),
         )
         .map_err(|error| operation_failure(diagnostic_operation(unary_operator(operation)), error))?;
 

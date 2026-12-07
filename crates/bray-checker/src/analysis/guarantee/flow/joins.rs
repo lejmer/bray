@@ -941,10 +941,8 @@ mod tests {
                     &right_state,
                     &crate::execution_guarantees::ExecutionSubstitution::new(&right_values, &right_owners),
                 ),
-                &snapshots,
-                [],
+                super::super::snapshots::JoinedValues { current: &snapshots, results: [], collected: None },
                 &Default::default(),
-                None,
                 None,
                 &mut Vec::new(),
             );
@@ -962,10 +960,8 @@ mod tests {
                     &right_state,
                     &crate::execution_guarantees::ExecutionSubstitution::new(&right_values, &right_owners),
                 ),
-                &snapshots,
-                [],
+                super::super::snapshots::JoinedValues { current: &snapshots, results: [], collected: None },
                 &Default::default(),
-                None,
                 None,
                 &mut Vec::new(),
             );

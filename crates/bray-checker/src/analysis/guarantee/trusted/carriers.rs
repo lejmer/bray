@@ -41,15 +41,15 @@ impl<C: crate::CheckerRequestContext + ?Sized> super::super::flow::ExecutionFlow
     pub(super) fn input_witness_owners(
         &self,
         state: &ExecutionState,
-        entry: &crate::ExecutionCallEvidence,
+        inputs: &super::guarantees::WitnessInputs<'_>,
         template: &ExecutionCondition,
         subject: &ExecutionCondition,
         condition: &ExecutionCondition,
-        arguments: &BTreeMap<crate::ValueName, ExecutionCondition>,
-        addresses: &[crate::TrustedAddressSubject],
-        direct_owners: Option<&BTreeMap<crate::ValueName, ExecutionCondition>>,
     ) -> Vec<ExecutionCondition> {
-        if addresses
+        let entry = inputs.entry;
+
+        if inputs
+            .addresses
             .iter()
             .filter(|address| &address.condition == template && &address.subject == subject)
             .map(|address| address.owning)
@@ -69,7 +69,7 @@ impl<C: crate::CheckerRequestContext + ?Sized> super::super::flow::ExecutionFlow
 
             place.projections = path.into();
 
-            direct_owners?.get(&place)
+            inputs.direct_owners.get(&place)
         });
 
         // Only a current borrowed input can establish an input owner's contract.
@@ -83,7 +83,7 @@ impl<C: crate::CheckerRequestContext + ?Sized> super::super::flow::ExecutionFlow
 
             root.projections = std::sync::Arc::new([]);
 
-            let Some(mut value) = root.value_in(arguments) else {
+            let Some(mut value) = root.value_in(inputs.arguments) else {
                 continue;
             };
 
@@ -137,10 +137,10 @@ impl<C: crate::CheckerRequestContext + ?Sized> super::super::flow::ExecutionFlow
             }
         }
 
-        if let Some(owner) = direct_owner {
-            if !carriers.contains(owner) {
-                carriers.push(owner.clone());
-            }
+        if let Some(owner) = direct_owner
+            && !carriers.contains(owner)
+        {
+            carriers.push(owner.clone());
         }
 
         carriers
@@ -174,7 +174,7 @@ impl<C: crate::CheckerRequestContext + ?Sized> super::super::flow::ExecutionFlow
         let mut subjects = contract
             .witness_subjects
             .iter()
-            .filter_map(|(guarantee, subject)| {
+            .filter_map(|crate::TrustedWitnessSubject { condition: guarantee, subject }| {
                 let guarantee = entry.capture_condition(guarantee);
 
                 if subject.observes_completion_result()
@@ -228,8 +228,8 @@ impl super::check::TrustedChecks {
             let subjects = inputs
                 .guarantee_witness_subjects
                 .iter()
-                .filter(|(guarantee, subject)| guarantee == declared && subject.observes_completion_result())
-                .map(|(_, subject)| subject);
+                .filter(|witness| &witness.condition == declared && witness.subject.observes_completion_result())
+                .map(|witness| &witness.subject);
 
             let declared_paths = declared_result_paths(domain, state, result, &owners, subjects);
 

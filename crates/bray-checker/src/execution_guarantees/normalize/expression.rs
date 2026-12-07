@@ -11,6 +11,24 @@ use crate::ExecutionCondition;
 use super::calls::selected_condition;
 use super::values::{constructed_condition, conversion_condition, pattern_condition};
 
+/// The checked inputs of one normalization of a unit's expressions into execution conditions.
+pub(crate) struct Normalization<'inputs, V: ?Sized, E> {
+    pub(crate) unit: &'inputs BoundUnit,
+    pub(crate) semantics: &'inputs CheckedExpressionSemantics,
+    pub(crate) values: &'inputs SemanticValueStore,
+    pub(crate) known: &'inputs bray_symbols::AvailableCompilerKnownSymbols,
+    pub(crate) storage: Option<&'inputs bray_bound_tree::StoragePlan>,
+    pub(crate) literals: &'inputs BTreeMap<BoundExpressionId, ExecutionCondition>,
+    pub(crate) patterns:
+        &'inputs BTreeMap<bray_bound_tree::BoundPatternId, crate::execution_guarantees::PatternMeaning>,
+    /// Current values of places that expressions read.
+    pub(crate) current: &'inputs V,
+    /// Conditions that the caller already established for some expressions.
+    pub(crate) evaluated: &'inputs E,
+    pub(crate) predicates:
+        Option<&'inputs BTreeMap<bray_symbols::PredicateInstanceData, crate::PredicateConditionInput>>,
+}
+
 fn is_floating_point(
     semantics: &CheckedExpressionSemantics,
     values: &SemanticValueStore,
@@ -26,23 +44,26 @@ fn is_floating_point(
         .is_some_and(|role| matches!(role.numeric_kind(), Some(Real | Complex)))
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "expression normalization consumes independent path, pattern, evaluation and predicate facts"
-)]
-pub(crate) fn expression_condition(
-    unit: &BoundUnit,
-    semantics: &CheckedExpressionSemantics,
-    values: &SemanticValueStore,
-    known: &bray_symbols::AvailableCompilerKnownSymbols,
-    storage: Option<&bray_bound_tree::StoragePlan>,
-    literals: &BTreeMap<BoundExpressionId, ExecutionCondition>,
-    patterns: &BTreeMap<bray_bound_tree::BoundPatternId, crate::execution_guarantees::PatternMeaning>,
-    current: &(impl crate::execution_guarantees::ExecutionValues + ?Sized),
-    evaluated: &impl Fn(BoundExpressionId) -> Option<ExecutionCondition>,
+pub(crate) fn expression_condition<V, E>(
+    normalization: &Normalization<'_, V, E>,
     expression: BoundExpressionId,
-    predicates: Option<&BTreeMap<bray_symbols::PredicateInstanceData, crate::PredicateConditionInput>>,
-) -> ExecutionCondition {
+) -> ExecutionCondition
+where
+    V: crate::execution_guarantees::ExecutionValues + ?Sized,
+    E: Fn(BoundExpressionId) -> Option<ExecutionCondition>,
+{
+    let Normalization {
+        unit,
+        semantics,
+        values,
+        known,
+        literals,
+        patterns,
+        current,
+        evaluated,
+        ..
+    } = *normalization;
+
     let Some(bound) = unit.view().expression(expression).filter(|bound| !bound.is_recovered()) else {
         return ExecutionCondition::unknown();
     };
@@ -67,32 +88,24 @@ pub(crate) fn expression_condition(
         });
     }
 
-    if let Some(condition) = selected_condition(
-        unit, semantics, values, known, storage, literals, patterns, current, evaluated, expression, predicates,
-    ) {
+    if let Some(condition) = selected_condition(normalization, expression) {
         return condition;
     }
 
     if let Some(constructed) = constructed_condition(expression, bound, semantics, values, &mut |source| {
-        expression_condition(
-            unit, semantics, values, known, storage, literals, patterns, current, evaluated, source, predicates,
-        )
+        expression_condition(normalization, source)
     }) {
         return constructed;
     }
 
     if let Some(condition) = pattern_condition(patterns, semantics, values, expression, bound, &mut |source| {
-        expression_condition(
-            unit, semantics, values, known, storage, literals, patterns, current, evaluated, source, predicates,
-        )
+        expression_condition(normalization, source)
     }) {
         return condition;
     }
 
     if let Some(condition) = conversion_condition(expression, bound, semantics, values, &mut |source| {
-        expression_condition(
-            unit, semantics, values, known, storage, literals, patterns, current, evaluated, source, predicates,
-        )
+        expression_condition(normalization, source)
     }) {
         return condition;
     }
@@ -117,22 +130,9 @@ pub(crate) fn expression_condition(
             .unwrap_or_else(ExecutionCondition::unknown),
         BoundExpression::MemberAccess(member) => {
             if let Some(bray_bound_tree::BoundMemberSelector::TupleElement(index)) = member.selector() {
-                return expression_condition(
-                    unit,
-                    semantics,
-                    values,
-                    known,
-                    storage,
-                    literals,
-                    patterns,
-                    current,
-                    evaluated,
-                    member.receiver(),
-                    predicates,
-                )
-                .project(bray_bound_tree::StorageProjection::TupleElement(
-                    bray_symbols::SymbolOrdinal::new(*index),
-                ));
+                return expression_condition(normalization, member.receiver()).project(
+                    bray_bound_tree::StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(*index)),
+                );
             }
 
             let Some(SemanticSelection::Operation(SelectedOperation::Member(target))) =
@@ -155,19 +155,7 @@ pub(crate) fn expression_condition(
                 return ExecutionCondition::unknown();
             };
 
-            let receiver = expression_condition(
-                unit,
-                semantics,
-                values,
-                known,
-                storage,
-                literals,
-                patterns,
-                current,
-                evaluated,
-                member.receiver(),
-                predicates,
-            );
+            let receiver = expression_condition(normalization, member.receiver());
 
             receiver.project(projection)
         }
@@ -209,12 +197,7 @@ pub(crate) fn expression_condition(
 
             let operands = operands
                 .iter()
-                .map(|operand| {
-                    expression_condition(
-                        unit, semantics, values, known, storage, literals, patterns, current, evaluated, *operand,
-                        predicates,
-                    )
-                })
+                .map(|operand| expression_condition(normalization, *operand))
                 .collect();
 
             let operation = if floating {
@@ -225,21 +208,11 @@ pub(crate) fn expression_condition(
 
             operation(operator, operands)
         }
-        BoundExpression::Structured(operation) => super::values::structured_condition(
-            unit,
-            semantics,
-            values,
-            known,
-            storage,
-            current,
-            expression,
-            operation,
-            &mut |source| {
-                expression_condition(
-                    unit, semantics, values, known, storage, literals, patterns, current, evaluated, source, predicates,
-                )
-            },
-        ),
+        BoundExpression::Structured(operation) => {
+            super::values::structured_condition(normalization, expression, operation, &mut |source| {
+                expression_condition(normalization, source)
+            })
+        }
         _ => ExecutionCondition::unknown(),
     }
 }

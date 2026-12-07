@@ -35,7 +35,7 @@ pub use value::{
 pub use target::{StorageOrigin, StorageTarget};
 pub use transition::{
     StorageSnapshotRoot, StorageValueBoundary, StorageValueCapture, StorageValueDestination, StorageValueInput,
-    StorageValueTransition, merge_storage_value_captures, merge_storage_value_transitions,
+    StorageValueTransition, StorageWriteInput, merge_storage_value_captures, merge_storage_value_transitions,
 };
 
 pub use builder::{StoragePlanBuildError, StoragePlanBuilder};

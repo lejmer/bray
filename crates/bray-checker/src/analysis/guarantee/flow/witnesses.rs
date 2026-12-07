@@ -6,8 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_bound_tree::BoundOperator;
 
 use super::super::state::ExecutionState;
-use super::snapshots::join_snapshots;
-use crate::{ExecutionCondition, ExecutionPlace};
+use super::snapshots::{JoinedValues, join_snapshots};
+use crate::ExecutionCondition;
 
 /// Clauses retain one joined owner and its predecessor availability.
 #[derive(Debug)]
@@ -21,15 +21,16 @@ pub(super) struct JoinedWitness {
 pub(super) fn conditional_facts<'value>(
     left: (&ExecutionState, &ExecutionSubstitution<'_>),
     right: (&ExecutionState, &ExecutionSubstitution<'_>),
-    current: &BTreeMap<ExecutionPlace, ExecutionCondition>,
-    results: impl IntoIterator<Item = ([Option<&'value ExecutionCondition>; 2], &'value ExecutionCondition)>,
+    joined_values: JoinedValues<
+        'value,
+        impl IntoIterator<Item = ([Option<&'value ExecutionCondition>; 2], &'value ExecutionCondition)>,
+    >,
     availability: &BTreeSet<(ExecutionCondition, ExecutionCondition)>,
     selector: Option<&ExecutionCondition>,
-    collected: Option<&BTreeSet<crate::PlaceRoot>>,
     facts: &mut Vec<(ExecutionCondition, bool)>,
 ) -> Vec<JoinedWitness> {
     let mut guards = availability.clone();
-    let inputs = join_snapshots([left.0, right.0], current, results, collected, &mut guards);
+    let inputs = join_snapshots([left.0, right.0], joined_values, &mut guards);
 
     let proposals = inputs.each_ref().map(joined_snapshot_proposals);
     let no_owners = BTreeMap::new();
@@ -38,7 +39,7 @@ pub(super) fn conditional_facts<'value>(
         .each_ref()
         .map(|values| ExecutionSubstitution::new(values, &no_owners));
 
-    let [left_inputs, right_inputs] = inputs.each_ref().map(|inputs| SnapshotSubstitution::new(inputs));
+    let [left_inputs, right_inputs] = inputs.each_ref().map(SnapshotSubstitution::new);
 
     let (selected_guards, path_guards) = join_path_guards(left, right, selector);
 
@@ -254,10 +255,8 @@ fn witness_candidates(
                 witness
                     .conditions
                     .keys()
-                    .filter_map(|condition| {
-                        (!witness.available || proof.decide(condition) == Some(true))
-                            .then(|| substitution.value(condition))
-                    })
+                    .filter(|condition| !witness.available || proof.decide(condition) == Some(true))
+                    .map(|condition| substitution.value(condition))
                     .flat_map(|condition| {
                         // Repeated joins may qualify the same underlying claim with
                         // different path guards. Consider that claim directly, then
@@ -484,250 +483,6 @@ fn conditional_aliases(
     facts.extend(aliases.into_iter().map(|condition| (condition, true)));
 }
 
-#[cfg(test)]
-mod tests {
-    use std::collections::{BTreeMap, BTreeSet};
-    use std::sync::Arc;
-
-    use bray_bound_tree::BoundOperator;
-
-    use super::conditional_facts;
-    use crate::analysis::guarantee::state::ExecutionState;
-    use crate::{ExecutionCondition, ExecutionPlace, ValueName};
-
-    #[test]
-    fn join_publication_retains_carrier_edges_but_reads_current_evidence() {
-        let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(ordinal)));
-        let owner = input(0);
-        let address = input(1);
-        let claim = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(address.clone())));
-        let first = ExecutionCondition::operation(BoundOperator::LogicalOr, vec![input(2), claim.clone()]);
-        let last = ExecutionCondition::operation(BoundOperator::LogicalOr, vec![input(3), first.clone()]);
-        let dependency = ExecutionPlace::slot(1);
-        let unrelated = ExecutionPlace::slot(9);
-
-        for available in [false, true] {
-            let mut left = ExecutionState::default();
-            let mut right = ExecutionState::default();
-
-            left.carry_guarantee(owner.clone(), claim.clone());
-
-            let source = Arc::make_mut(left.witnesses.get_mut(&owner).expect("owner retains its guarantee"));
-
-            source.available = available;
-            source.dependencies.insert(dependency.clone());
-
-            source
-                .conditions
-                .get_mut(&claim)
-                .expect("carried clause exists")
-                .addresses
-                .insert(address.clone(), BTreeSet::from([dependency.clone()]));
-
-            for state in [&mut left, &mut right] {
-                state.carry_guarantee(input(9), claim.clone());
-
-                let outside = Arc::make_mut(state.witnesses.get_mut(&input(9)).expect("independent carrier exists"));
-
-                outside.dependencies.insert(unrelated.clone());
-
-                outside
-                    .conditions
-                    .get_mut(&claim)
-                    .expect("independent clause exists")
-                    .addresses
-                    .insert(address.clone(), BTreeSet::from([unrelated.clone()]));
-            }
-
-            super::retain_conditional_guarantees(
-                &mut left,
-                &mut right,
-                &[super::JoinedWitness {
-                    owner: owner.clone(),
-                    available,
-                    clauses: vec![
-                        (claim.clone(), first.clone(), true),
-                        (first.clone(), last.clone(), true),
-                    ],
-                }],
-            );
-
-            for state in [&left, &right] {
-                let witness = &state.witnesses[&owner];
-
-                assert_eq!(witness.available, available);
-
-                assert!(
-                    witness.conditions[&last].witness,
-                    "the earlier clause supplies current evidence on the new owner"
-                );
-
-                assert_eq!(witness.dependencies, BTreeSet::from([dependency.clone()]));
-
-                assert_eq!(
-                    witness.conditions[&last].addresses[&address],
-                    BTreeSet::from([dependency.clone()])
-                );
-
-                assert_eq!(state.trusted_assumptions.contains(&(last.clone(), true)), available);
-            }
-        }
-    }
-
-    #[test]
-    fn opposite_join_guards_do_not_manufacture_carrier_promises() {
-        let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(ordinal)));
-        let place = ExecutionPlace::slot(0);
-        let owner = input(0);
-        let guard = input(1);
-        let negated = ExecutionCondition::operation(BoundOperator::LogicalNot, vec![guard.clone()]);
-
-        let claim = ExecutionCondition::operation(
-            BoundOperator::LogicalOr,
-            vec![
-                negated.clone(),
-                ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(input(2)))),
-            ],
-        );
-
-        let mut left = ExecutionState::default();
-        let mut right = ExecutionState::default();
-
-        for state in [&mut left, &mut right] {
-            state.assign(place.clone(), owner.clone());
-        }
-
-        guard.clone().assume(false, &mut left.assumptions);
-        guard.clone().assume(true, &mut right.assumptions);
-        left.carry_guarantee(owner.clone(), claim.clone());
-        claim.assume(true, &mut left.trusted_assumptions);
-
-        let availability = BTreeSet::from([(owner.clone(), guard), (owner, negated)]);
-        let empty = BTreeMap::new();
-        let substitution = crate::execution_guarantees::ExecutionSubstitution::new(&empty, &empty);
-        let mut facts = Vec::new();
-
-        let retained = conditional_facts(
-            (&left, &substitution),
-            (&right, &substitution),
-            &BTreeMap::new(),
-            [],
-            &availability,
-            None,
-            None,
-            &mut facts,
-        );
-
-        assert!(retained.is_empty(), "an ordinary tautology establishes no carrier authority");
-    }
-
-    #[test]
-    fn opposite_join_guards_recover_a_claim_proved_by_both_carriers() {
-        let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(ordinal)));
-        let place = ExecutionPlace::slot(0);
-        let owner = input(0);
-        let guard = input(1);
-        let trusted = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(input(2))));
-
-        let left_clause = ExecutionCondition::operation(
-            BoundOperator::LogicalOr,
-            vec![
-                ExecutionCondition::operation(BoundOperator::LogicalNot, vec![guard.clone()]),
-                trusted.clone(),
-            ],
-        );
-
-        let right_clause =
-            ExecutionCondition::operation(BoundOperator::LogicalOr, vec![guard.clone(), trusted.clone()]);
-
-        let mut left = ExecutionState::default();
-        let mut right = ExecutionState::default();
-
-        for state in [&mut left, &mut right] {
-            state.assign(place.clone(), owner.clone());
-        }
-
-        guard.clone().assume(true, &mut left.assumptions);
-        guard.clone().assume(false, &mut right.assumptions);
-        left.carry_guarantee(owner.clone(), left_clause.clone());
-        right.carry_guarantee(owner.clone(), right_clause.clone());
-        left_clause.assume(true, &mut left.trusted_assumptions);
-        right_clause.assume(true, &mut right.trusted_assumptions);
-
-        let empty = BTreeMap::new();
-        let substitution = crate::execution_guarantees::ExecutionSubstitution::new(&empty, &empty);
-        let mut facts = Vec::new();
-
-        let retained = conditional_facts(
-            (&left, &substitution),
-            (&right, &substitution),
-            &BTreeMap::new(),
-            [],
-            &BTreeSet::new(),
-            None,
-            None,
-            &mut facts,
-        );
-
-        assert_eq!(retained.len(), 1);
-        assert_eq!(retained[0].owner, owner);
-        assert!(retained[0].clauses.contains(&(trusted.clone(), trusted.clone(), true)));
-
-        super::retain_conditional_guarantees(&mut left, &mut right, &retained);
-
-        for state in [&left, &right] {
-            assert!(state.witnesses[&owner].conditions[&trusted].witness);
-        }
-    }
-
-    #[test]
-    fn common_inactive_guards_publish_truth_without_phantom_carrier_promises() {
-        let place = ExecutionPlace::slot(0);
-        let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&place)));
-        let guard = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(1)));
-
-        let claim = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(ExecutionCondition::new(
-            crate::ExecutionConditionKind::Input(ValueName::slot(2)),
-        ))));
-
-        let mut left = ExecutionState::default();
-        let mut right = ExecutionState::default();
-
-        for state in [&mut left, &mut right] {
-            state.assign(place.clone(), owner.clone());
-            guard.clone().assume(false, &mut state.assumptions);
-        }
-
-        left.carry_guarantee(owner.clone(), claim.clone());
-        claim.assume(true, &mut left.trusted_assumptions);
-
-        let availability = BTreeSet::from([
-            (owner.clone(), guard.clone()),
-            (
-                owner,
-                ExecutionCondition::operation(BoundOperator::LogicalNot, vec![guard.clone()]),
-            ),
-        ]);
-
-        let empty = BTreeMap::new();
-        let mut facts = Vec::new();
-
-        let retained = conditional_facts(
-            (&left, &crate::execution_guarantees::ExecutionSubstitution::new(&empty, &empty)),
-            (&right, &crate::execution_guarantees::ExecutionSubstitution::new(&empty, &empty)),
-            &BTreeMap::new(),
-            [],
-            &availability,
-            None,
-            None,
-            &mut facts,
-        );
-
-        assert!(retained.is_empty());
-        assert!(facts.contains(&(guard, false)));
-    }
-}
-
 /// Guards on ordinary facts that one predecessor holds and the other refutes,
 /// compared after renaming each predecessor's facts into the joined state.
 fn opposed_path_guards(
@@ -858,9 +613,11 @@ pub(in crate::analysis::guarantee) fn owned_alternatives(
 
     let inputs = join_snapshots(
         [left.0, right.0],
-        &BTreeMap::new(),
-        [([Some(left.1), Some(right.1)], joined)],
-        None,
+        JoinedValues {
+            current: &BTreeMap::new(),
+            results: [([Some(left.1), Some(right.1)], joined)],
+            collected: None,
+        },
         &mut guards,
     );
 
@@ -891,4 +648,254 @@ pub(in crate::analysis::guarantee) fn owned_alternatives(
             result
         },
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::{BTreeMap, BTreeSet};
+    use std::sync::Arc;
+
+    use bray_bound_tree::BoundOperator;
+
+    use super::{JoinedValues, conditional_facts};
+    use crate::analysis::guarantee::state::ExecutionState;
+    use crate::{ExecutionCondition, ExecutionPlace, ValueName};
+
+    #[test]
+    fn join_publication_retains_carrier_edges_but_reads_current_evidence() {
+        let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(ordinal)));
+        let owner = input(0);
+        let address = input(1);
+        let claim = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(address.clone())));
+        let first = ExecutionCondition::operation(BoundOperator::LogicalOr, vec![input(2), claim.clone()]);
+        let last = ExecutionCondition::operation(BoundOperator::LogicalOr, vec![input(3), first.clone()]);
+        let dependency = ExecutionPlace::slot(1);
+        let unrelated = ExecutionPlace::slot(9);
+
+        for available in [false, true] {
+            let mut left = ExecutionState::default();
+            let mut right = ExecutionState::default();
+
+            left.carry_guarantee(owner.clone(), claim.clone());
+
+            let source = Arc::make_mut(left.witnesses.get_mut(&owner).expect("owner retains its guarantee"));
+
+            source.available = available;
+            source.dependencies.insert(dependency.clone());
+
+            source
+                .conditions
+                .get_mut(&claim)
+                .expect("carried clause exists")
+                .addresses
+                .insert(address.clone(), BTreeSet::from([dependency.clone()]));
+
+            for state in [&mut left, &mut right] {
+                state.carry_guarantee(input(9), claim.clone());
+
+                let outside = Arc::make_mut(state.witnesses.get_mut(&input(9)).expect("independent carrier exists"));
+
+                outside.dependencies.insert(unrelated.clone());
+
+                outside
+                    .conditions
+                    .get_mut(&claim)
+                    .expect("independent clause exists")
+                    .addresses
+                    .insert(address.clone(), BTreeSet::from([unrelated.clone()]));
+            }
+
+            super::retain_conditional_guarantees(
+                &mut left,
+                &mut right,
+                &[super::JoinedWitness {
+                    owner: owner.clone(),
+                    available,
+                    clauses: vec![
+                        (claim.clone(), first.clone(), true),
+                        (first.clone(), last.clone(), true),
+                    ],
+                }],
+            );
+
+            for state in [&left, &right] {
+                let witness = &state.witnesses[&owner];
+
+                assert_eq!(witness.available, available);
+
+                assert!(
+                    witness.conditions[&last].witness,
+                    "the earlier clause supplies current evidence on the new owner"
+                );
+
+                assert_eq!(witness.dependencies, BTreeSet::from([dependency.clone()]));
+
+                assert_eq!(
+                    witness.conditions[&last].addresses[&address],
+                    BTreeSet::from([dependency.clone()])
+                );
+
+                assert_eq!(state.trusted_assumptions.contains(&(last.clone(), true)), available);
+            }
+        }
+    }
+
+    #[test]
+    fn opposite_join_guards_do_not_manufacture_carrier_promises() {
+        let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(ordinal)));
+        let place = ExecutionPlace::slot(0);
+        let owner = input(0);
+        let guard = input(1);
+        let negated = ExecutionCondition::operation(BoundOperator::LogicalNot, vec![guard.clone()]);
+
+        let claim = ExecutionCondition::operation(
+            BoundOperator::LogicalOr,
+            vec![
+                negated.clone(),
+                ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(input(2)))),
+            ],
+        );
+
+        let mut left = ExecutionState::default();
+        let mut right = ExecutionState::default();
+
+        for state in [&mut left, &mut right] {
+            state.assign(place.clone(), owner.clone());
+        }
+
+        guard.clone().assume(false, &mut left.assumptions);
+        guard.clone().assume(true, &mut right.assumptions);
+        left.carry_guarantee(owner.clone(), claim.clone());
+        claim.assume(true, &mut left.trusted_assumptions);
+
+        let availability = BTreeSet::from([(owner.clone(), guard), (owner, negated)]);
+        let empty = BTreeMap::new();
+        let substitution = crate::execution_guarantees::ExecutionSubstitution::new(&empty, &empty);
+        let mut facts = Vec::new();
+
+        let retained = conditional_facts(
+            (&left, &substitution),
+            (&right, &substitution),
+            JoinedValues {
+                current: &BTreeMap::new(),
+                results: [],
+                collected: None,
+            },
+            &availability,
+            None,
+            &mut facts,
+        );
+
+        assert!(retained.is_empty(), "an ordinary tautology establishes no carrier authority");
+    }
+
+    #[test]
+    fn opposite_join_guards_recover_a_claim_proved_by_both_carriers() {
+        let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(ordinal)));
+        let place = ExecutionPlace::slot(0);
+        let owner = input(0);
+        let guard = input(1);
+        let trusted = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(input(2))));
+
+        let left_clause = ExecutionCondition::operation(
+            BoundOperator::LogicalOr,
+            vec![
+                ExecutionCondition::operation(BoundOperator::LogicalNot, vec![guard.clone()]),
+                trusted.clone(),
+            ],
+        );
+
+        let right_clause =
+            ExecutionCondition::operation(BoundOperator::LogicalOr, vec![guard.clone(), trusted.clone()]);
+
+        let mut left = ExecutionState::default();
+        let mut right = ExecutionState::default();
+
+        for state in [&mut left, &mut right] {
+            state.assign(place.clone(), owner.clone());
+        }
+
+        guard.clone().assume(true, &mut left.assumptions);
+        guard.clone().assume(false, &mut right.assumptions);
+        left.carry_guarantee(owner.clone(), left_clause.clone());
+        right.carry_guarantee(owner.clone(), right_clause.clone());
+        left_clause.assume(true, &mut left.trusted_assumptions);
+        right_clause.assume(true, &mut right.trusted_assumptions);
+
+        let empty = BTreeMap::new();
+        let substitution = crate::execution_guarantees::ExecutionSubstitution::new(&empty, &empty);
+        let mut facts = Vec::new();
+
+        let retained = conditional_facts(
+            (&left, &substitution),
+            (&right, &substitution),
+            JoinedValues {
+                current: &BTreeMap::new(),
+                results: [],
+                collected: None,
+            },
+            &BTreeSet::new(),
+            None,
+            &mut facts,
+        );
+
+        assert_eq!(retained.len(), 1);
+        assert_eq!(retained[0].owner, owner);
+        assert!(retained[0].clauses.contains(&(trusted.clone(), trusted.clone(), true)));
+
+        super::retain_conditional_guarantees(&mut left, &mut right, &retained);
+
+        for state in [&left, &right] {
+            assert!(state.witnesses[&owner].conditions[&trusted].witness);
+        }
+    }
+
+    #[test]
+    fn common_inactive_guards_publish_truth_without_phantom_carrier_promises() {
+        let place = ExecutionPlace::slot(0);
+        let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&place)));
+        let guard = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(1)));
+
+        let claim = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(ExecutionCondition::new(
+            crate::ExecutionConditionKind::Input(ValueName::slot(2)),
+        ))));
+
+        let mut left = ExecutionState::default();
+        let mut right = ExecutionState::default();
+
+        for state in [&mut left, &mut right] {
+            state.assign(place.clone(), owner.clone());
+            guard.clone().assume(false, &mut state.assumptions);
+        }
+
+        left.carry_guarantee(owner.clone(), claim.clone());
+        claim.assume(true, &mut left.trusted_assumptions);
+
+        let availability = BTreeSet::from([
+            (owner.clone(), guard.clone()),
+            (
+                owner,
+                ExecutionCondition::operation(BoundOperator::LogicalNot, vec![guard.clone()]),
+            ),
+        ]);
+
+        let empty = BTreeMap::new();
+        let mut facts = Vec::new();
+
+        let retained = conditional_facts(
+            (&left, &crate::execution_guarantees::ExecutionSubstitution::new(&empty, &empty)),
+            (&right, &crate::execution_guarantees::ExecutionSubstitution::new(&empty, &empty)),
+            JoinedValues {
+                current: &BTreeMap::new(),
+                results: [],
+                collected: None,
+            },
+            &availability,
+            None,
+            &mut facts,
+        );
+
+        assert!(retained.is_empty());
+        assert!(facts.contains(&(guard, false)));
+    }
 }

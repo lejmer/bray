@@ -36,8 +36,8 @@ pub(crate) use condition::{
 pub use declaration::declared_execution_properties;
 pub use deferred::{ExecutionDeferredInvocation, ExecutionDeferredValue};
 pub(crate) use deferred::{FrameReportOwner, deferred_possible, deferred_selection};
+pub(crate) use evidence::{ArgumentRegions, ExecutionFailureRow, MemoryAccessProof};
 pub use evidence::{ExecutionCallEvidence, UnprovenExecutionCondition};
-pub(crate) use evidence::{ExecutionFailureRow, MemoryAccessProof};
 pub use implication::{
     execution_condition_is_implied, map_execution_condition_references, remap_execution_condition_inputs,
     substitute_execution_condition,
@@ -49,8 +49,8 @@ pub use model::{
     PostconditionInputReference,
 };
 pub(crate) use normalize::{
-    PatternMeaning, array_length, condition_literals, construction_condition, expression_condition, expression_place,
-    pattern_conditions, pattern_value, selected_call_condition, storage_borrow_identity,
+    Normalization, PatternMeaning, array_length, condition_literals, construction_condition, expression_condition,
+    expression_place, pattern_conditions, pattern_value, selected_call_condition, storage_borrow_identity,
 };
 pub use normalize::{PredicateEntry, predicate_conditions_with_inputs};
 pub(crate) use place::ExecutionStorageSelection;

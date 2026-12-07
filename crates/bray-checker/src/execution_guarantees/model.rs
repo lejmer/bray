@@ -249,14 +249,11 @@ impl ExecutionCandidate {
         // Failure context is immutable and shared with the candidate's certificate consumers.
         match &self.failure {
             Some(failure) => Some(failure.clone()),
-            None => match self.input_mutation {
-                Some(source) => Some(ExecutionVerificationFailure {
-                    condition: None,
-                    source,
-                    cause: bray_diagnostics::DiagnosticExecutionProofFailure::InputMutation,
-                }),
-                None => None,
-            },
+            None => self.input_mutation.map(|source| ExecutionVerificationFailure {
+                condition: None,
+                source,
+                cause: bray_diagnostics::DiagnosticExecutionProofFailure::InputMutation,
+            }),
         }
     }
 

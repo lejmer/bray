@@ -23,6 +23,10 @@ struct LaneRun<'analysis, C: CheckerRequestContext + ?Sized> {
     outputs: Vec<LaneInput>,
 }
 
+#[expect(
+    clippy::large_enum_variant,
+    reason = "a slot holds a pending lane (3428 bytes) or a finished one (2404 bytes) for its whole life, so boxing the pending lane would add an allocation per lane and still leave the slot at 2404 bytes"
+)]
 enum LaneSlot<'analysis, C: CheckerRequestContext + ?Sized> {
     Pending(
         StorageFlowCollector<'analysis, C>,
@@ -62,7 +66,7 @@ impl StorageFlowOutcomes {
         operation: &AnalysisOperation,
     ) {
         for (budget, incoming) in self.0.take() {
-            for (path, state) in Self::apply_lanes(collector, block, operation, budget, incoming) {
+            for (path, state) in Self::apply_lanes(collector, operation, budget, incoming) {
                 self.merge(Some(block), path, Cow::Owned(state));
             }
         }
@@ -95,7 +99,6 @@ impl StorageFlowOutcomes {
     /// remainder. Lane records then merge in lane order.
     fn apply_lanes<'analysis, C: CheckerRequestContext + ?Sized>(
         collector: &mut StorageFlowCollector<'analysis, C>,
-        block: AnalysisBlockId,
         operation: &AnalysisOperation,
         budget: usize,
         incoming: Vec<(Option<OutcomePath>, StorageFlowState)>,
@@ -106,7 +109,7 @@ impl StorageFlowOutcomes {
             let mut budget = budget;
 
             for (path, state) in incoming {
-                Self::apply_path(collector, block, operation, &mut budget, path, state, &mut outputs);
+                Self::apply_path(collector, operation, &mut budget, path, state, &mut outputs);
             }
 
             return outputs;
@@ -116,7 +119,7 @@ impl StorageFlowOutcomes {
             let mut remaining = budget;
             let mut outputs = Vec::new();
 
-            Self::apply_path(&mut lane, block, operation, &mut remaining, path, state, &mut outputs);
+            Self::apply_path(&mut lane, operation, &mut remaining, path, state, &mut outputs);
 
             LaneRun {
                 spent: budget - remaining,
@@ -173,13 +176,8 @@ impl StorageFlowOutcomes {
         outputs
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "one lane applies an operation with its own collector, budget and output"
-    )]
     fn apply_path<C: CheckerRequestContext + ?Sized>(
         collector: &mut StorageFlowCollector<'_, C>,
-        block: AnalysisBlockId,
         operation: &AnalysisOperation,
         budget: &mut usize,
         path: Option<OutcomePath>,
@@ -198,17 +196,12 @@ impl StorageFlowOutcomes {
                     .select_call_output(invocation, row);
             }
 
-            Self::apply_selected(collector, block, operation, path, branch, budget, outputs);
+            Self::apply_selected(collector, operation, path, branch, budget, outputs);
         });
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "one lane applies an operation with its own collector, budget and output"
-    )]
     fn apply_selected<C: CheckerRequestContext + ?Sized>(
         collector: &mut StorageFlowCollector<'_, C>,
-        block: AnalysisBlockId,
         operation: &AnalysisOperation,
         path: Option<OutcomePath>,
         mut state: StorageFlowState,
@@ -231,7 +224,7 @@ impl StorageFlowOutcomes {
                     |producer, branch| {
                         let path = Some(extend_path(path.as_ref(), OutcomeStep::Frame(site, producer)));
 
-                        Self::apply_selected(collector, block, operation, path, branch, budget, outputs);
+                        Self::apply_selected(collector, operation, path, branch, budget, outputs);
                     },
                 );
 

@@ -191,7 +191,7 @@ fn rebased_frame_entry(
 
         for (condition, holds) in proof.ordinary_premises() {
             if !condition.contains_trusted()
-                && condition.observes_only(&captured)
+                && condition.observes_only(captured)
                 && condition.observations().any(&captured)
             {
                 substitution.value(condition).assume(*holds, &mut rebased.assumptions);

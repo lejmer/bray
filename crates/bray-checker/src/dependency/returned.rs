@@ -298,7 +298,7 @@ pub(crate) fn resolved_result_template<C: CheckerRequestContext + ?Sized>(
 
     let template = store.dependency_contract_template_data(template);
 
-    let result = super::witness::resolve(request, &template)?;
+    let result = super::witness::resolve(request, template)?;
 
     let recursive =
         instance.is_some_and(|instance| request.is_recursive_result(instance.definition().callable_symbol()));
@@ -339,7 +339,7 @@ pub(crate) fn resolved_result_template<C: CheckerRequestContext + ?Sized>(
         // The call checks the callee's inputs against its actual values. The deferred edge
         // covers the rest of the callee's cleanup.
         let inputs = if requirement.is_none() {
-            input_cleanup(request, &data, instance)
+            input_cleanup(request, data, instance)
         } else {
             Vec::new()
         };

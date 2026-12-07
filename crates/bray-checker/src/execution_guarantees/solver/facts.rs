@@ -16,11 +16,14 @@ struct Group {
     ranges: HashMap<ExecutionCondition, Option<Range>>,
 }
 
+/// A group that the states with the same facts share and extend.
+type SharedGroup = Arc<Mutex<Group>>;
+
 /// The groups of one analysis. Most states only differ in a few of them.
 #[derive(Default)]
 pub(crate) struct FactGroups {
     types: Arc<ValueTypes>,
-    groups: Mutex<HashMap<Vec<usize>, Arc<Mutex<Group>>>>,
+    groups: Mutex<HashMap<Vec<usize>, SharedGroup>>,
 }
 
 impl FactGroups {
@@ -32,7 +35,7 @@ impl FactGroups {
         Arc::clone(&self.types)
     }
 
-    fn group(&self, facts: Vec<Fact>) -> Arc<Mutex<Group>> {
+    fn group(&self, facts: Vec<Fact>) -> SharedGroup {
         // The group keeps its conditions, so no other condition gets their addresses.
         let mut key = facts
             .iter()
@@ -62,10 +65,10 @@ const POISONED: &str = "no thread panics while it decides a condition";
 /// The facts of one state. Facts without a common value say nothing about each other, so a question
 /// only looks at the groups that it shares values with.
 pub(crate) struct Facts {
-    groups: Vec<(Vec<Fact>, OnceLock<Arc<Mutex<Group>>>)>,
+    groups: Vec<(Vec<Fact>, OnceLock<SharedGroup>)>,
     owners: HashMap<u64, usize>,
     /// Groups that a question combined.
-    combined: Mutex<HashMap<Vec<usize>, Arc<Mutex<Group>>>>,
+    combined: Mutex<HashMap<Vec<usize>, SharedGroup>>,
 }
 
 impl Facts {
@@ -111,13 +114,13 @@ impl Facts {
         Self { groups, owners, combined: Mutex::default() }
     }
 
-    fn group(&self, index: usize, cache: &FactGroups) -> &Arc<Mutex<Group>> {
+    fn group(&self, index: usize, cache: &FactGroups) -> &SharedGroup {
         let (facts, group) = &self.groups[index];
 
         group.get_or_init(|| cache.group(facts.clone()))
     }
 
-    fn group_of(&self, question: &ExecutionCondition, cache: &FactGroups) -> Arc<Mutex<Group>> {
+    fn group_of(&self, question: &ExecutionCondition, cache: &FactGroups) -> SharedGroup {
         let mut groups = question.values().iter().filter_map(|value| self.owners.get(value).copied());
         let first = groups.next().unwrap_or(0);
 

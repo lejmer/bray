@@ -49,7 +49,7 @@ impl<I: SemanticIds> TargetLayoutDependency<I> {
 
     /// Returns the type.
     pub fn ty(&self) -> I::Ty {
-        self.ty.clone()
+        self.ty
     }
 
     /// Returns the size in bytes, which is also the distance between array elements.

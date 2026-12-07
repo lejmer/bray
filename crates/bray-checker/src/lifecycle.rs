@@ -109,7 +109,7 @@ pub fn select_lifecycle_action<C: LifecycleSelectionContext + ?Sized>(
         LifecyclePhase::Finalize => Ok(LifecycleAction::None),
         LifecyclePhase::Resolve => Ok(LifecycleAction::Resolve),
         LifecyclePhase::Destroy | LifecyclePhase::Cancel | LifecyclePhase::Quiesce => {
-            select_represented_action(context, ty, phase, &data)
+            select_represented_action(context, ty, phase, data)
         }
     }
 }

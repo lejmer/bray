@@ -332,9 +332,17 @@ mod tests {
 
         assert!(first.merge_capture(&second));
 
-        let possible = first.reports[&Boundary(DeferredCompleted)].admitted(|_| true).unwrap();
-        let retained_panic = first.reports[&Boundary(panicked)].admitted(|_| true).unwrap();
-        let retained_cancellation = first.reports[&Boundary(cancelled)].admitted(|_| true).unwrap();
+        let possible = first.reports[&Boundary(DeferredCompleted)]
+            .admitted(|_| true)
+            .expect("test fact is admitted");
+
+        let retained_panic = first.reports[&Boundary(panicked)]
+            .admitted(|_| true)
+            .expect("test fact is admitted");
+
+        let retained_cancellation = first.reports[&Boundary(cancelled)]
+            .admitted(|_| true)
+            .expect("test fact is admitted");
 
         assert_eq!(possible.requirements, [requirement(0), requirement(2)].into());
         assert_eq!(retained_panic.requirements, [requirement(1)].into());

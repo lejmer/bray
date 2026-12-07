@@ -310,49 +310,49 @@ impl<I: SemanticIds, F: FnMut(SemanticReference<I>)> SemanticVisitor<I> for Refe
     }
 
     fn ty(&mut self, id: &I::Ty) -> Result<(), Infallible> {
-        (self.0)(SemanticReference::Type(id.clone()));
+        (self.0)(SemanticReference::Type(*id));
 
         Ok(())
     }
 
     fn constant_value(&mut self, id: &I::ConstantValue) -> Result<(), Infallible> {
-        (self.0)(SemanticReference::ConstantValue(id.clone()));
+        (self.0)(SemanticReference::ConstantValue(*id));
 
         Ok(())
     }
 
     fn constant_term(&mut self, id: &I::ConstantTerm) -> Result<(), Infallible> {
-        (self.0)(SemanticReference::ConstantTerm(id.clone()));
+        (self.0)(SemanticReference::ConstantTerm(*id));
 
         Ok(())
     }
 
     fn substitution(&mut self, id: &I::Substitution) -> Result<(), Infallible> {
-        (self.0)(SemanticReference::Substitution(id.clone()));
+        (self.0)(SemanticReference::Substitution(*id));
 
         Ok(())
     }
 
     fn trait_application(&mut self, id: &I::TraitApplication) -> Result<(), Infallible> {
-        (self.0)(SemanticReference::TraitApplication(id.clone()));
+        (self.0)(SemanticReference::TraitApplication(*id));
 
         Ok(())
     }
 
     fn dependency_contract(&mut self, id: &I::DependencyContract) -> Result<(), Infallible> {
-        (self.0)(SemanticReference::DependencyContract(id.clone()));
+        (self.0)(SemanticReference::DependencyContract(*id));
 
         Ok(())
     }
 
     fn callable_instance(&mut self, id: &I::CallableInstance) -> Result<(), Infallible> {
-        (self.0)(SemanticReference::CallableInstance(id.clone()));
+        (self.0)(SemanticReference::CallableInstance(*id));
 
         Ok(())
     }
 
     fn implementation_instance(&mut self, id: &I::ImplementationInstance) -> Result<(), Infallible> {
-        (self.0)(SemanticReference::ImplementationInstance(id.clone()));
+        (self.0)(SemanticReference::ImplementationInstance(*id));
 
         Ok(())
     }

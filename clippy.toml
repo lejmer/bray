@@ -1,0 +1,3 @@
+# `ExecutionCondition` caches two memos behind `OnceLock`. Its `Hash`, `Eq` and `Ord` read only the fields fixed at
+# construction, and both caches are memos of those fields, so a condition stays a stable map and set key.
+ignore-interior-mutability = ["bray_checker::execution_guarantees::condition::model::ExecutionCondition"]

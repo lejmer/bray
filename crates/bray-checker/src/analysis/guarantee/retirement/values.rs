@@ -152,7 +152,7 @@ impl ExecutionState {
         let retains_clause = |owner: &ExecutionCondition,
                               condition: &ExecutionCondition,
                               support: &crate::execution_guarantees::ExecutionGuarantee| {
-            condition.observes_only(&retained_data)
+            condition.observes_only(retained_data)
                 && retained_snapshots.as_ref().is_some_and(|snapshots| {
                     snapshots.retains_owner(owner)
                         || support.addresses.is_empty()
@@ -209,7 +209,7 @@ impl ExecutionState {
             *memo.borrowed.get_or_init(|| {
                 condition.observes_live_where(
                     |value| observes(value) || changed_contents.as_ref().is_some_and(|changed| changed(value)),
-                    &retained_data,
+                    retained_data,
                 ) || borrowed_slot_changed(condition)
             })
         };
@@ -318,7 +318,7 @@ impl ExecutionState {
 
         self.allocation_owners.retain(|condition, owner| {
             (!revokes_guarantee(condition, &queries(condition))
-                || retained_owner(owner) && condition.observes_only(&retained_data))
+                || retained_owner(owner) && condition.observes_only(retained_data))
                 && !invalidated.contains(owner)
         });
 
@@ -374,7 +374,7 @@ impl ExecutionState {
                     .deferred_value()
                     .is_none_or(|frame| !retired_frames.contains(&Arc::as_ptr(frame)))
             },
-            |_, frame| Some(frame.retire_selection(&observes_selection)),
+            |_, frame| Some(frame.retire_selection(observes_selection)),
         ));
     }
 
@@ -544,7 +544,7 @@ impl ExecutionState {
                     || !address_slots.contains(value.owner_identity()))
         };
 
-        let observes_only_stable = memoize_condition(|condition| condition.observes_only(&stable_contents));
+        let observes_only_stable = memoize_condition(|condition| condition.observes_only(stable_contents));
 
         let affected_referent = memoize_observations(
             |observation| referents.overlaps(observation),
@@ -899,7 +899,7 @@ mod tests {
 
         state.expressions.insert(expression, retired.clone());
         state.current.insert(place.clone(), live.clone());
-        state.retire_trusted_values([retired], &BTreeSet::new());
+        state.retire_trusted_values([retired], BTreeSet::new());
 
         assert!(state.expressions[&expression].deferred_value().is_none());
         assert_eq!(place.value_in(&state.current), Some(live));
@@ -969,7 +969,6 @@ mod tests {
                     ]
                     .into(),
                 }),
-                ..Default::default()
             })),
         );
 
@@ -1020,9 +1019,14 @@ mod tests {
         retained_data.preserve_copied_data([selector.clone()]);
         state.invalidate_contents(&[place].into(), [], &Default::default(), &retained_data, None);
 
-        let value = state.current.live_value(&ExecutionPlace::slot(2)).unwrap();
-        let frame = value.deferred_value().unwrap();
-        let selection = &frame.unknown.as_ref().unwrap().selection;
+        let value = state.current.live_value(&ExecutionPlace::slot(2)).expect("test value is live");
+        let frame = value.deferred_value().expect("test value is a deferred frame");
+
+        let selection = &frame
+            .unknown
+            .as_ref()
+            .expect("test frame retains an unknown selection")
+            .selection;
 
         assert!(!selection.contains(&(selector, true)));
         assert!(selection.contains(&(unrelated, false)));
@@ -1118,7 +1122,7 @@ mod tests {
 
             state.carry_guarantee(first.clone(), first.clone());
             state.trusted_assumptions.insert((first.clone(), true));
-            state.retire_trusted_values(owners, &BTreeSet::new());
+            state.retire_trusted_values(owners, BTreeSet::new());
 
             assert!(
                 !state.owns_witness(&first),
@@ -1185,7 +1189,7 @@ mod tests {
 
             state.carry_guarantee(root.clone(), condition.clone());
             condition.clone().assume(true, &mut state.trusted_assumptions);
-            state.retire_trusted_values([old.clone()], &BTreeSet::from([returned.clone()]));
+            state.retire_trusted_values([old.clone()], BTreeSet::from([returned.clone()]));
 
             assert_eq!(
                 condition.prove_trusted(&state.trusted_assumptions, &state.assumptions) == Some(true),
@@ -1251,9 +1255,11 @@ mod tests {
                 .dependencies
                 .insert(scope.clone());
 
-            let mut only_view = ExecutionState::default();
+            let mut only_view = ExecutionState {
+                current: state.current.clone(),
+                ..Default::default()
+            };
 
-            only_view.current = state.current.clone();
             only_view.witnesses.insert(loan.clone(), state.witnesses[&loan].clone());
             only_view.trusted_assumptions.insert((condition.clone(), true));
 
@@ -1271,7 +1277,7 @@ mod tests {
                     ),
                 );
 
-                nested.retire_trusted_values([retired], &BTreeSet::new());
+                nested.retire_trusted_values([retired], BTreeSet::new());
 
                 assert_eq!(
                     nested.trusted_assumptions.contains(&(condition.clone(), true)),
@@ -1345,7 +1351,7 @@ mod tests {
 
         let mut unchanged = state.clone();
 
-        unchanged.retire_trusted_values([root.clone()], &BTreeSet::from([root.clone()]));
+        unchanged.retire_trusted_values([root.clone()], BTreeSet::from([root.clone()]));
 
         assert_eq!(unchanged.witnesses, state.witnesses);
         assert_eq!(unchanged.trusted_assumptions, state.trusted_assumptions);
@@ -1358,7 +1364,7 @@ mod tests {
             ),
         );
 
-        state.retire_trusted_values([root.clone()], &BTreeSet::from([retained]));
+        state.retire_trusted_values([root.clone()], BTreeSet::from([retained]));
 
         assert_eq!(
             state.witnesses.keys().cloned().collect::<BTreeSet<_>>(),
@@ -1506,12 +1512,13 @@ mod tests {
             projections: Arc::new([]),
         };
 
-        let mut state = ExecutionState::default();
-
-        state.current = super::super::super::current::CurrentValues::with_planned_places(
-            Arc::default(),
-            Arc::new([place.clone()].into()),
-        );
+        let mut state = ExecutionState {
+            current: super::super::super::current::CurrentValues::with_planned_places(
+                Arc::default(),
+                Arc::new([place.clone()].into()),
+            ),
+            ..Default::default()
+        };
 
         state.assign(place.clone(), live(5));
         state.end_storage_lifetime(identity);

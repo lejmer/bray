@@ -11,7 +11,7 @@ pub(in crate::dependency) fn prepare_future_effects<C: CheckerRequestContext + ?
     request: CheckerUnitView<'_, C>,
     inputs: impl IntoIterator<Item = (DependencySubjectRoot, TypeId)>,
     result: TypeId,
-) -> Result<(Vec<Effect>, Vec<Effect>), CheckerQueryError<C::UpstreamError>> {
+) -> crate::CheckerQueryResult<(Vec<Effect>, Vec<Effect>), C::UpstreamError> {
     let mut captures = Vec::new();
 
     for (root, ty) in inputs {
@@ -135,7 +135,7 @@ fn resolve_effects_using<C: CheckerRequestContext + ?Sized>(
             .substitute_dependency_contract(template, callable.substitution())
             .expect("selected lifecycle substitution retains its checked dependency contract");
 
-        Ok(select(&request.semantic_values().dependency_contract_template_data(template)).to_vec())
+        Ok(select(request.semantic_values().dependency_contract_template_data(template)).to_vec())
     })
 }
 

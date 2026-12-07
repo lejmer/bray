@@ -768,9 +768,7 @@ mod tests {
             crate::analysis::ControlFlowGraphBuildOutcome::Cancelled => {
                 return CheckerOutcome::Cancelled;
             }
-            crate::analysis::ControlFlowGraphBuildOutcome::UpstreamFailure(error) => {
-                return CheckerOutcome::UpstreamFailure(error);
-            }
+            crate::analysis::ControlFlowGraphBuildOutcome::UpstreamFailure(error) => match error {},
         };
 
         if let Err(error) = cleanup_shapes.prepare_lowering_types(&selections, &types, &storage) {

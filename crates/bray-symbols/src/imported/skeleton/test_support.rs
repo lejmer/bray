@@ -23,6 +23,10 @@ pub(crate) struct LookupInputFixture {
 #[derive(Clone, Copy)]
 pub(crate) enum ModuleRouteShape {
     Exact,
+    #[cfg_attr(
+        not(feature = "test-support"),
+        expect(dead_code, reason = "only the test-support fixtures of dependent crates build declared prefixes")
+    )]
     DeclaredPrefixes,
 }
 

@@ -101,7 +101,7 @@ fn is_intrinsically_observational(call: &SelectedCall) -> bool {
         )
 }
 
-fn result_retains_inputs<C: CheckerRequestContext + ?Sized>(
+pub(super) fn result_retains_inputs<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     invocation: bray_bound_tree::BoundExecutionSite,
     template: &bray_symbols::DependencyContractTemplateData,
@@ -113,7 +113,7 @@ fn result_retains_inputs<C: CheckerRequestContext + ?Sized>(
             contract
                 .witness_subjects
                 .iter()
-                .any(|(_, subject)| subject.observes_completion_result())
+                .any(|witness| witness.subject.observes_completion_result())
                 || contract
                     .address_subjects
                     .iter()
@@ -140,15 +140,11 @@ pub(super) fn with_hidden_references<C: CheckerRequestContext + ?Sized>(
     root: DependencySubjectRoot,
     ty: bray_symbols::TypeId,
     result_type: bray_symbols::TypeId,
-    source: bray_bound_tree::BoundExecutionSite,
-    invocation: bray_bound_tree::BoundExecutionSite,
     contracts: BoundCallDependencyContracts,
     template: &bray_symbols::DependencyContractTemplateData,
+    retained_inputs: Option<std::collections::BTreeSet<bray_bound_tree::BoundExecutionSite>>,
 ) -> Result<BoundCallDependencyContracts, CheckerQueryError<C::UpstreamError>> {
-    let retained =
-        result_retains_inputs(request, invocation, template).then(|| std::collections::BTreeSet::from([source]));
-
-    let contracts = with_reference_inputs(request, contracts, template, retained, |subject| {
+    let contracts = with_reference_inputs(request, contracts, template, retained_inputs, |subject| {
         let ty = if subject.subject_root() == root {
             ty
         } else if subject.subject_root() == DependencySubjectRoot::Result {

@@ -530,7 +530,6 @@ fn fresh_binding(fresh: &mut usize) -> Ident {
 /// An expression mapping the borrowed field value `value` into the target ID space.
 fn map_expression(shape: &Shape, value: &TokenStream, space: &Ident, fresh: &mut usize) -> TokenStream {
     match shape {
-        Shape::Id(kind) => quote!(map.#kind(#value)?),
         Shape::Option(inner) => {
             let binding = fresh_binding(fresh);
             let inner = map_expression(inner, &quote!(#binding), space, fresh);
@@ -551,21 +550,38 @@ fn map_expression(shape: &Shape, value: &TokenStream, space: &Ident, fresh: &mut
 
             quote!({ let (#(#bindings),*) = #value; (#(#mapped),*) })
         }
-        Shape::Sequence(inner) => {
-            let binding = fresh_binding(fresh);
-            let inner = map_expression(inner, &quote!(#binding), space, fresh);
-
-            quote!(#value.iter().map(|#binding| ::core::result::Result::Ok(#inner))
-                .collect::<::core::result::Result<::std::sync::Arc<[_]>, M::Error>>()?)
-        }
         Shape::Shared(inner, pointer) => {
             let inner = map_expression(inner, &quote!(&**#value), space, fresh);
             let pointer = pointer_path(*pointer);
 
             quote!(#pointer::new(#inner))
         }
-        Shape::Set => quote!(map.set(&#value[..])?),
-        Shape::Value => quote!(::bray_symbols::SemanticValue::<#space>::map_ids(#value, map)?),
+        Shape::Id(_) | Shape::Sequence(_) | Shape::Set | Shape::Value => {
+            let mapped = try_map_expression(shape, value, space, fresh);
+
+            quote!(#mapped?)
+        }
+    }
+}
+
+/// An expression of type `Result<_, M::Error>` mapping the borrowed field value `value` into the target ID space.
+fn try_map_expression(shape: &Shape, value: &TokenStream, space: &Ident, fresh: &mut usize) -> TokenStream {
+    match shape {
+        Shape::Id(kind) => quote!(map.#kind(#value)),
+        Shape::Sequence(inner) => {
+            let binding = fresh_binding(fresh);
+            let inner = try_map_expression(inner, &quote!(#binding), space, fresh);
+
+            quote!(#value.iter().map(|#binding| #inner)
+                .collect::<::core::result::Result<::std::sync::Arc<[_]>, M::Error>>())
+        }
+        Shape::Set => quote!(map.set(&#value[..])),
+        Shape::Value => quote!(::bray_symbols::SemanticValue::<#space>::map_ids(#value, map)),
+        Shape::Option(_) | Shape::Tuple(_) | Shape::Shared(..) => {
+            let mapped = map_expression(shape, value, space, fresh);
+
+            quote!(::core::result::Result::Ok(#mapped))
+        }
     }
 }
 
@@ -612,7 +628,11 @@ fn visit_statement(shape: &Shape, value: &TokenStream, space: &Ident, fresh: &mu
 /// An expression decoding one field value in encoding order.
 fn decode_expression(shape: &Shape) -> TokenStream {
     match shape {
-        Shape::Id(kind) => quote!(decoder.#kind()?),
+        Shape::Id(_) | Shape::Set | Shape::Value => {
+            let decoded = try_decode_expression(shape);
+
+            quote!(#decoded?)
+        }
         Shape::Option(inner) => {
             let inner = decode_expression(inner);
 
@@ -628,9 +648,9 @@ fn decode_expression(shape: &Shape) -> TokenStream {
             quote!((#(#elements),*))
         }
         Shape::Sequence(inner) => {
-            let inner = decode_expression(inner);
+            let inner = try_decode_expression(inner);
 
-            quote!(::std::sync::Arc::<[_]>::from(decoder.sequence(|decoder| ::core::result::Result::Ok(#inner))?))
+            quote!(::std::sync::Arc::<[_]>::from(decoder.sequence(|decoder| #inner)?))
         }
         Shape::Shared(inner, pointer) => {
             let inner = decode_expression(inner);
@@ -644,8 +664,20 @@ fn decode_expression(shape: &Shape) -> TokenStream {
                 #pointer::new(value)
             })
         }
-        Shape::Set => quote!(decoder.set()?),
-        Shape::Value => quote!(decoder.value()?),
+    }
+}
+
+/// An expression of type `Result<_, D::Error>` decoding one value of `shape`.
+fn try_decode_expression(shape: &Shape) -> TokenStream {
+    match shape {
+        Shape::Id(kind) => quote!(decoder.#kind()),
+        Shape::Set => quote!(decoder.set()),
+        Shape::Value => quote!(decoder.value()),
+        Shape::Option(_) | Shape::Tuple(_) | Shape::Sequence(_) | Shape::Shared(..) => {
+            let decoded = decode_expression(shape);
+
+            quote!(::core::result::Result::Ok(#decoded))
+        }
     }
 }
 

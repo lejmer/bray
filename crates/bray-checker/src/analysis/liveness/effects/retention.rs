@@ -347,15 +347,15 @@ impl OperationEffects {
                 initializer_retention.extend(retained.iter().copied());
                 changed |= initializer_retention.len() != previous;
 
-                for root in bindings.iter().copied() {
-                    for consumer in consumers_by_root.get(&root).into_iter().flatten() {
+                for root in bindings {
+                    for consumer in consumers_by_root.get(root).into_iter().flatten() {
                         self.boundary_uses
                             .entry(*consumer)
                             .or_default()
                             .extend(retained.iter().copied());
                     }
 
-                    for occurrence in accesses_by_root.get(&root).into_iter().flatten() {
+                    for occurrence in accesses_by_root.get(root).into_iter().flatten() {
                         let expression = occurrence.expression();
 
                         // Dereferencing needs the pointer's loans during evaluation even when
@@ -368,7 +368,7 @@ impl OperationEffects {
 
                         if self.value_inputs.is_independent(*occurrence)
                             || consumers_by_root
-                                .get(&root)
+                                .get(root)
                                 .is_some_and(|consumers| consumers.iter().any(|(consumer, _)| consumer == occurrence))
                             || matches!(occurrence, bray_bound_tree::BoundExecutionSite::Node(_))
                                 && expression.is_some_and(|expression| {
@@ -476,11 +476,11 @@ fn retained_storage_borrows(
                 }
 
                 for initializer in value_sources_by_root.get(&root).into_iter().flatten() {
-                    pending.extend(retained_subtree_subjects(inputs, *initializer, retained).into_iter());
+                    pending.extend(retained_subtree_subjects(inputs, *initializer, retained));
                 }
 
                 if let Some(bray_bound_tree::StorageIdentity::Temporary(expression)) = storage.identity(root) {
-                    pending.extend(retained_subtree_subjects(inputs, expression, retained).into_iter());
+                    pending.extend(retained_subtree_subjects(inputs, expression, retained));
                 }
             }
             BoundDependencySubject::StorageAccess(access) => {

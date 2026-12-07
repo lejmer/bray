@@ -1,34 +1,25 @@
 use std::collections::BTreeMap;
 
-use bray_bound_tree::{BoundExpressionId, BoundUnit, CheckedExpressionSemantics, SemanticSelection};
+use bray_bound_tree::{BoundExpressionId, SemanticSelection};
 use bray_symbols::SemanticValueStore;
 
 use crate::ExecutionCondition;
 
-use super::expression_condition;
+use super::expression::{Normalization, expression_condition};
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "condition normalization consumes independent path, pattern, evaluation and predicate facts"
-)]
-pub(super) fn selected_condition(
-    unit: &BoundUnit,
-    semantics: &CheckedExpressionSemantics,
-    values: &SemanticValueStore,
-    known: &bray_symbols::AvailableCompilerKnownSymbols,
-    storage: Option<&bray_bound_tree::StoragePlan>,
-    literals: &BTreeMap<BoundExpressionId, ExecutionCondition>,
-    patterns: &BTreeMap<bray_bound_tree::BoundPatternId, crate::execution_guarantees::PatternMeaning>,
-    current: &(impl crate::execution_guarantees::ExecutionValues + ?Sized),
-    evaluated: &impl Fn(BoundExpressionId) -> Option<ExecutionCondition>,
+pub(super) fn selected_condition<V, E>(
+    normalization: &Normalization<'_, V, E>,
     expression: BoundExpressionId,
-    predicates: Option<&BTreeMap<bray_symbols::PredicateInstanceData, crate::PredicateConditionInput>>,
-) -> Option<ExecutionCondition> {
+) -> Option<ExecutionCondition>
+where
+    V: crate::execution_guarantees::ExecutionValues + ?Sized,
+    E: Fn(BoundExpressionId) -> Option<ExecutionCondition>,
+{
+    let Normalization { semantics, values, predicates, .. } = *normalization;
+
     if let Some(SemanticSelection::Call(call)) = semantics.selections().expression(expression) {
         return Some(selected_call_condition(values, predicates, expression, call, || {
-            call_argument_conditions(
-                call, unit, semantics, values, known, storage, literals, patterns, current, evaluated, predicates,
-            )
+            call_argument_conditions(call, normalization)
         }));
     }
 
@@ -37,19 +28,7 @@ pub(super) fn selected_condition(
             .arguments()
             .iter()
             .map(|argument| {
-                let condition = expression_condition(
-                    unit,
-                    semantics,
-                    values,
-                    known,
-                    storage,
-                    literals,
-                    patterns,
-                    current,
-                    evaluated,
-                    argument.expression(),
-                    predicates,
-                );
+                let condition = expression_condition(normalization, argument.expression());
 
                 let condition = condition
                     .argument_value(matches!(values.type_data(argument.ty()), bray_symbols::TypeData::Borrow { .. }));
@@ -206,39 +185,20 @@ pub(crate) fn array_length(
     })
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "argument normalization consumes independent path, pattern, evaluation and predicate facts"
-)]
-fn call_argument_conditions(
+fn call_argument_conditions<V, E>(
     call: &bray_bound_tree::SelectedCall,
-    unit: &BoundUnit,
-    semantics: &CheckedExpressionSemantics,
-    values: &SemanticValueStore,
-    known: &bray_symbols::AvailableCompilerKnownSymbols,
-    storage: Option<&bray_bound_tree::StoragePlan>,
-    literals: &BTreeMap<BoundExpressionId, ExecutionCondition>,
-    patterns: &BTreeMap<bray_bound_tree::BoundPatternId, crate::execution_guarantees::PatternMeaning>,
-    current: &(impl crate::execution_guarantees::ExecutionValues + ?Sized),
-    evaluated: &impl Fn(BoundExpressionId) -> Option<ExecutionCondition>,
-    predicates: Option<&BTreeMap<bray_symbols::PredicateInstanceData, crate::PredicateConditionInput>>,
-) -> Vec<ExecutionCondition> {
+    normalization: &Normalization<'_, V, E>,
+) -> Vec<ExecutionCondition>
+where
+    V: crate::execution_guarantees::ExecutionValues + ?Sized,
+    E: Fn(BoundExpressionId) -> Option<ExecutionCondition>,
+{
+    let Normalization { values, current, .. } = *normalization;
+
     let mut arguments = Vec::new();
 
     if let Some(receiver) = call.receiver() {
-        arguments.push(expression_condition(
-            unit,
-            semantics,
-            values,
-            known,
-            storage,
-            literals,
-            patterns,
-            current,
-            evaluated,
-            receiver.expression(),
-            predicates,
-        ));
+        arguments.push(expression_condition(normalization, receiver.expression()));
     }
 
     let mut parameters = call
@@ -254,19 +214,7 @@ fn call_argument_conditions(
                         | bray_bound_tree::ConversionTarget::NullablePresent
                 ) =>
             {
-                let condition = expression_condition(
-                    unit,
-                    semantics,
-                    values,
-                    known,
-                    storage,
-                    literals,
-                    patterns,
-                    current,
-                    evaluated,
-                    *expression,
-                    predicates,
-                );
+                let condition = expression_condition(normalization, *expression);
 
                 let condition = if *conversion.target() == bray_bound_tree::ConversionTarget::NullablePresent {
                     condition.present()

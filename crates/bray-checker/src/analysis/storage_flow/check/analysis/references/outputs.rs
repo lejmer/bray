@@ -41,6 +41,17 @@ impl InvocationOutputs<'_> {
     }
 }
 
+/// One reference output that a call stages at its destination.
+#[derive(Clone)]
+struct StagedReference<'output> {
+    occurrence: BoundExecutionSite,
+    destination: Target,
+    /// The logical place that the destination names, if any.
+    logical: Option<&'output Place>,
+    ty: bray_symbols::TypeId,
+    reference: &'output bray_bound_tree::BoundCallReference,
+}
+
 impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     pub(in crate::analysis::storage_flow::check::analysis) fn stage_invocation_outputs<'outcome>(
         &self,
@@ -414,13 +425,17 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             } else if relation.allocation().is_some() {
                 state.memory.stage_unknown(occurrence, destination.clone());
             } else {
-                self.stage_reference_sources(
-                    &mut state.memory,
+                let staged = StagedReference {
                     occurrence,
-                    destination.clone(),
-                    logical.as_ref(),
+                    destination: destination.clone(),
+                    logical: logical.as_ref(),
                     ty,
                     reference,
+                };
+
+                self.stage_reference_sources(
+                    &mut state.memory,
+                    staged,
                     sources.iter().flatten().cloned(),
                     pointer_regions.as_deref(),
                 );
@@ -629,7 +644,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         stored: &[DependencyStoredValue],
     ) {
         let transfers = self.stored_transfers(
-            &stored,
+            stored,
             |endpoint, output| {
                 let subject = endpoint.subject();
 
@@ -744,38 +759,32 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     fn stage_reference_sources(
         &self,
         memory: &mut crate::analysis::storage_flow::memory::State,
-        occurrence: BoundExecutionSite,
-        destination: Target,
-        logical: Option<&Place>,
-        ty: bray_symbols::TypeId,
-        reference: &bray_bound_tree::BoundCallReference,
+        staged: StagedReference<'_>,
         sources: impl IntoIterator<Item = crate::analysis::storage_flow::memory::Source>,
         pointer_regions: Option<&[Target]>,
     ) {
         let mut sources = sources.into_iter().peekable();
 
         if sources.peek().is_none() {
-            self.stage_unresolved_reference(memory, occurrence, destination, logical, ty, reference, pointer_regions);
+            self.stage_unresolved_reference(memory, staged, pointer_regions);
 
             return;
         }
 
         for source in sources {
             // Alternatives share the same destination projection.
-            self.stage_reference(memory, occurrence, source, destination.clone(), logical, ty, reference);
+            self.stage_reference(memory, source, staged.clone());
         }
     }
 
     fn stage_unresolved_reference(
         &self,
         memory: &mut crate::analysis::storage_flow::memory::State,
-        occurrence: BoundExecutionSite,
-        destination: Target,
-        logical: Option<&Place>,
-        ty: bray_symbols::TypeId,
-        reference: &bray_bound_tree::BoundCallReference,
+        staged: StagedReference<'_>,
         pointer_regions: Option<&[Target]>,
     ) {
+        let StagedReference { occurrence, destination, logical, ty, reference } = staged;
+
         if reference.target_path().is_some_and(|path| {
             matches!(path.steps().last(), Some(bray_bound_tree::StorageReferenceStep::Backing { .. }))
         }) {
@@ -798,13 +807,11 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     fn stage_reference(
         &self,
         memory: &mut crate::analysis::storage_flow::memory::State,
-        occurrence: BoundExecutionSite,
         source: crate::analysis::storage_flow::memory::Source,
-        destination: Target,
-        logical: Option<&Place>,
-        ty: bray_symbols::TypeId,
-        reference: &bray_bound_tree::BoundCallReference,
+        staged: StagedReference<'_>,
     ) {
+        let StagedReference { occurrence, logical, reference, .. } = staged;
+
         let relation = reference.relation();
         let values = self.request.semantic_values();
 
@@ -817,15 +824,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                         .then(|| memory.pointer_regions_before_last_read(values, source, path))
                         .flatten();
 
-                    self.stage_unresolved_reference(
-                        memory,
-                        occurrence,
-                        destination,
-                        logical,
-                        ty,
-                        reference,
-                        regions.as_deref(),
-                    );
+                    self.stage_unresolved_reference(memory, staged, regions.as_deref());
 
                     return;
                 }
@@ -842,7 +841,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             });
 
             let Some(targets) = targets else {
-                self.stage_unresolved_reference(memory, occurrence, destination, logical, ty, reference, None);
+                self.stage_unresolved_reference(memory, staged, None);
                 return;
             };
 
@@ -851,7 +850,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
             for target in targets {
                 if !bounded && let Some(address) = target.address {
-                    memory.stage_address(occurrence, address, destination.clone(), reference);
+                    memory.stage_address(occurrence, address, staged.destination.clone(), reference);
                 } else {
                     regions.push(target.footprint);
                 }
@@ -862,20 +861,20 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     .addressed_type()
                     .expect("projected reference retains its reached type");
 
-                memory.stage_reference_regions(occurrence, destination, logical, ty, regions);
+                memory.stage_reference_regions(occurrence, staged.destination, logical, ty, regions);
             }
         } else if relation.provenance() == bray_symbols::DependencyReferenceProvenance::InputRegions {
             let Some(regions) = reached.iter().map(|source| source.regions(memory)).collect::<Option<Vec<_>>>() else {
-                memory.stage_unknown(occurrence, destination);
+                memory.stage_unknown(occurrence, staged.destination);
                 return;
             };
 
             let ty = reference.addressed_type().expect("reference regions retain their output type");
 
-            memory.stage_reference_regions(occurrence, destination, logical, ty, regions.into_iter().flatten());
+            memory.stage_reference_regions(occurrence, staged.destination, logical, ty, regions.into_iter().flatten());
         } else {
             for source in reached {
-                self.stage_reference_value(memory, occurrence, source, destination.clone(), ty, reference);
+                self.stage_reference_value(memory, source, staged.clone());
             }
         }
     }
@@ -883,12 +882,11 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     fn stage_reference_value(
         &self,
         memory: &mut crate::analysis::storage_flow::memory::State,
-        occurrence: BoundExecutionSite,
         source: crate::analysis::storage_flow::memory::Source,
-        destination: Target,
-        ty: bray_symbols::TypeId,
-        reference: &bray_bound_tree::BoundCallReference,
+        staged: StagedReference<'_>,
     ) {
+        let StagedReference { occurrence, destination, ty, reference, .. } = staged;
+
         let relation = reference.relation();
 
         if reference.exposes_borrow() {

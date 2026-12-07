@@ -249,17 +249,11 @@ where
 
     let ty = crate::storage::implicit_input_type(request.semantic_values(), storage, input);
 
-    super::references::with_hidden_references(
-        request,
-        root,
-        ty,
-        result_type,
-        source_site,
-        occurrence,
-        instantiated,
-        &template,
-    )
-    .map_err(DependencyContractInstantiationError::Resolution)
+    let retained = super::references::result_retains_inputs(request, occurrence, &template)
+        .then(|| std::collections::BTreeSet::from([source_site]));
+
+    super::references::with_hidden_references(request, root, ty, result_type, instantiated, &template, retained)
+        .map_err(DependencyContractInstantiationError::Resolution)
 }
 
 pub(super) fn instantiate_reports<C: CheckerRequestContext + ?Sized>(
@@ -435,7 +429,7 @@ where
         .semantic_values()
         .dependency_contract_template_data(contracts.invocation());
 
-    let invocation = BoundDependencyContract::try_instantiate(&invocation, context)?;
+    let invocation = BoundDependencyContract::try_instantiate(invocation, context)?;
 
     let deferred_template = contracts
         .deferred_execution()
@@ -1200,6 +1194,10 @@ mod tests {
         (identity, access)
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the fixture mirrors each identity, access and loan input of the storage plan it builds, which a struct would only rename at every call site"
+    )]
     fn push_staged_input(
         storage: &mut StoragePlanBuilder,
         call: bray_bound_tree::BoundExpressionId,

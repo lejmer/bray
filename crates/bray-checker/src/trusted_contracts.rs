@@ -45,7 +45,7 @@ pub struct TrustedContractInputs {
     /// Trusted conditions the caller must supply at entry.
     pub requirements: Vec<ExecutionCondition>,
     /// Borrowed or owning subjects whose established entry authority cannot be copied.
-    pub required_witnesses: Vec<(ExecutionCondition, ExecutionCondition, bool)>,
+    pub required_witnesses: Vec<TrustedRequiredWitness>,
     /// Ordinary entry conditions that guard the trusted guarantees.
     pub preconditions: Vec<ExecutionCondition>,
     /// Whether the declaration itself establishes its guarantees without body proof.
@@ -53,7 +53,7 @@ pub struct TrustedContractInputs {
     /// Guarantees published by the declaration on every normal completion.
     pub declared_guarantees: Vec<(ExecutionCondition, bray_source::SourceSpan)>,
     /// Declared result owners that carry each established guarantee.
-    pub guarantee_witness_subjects: Vec<(ExecutionCondition, ExecutionCondition)>,
+    pub guarantee_witness_subjects: Vec<TrustedWitnessSubject>,
     /// Predicate contracts on selected calls, retaining declaration identity.
     pub calls: BTreeMap<BoundExecutionSite, TrustedCallContract>,
 }
@@ -72,6 +72,26 @@ impl TrustedContractInputs {
     pub(crate) fn checks_preconditions(&self, invocation: &BoundExecutionSite) -> bool {
         self.calls.get(invocation).is_some_and(|contract| contract.checks_preconditions)
     }
+}
+
+/// A value that carries the authority of one trusted clause.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct TrustedWitnessSubject {
+    /// Trusted clause whose authority the subject carries.
+    pub condition: ExecutionCondition,
+    /// Value that carries the authority, in the formal context of the clause.
+    pub subject: ExecutionCondition,
+}
+
+/// A subject whose trusted entry authority the caller must supply and cannot copy.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct TrustedRequiredWitness {
+    /// Trusted entry requirement.
+    pub condition: ExecutionCondition,
+    /// Argument that carries the requirement's authority.
+    pub subject: ExecutionCondition,
+    /// Whether the authority belongs to the value that contains the subject.
+    pub containing_value: bool,
 }
 
 /// One typed address subject of a normal-completion clause.
@@ -101,7 +121,7 @@ pub struct TrustedCallContract {
     /// Whether declared purity preserves inputs after the caller establishes its requirements.
     pub preserves_inputs: bool,
     /// Checked witness carriers paired with their conditional completion guarantee.
-    pub witness_subjects: Vec<(ExecutionCondition, ExecutionCondition)>,
+    pub witness_subjects: Vec<TrustedWitnessSubject>,
     /// Typed raw-address subjects, their completion guarantee, and whether they carry owning authority.
     pub address_subjects: Vec<TrustedAddressSubject>,
     /// Conditions required before invocation.

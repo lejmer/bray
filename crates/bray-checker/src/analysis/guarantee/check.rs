@@ -109,10 +109,6 @@ pub fn with_execution_candidate_checker<C: CheckerRequestContext + ?Sized, R>(
     })
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "candidate checks keep their obligation, execution mode and declared completion inputs explicit"
-)]
 fn check_execution_candidate<C: CheckerRequestContext + ?Sized>(
     reachable: &super::flow::ExecutionFlow<'_, '_, C>,
     obligation: Option<crate::ExecutionObligation>,
@@ -538,14 +534,15 @@ fn check_completion<C: CheckerRequestContext + ?Sized>(
                 _ => continue,
             };
 
-            if candidate.failure.is_none() && cause == FailureCause::Panic {
-                if let Some(condition) = super::diagnostic::panic_requirement(reachable, exit.node())? {
-                    candidate.failure = Some(crate::ExecutionVerificationFailure {
-                        source: node_span(request, exit.node()),
-                        cause,
-                        condition: Some(std::sync::Arc::new(condition)),
-                    });
-                }
+            if candidate.failure.is_none()
+                && cause == FailureCause::Panic
+                && let Some(condition) = super::diagnostic::panic_requirement(reachable, exit.node())?
+            {
+                candidate.failure = Some(crate::ExecutionVerificationFailure {
+                    source: node_span(request, exit.node()),
+                    cause,
+                    condition: Some(std::sync::Arc::new(condition)),
+                });
             }
 
             record_failure(request, candidate, exit.node(), cause);

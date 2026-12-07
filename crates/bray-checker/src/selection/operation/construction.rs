@@ -93,7 +93,7 @@ where
 
         if supplied[surface_index] {
             return ConstructionInputMapping::Rejected(SelectionConstructionInputRejection::Duplicate {
-                name: input.name.map(|name| bray_diagnostics::DiagnosticName::of(name)),
+                name: input.name.map(bray_diagnostics::DiagnosticName::of),
                 ordinal: source_ordinal,
             });
         }
@@ -111,7 +111,7 @@ where
 
         if !actual.is_recovered() && conversion.is_none() {
             return ConstructionInputMapping::Rejected(SelectionConstructionInputRejection::Type {
-                name: input.name.map(|name| bray_diagnostics::DiagnosticName::of(name)),
+                name: input.name.map(bray_diagnostics::DiagnosticName::of),
                 ordinal: source_ordinal,
                 expected: surface.ty(),
                 actual: actual.ty(),

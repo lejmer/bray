@@ -126,7 +126,7 @@ impl<I: SemanticIds> SemanticValue<I> for SemanticSupport<I> {
                 .addresses
                 .iter()
                 .map(|(condition, owners)| SupportAddress {
-                    condition: condition.clone(),
+                    condition: *condition,
                     owners: owners.iter().cloned().collect(),
                 })
                 .collect::<Vec<_>>(),

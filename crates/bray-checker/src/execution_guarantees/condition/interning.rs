@@ -12,15 +12,18 @@ const SHARDS: usize = 64;
 /// and order stay structural, so a node built without interning still compares
 /// correctly.
 struct Interner {
-    shards: [Mutex<hashbrown::HashTable<(u64, Weak<ConditionNode>)>>; SHARDS],
+    shards: [Shard; SHARDS],
 }
+
+/// Weak references to live nodes, with their structural hashes.
+type Shard = Mutex<hashbrown::HashTable<(u64, Weak<ConditionNode>)>>;
 
 static INTERNER: LazyLock<Interner> = LazyLock::new(|| Interner {
     shards: std::array::from_fn(|_| Mutex::new(hashbrown::HashTable::new())),
 });
 
 // The table indexes by low bits and tags by high bits, so shards use the middle bits.
-fn shard(hash: u64) -> &'static Mutex<hashbrown::HashTable<(u64, Weak<ConditionNode>)>> {
+fn shard(hash: u64) -> &'static Shard {
     &INTERNER.shards[(hash >> 32) as usize % SHARDS]
 }
 

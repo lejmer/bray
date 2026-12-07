@@ -367,7 +367,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         let descriptor_paths = descriptors
             .iter()
-            .flat_map(|path| self.storage_place(&path).into_iter().map(move |place| (place, path.clone())))
+            .flat_map(|path| self.storage_place(path).into_iter().map(move |place| (place, path.clone())))
             .collect::<BTreeMap<_, _>>();
 
         let values = self.storage_preservations(stable_values);

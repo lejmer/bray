@@ -15,7 +15,7 @@ impl SemanticValueStore {
     ) -> Result<TypeId, SemanticValueStoreError> {
         let substitution = self.generic_substitution_data(substitution);
 
-        self.substitute_type_data(ty, &Substitution::Generic(&substitution))
+        self.substitute_type_data(ty, &Substitution::Generic(substitution))
     }
 
     /// Applies one generic substitution throughout a canonical constant term.
@@ -26,7 +26,7 @@ impl SemanticValueStore {
     ) -> Result<ConstantTermId, SemanticValueStoreError> {
         let substitution = self.generic_substitution_data(substitution);
 
-        self.substitute_constant_term_data(term, &Substitution::Generic(&substitution))
+        self.substitute_constant_term_data(term, &Substitution::Generic(substitution))
     }
 
     /// Applies one generic substitution throughout a materializable constant value.
@@ -48,7 +48,7 @@ impl SemanticValueStore {
     ) -> Result<GenericSubstitutionId, SemanticValueStoreError> {
         let substitution = self.generic_substitution_data(substitution);
 
-        self.substitute_generic_substitution_data(nested, &Substitution::Generic(&substitution))
+        self.substitute_generic_substitution_data(nested, &Substitution::Generic(substitution))
     }
 
     /// Applies one generic substitution to an exact callable instance.
@@ -59,7 +59,7 @@ impl SemanticValueStore {
     ) -> Result<super::super::CallableInstanceId, SemanticValueStoreError> {
         let substitution = self.generic_substitution_data(substitution);
 
-        self.substitute_callable_instance_data(callable, &Substitution::Generic(&substitution))
+        self.substitute_callable_instance_data(callable, &Substitution::Generic(substitution))
     }
 
     /// Applies one generic substitution to an exact implementation witness.
@@ -70,7 +70,7 @@ impl SemanticValueStore {
     ) -> Result<super::super::ImplementationInstanceId, SemanticValueStoreError> {
         let substitution = self.generic_substitution_data(substitution);
 
-        self.substitute_implementation_instance_data(implementation, &Substitution::Generic(&substitution))
+        self.substitute_implementation_instance_data(implementation, &Substitution::Generic(substitution))
     }
 
     /// Applies one generic substitution throughout a trait application.
@@ -81,7 +81,7 @@ impl SemanticValueStore {
     ) -> Result<super::super::TraitApplicationId, SemanticValueStoreError> {
         let substitution = self.generic_substitution_data(substitution);
 
-        self.substitute_trait_application_data(application, &Substitution::Generic(&substitution))
+        self.substitute_trait_application_data(application, &Substitution::Generic(substitution))
     }
 
     pub(super) fn substitute_trait_application_data(

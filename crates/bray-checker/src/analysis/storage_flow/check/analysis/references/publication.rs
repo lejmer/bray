@@ -683,10 +683,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         &self,
         target: &crate::analysis::storage_flow::memory::Target,
         source: bool,
-        anchors: &std::collections::BTreeMap<
-            (Place, bool),
-            Vec<(Place, Vec<bray_bound_tree::StorageProjection>, bool)>,
-        >,
+        anchors: &super::stored::StorageAnchors,
     ) -> crate::CheckerQueryResult<Option<(bray_symbols::DependencyStoredValuePath, Place, bool)>, C::UpstreamError>
     {
         if target.previous {

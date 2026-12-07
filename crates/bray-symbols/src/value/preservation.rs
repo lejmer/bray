@@ -56,46 +56,6 @@ impl<I: SemanticIds> SemanticValue<I> for SemanticPreservation<I> {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::DependencyValuePreservation as Mask;
-
-    #[test]
-    fn child_defaults_intersect_and_redundant_overrides_disappear() {
-        let partial = Mask::new(true, [(0_u8, Mask::none()), (2, Mask::all())].into());
-        let sparse = Mask::new(false, [(1, Mask::all())].into());
-
-        assert_eq!(partial.children().len(), 1);
-        assert_eq!(partial.projected(&1), Mask::all());
-        assert_eq!(partial.projected(&0), Mask::none());
-
-        assert_eq!(
-            partial.subtree(&[3, 0]).as_ref(),
-            &Mask::all(),
-            "after selecting an implicit child, sibling overrides cannot reappear deeper in its subtree"
-        );
-
-        assert_eq!(partial.intersection(&sparse), sparse);
-        assert_eq!(partial.intersection(&Mask::none()), Mask::none());
-    }
-
-    #[test]
-    fn selector_mapping_intersects_colliding_overrides() {
-        let mask = Mask::new(
-            true,
-            [
-                (0_u8, Mask::none()),
-                (1, Mask::new(false, [(2, Mask::all())].into())),
-            ]
-            .into(),
-        );
-
-        let mapped = mask.try_map_projections(&mut |_| Ok::<_, ()>(0_u8)).unwrap();
-
-        assert_eq!(mapped, Mask::new(true, [(0, Mask::none())].into()));
-    }
-}
-
 impl<Projection> Default for DependencyValuePreservation<Projection> {
     fn default() -> Self {
         Self::none()
@@ -201,5 +161,47 @@ impl<Projection: Clone + Ord> DependencyValuePreservation<Projection> {
         }
 
         Ok(DependencyValuePreservation::new(self.preserved, children))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::DependencyValuePreservation as Mask;
+
+    #[test]
+    fn child_defaults_intersect_and_redundant_overrides_disappear() {
+        let partial = Mask::new(true, [(0_u8, Mask::none()), (2, Mask::all())].into());
+        let sparse = Mask::new(false, [(1, Mask::all())].into());
+
+        assert_eq!(partial.children().len(), 1);
+        assert_eq!(partial.projected(&1), Mask::all());
+        assert_eq!(partial.projected(&0), Mask::none());
+
+        assert_eq!(
+            partial.subtree(&[3, 0]).as_ref(),
+            &Mask::all(),
+            "after selecting an implicit child, sibling overrides cannot reappear deeper in its subtree"
+        );
+
+        assert_eq!(partial.intersection(&sparse), sparse);
+        assert_eq!(partial.intersection(&Mask::none()), Mask::none());
+    }
+
+    #[test]
+    fn selector_mapping_intersects_colliding_overrides() {
+        let mask = Mask::new(
+            true,
+            [
+                (0_u8, Mask::none()),
+                (1, Mask::new(false, [(2, Mask::all())].into())),
+            ]
+            .into(),
+        );
+
+        let mapped = mask
+            .try_map_projections(&mut |_| Ok::<_, ()>(0_u8))
+            .expect("test projection map succeeds");
+
+        assert_eq!(mapped, Mask::new(true, [(0, Mask::none())].into()));
     }
 }

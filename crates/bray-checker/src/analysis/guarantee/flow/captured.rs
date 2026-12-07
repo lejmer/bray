@@ -119,7 +119,13 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             {
                 let destination = StorageValueDestination::Current { target: address.clone(), ty, installed: false };
 
-                writes.push((subject, destination, value, Some((input, projections.into(), expected.clone()))));
+                let write = bray_bound_tree::StorageWriteInput {
+                    input,
+                    projections: projections.into(),
+                    address: expected.clone(),
+                };
+
+                writes.push((subject, destination, value, Some(write)));
 
                 continue;
             }
@@ -942,7 +948,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             let sources = transition.source_row.map(|index| [index].into());
             let mut exact = true;
 
-            let reached = transition.write_inputs().iter().all(|(input, projections, expected)| {
+            let reached = transition.write_inputs().iter().all(|write| {
+                let bray_bound_tree::StorageWriteInput { input, projections, address: expected } = write;
+
                 let actual = entry
                     .argument_storage(*input)
                     .map(|value| projections.iter().fold(value.clone(), |value, field| value.project(*field)));

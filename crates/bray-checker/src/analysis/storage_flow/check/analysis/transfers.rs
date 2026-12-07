@@ -130,7 +130,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     return true;
                 }
 
-                let retained = match effect {
+                match effect {
                     Effect::Mutation { footprint: reached, .. } => {
                         let writes_inside_payload = !raw
                             && observation == Observation::Discriminant
@@ -156,9 +156,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                                 }
                         }),
                     _ => false,
-                };
-
-                retained
+                }
             })
         };
 

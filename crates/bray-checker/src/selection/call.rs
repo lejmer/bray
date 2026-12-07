@@ -694,7 +694,7 @@ fn map_arguments(
             let ordinal = super::capacity::selection_ordinal_u64(source_ordinal);
 
             return ArgumentMapping::Rejected(SelectionCallableArgumentRejection::Type {
-                name: argument.name().map(|name| bray_diagnostics::DiagnosticName::of(name)),
+                name: argument.name().map(bray_diagnostics::DiagnosticName::of),
                 ordinal,
                 expected,
                 actual: actual.ty(),
@@ -854,7 +854,7 @@ fn map_argument_parameter_indices_for_diagnostic(
 
         if std::mem::replace(&mut supplied[parameter_index], true) {
             return Err(SelectionCallableArgumentRejection::Duplicate {
-                name: argument.name().map(|name| bray_diagnostics::DiagnosticName::of(name)),
+                name: argument.name().map(bray_diagnostics::DiagnosticName::of),
                 ordinal,
             });
         }

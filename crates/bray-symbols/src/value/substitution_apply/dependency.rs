@@ -43,7 +43,7 @@ impl SemanticValueStore {
     ) -> Result<T::Mapped<SymbolIds>, SemanticValueStoreError> {
         let substitution = self.generic_substitution_data(substitution);
 
-        self.substitute_value_data(value, &Substitution::Generic(&substitution))
+        self.substitute_value_data(value, &Substitution::Generic(substitution))
     }
 
     pub(super) fn substitute_value_data<T: SemanticValue<SymbolIds>>(
@@ -62,7 +62,7 @@ impl SemanticValueStore {
     ) -> Result<super::super::DependencyContractTemplateId, SemanticValueStoreError> {
         let substitution = self.generic_substitution_data(substitution);
 
-        self.substitute_dependency_contract_data(contract, &Substitution::Generic(&substitution))
+        self.substitute_dependency_contract_data(contract, &Substitution::Generic(substitution))
     }
 
     /// Replaces a declaration's `Self` throughout its returned-value and cleanup contract.

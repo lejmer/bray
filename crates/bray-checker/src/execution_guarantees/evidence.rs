@@ -65,6 +65,9 @@ impl ExecutionFailureRow {
     }
 }
 
+/// The raw and the borrowed escape bounds of a call's arguments.
+pub(crate) type ArgumentRegions = (Arc<[bray_bound_tree::StorageTarget]>, Arc<[bray_bound_tree::StorageTarget]>);
+
 /// Values captured at a selected call's entry, before callee mutation can occur.
 #[derive(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ExecutionCallEvidence {
@@ -413,10 +416,7 @@ impl ExecutionCallEvidence {
     }
 
     /// Complete escape bounds from the evaluated operands, including their actual descriptors.
-    pub(crate) fn argument_regions(
-        &self,
-        count: usize,
-    ) -> Option<(Arc<[bray_bound_tree::StorageTarget]>, Arc<[bray_bound_tree::StorageTarget]>)> {
+    pub(crate) fn argument_regions(&self, count: usize) -> Option<ArgumentRegions> {
         let mut arguments = self.positional_arguments();
         let mut raw = Vec::new();
         let mut borrowed = Vec::new();
