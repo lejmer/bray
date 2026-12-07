@@ -456,7 +456,7 @@ fn aggregate_copy_checks_apply_to_the_transferred_component() {
         bray_testing::assert_goal_state_diagnostic_outcome(
             compilation.check_diagnostics(),
             (!valid).then_some(DiagnosticKind::CheckingTrustedWitnessTransferNotProven),
-            &body,
+            body,
         );
     }
 }
@@ -734,7 +734,7 @@ fn repeated_array_witness_copies_use_the_checked_extent() {
         bray_testing::assert_goal_state_diagnostic_outcome(
             compilation.check_diagnostics(),
             (!valid).then_some(DiagnosticKind::CheckingTrustedWitnessTransferNotProven),
-            &count,
+            count,
         );
     }
 }

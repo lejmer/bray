@@ -139,7 +139,7 @@ fn completion_witnesses_require_proven_preservation_across_calls() {
         bray_testing::assert_goal_state_diagnostic_outcome(
             compilation.check_diagnostics(),
             (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
-            &body,
+            body,
         );
     }
 }

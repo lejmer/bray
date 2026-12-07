@@ -265,7 +265,7 @@ mod diagnostic_tests {
                     bray_diagnostics::DiagnosticArgValue::ContractObligation(condition) => Some(condition),
                     _ => None,
                 })
-                .unwrap();
+                .expect("failure carries a contract obligation argument");
 
             assert_eq!(propagated.condition.as_deref(), Some(condition));
             assert_eq!(propagated.cause, FailureCause::Unproven);

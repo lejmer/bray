@@ -576,7 +576,7 @@ impl Compilation {
             for clause in &clauses {
                 let source = bray_source::SourceSpan::new(clause.source_id(), clause.range());
 
-                if !clause_terms.contains_key(&source) {
+                if let std::collections::btree_map::Entry::Vacant(entry) = clause_terms.entry(source) {
                     let term = execution_condition_term(
                         values,
                         &bray_checker::ExecutionCondition::boolean(true),
@@ -586,7 +586,7 @@ impl Compilation {
                     .map_err(FactQueryError::SemanticValueStore)?
                     .expect("a Boolean literal is a portable completion condition");
 
-                    clause_terms.insert(source, term);
+                    entry.insert(term);
                 }
             }
 

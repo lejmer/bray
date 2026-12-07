@@ -230,7 +230,7 @@ fn mutable_protocol_markers_survive_only_marker_free_writes() {
 
             if !valid {
                 bray_testing::assert_goal_state_diagnostic_kind(
-                    &diagnostics,
+                    diagnostics,
                     DiagnosticKind::CheckingTrustedObligationNotProven,
                 );
             }

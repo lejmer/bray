@@ -232,7 +232,7 @@ fn extracted_fields_survive_sibling_extraction_and_parent_replacement() {
         bray_testing::assert_goal_state_diagnostic_outcome(
             checked.diagnostics(),
             (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
-            &continuation,
+            continuation,
         );
     }
 }

@@ -59,7 +59,7 @@ pub(super) fn semantic_query_context(context: &SemanticQueryContext) -> Vec<Diag
             "compiler_known_declaration"
         }
         Context::CompilerKnownDeclarationName(name) => {
-            fields.push(key_field("declaration_name", *name));
+            fields.push(key_field("declaration_name", name));
 
             "compiler_known_declaration_name"
         }

@@ -150,7 +150,7 @@ pub(super) fn infer_component(
         } else {
             let previous = values.dependency_contract_template_data(previous);
 
-            body_result_dependencies(checked, &previous)
+            body_result_dependencies(checked, previous)
         };
 
         let dependencies = values

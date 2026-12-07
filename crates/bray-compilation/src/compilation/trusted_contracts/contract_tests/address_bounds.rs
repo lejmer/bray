@@ -119,7 +119,7 @@ fn returned_address_components_retain_their_distinct_storage_owners() {
         bray_testing::assert_goal_state_diagnostic_outcome(
             diagnostics,
             (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
-            &observed,
+            observed,
         );
     }
 }
@@ -339,7 +339,7 @@ fn awaited_address_guarantees_keep_their_original_storage_bounds() {
         bray_testing::assert_goal_state_diagnostic_outcome(
             diagnostics,
             (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
-            &body,
+            body,
         );
     }
 }
@@ -394,7 +394,7 @@ fn indirect_owned_inputs_keep_address_bounds_through_callable_values() {
         bray_testing::assert_goal_state_diagnostic_outcome(
             diagnostics,
             (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
-            &body,
+            body,
         );
     }
 }

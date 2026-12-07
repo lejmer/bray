@@ -11,7 +11,8 @@ use crate::fact::FactQueryError;
 /// Failure before a product reached emitter-owned publication.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ProductEmissionError {
-    kind: ProductEmissionErrorKind,
+    // Boxed so that results which carry this error stay small on their success path.
+    kind: Box<ProductEmissionErrorKind>,
     diagnostics: DiagnosticBag,
 }
 
@@ -24,18 +25,18 @@ impl ProductEmissionError {
     ) -> Self {
         let diagnostics = diagnostics.merged(&kind.diagnostics(product, target));
 
-        Self { kind, diagnostics }
+        Self { kind: Box::new(kind), diagnostics }
     }
 
     pub(in crate::compilation) fn cancelled() -> Self {
         Self {
-            kind: ProductEmissionErrorKind::Cancelled,
+            kind: Box::new(ProductEmissionErrorKind::Cancelled),
             diagnostics: DiagnosticBag::new(),
         }
     }
 
     /// Returns the exact failed product-emission boundary.
-    pub const fn kind(&self) -> &ProductEmissionErrorKind {
+    pub fn kind(&self) -> &ProductEmissionErrorKind {
         &self.kind
     }
 
