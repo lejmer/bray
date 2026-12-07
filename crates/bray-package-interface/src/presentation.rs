@@ -443,6 +443,7 @@ const fn diagnostic_unit_subject(
         Some(Subject::FrameState(state)) => Some(DiagnosticMirValidationSubject::FrameState(state.raw())),
         Some(Subject::HostEntry(entry)) => Some(DiagnosticMirValidationSubject::HostEntry(entry)),
         Some(Subject::Operand(position)) => Some(DiagnosticMirValidationSubject::Operand(position)),
+        Some(Subject::Case(position)) => Some(DiagnosticMirValidationSubject::Case(position)),
     }
 }
 

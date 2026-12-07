@@ -546,6 +546,14 @@ fn executable_template_failures_name_their_field_and_values() {
         ),
         (
             malformed(Cause::UnitRule {
+                rule: bray_diagnostics::DiagnosticMirValidationRule::SwitchCaseDuplicate,
+                site: bray_diagnostics::DiagnosticMirValidationSite::BlockEnd(1),
+                subject: Some(bray_diagnostics::DiagnosticMirValidationSubject::Case(2)),
+            }),
+            "executable template switches on two cases with the same value, at the end of block 1, concerning case 2",
+        ),
+        (
+            malformed(Cause::UnitRule {
                 rule: bray_diagnostics::DiagnosticMirValidationRule::UnknownFrameState,
                 site: bray_diagnostics::DiagnosticMirValidationSite::Operation(0),
                 subject: Some(bray_diagnostics::DiagnosticMirValidationSubject::FrameState(5)),

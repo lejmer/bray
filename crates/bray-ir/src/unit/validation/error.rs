@@ -40,6 +40,12 @@ impl MirValidationError {
 
         self.about(MirValidationSubject::Operand(position))
     }
+
+    pub(super) fn about_case(self, position: usize) -> Self {
+        let position = u32::try_from(position).expect("switch case positions fit their compact representation");
+
+        self.about(MirValidationSubject::Case(position))
+    }
 }
 
 impl fmt::Display for MirValidationError {
@@ -110,6 +116,8 @@ pub enum MirValidationSubject {
     HostEntry(u32),
     /// Zero-based position among the operands or edge arguments of the site.
     Operand(u32),
+    /// Zero-based position among the cases of a switch.
+    Case(u32),
     /// Role of the runtime reference that the site uses.
     Role(RuntimeAbiRole),
 }
@@ -124,6 +132,7 @@ impl fmt::Display for MirValidationSubject {
             Self::FrameState(state) => write!(formatter, "frame state {}", state.raw()),
             Self::HostEntry(entry) => write!(formatter, "host entry {entry}"),
             Self::Operand(position) => write!(formatter, "operand {position}"),
+            Self::Case(position) => write!(formatter, "case {position}"),
             Self::Role(role) => write!(formatter, "runtime role {}", role.as_str()),
         }
     }

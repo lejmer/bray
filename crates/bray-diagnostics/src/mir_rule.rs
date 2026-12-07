@@ -349,6 +349,8 @@ pub enum DiagnosticMirValidationSubject {
     HostEntry(u32),
     /// Position among the operands or arguments of the site.
     Operand(u32),
+    /// Position among the cases of a switch.
+    Case(u32),
 }
 
 impl DiagnosticMirValidationSubject {
@@ -362,6 +364,7 @@ impl DiagnosticMirValidationSubject {
             Self::FrameState(_) => "frame_state",
             Self::HostEntry(_) => "host_entry",
             Self::Operand(_) => "operand",
+            Self::Case(_) => "case",
         }
     }
 
@@ -374,7 +377,8 @@ impl DiagnosticMirValidationSubject {
             | Self::Operation(slot)
             | Self::FrameState(slot)
             | Self::HostEntry(slot)
-            | Self::Operand(slot) => slot,
+            | Self::Operand(slot)
+            | Self::Case(slot) => slot,
         }
     }
 }

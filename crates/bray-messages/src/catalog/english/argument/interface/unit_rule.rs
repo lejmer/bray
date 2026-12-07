@@ -232,6 +232,7 @@ pub(super) fn format_english_unit_rule_location(site: Site, subject: Option<Subj
             Subject::FrameState(state) => format!(", concerning frame state {state}"),
             Subject::HostEntry(entry) => format!(", concerning host entry {entry}"),
             Subject::Operand(operand) => format!(", concerning operand {operand}"),
+            Subject::Case(case) => format!(", concerning case {case}"),
         });
     }
 
