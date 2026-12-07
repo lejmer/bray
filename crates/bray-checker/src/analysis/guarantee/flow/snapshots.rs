@@ -20,6 +20,12 @@ pub(super) fn join_snapshots<'value>(
     let mut inputs = [BTreeMap::new(), BTreeMap::new()];
     let absent = states.map(absent_observations);
 
+    let mut join = JoinSnapshots {
+        inputs: &mut inputs,
+        guards,
+        absent: [&absent[0], &absent[1]],
+    };
+
     for (place, joined) in current {
         if collected.is_some_and(|roots| !roots.contains(&place.root)) {
             continue;
@@ -31,11 +37,9 @@ pub(super) fn join_snapshots<'value>(
         });
 
         collect_observations(
+            &mut join,
             [source[0].as_ref(), source[1].as_ref()],
             joined,
-            &mut inputs,
-            guards,
-            [&absent[0], &absent[1]],
             &ExecutionCondition::boolean(true),
             Some(place),
             &mut { ExecutionCondition::WORK_LIMIT },
@@ -44,11 +48,9 @@ pub(super) fn join_snapshots<'value>(
 
     for (source, joined) in results {
         collect_observations(
+            &mut join,
             source,
             joined,
-            &mut inputs,
-            guards,
-            [&absent[0], &absent[1]],
             &ExecutionCondition::boolean(true),
             None,
             &mut { ExecutionCondition::WORK_LIMIT },
@@ -56,6 +58,13 @@ pub(super) fn join_snapshots<'value>(
     }
 
     inputs
+}
+
+/// The snapshots and guards that one join collects, with each predecessor's known absences.
+struct JoinSnapshots<'join> {
+    inputs: &'join mut [BTreeMap<ExecutionCondition, ExecutionCondition>; 2],
+    guards: &'join mut BTreeSet<(ExecutionCondition, ExecutionCondition)>,
+    absent: [&'join BTreeMap<ExecutionCondition, std::sync::Arc<bray_symbols::ConstantValueData>>; 2],
 }
 
 fn absent_observations(
@@ -70,11 +79,9 @@ fn absent_observations(
 }
 
 fn collect_observations(
+    join: &mut JoinSnapshots<'_>,
     sources: [Option<&ExecutionCondition>; 2],
     joined: &ExecutionCondition,
-    inputs: &mut [BTreeMap<ExecutionCondition, ExecutionCondition>; 2],
-    guards: &mut BTreeSet<(ExecutionCondition, ExecutionCondition)>,
-    absent: [&BTreeMap<ExecutionCondition, std::sync::Arc<bray_symbols::ConstantValueData>>; 2],
     active: &ExecutionCondition,
     origin: Option<&ExecutionPlace>,
     budget: &mut usize,
@@ -94,7 +101,7 @@ fn collect_observations(
     }
 
     if let crate::ExecutionConditionKind::Present(_) = joined.value_inside_capture().kind() {
-        for (source, inputs) in sources.into_iter().zip(inputs.iter_mut()) {
+        for (source, inputs) in sources.into_iter().zip(join.inputs.iter_mut()) {
             if let Some(source) = source {
                 insert_snapshot(inputs, joined, source, origin);
             }
@@ -103,23 +110,14 @@ fn collect_observations(
         let payload = joined.clone().project(bray_bound_tree::StorageProjection::NullableValue);
         let sources = project_sources(sources, joined, &payload, bray_bound_tree::StorageProjection::NullableValue);
 
-        collect_observations(
-            [sources[0].as_ref(), sources[1].as_ref()],
-            &payload,
-            inputs,
-            guards,
-            absent,
-            active,
-            origin,
-            budget,
-        );
+        collect_observations(join, [sources[0].as_ref(), sources[1].as_ref()], &payload, active, origin, budget);
 
         return;
     }
 
     let Some((role, owner)) = joined.ownership_identity() else {
         if joined.observation_kind() == Some(ObservationKind::Scalar) {
-            collect_reached_data(sources, joined, inputs, origin, budget);
+            collect_reached_data(sources, joined, join.inputs, origin, budget);
         }
 
         return;
@@ -128,7 +126,7 @@ fn collect_observations(
     let owner = owner.clone();
     let observed = std::cell::OnceCell::new();
 
-    for (source, inputs) in sources.into_iter().zip(inputs.iter_mut()) {
+    for (source, inputs) in sources.into_iter().zip(join.inputs.iter_mut()) {
         let Some(source) = source else {
             continue;
         };
@@ -170,7 +168,7 @@ fn collect_observations(
     }
 
     if role == ObservationKind::Reference {
-        collect_reached_data(sources, joined, inputs, origin, budget);
+        collect_reached_data(sources, joined, join.inputs, origin, budget);
         return;
     }
 
@@ -185,7 +183,7 @@ fn collect_observations(
     {
         // Current contents need no independent owner. Keep this actual carrier
         // while matching its data against the corresponding predecessor data.
-        for (source, inputs) in sources.into_iter().zip(inputs.iter_mut()) {
+        for (source, inputs) in sources.into_iter().zip(join.inputs.iter_mut()) {
             if let Some(source) = source {
                 insert_reached_snapshot(inputs, contents, source.computed_value(), false, origin);
             }
@@ -196,7 +194,7 @@ fn collect_observations(
     // of an inner tag alone has no meaning on an inactive outer payload.
     let presence = sources
         .into_iter()
-        .zip(absent)
+        .zip(join.absent)
         .find_map(|(source, absent)| {
             let source = source?;
 
@@ -224,7 +222,7 @@ fn collect_observations(
         });
 
     if let Some(presence) = &presence {
-        insert_guard(guards, &owner, presence.clone());
+        insert_guard(join.guards, &owner, presence.clone());
     }
 
     let mut fields = BTreeSet::new();
@@ -232,7 +230,7 @@ fn collect_observations(
     for source in sources.into_iter().flatten().map(ExecutionCondition::computed_value) {
         if let Some(variant) = source.known_variant() {
             insert_guard(
-                guards,
+                join.guards,
                 &owner,
                 ExecutionCondition::operation(
                     BoundOperator::LogicalAnd,
@@ -265,7 +263,7 @@ fn collect_observations(
         };
 
         if matches!(field, bray_bound_tree::StorageProjection::ActiveUnionPayloadField { .. }) {
-            insert_guard(guards, &owner, active.clone());
+            insert_guard(join.guards, &owner, active.clone());
         }
 
         let selected = joined.clone().project(field);
@@ -282,29 +280,20 @@ fn collect_observations(
             let guard =
                 ExecutionCondition::operation(BoundOperator::LogicalAnd, vec![active.clone(), predicate.clone()]);
 
-            insert_guard(guards, &owner, guard);
+            insert_guard(join.guards, &owner, guard);
 
             if !matches!(active.kind(), crate::ExecutionConditionKind::Boolean(true)) {
                 let opposite = ExecutionCondition::operation(BoundOperator::LogicalNot, vec![predicate]);
 
                 insert_guard(
-                    guards,
+                join.guards,
                     &owner,
                     ExecutionCondition::operation(BoundOperator::LogicalAnd, vec![active.clone(), opposite]),
                 );
             }
         }
 
-        collect_observations(
-            [values[0].as_ref(), values[1].as_ref()],
-            &selected,
-            inputs,
-            guards,
-            absent,
-            &active,
-            origin,
-            budget,
-        );
+        collect_observations(join, [values[0].as_ref(), values[1].as_ref()], &selected, &active, origin, budget);
     }
 }
 
