@@ -44,9 +44,9 @@ incremental rebuilds. On MSVC the wrapper links proc-macros reproducibly, becaus
 library. On Windows it gives cacheable library builds a verbatim `\\?\` output directory, because `sccache` restores
 cached outputs with calls that otherwise reject paths of 260 characters or more, and nested build directories such as
 the runtime adapters' reach that length. Linked crate types keep plain paths, because the MSVC linker does not reliably
-open verbatim paths. A worktree's first build of a given source state still compiles every crate that no other worktree has
-compiled. Point `BRAY_LLVM_PREFIX` and `LLVM_SYS_231_PREFIX` at one prepared LLVM installation so that new worktrees do
-not provision their own.
+open verbatim paths. A worktree's first build of a given source state still compiles every crate that no other worktree
+has compiled. Point `BRAY_LLVM_PREFIX` and `LLVM_SYS_231_PREFIX` at one prepared LLVM installation so that new worktrees
+do not provision their own.
 
 On Windows the runtime adapter's native build needs a checkout root of at most 90 characters. Its `blake3` dependency
 assembles objects with `ml64`, which rejects object paths longer than 256 characters. The rest of the path is the
