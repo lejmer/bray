@@ -59,14 +59,14 @@ pub(super) const fn format_english_interface_template_rule(rule: Rule) -> &'stat
         Rule::CallOrdinalCount => "gives a call a different number of argument ordinals than arguments",
         Rule::CallOrdinalGap => "gives a call argument ordinals that are not consecutive from zero",
         Rule::CallStateInputOrder => "lists call state inputs out of strictly increasing order",
-        Rule::CallStateInputArgument => "names a call state input that is not a state argument of the call",
+        Rule::CallStateInputArgument => "names a call state input ordinal that no argument of the call has",
         Rule::ConstructTypeNotNamed => "gives a construct node a type that is not a named type",
         Rule::ConstructTypeNotStruct => "constructs a struct value from a named type that is not a struct",
         Rule::ConstructFieldKind => "names a constructed field through a symbol of another member kind",
         Rule::ConstructFieldOwner => "names a constructed field that the constructed aggregate does not own",
         Rule::ConstructFieldDuplicate => "names the same constructed field twice",
         Rule::VariantReferenceKind => "names a variant through a symbol that is not a union variant",
-        Rule::VariantOwner => "names a variant that the union of the subject does not own",
+        Rule::VariantOwner => "names a variant that the named type it applies to does not own",
         Rule::ConstraintDispatchOwner => "dispatches through a constraint whose owner cannot take generic arguments",
         Rule::TraitDispatchNotTrait => "dispatches through a substitution whose owner is not a trait",
         Rule::CallTargetKind => "calls a symbol that a template cannot call",
@@ -87,7 +87,7 @@ pub(super) const fn format_english_interface_template_rule(rule: Rule) -> &'stat
         Rule::UpdateComponentPath => "updates a component that is not an inline part of its base",
         Rule::BorrowKind => "gives a borrow node a borrow kind other than the borrow kind of its type",
         Rule::BorrowTarget => "borrows an operand that cannot reach the borrowed target",
-        Rule::TupleTypeNotTuple => "gives a tuple node a type that is not a tuple",
+        Rule::TupleTypeShape => "gives a tuple node a type that is neither a tuple nor a well-formed range",
         Rule::TupleArity => "gives a tuple node a different number of elements than its type",
         Rule::ElementType => {
             "gives an aggregate node an element whose type differs from the element type of its own type"
@@ -99,6 +99,11 @@ pub(super) const fn format_english_interface_template_rule(rule: Rule) -> &'stat
         Rule::ArrayTransformBinding => "binds an array transform to a node that is not an element of its subject",
         Rule::ArrayTransformBindingOrder => "binds an array transform element after the transformed value",
         Rule::ConditionalStateOutputType => "gives a conditional state outputs whose branches have different types",
+        Rule::StateAfterSource => "reads the state after a node that has no state outputs",
+        Rule::StateAfterOrdinal => "reads a state output that its source node does not have",
+        Rule::ConditionalStateOutputEmpty => "gives a conditional state output a source in neither branch",
+        Rule::VariantTypeNotNamed => "applies a variant to a type that is not a named type",
+        Rule::ArrayTransformSubjectNotArray => "transforms a subject that is not an array",
         Rule::PredicateTemplateOrdinal => "gives a predicate definition template an ordinal other than zero",
         Rule::PredicateTemplateCount => {
             "gives a predicate a number of definition templates that its definition state does not allow"

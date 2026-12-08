@@ -101,7 +101,10 @@ pub(super) const fn format_english_interface_declaration_rule(rule: Rule) -> &'s
             "lists coherence records for an implementation that differ from the records that list the implementation"
         }
         Rule::PredicateDefinitionRecovered => "exports a predicate definition that was recovered from an error",
-        Rule::PredicateDefinitionTrust => "marks the trust of a predicate definition against its definition state",
+        Rule::PredicateDefinitionTrusted => "marks a defined predicate as trusted although its meaning is checked",
+        Rule::PredicateDefinitionUntrusted => {
+            "leaves an opaque predicate unmarked as trusted although nothing checks its meaning"
+        }
         Rule::PredicateDefinitionOwnerKind => {
             "gives a predicate definition to a declaration whose kind its definition state does not admit"
         }

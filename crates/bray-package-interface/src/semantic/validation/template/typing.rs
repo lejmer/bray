@@ -45,16 +45,32 @@ pub(super) fn validate_operation_type(
         | InterfaceCheckedTemplateOperation::Unary { operand: value, .. }
         | InterfaceCheckedTemplateOperation::MachineUnary { operand: value, .. } => passes_on(*value),
         InterfaceCheckedTemplateOperation::Loop { .. } => validate_loop(semantics, template, node, node_index),
-        InterfaceCheckedTemplateOperation::StateAfter { operation, ordinal } => ensure(
-            template
+        InterfaceCheckedTemplateOperation::StateAfter { operation, ordinal } => {
+            let source = template
                 .nodes()
                 .get(usize::try_from(operation.raw()).expect("validated operation fits host"))
-                .and_then(|operation| operation.operation().state_output_nodes(*ordinal))
-                .and_then(|(left, right)| left.or(right))
-                .and_then(|value| node_type(template, value))
-                == Some(ty),
-            Rule::PassedValueType,
-        ),
+                .expect("a state-after node reads a prior node")
+                .operation();
+
+            ensure(
+                matches!(
+                    source,
+                    InterfaceCheckedTemplateOperation::Call { state_inputs: Some(_), .. }
+                        | InterfaceCheckedTemplateOperation::Conditional { .. }
+                        | InterfaceCheckedTemplateOperation::Loop { .. }
+                ),
+                Rule::StateAfterSource,
+            )?;
+
+            let Some((left, right)) = source.state_output_nodes(*ordinal) else {
+                return Err(broken_template_rule(Rule::StateAfterOrdinal, None));
+            };
+
+            // A prior conditional already proved that each of its state outputs has a source.
+            let value = left.or(right).expect("validated state outputs name a source");
+
+            ensure(node_type(template, value) == Some(ty), Rule::PassedValueType)
+        }
         InterfaceCheckedTemplateOperation::Update { subject, base, component, value } => {
             passes_on(*subject)?;
             passes_on(*base)?;
@@ -98,7 +114,7 @@ pub(super) fn validate_operation_type(
         InterfaceCheckedTemplateOperation::Convert { target, .. } => ensure(*target == ty, Rule::ConvertType),
         InterfaceCheckedTemplateOperation::Tuple(elements) => {
             let Some(types) = tuple_elements(semantics, ty) else {
-                return Err(broken_template_rule(Rule::TupleTypeNotTuple, Some(Subject::Type(ty.raw()))));
+                return Err(broken_template_rule(Rule::TupleTypeShape, Some(Subject::Type(ty.raw()))));
             };
 
             ensure(elements.len() == types.len(), Rule::TupleArity)?;
@@ -151,18 +167,16 @@ pub(super) fn validate_operation_type(
             passes_on(*when_false)?;
 
             ensure(
+                state_outputs.iter().all(|(left, right)| left.is_some() || right.is_some()),
+                Rule::ConditionalStateOutputEmpty,
+            )?;
+
+            // Node references were checked first, so every source has a type.
+            ensure(
                 state_outputs.iter().all(|(left, right)| {
-                    let Some(source) = left.or(*right) else {
-                        return false;
-                    };
+                    let types = [*left, *right].into_iter().flatten().map(|source| node_type(template, source));
 
-                    let expected = node_type(template, source);
-
-                    expected.is_some()
-                        && [*left, *right]
-                            .into_iter()
-                            .flatten()
-                            .all(|source| node_type(template, source) == expected)
+                    types.collect::<BTreeSet<_>>().len() == 1
                 }),
                 Rule::ConditionalStateOutputType,
             )
@@ -329,14 +343,15 @@ fn validate_array_transform(
     element: CheckedTemplateNodeId,
     value: CheckedTemplateNodeId,
 ) -> Result<(), InterfaceValidationError> {
-    let source = node_type(template, subject).and_then(|ty| unborrowed_type(semantics, ty));
-    let target = type_at(semantics, ty);
+    let Some(InterfaceType::Array { length: source, .. }) =
+        node_type(template, subject).and_then(|ty| unborrowed_type(semantics, ty))
+    else {
+        return Err(broken_template_rule(Rule::ArrayTransformSubjectNotArray, None));
+    };
 
     ensure(
-        matches!((source, target),
-            (Some(InterfaceType::Array { length: source, .. }),
-             Some(InterfaceType::Array { element: target, length }))
-                if source == length && node_type(template, value) == Some(*target)),
+        matches!(type_at(semantics, ty), Some(InterfaceType::Array { element: target, length })
+            if source == length && node_type(template, value) == Some(*target)),
         Rule::ArrayTransformType,
     )?;
 

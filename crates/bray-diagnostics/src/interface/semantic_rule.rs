@@ -353,8 +353,10 @@ define_interface_rules! {
         ProvenanceDocumentEmpty => "provenance_document_empty";
         /// A predicate definition was recovered from an error.
         PredicateDefinitionRecovered => "predicate_definition_recovered";
-        /// A predicate definition is marked trusted when its state requires otherwise.
-        PredicateDefinitionTrust => "predicate_definition_trust";
+        /// A defined predicate is marked trusted, although its meaning is checked.
+        PredicateDefinitionTrusted => "predicate_definition_trusted";
+        /// An opaque predicate is not marked trusted, although nothing checks its meaning.
+        PredicateDefinitionUntrusted => "predicate_definition_untrusted";
         /// A predicate definition belongs to a declaration whose kind its state does not admit.
         PredicateDefinitionOwnerKind => "predicate_definition_owner_kind";
         /// A predicate signature lists parameters other than the declared predicate parameters.
@@ -425,6 +427,16 @@ define_interface_rules! {
         TemporaryInitializerType => "temporary_initializer_type";
         /// The template result depends on a binding node outside the construct that binds it.
         ResultUnbound => "result_unbound";
+        /// A state-after node reads a node that has no state outputs.
+        StateAfterSource => "state_after_source";
+        /// A state-after node names a state output that its source node does not have.
+        StateAfterOrdinal => "state_after_ordinal";
+        /// A conditional state output has a source in neither branch.
+        ConditionalStateOutputEmpty => "conditional_state_output_empty";
+        /// A variant is applied to a type that is not a named type.
+        VariantTypeNotNamed => "variant_type_not_named";
+        /// An array transform reads a subject that is not an array.
+        ArrayTransformSubjectNotArray => "array_transform_subject_not_array";
         /// A template state output depends on a binding node outside the construct that binds it.
         StateOutputUnbound => "state_output_unbound";
         /// A node with an unsigned value width has a type without an integer representation.
@@ -435,7 +447,7 @@ define_interface_rules! {
         CallOrdinalGap => "call_ordinal_gap";
         /// Call state inputs are not in strictly increasing order.
         CallStateInputOrder => "call_state_input_order";
-        /// A call state input names an argument that is not a state argument of the call.
+        /// A call state input names an ordinal that no argument of the call has.
         CallStateInputArgument => "call_state_input_argument";
         /// A construct node has a type that is not a named type.
         ConstructTypeNotNamed => "construct_type_not_named";
@@ -449,7 +461,7 @@ define_interface_rules! {
         ConstructFieldDuplicate => "construct_field_duplicate";
         /// A variant reference names a symbol that is not a union variant.
         VariantReferenceKind => "variant_reference_kind";
-        /// A variant reference names a variant that the subject's union does not own.
+        /// A variant reference names a variant that the named type it applies to does not own.
         VariantOwner => "variant_owner";
         /// A constraint dispatch names an owner that cannot take generic arguments.
         ConstraintDispatchOwner => "constraint_dispatch_owner";
@@ -487,15 +499,15 @@ define_interface_rules! {
         BorrowKind => "borrow_kind";
         /// A borrow node has an operand that cannot reach the borrowed target.
         BorrowTarget => "borrow_target";
-        /// A tuple node has a type that is not a tuple.
-        TupleTypeNotTuple => "tuple_type_not_tuple";
+        /// A tuple node has a type that is neither a tuple nor a well-formed range.
+        TupleTypeShape => "tuple_type_shape";
         /// A tuple node has a different number of elements than its type.
         TupleArity => "tuple_arity";
         /// An aggregate node has an element whose type differs from the element type of its own type.
         ElementType => "element_type";
         /// A node has a type other than the part of its subject that it reads.
         ProjectedValueType => "projected_value_type";
-        /// An array transform does not map an array to an array of the same length and the value type.
+        /// An array transform produces a type that is not an array of its subject's length holding the value type.
         ArrayTransformType => "array_transform_type";
         /// An array transform binds an element that is not an element of its subject.
         ArrayTransformBinding => "array_transform_binding";

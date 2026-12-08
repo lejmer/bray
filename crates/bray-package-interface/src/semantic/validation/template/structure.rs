@@ -578,12 +578,11 @@ fn validate_variant_owner(
         _ => None,
     };
 
-    let owned = match owner {
-        Some(owner) => super::super::surface::reference_has_owner(variant, owner, context.surface)?,
-        None => false,
+    let Some(owner) = owner else {
+        return Err(broken(Rule::VariantTypeNotNamed, Some(Subject::Type(subject_type.raw()))));
     };
 
-    if !owned {
+    if !super::super::surface::reference_has_owner(variant, owner, context.surface)? {
         return Err(broken(Rule::VariantOwner, declaration_subject(variant)));
     }
 

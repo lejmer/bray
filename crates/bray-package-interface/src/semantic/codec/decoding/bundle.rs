@@ -739,7 +739,11 @@ mod tests {
                         index: invalid_index as u64,
                     },
                     cause: InterfaceMalformedCause::DeclarationRule {
-                        rule: bray_diagnostics::DiagnosticInterfaceDeclarationRule::PredicateDefinitionTrust,
+                        rule: if is_trusted {
+                            bray_diagnostics::DiagnosticInterfaceDeclarationRule::PredicateDefinitionUntrusted
+                        } else {
+                            bray_diagnostics::DiagnosticInterfaceDeclarationRule::PredicateDefinitionTrusted
+                        },
                         subject: Some(bray_diagnostics::DiagnosticInterfaceSemanticSubject::Declaration(owner.raw())),
                     },
                 })

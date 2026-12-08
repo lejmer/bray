@@ -39,11 +39,20 @@ pub(crate) fn validate_predicate_definition(
         }
     };
 
-    if signature.is_trusted() != trusted {
-        return Err(broken_declaration_rule(
-            Rule::PredicateDefinitionTrust,
-            declaration_subject(&owner),
-        ));
+    match (signature.is_trusted(), trusted) {
+        (true, false) => {
+            return Err(broken_declaration_rule(
+                Rule::PredicateDefinitionTrusted,
+                declaration_subject(&owner),
+            ));
+        }
+        (false, true) => {
+            return Err(broken_declaration_rule(
+                Rule::PredicateDefinitionUntrusted,
+                declaration_subject(&owner),
+            ));
+        }
+        (true, true) | (false, false) => {}
     }
 
     if !owner_admitted {
