@@ -152,7 +152,7 @@ fn complex_literals_preserve_component_types_through_selection_and_lowering() {
 
         assert!(lowered.diagnostics().is_empty(), "{:?}", lowered.diagnostics());
 
-        assert!(crate::test_support::lowered_mir(&lowered).is_valid());
+        assert_eq!(crate::test_support::lowered_mir(&lowered).validate(), Ok(()));
     }
 }
 
@@ -295,7 +295,7 @@ fn typed_real_operands_still_require_explicit_complex_construction() {
 
     assert!(lowered.diagnostics().is_empty(), "{:?}", lowered.diagnostics());
 
-    assert!(crate::test_support::lowered_mir(&lowered).is_valid());
+    assert_eq!(crate::test_support::lowered_mir(&lowered).validate(), Ok(()));
 }
 
 #[test]
@@ -360,7 +360,7 @@ fn complex_literal_context_flows_from_calls_and_returns() {
 
         assert!(lowered.diagnostics().is_empty(), "{:?}", lowered.diagnostics());
 
-        assert!(crate::test_support::lowered_mir(&lowered).is_valid());
+        assert_eq!(crate::test_support::lowered_mir(&lowered).validate(), Ok(()));
     }
 }
 
@@ -529,7 +529,7 @@ fn complex_runtime_operations_keep_selected_representations_and_numeric_helpers(
 
         let mir = crate::test_support::lowered_mir(&lowered);
 
-        assert!(mir.is_valid());
+        assert_eq!(mir.validate(), Ok(()));
 
         let roles = bray_codegen::demanded_runtime_references_for_mir(mir)
             .into_iter()

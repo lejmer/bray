@@ -64,7 +64,7 @@ fn known_abandoned_destruction_excludes_async_receiver_cleanup() {
         192,
     );
 
-    assert!(destroyed.is_valid());
+    assert_eq!(destroyed.validate(), Ok(()));
 
     assert!(destroyed.operations().iter().all(|operation| !matches!(
         operation.kind(),
@@ -812,7 +812,7 @@ fn generated_finalizer_transfers_only_a_completed_error_payload() {
         192,
     );
 
-    assert!(generated.is_valid());
+    assert_eq!(generated.validate(), Ok(()));
 
     assert_eq!(
         generated
@@ -1216,7 +1216,7 @@ fn receiver_tails_continue_the_lifecycle_resolution_that_destroys_their_owner() 
         .expect("owner cleanup must expand into its enclosing frame")
         .expect("owner exit contains selected cleanup");
 
-    assert!(expanded.is_valid());
+    assert_eq!(expanded.validate(), Ok(()));
 }
 
 #[test]

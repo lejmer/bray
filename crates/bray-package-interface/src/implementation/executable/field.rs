@@ -42,7 +42,6 @@ define_executable_template_fields! {
     StorageKind => "Storage category.";
     StorageCount => "Number of storages.";
     StorageParameter => "Parameter index of a parameter storage.";
-    UnitStructure => "Complete decoded MIR unit.";
     Type => "Type table slot.";
     ConstantValue => "Constant-value table slot.";
     ConstantTerm => "Constant-term table slot.";

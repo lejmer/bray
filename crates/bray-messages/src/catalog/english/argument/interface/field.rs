@@ -93,7 +93,6 @@ const fn format_english_executable_template_field(field: DiagnosticExecutableTem
         Field::StorageKind => "storage kind",
         Field::StorageCount => "storage count",
         Field::StorageParameter => "storage parameter index",
-        Field::UnitStructure => "body",
         Field::Type => "type",
         Field::ConstantValue => "constant value",
         Field::ConstantTerm => "constant term",

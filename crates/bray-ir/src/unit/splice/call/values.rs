@@ -218,7 +218,7 @@ mod tests {
             block.terminator().clone(),
         );
 
-        assert!(unit.is_valid());
+        assert_eq!(unit.validate(), Ok(()));
 
         let block = unit.block(entry).expect("fixture MIR block must exist");
         let mut continuation = block.terminator().kind().clone();

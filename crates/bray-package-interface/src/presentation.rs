@@ -4,7 +4,8 @@ use bray_diagnostics::{
     DiagnosticInterfaceLimit, DiagnosticInterfaceMalformedCause, DiagnosticInterfaceProductKind,
     DiagnosticInterfaceSection, DiagnosticInterfaceSemanticRecordKind, DiagnosticInterfaceUtf8Failure,
     DiagnosticInterfaceValidationContext, DiagnosticInterfaceValidationFailure, DiagnosticInterfaceValidationField,
-    DiagnosticKind, DiagnosticName, DiagnosticPackageInterfaceIdentity, SeverityKind,
+    DiagnosticKind, DiagnosticMirValidationSite, DiagnosticMirValidationSubject, DiagnosticName,
+    DiagnosticPackageInterfaceIdentity, SeverityKind,
 };
 
 use crate::{
@@ -405,6 +406,43 @@ const fn diagnostic_malformed_cause(cause: InterfaceMalformedCause) -> Diagnosti
         InterfaceMalformedCause::LengthMismatch { field, expected, actual } => {
             DiagnosticInterfaceMalformedCause::LengthMismatch { field: diagnostic_field(field), expected, actual }
         }
+        InterfaceMalformedCause::UnitRule(error) => DiagnosticInterfaceMalformedCause::UnitRule {
+            rule: error.rule(),
+            site: diagnostic_unit_site(error.site()),
+            subject: diagnostic_unit_subject(error.subject()),
+        },
+    }
+}
+
+const fn diagnostic_unit_site(site: bray_ir::MirValidationSite) -> DiagnosticMirValidationSite {
+    use bray_ir::MirValidationSite as Site;
+
+    match site {
+        Site::Unit => DiagnosticMirValidationSite::Unit,
+        Site::Block(block) => DiagnosticMirValidationSite::Block(block.slot()),
+        Site::Terminator(block) => DiagnosticMirValidationSite::BlockEnd(block.slot()),
+        Site::Operation(operation) => DiagnosticMirValidationSite::Operation(operation.slot()),
+        Site::Value(value) => DiagnosticMirValidationSite::Value(value.slot()),
+        Site::Storage(storage) => DiagnosticMirValidationSite::Storage(storage.slot()),
+        Site::FrameState(state) => DiagnosticMirValidationSite::FrameState(state.raw()),
+    }
+}
+
+/// Runtime roles stay in developer text: user messages name no internal role.
+const fn diagnostic_unit_subject(
+    subject: Option<bray_ir::MirValidationSubject>,
+) -> Option<DiagnosticMirValidationSubject> {
+    use bray_ir::MirValidationSubject as Subject;
+
+    match subject {
+        None | Some(Subject::Role(_)) => None,
+        Some(Subject::Block(block)) => Some(DiagnosticMirValidationSubject::Block(block.slot())),
+        Some(Subject::Value(value)) => Some(DiagnosticMirValidationSubject::Value(value.slot())),
+        Some(Subject::Storage(storage)) => Some(DiagnosticMirValidationSubject::Storage(storage.slot())),
+        Some(Subject::Operation(operation)) => Some(DiagnosticMirValidationSubject::Operation(operation.slot())),
+        Some(Subject::FrameState(state)) => Some(DiagnosticMirValidationSubject::FrameState(state.raw())),
+        Some(Subject::HostEntry(entry)) => Some(DiagnosticMirValidationSubject::HostEntry(entry)),
+        Some(Subject::Operand(position)) => Some(DiagnosticMirValidationSubject::Operand(position)),
     }
 }
 

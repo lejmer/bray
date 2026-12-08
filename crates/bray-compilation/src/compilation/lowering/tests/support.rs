@@ -53,7 +53,7 @@ pub(super) fn destructor_body_key(compilation: &Compilation) -> BoundUnitKey {
 pub(super) fn lowered_mir(result: &DiagnosticResult<Option<LoweredUnit>>) -> &MirUnit {
     let mir = crate::test_support::lowered_mir(result);
 
-    assert!(mir.is_valid(), "lowering must establish valid MIR for {:?}", mir.key());
+    assert_eq!(mir.validate(), Ok(()), "lowering must establish valid MIR for {:?}", mir.key());
 
     mir
 }

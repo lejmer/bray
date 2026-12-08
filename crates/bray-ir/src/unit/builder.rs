@@ -674,6 +674,7 @@ fn compact_slot(index: usize) -> Result<u32, MirCapacityError> {
 #[cfg(test)]
 mod tests {
     use bray_bound_tree::{BoundNodeOrigin, BoundSourceAnchor, CheckedMemoryOperationKind};
+    use bray_diagnostics::DiagnosticMirValidationRule;
     use bray_runtime_interface::{ProtectedAsyncFrameId, ProtectedFrameAbiVersions, RuntimeAbiRole, RuntimeAbiVersion};
     use bray_source::SourceVersion;
     use bray_symbols::BorrowKind;
@@ -684,7 +685,7 @@ mod tests {
         MirAggregate, MirAggregateKind, MirAsyncOperation, MirBlockKind, MirCleanupEdge, MirCleanupPhase, MirEdge,
         MirFrameDescriptor, MirFrameState, MirFrameStateId, MirImmediateValue, MirMemoryOperation, MirOperand,
         MirOperationKind, MirPlace, MirProjection, MirProjectionKind, MirRuntimeReference, MirSourceAnchor,
-        MirStorageKind, MirTerminatorKind, MirUnitKind,
+        MirStorageKind, MirTerminatorKind, MirUnitKind, MirValidationError,
     };
 
     #[test]
@@ -983,7 +984,10 @@ mod tests {
             MirTerminatorKind::Return { value: None, report: None },
         );
 
-        assert!(!builder.finish(entry).is_valid());
+        assert_eq!(
+            builder.finish(entry).validate().map_err(MirValidationError::rule),
+            Err(DiagnosticMirValidationRule::CleanupStartPhase)
+        );
     }
 
     #[test]
@@ -1011,7 +1015,14 @@ mod tests {
             MirTerminatorKind::Return { value: None, report: None },
         );
 
-        assert!(!builder.finish(entry).is_valid());
+        assert_eq!(
+            builder
+                .finish(entry)
+                .validate()
+                .expect_err("fixture must break one rule")
+                .to_string(),
+            "edge_block_kind at the terminator of block 0, concerning block 1"
+        );
     }
 
     #[test]
@@ -1043,7 +1054,14 @@ mod tests {
             MirTerminatorKind::Return { value: None, report: None },
         );
 
-        assert!(!builder.finish(entry).is_valid());
+        assert_eq!(
+            builder
+                .finish(entry)
+                .validate()
+                .expect_err("fixture must break one rule")
+                .to_string(),
+            "value_outside_block at the terminator of block 0, concerning value 0"
+        );
     }
 
     #[test]
@@ -1075,7 +1093,14 @@ mod tests {
             MirTerminatorKind::Return { value: None, report: None },
         );
 
-        assert!(!builder.finish(entry).is_valid());
+        assert_eq!(
+            builder
+                .finish(entry)
+                .validate()
+                .expect_err("fixture must break one rule")
+                .to_string(),
+            "operation_result_missing at operation 0"
+        );
     }
 
     #[test]
@@ -1111,9 +1136,12 @@ mod tests {
             );
 
             if count == 1 {
-                assert!(builder.finish(entry).is_valid());
+                assert_eq!(builder.finish(entry).validate(), Ok(()));
             } else {
-                assert!(!builder.finish(entry).is_valid());
+                assert_eq!(
+                    builder.finish(entry).validate().map_err(MirValidationError::rule),
+                    Err(DiagnosticMirValidationRule::AggregateArity)
+                );
             }
         }
     }
@@ -1151,7 +1179,10 @@ mod tests {
             MirTerminatorKind::Return { value: None, report: None },
         );
 
-        assert!(!builder.finish(entry).is_valid());
+        assert_eq!(
+            builder.finish(entry).validate().map_err(MirValidationError::rule),
+            Err(DiagnosticMirValidationRule::MemoryOperandCount)
+        );
     }
 
     #[test]
@@ -1188,7 +1219,14 @@ mod tests {
             MirTerminatorKind::Return { value: None, report: None },
         );
 
-        assert!(!builder.finish(entry).is_valid());
+        assert_eq!(
+            builder
+                .finish(entry)
+                .validate()
+                .expect_err("fixture must break one rule")
+                .to_string(),
+            "memory_operand_type at operation 0, concerning operand 0"
+        );
     }
 
     #[test]
@@ -1227,7 +1265,10 @@ mod tests {
             MirTerminatorKind::Return { value: None, report: None },
         );
 
-        assert!(!builder.finish(entry).is_valid());
+        assert_eq!(
+            builder.finish(entry).validate().map_err(MirValidationError::rule),
+            Err(DiagnosticMirValidationRule::MemoryAtomicOrdering)
+        );
     }
 
     #[test]
@@ -1262,7 +1303,14 @@ mod tests {
             MirTerminatorKind::Return { value: None, report: None },
         );
 
-        assert!(!builder.finish(entry).is_valid());
+        assert_eq!(
+            builder
+                .finish(entry)
+                .validate()
+                .expect_err("fixture must break one rule")
+                .to_string(),
+            "place_type at operation 0, concerning storage 0"
+        );
     }
 
     #[test]
@@ -1323,7 +1371,13 @@ mod tests {
             let unit = builder.finish(entry);
 
             if !fallible || cancellation_kind != MirBlockKind::Ordinary {
-                assert!(!unit.is_valid());
+                let expected = if fallible {
+                    DiagnosticMirValidationRule::CallFailureTargetKind
+                } else {
+                    DiagnosticMirValidationRule::CallOutcomeWithoutFallibleOperation
+                };
+
+                assert_eq!(unit.validate().map_err(MirValidationError::rule), Err(expected));
             } else {
                 let mut successors = Vec::new();
 
@@ -1402,7 +1456,49 @@ mod tests {
 
         builder.set_frame_descriptor(descriptor);
 
-        assert!(!builder.finish(entry).is_valid());
+        assert_eq!(
+            builder
+                .finish(entry)
+                .validate()
+                .expect_err("fixture must break one rule")
+                .to_string(),
+            "runtime_role_mismatch at operation 0, concerning runtime role task_start"
+        );
+    }
+
+    #[test]
+    fn host_operations_require_an_executable_host_unit() {
+        let bound = test_bound_unit(16);
+        let source = MirSourceAnchor::from(bound.key().source());
+
+        let mut builder = unit_builder(&bound, MirUnitKind::Synchronous);
+
+        let entry = push_block(&mut builder, source.clone(), MirBlockKind::Ordinary);
+
+        builder
+            .push_operation(
+                entry,
+                source.clone(),
+                MirOperationKind::Host(crate::MirHostOperation::BeginProductEntry),
+                None,
+            )
+            .expect("fixture operation must fit its identity space");
+
+        set_terminator(
+            &mut builder,
+            entry,
+            source,
+            MirTerminatorKind::Return { value: None, report: None },
+        );
+
+        assert_eq!(
+            builder
+                .finish(entry)
+                .validate()
+                .expect_err("fixture must break one rule")
+                .to_string(),
+            "host_operation_outside_host at operation 0"
+        );
     }
 
     #[test]

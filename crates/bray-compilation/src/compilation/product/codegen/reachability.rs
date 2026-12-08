@@ -454,8 +454,9 @@ impl Compilation {
             .iter()
             .filter(|instance| selected(instance.key().template()))
             .inspect(|instance| {
-                assert!(
-                    instance.mir().is_valid(),
+                assert_eq!(
+                    instance.mir().validate(),
+                    Ok(()),
                     "generated MIR must satisfy its phase contract: {:?}",
                     instance.key()
                 )

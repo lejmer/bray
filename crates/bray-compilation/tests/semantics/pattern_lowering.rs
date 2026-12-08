@@ -299,7 +299,7 @@ fn moved_destination_reinitialization_has_no_old_finalizer_transition() {
             bray_bound_tree::StorageReplacementState::Absent
         );
 
-        assert!(
+        assert_eq!(
             compilation
                 .lowered_unit(key)
                 .expect("fixture callable must lower successfully")
@@ -308,7 +308,8 @@ fn moved_destination_reinitialization_has_no_old_finalizer_transition() {
                 .expect("fixture optional value must be present")
                 .mir()
                 .expect("fixture instance must retain its MIR")
-                .is_valid()
+                .validate(),
+            Ok(())
         );
     }
 }
@@ -353,7 +354,7 @@ fn replacement_cleanup_retains_the_previous_nullable_presence() {
             compilation.check_diagnostics()
         );
 
-        assert!(
+        assert_eq!(
             compilation
                 .lowered_unit(key)
                 .expect("fixture callable must lower successfully")
@@ -362,7 +363,8 @@ fn replacement_cleanup_retains_the_previous_nullable_presence() {
                 .expect("fixture optional value must be present")
                 .mir()
                 .expect("fixture instance must retain its MIR")
-                .is_valid()
+                .validate(),
+            Ok(())
         );
     }
 }
@@ -417,7 +419,7 @@ fn replacement_cleanup_retains_the_previous_union_variant() {
         compilation.check_diagnostics()
     );
 
-    assert!(
+    assert_eq!(
         compilation
             .lowered_unit(key)
             .expect("fixture callable must lower successfully")
@@ -426,7 +428,8 @@ fn replacement_cleanup_retains_the_previous_union_variant() {
             .expect("fixture optional value must be present")
             .mir()
             .expect("fixture instance must retain its MIR")
-            .is_valid()
+            .validate(),
+        Ok(())
     );
 }
 
@@ -458,7 +461,7 @@ fn compound_assignment_publishes_replacement_after_the_operation_completes() {
         compilation.check_diagnostics()
     );
 
-    assert!(
+    assert_eq!(
         compilation
             .lowered_unit(key)
             .expect("fixture callable must lower successfully")
@@ -467,7 +470,8 @@ fn compound_assignment_publishes_replacement_after_the_operation_completes() {
             .expect("fixture optional value must be present")
             .mir()
             .expect("fixture instance must retain its MIR")
-            .is_valid()
+            .validate(),
+        Ok(())
     );
 }
 
@@ -523,7 +527,7 @@ fn compound_assignment_retains_its_async_replacement_cleanup() {
             .any(|snapshot| snapshot.occurrence() == bray_bound_tree::BoundExecutionSite::Cleanup(replacement.into()))
     );
 
-    assert!(
+    assert_eq!(
         compilation
             .lowered_unit(key)
             .expect("fixture callable must lower successfully")
@@ -532,6 +536,7 @@ fn compound_assignment_retains_its_async_replacement_cleanup() {
             .expect("fixture optional value must be present")
             .mir()
             .expect("fixture instance must retain its MIR")
-            .is_valid()
+            .validate(),
+        Ok(())
     );
 }

@@ -793,7 +793,7 @@ mod tests {
             )
             .expect("selected generator callable must realize");
 
-            assert!(mir.is_valid(), "standalone {hook:?} must establish valid MIR");
+            assert_eq!(mir.validate(), Ok(()), "standalone {hook:?} must establish valid MIR");
         }
     }
 

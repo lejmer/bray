@@ -14,6 +14,7 @@ mod interface;
 mod kind;
 mod label;
 mod linker;
+mod mir_rule;
 mod note;
 mod project;
 mod quality;
@@ -103,6 +104,7 @@ pub use linker::{
     DiagnosticExternalToolExit, DiagnosticExternalToolStreamCapture, DiagnosticLinkerDriverIdentity,
     DiagnosticLinkerDriverKind,
 };
+pub use mir_rule::{DiagnosticMirValidationRule, DiagnosticMirValidationSite, DiagnosticMirValidationSubject};
 pub use note::{DiagnosticNote, DiagnosticNoteKind};
 pub use project::{
     DiagnosticPathRequirement, DiagnosticProfileComparisonProblem, DiagnosticProfileContext,

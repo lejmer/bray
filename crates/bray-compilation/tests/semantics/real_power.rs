@@ -181,7 +181,7 @@ fn ordinary_and_compound_real_powers_demand_the_selected_helper() {
 
         let mir = crate::test_support::lowered_mir(&lowered);
 
-        assert!(mir.is_valid());
+        assert_eq!(mir.validate(), Ok(()));
 
         let expected_operator = if role == RepresentationRole::ScalarI64 {
             MirBinaryOperator::Exponentiate

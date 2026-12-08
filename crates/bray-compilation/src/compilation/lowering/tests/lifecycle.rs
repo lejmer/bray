@@ -520,7 +520,11 @@ fn asynchronous_scoped_phases_drive_selected_frames_and_shield_exit() {
 
         let mir = lowered_mir(&result);
 
-        assert!(mir.is_valid(), "scoped cleanup must forward its values through MIR edges");
+        assert_eq!(
+            mir.validate(),
+            Ok(()),
+            "scoped cleanup must forward its values through MIR edges"
+        );
 
         assert!(
             mir.blocks()
@@ -608,8 +612,9 @@ fn fallible_scoped_phases_separate_the_capability_and_body_result_types() {
 
         let result = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
 
-        assert!(
-            lowered_mir(&result).is_valid(),
+        assert_eq!(
+            lowered_mir(&result).validate(),
+            Ok(()),
             "fallible scoped cleanup retains valid value ownership"
         );
     }
@@ -646,7 +651,11 @@ fn fallible_scoped_exit_preserves_pending_control_outcomes() {
 
         let mir = lowered_mir(&result);
 
-        assert!(mir.is_valid(), "scoped cleanup must forward its values through MIR edges");
+        assert_eq!(
+            mir.validate(),
+            Ok(()),
+            "scoped cleanup must forward its values through MIR edges"
+        );
 
         assert!(mir.blocks().iter().flat_map(|block| block.operations()).any(|id| matches!(
             mir.operation(*id).expect("fixture MIR operation must exist").kind(),
@@ -722,7 +731,7 @@ fn scoped_exit_errors_replace_the_body_result() {
 
         let result = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
 
-        assert!(lowered_mir(&result).is_valid(), "{source}");
+        assert_eq!(lowered_mir(&result).validate(), Ok(()), "{source}");
     }
 }
 
@@ -2153,7 +2162,7 @@ fn frame_broadcast_visits_captures_during_shielded_scoped_exit() {
 
     let mir = lowered_mir(&lowered);
 
-    assert!(mir.is_valid(), "broadcast callbacks must satisfy MIR contracts");
+    assert_eq!(mir.validate(), Ok(()), "broadcast callbacks must satisfy MIR contracts");
 
     let frame = mir.frame_descriptor().expect("fixture `frame_descriptor` call must succeed");
 
@@ -2264,7 +2273,7 @@ fn frames_without_cancellation_obligations_have_empty_broadcasts() {
 
     let mir = lowered_mir(&lowered);
 
-    assert!(mir.is_valid());
+    assert_eq!(mir.validate(), Ok(()));
 
     for state in mir
         .frame_descriptor()
@@ -2343,7 +2352,7 @@ fn ordinary_finalizers_keep_selected_execution_in_the_enclosing_cleanup() {
 
         let mir = lowered_mir(&lowered);
 
-        assert!(mir.is_valid(), "{source}");
+        assert_eq!(mir.validate(), Ok(()), "{source}");
 
         let invocations = mir
             .operations()
@@ -2434,8 +2443,9 @@ fn ordinary_async_finalizers_suspend_with_live_owner_guards() {
 
     let mir = lowered_mir(&lowered);
 
-    assert!(
-        mir.is_valid(),
+    assert_eq!(
+        mir.validate(),
+        Ok(()),
         "ordinary async cleanup must obey MIR ownership and suspension contracts"
     );
 
@@ -2474,7 +2484,7 @@ fn ordinary_async_finalizers_suspend_with_live_owner_guards() {
         bray_ir::reconstruct_reachable(bray_mir_construction::MirConstructionCapability::obtain(), mir)
             .expect("fixture `bray_ir::reconstruct_reachable` call must succeed");
 
-    assert!(reconstructed.is_valid());
+    assert_eq!(reconstructed.validate(), Ok(()));
 
     let invocation = mir
         .operations()
@@ -2622,7 +2632,7 @@ fn async_finalization_composes_with_local_owner_transitions() {
 
         let mir = lowered_mir(&lowered);
 
-        assert!(mir.is_valid(), "{body}: cleanup composition must retain valid MIR");
+        assert_eq!(mir.validate(), Ok(()), "{body}: cleanup composition must retain valid MIR");
 
         assert!(
             mir.operations().iter().any(|operation| matches!(
@@ -2670,7 +2680,7 @@ fn failed_later_inputs_await_initialized_temporary_finalizers() {
 
         let mir = lowered_mir(&lowered);
 
-        assert!(mir.is_valid());
+        assert_eq!(mir.validate(), Ok(()));
 
         let failed = mir
             .blocks()
@@ -2747,7 +2757,7 @@ fn unconsumed_frame_results_await_their_finalizers() {
 
     let mir = lowered_mir(&lowered);
 
-    assert!(mir.is_valid());
+    assert_eq!(mir.validate(), Ok(()));
 
     let suspended = mir
         .blocks()
@@ -2831,7 +2841,7 @@ fn temporary_and_unconsumed_results_reuse_unconditional_completion() {
 
             let mir = lowered_mir(&lowered);
 
-            assert!(mir.is_valid());
+            assert_eq!(mir.validate(), Ok(()));
 
             let creates_finalizer = mir.operations().iter().any(|operation| {
                 let MirOperationKind::Async(bray_ir::MirAsyncOperation::CreateFrame {
@@ -2912,8 +2922,8 @@ fn destructor_abandonment_applies_only_to_implicit_receiver_parts() {
         .synchronous_body(bray_mir_construction::MirConstructionCapability::obtain())
         .expect("fixture `synchronous_body` call must succeed");
 
-    assert!(mir.is_valid());
-    assert!(body.is_valid());
+    assert_eq!(mir.validate(), Ok(()));
+    assert_eq!(body.validate(), Ok(()));
     assert!(body.cleanup_continuation().is_none());
     assert!(tail.entries().iter().any(|entry| entry.is_initial()));
 
@@ -2990,7 +3000,7 @@ fn inactive_future_cleanup_composes_without_result_storage() {
 
         let mir = lowered_mir(&lowered);
 
-        assert!(mir.is_valid(), "inactive ownership end: {body}");
+        assert_eq!(mir.validate(), Ok(()), "inactive ownership end: {body}");
 
         let mut composed = 0;
         let mut committed = 0;
@@ -3155,7 +3165,7 @@ fn returned_error_owns_a_future_extracted_from_a_nullable_binding() {
     for key in finalizers {
         let lowered = application.lowered_unit(key).expect("fixture callable must lower successfully");
 
-        assert!(lowered_mir(&lowered).is_valid());
+        assert_eq!(lowered_mir(&lowered).validate(), Ok(()));
     }
 }
 
@@ -3202,7 +3212,7 @@ fn destructor_receiver_cleanup_uses_the_consuming_context() {
 
             let lowered = crate::test_support::source_function_lowering(&application, "root");
 
-            assert!(lowered_mir(&lowered).is_valid());
+            assert_eq!(lowered_mir(&lowered).validate(), Ok(()));
         } else {
             bray_testing::assert_goal_state_diagnostic_kind(
                 application.check_diagnostics(),
@@ -3254,7 +3264,7 @@ fn destructor_receiver_tail_collects_inactive_future_incidents() {
 
     let mir = lowered_mir(&lowered);
 
-    assert!(mir.is_valid());
+    assert_eq!(mir.validate(), Ok(()));
 
     assert!(
         mir.blocks()
@@ -3360,7 +3370,7 @@ fn destructor_receiver_inactive_futures_resolve_at_synchronous_ownership_ends() 
 
             let lowered = crate::test_support::source_function_lowering(&application, "main");
 
-            assert!(lowered_mir(&lowered).is_valid());
+            assert_eq!(lowered_mir(&lowered).validate(), Ok(()));
         } else {
             bray_testing::assert_goal_state_diagnostic_kind(
                 application.check_diagnostics(),
@@ -3537,7 +3547,7 @@ fn destructor_receiver_tail_retains_normal_completion() {
             .cleanup_continuation()
             .expect("fixture `cleanup_continuation` call must succeed");
 
-        assert!(mir.is_valid(), "{source}");
+        assert_eq!(mir.validate(), Ok(()), "{source}");
 
         assert_eq!(
             tail.entries().iter().any(|entry| matches!(
@@ -3932,7 +3942,7 @@ fn scoped_structural_cleanup_retires_the_source_initialization_guard() {
     let mir = lowered_mir(&lowered);
     let mut checked = 0;
 
-    assert!(mir.is_valid());
+    assert_eq!(mir.validate(), Ok(()));
 
     for block in mir.blocks() {
         for (index, id) in block.operations().iter().enumerate() {
@@ -4031,7 +4041,7 @@ fn scoped_result_completion_reaches_the_following_return() {
                 compilation.check_diagnostics()
             );
 
-            assert!(mir.is_valid());
+            assert_eq!(mir.validate(), Ok(()));
 
             let returns = if execution.is_empty() {
                 mir.blocks()

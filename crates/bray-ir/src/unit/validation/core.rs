@@ -1,13 +1,20 @@
-use crate::{MirBlock, MirBlockId, MirBlockKind, MirUnit, MirValueId, MirValueOrigin};
+use bray_diagnostics::DiagnosticMirValidationRule as Rule;
+use bray_runtime_interface::RuntimeAbiRole;
+
+use crate::{
+    MirBlockId, MirBlockKind, MirHostOperation, MirOperationKind, MirStorageKind, MirUnit, MirUnitKind,
+    MirValidationError, MirValidationSite, MirValidationSubject, MirValueId, MirValueOrigin,
+};
 
 use super::control::validate_terminator;
 use super::operation::validate_operation;
+use super::place::{find_block, find_operation, find_storage, find_value};
 
-pub(in crate::unit) fn validate_unit(unit: &MirUnit) -> Option<()> {
-    let entry = unit.block(unit.entry())?;
+pub(in crate::unit) fn validate_unit(unit: &MirUnit) -> Result<(), MirValidationError> {
+    let entry = find_block(unit, unit.entry(), MirValidationSite::Unit)?;
 
     if entry.kind() != MirBlockKind::Ordinary {
-        return None;
+        return Err(MirValidationSite::Block(unit.entry()).error(Rule::EntryBlockKind));
     }
 
     validate_frame_descriptor(unit)?;
@@ -16,109 +23,127 @@ pub(in crate::unit) fn validate_unit(unit: &MirUnit) -> Option<()> {
     validate_blocks(unit)?;
     validate_host_sequence(unit)?;
 
-    Some(())
+    Ok(())
 }
-fn validate_cleanup_continuation(unit: &MirUnit) -> Option<()> {
+
+fn validate_cleanup_continuation(unit: &MirUnit) -> Result<(), MirValidationError> {
     let Some(continuation) = unit.cleanup_continuation() else {
-        return Some(());
+        return Ok(());
     };
 
-    if !matches!(unit.kind(), crate::MirUnitKind::Synchronous)
-        || !matches!(
-            unit.storage(continuation.context())?.kind(),
-            crate::MirStorageKind::Parameter(1)
-        )
-        || continuation.selector().storage() != continuation.context()
-        || !matches!(continuation.selector().projections(), [first, second]
-            if matches!(first.kind(), crate::MirProjectionKind::Dereference)
-                && matches!(second.kind(), crate::MirProjectionKind::TupleField(_)))
-        || continuation.entries().is_empty()
+    let site = MirValidationSite::Unit;
+
+    if !matches!(unit.kind(), MirUnitKind::Synchronous) {
+        return Err(site.error(Rule::CleanupContinuationUnitKind));
+    }
+
+    if !matches!(
+        find_storage(unit, continuation.context(), site)?.kind(),
+        MirStorageKind::Parameter(1)
+    ) {
+        return Err(site.error(Rule::CleanupContinuationContext).about(continuation.context()));
+    }
+
+    if continuation.selector().storage() != continuation.context() {
+        return Err(site
+            .error(Rule::CleanupSelectorStorage)
+            .about(continuation.selector().storage()));
+    }
+
+    if !matches!(continuation.selector().projections(), [first, second]
+        if matches!(first.kind(), crate::MirProjectionKind::Dereference)
+            && matches!(second.kind(), crate::MirProjectionKind::TupleField(_)))
     {
-        return None;
+        return Err(site.error(Rule::CleanupSelectorProjection));
+    }
+
+    if continuation.entries().is_empty() {
+        return Err(site.error(Rule::CleanupContinuationEmpty));
     }
 
     let mut entries = std::collections::BTreeSet::new();
 
     for cleanup in continuation.entries() {
         if !matches!(
-            unit.block(cleanup.handoff())?.terminator().kind(),
+            find_block(unit, cleanup.handoff(), site)?.terminator().kind(),
             crate::MirTerminatorKind::Return { value: None, .. }
         ) {
-            return None;
+            return Err(site.error(Rule::CleanupHandoffReturn).about(cleanup.handoff()));
         }
 
         for entry in cleanup.targets() {
-            unit.block(entry)?;
+            find_block(unit, entry, site)?;
 
-            if entry == unit.entry() || !entries.insert(entry) {
-                return None;
+            if entry == unit.entry() {
+                return Err(site.error(Rule::CleanupTargetEntry).about(entry));
+            }
+
+            if !entries.insert(entry) {
+                return Err(site.error(Rule::CleanupTargetDuplicate).about(entry));
             }
         }
     }
 
-    Some(())
+    Ok(())
 }
 
-fn validate_host_sequence(unit: &MirUnit) -> Option<()> {
-    let crate::MirUnitKind::ExecutableHost(host) = unit.kind() else {
-        return Some(());
+fn validate_host_sequence(unit: &MirUnit) -> Result<(), MirValidationError> {
+    let MirUnitKind::ExecutableHost(host) = unit.kind() else {
+        return Ok(());
     };
 
     let operations = unit.operations().iter().map(crate::MirOperation::kind).collect::<Vec<_>>();
 
-    let (shutdown, preceding) = operations.split_last()?;
+    // Positions in the host's operation table address the failing operation.
+    let at = |position: usize| {
+        let slot = crate::id::compact_slot(position).expect("host operation positions fit the operation table");
 
-    let selects_entries = host
-        .requirements()
-        .requires_role(bray_runtime_interface::RuntimeAbiRole::TestEntrySelection);
+        MirValidationSite::Operation(crate::MirOperationId::from_slot(unit.unit(), slot))
+    };
 
-    if !matches!(
-        shutdown,
-        crate::MirOperationKind::Host(crate::MirHostOperation::StructuredShutdown { .. })
-    ) {
-        return None;
+    let Some((shutdown, preceding)) = operations.split_last() else {
+        return Err(MirValidationSite::Unit.error(Rule::HostShutdownLast));
+    };
+
+    if !matches!(shutdown, MirOperationKind::Host(MirHostOperation::StructuredShutdown { .. })) {
+        return Err(at(preceding.len()).error(Rule::HostShutdownLast));
     }
 
-    let mut preceding = preceding;
+    let selects_entries = host.requirements().requires_role(RuntimeAbiRole::TestEntrySelection);
+
+    let mut position = 0;
 
     for role in [
-        bray_runtime_interface::RuntimeAbiRole::RuntimeInitialization,
-        bray_runtime_interface::RuntimeAbiRole::MainThreadLaneStartup,
-        bray_runtime_interface::RuntimeAbiRole::ExecutionWorkersStartup,
-        bray_runtime_interface::RuntimeAbiRole::ExecutionDeadlinesStartup,
+        RuntimeAbiRole::RuntimeInitialization,
+        RuntimeAbiRole::MainThreadLaneStartup,
+        RuntimeAbiRole::ExecutionWorkersStartup,
+        RuntimeAbiRole::ExecutionDeadlinesStartup,
     ] {
         if host.requirements().requires_role(role) {
-            let (initialization, remaining) = preceding.split_first()?;
-
             if !matches!(
-                initialization,
-                crate::MirOperationKind::Host(crate::MirHostOperation::InitializeRuntime { runtime })
+                preceding.get(position),
+                Some(MirOperationKind::Host(MirHostOperation::InitializeRuntime { runtime }))
                     if runtime.role() == role
             ) {
-                return None;
+                return Err(at(position).error(Rule::HostRuntimeInitialization).about(role));
             }
 
-            preceding = remaining;
+            position += 1;
         }
     }
 
-    let (admission, preceding) = preceding.split_first()?;
-
     if !matches!(
-        admission,
-        crate::MirOperationKind::Host(crate::MirHostOperation::BeginProductEntry)
+        preceding.get(position),
+        Some(MirOperationKind::Host(MirHostOperation::BeginProductEntry))
     ) {
-        return None;
+        return Err(at(position).error(Rule::HostProductEntry));
     }
 
-    let materialized = preceding.partition_point(|operation| {
-        matches!(
-            operation,
-            crate::MirOperationKind::Host(crate::MirHostOperation::MaterializeStatic { .. })
-        )
-    });
+    position += 1;
 
-    let entries = &preceding[materialized..];
+    position += preceding[position..].partition_point(|operation| {
+        matches!(operation, MirOperationKind::Host(MirHostOperation::MaterializeStatic { .. }))
+    });
 
     let operations_per_entry = if selects_entries {
         4_usize
@@ -126,265 +151,269 @@ fn validate_host_sequence(unit: &MirUnit) -> Option<()> {
         3_usize
     };
 
-    let entry_operation_count = operations_per_entry.checked_mul(host.entries().len())?;
+    let entry_operation_count = operations_per_entry
+        .checked_mul(host.entries().len())
+        .expect("host entry operation count fits the operation table");
 
-    if entries.len() < entry_operation_count + 2 {
-        return None;
+    if preceding.len() - position < entry_operation_count + 2 {
+        return Err(MirValidationSite::Unit.error(Rule::HostEntryCount));
     }
 
-    let (entries, cleanup) = entries.split_at(entry_operation_count);
+    for expected in 0..host.entries().len() {
+        let start = position + expected * operations_per_entry;
 
-    for (expected, operations) in entries.chunks_exact(operations_per_entry).enumerate() {
-        let operations = if selects_entries {
-            let Some(crate::MirOperationKind::Host(crate::MirHostOperation::SelectTestEntry { entry, .. })) =
-                operations.first()
+        let subject =
+            MirValidationSubject::HostEntry(u32::try_from(expected).expect("host entry positions fit the entry table"));
+
+        let mut entry_start = start;
+
+        if selects_entries {
+            let Some(MirOperationKind::Host(MirHostOperation::SelectTestEntry { entry, .. })) = preceding.get(start)
             else {
-                return None;
+                return Err(at(start).error(Rule::HostTestEntrySelection).about(subject));
             };
 
             if usize::try_from(entry.slot()) != Ok(expected) {
-                return None;
+                return Err(at(start).error(Rule::HostEntryOutOfOrder).about(subject));
             }
 
-            &operations[1..]
-        } else {
-            operations
-        };
+            entry_start += 1;
+        }
 
         let [
-            crate::MirOperationKind::Host(crate::MirHostOperation::ExecuteRoot { entry: executed, .. }),
-            crate::MirOperationKind::Host(crate::MirHostOperation::ObserveRootTerminal { entry: observed, .. }),
-            crate::MirOperationKind::Host(crate::MirHostOperation::ResolveRootTerminal { entry: resolved, .. }),
-        ] = operations
+            MirOperationKind::Host(MirHostOperation::ExecuteRoot { entry: executed, .. }),
+            MirOperationKind::Host(MirHostOperation::ObserveRootTerminal { entry: observed, .. }),
+            MirOperationKind::Host(MirHostOperation::ResolveRootTerminal { entry: resolved, .. }),
+        ] = &preceding[entry_start..entry_start + 3]
         else {
-            return None;
+            return Err(at(entry_start).error(Rule::HostEntrySequence).about(subject));
         };
 
-        if [executed, observed, resolved]
-            .into_iter()
-            .any(|entry| usize::try_from(entry.slot()) != Ok(expected))
-        {
-            return None;
+        for (offset, entry) in [executed, observed, resolved].into_iter().enumerate() {
+            if usize::try_from(entry.slot()) != Ok(expected) {
+                return Err(at(entry_start + offset).error(Rule::HostEntryOutOfOrder).about(subject));
+            }
         }
     }
 
+    let cleanup = position + entry_operation_count;
+
     if !matches!(
-        cleanup,
+        &preceding[cleanup..],
         [
-            crate::MirOperationKind::Host(crate::MirHostOperation::BeginStaticCleanup),
-            crate::MirOperationKind::Host(crate::MirHostOperation::ReportCleanupIncidents { .. }),
+            MirOperationKind::Host(MirHostOperation::BeginStaticCleanup),
+            MirOperationKind::Host(MirHostOperation::ReportCleanupIncidents { .. }),
         ]
     ) {
-        return None;
+        return Err(at(cleanup).error(Rule::HostStaticCleanup));
     }
 
-    Some(())
+    Ok(())
 }
 
-fn validate_frame_descriptor(unit: &MirUnit) -> Option<()> {
-    if unit.frame_descriptor().is_none()
-        && unit
-            .storages()
-            .iter()
-            .any(|storage| matches!(storage.kind(), crate::MirStorageKind::FrameCompletion))
-    {
-        return None;
-    }
+fn validate_frame_descriptor(unit: &MirUnit) -> Result<(), MirValidationError> {
+    let mut completions = unit
+        .storages_with_ids()
+        .filter(|(_, storage)| matches!(storage.kind(), MirStorageKind::FrameCompletion));
+
+    let site = MirValidationSite::Unit;
 
     let descriptor = match (unit.kind(), unit.frame_descriptor()) {
-        (crate::MirUnitKind::ProtectedAsyncFrame(frame), Some(descriptor)) => {
+        (MirUnitKind::ProtectedAsyncFrame(frame), Some(descriptor)) => {
             if descriptor.frame() != *frame {
-                return None;
+                return Err(site.error(Rule::FrameDescriptorFrame));
             }
 
             if descriptor.abi_version() != unit.target().runtime_abi() {
-                return None;
+                return Err(site.error(Rule::FrameDescriptorRuntimeVersion));
             }
 
             descriptor
         }
-        (crate::MirUnitKind::ProtectedAsyncFrame(_), None) => {
-            return None;
+        (MirUnitKind::ProtectedAsyncFrame(_), None) => {
+            return Err(site.error(Rule::FrameDescriptorMissing));
         }
-        (crate::MirUnitKind::Synchronous | crate::MirUnitKind::ExecutableHost(_), Some(_)) => {
-            return None;
+        (MirUnitKind::Synchronous | MirUnitKind::ExecutableHost(_), Some(_)) => {
+            return Err(site.error(Rule::FrameDescriptorUnexpected));
         }
-        (crate::MirUnitKind::ExecutableHost(host), None) => {
-            if host.abi_version() != unit.target().runtime_abi() {
-                return None;
+        (MirUnitKind::Synchronous | MirUnitKind::ExecutableHost(_), None) => {
+            if let Some((storage, _)) = completions.next() {
+                return Err(MirValidationSite::Storage(storage).error(Rule::FrameCompletionWithoutDescriptor));
             }
 
-            return Some(());
-        }
-        (crate::MirUnitKind::Synchronous, None) => {
-            return Some(());
+            if let MirUnitKind::ExecutableHost(host) = unit.kind()
+                && host.abi_version() != unit.target().runtime_abi()
+            {
+                return Err(site.error(Rule::HostRuntimeVersion));
+            }
+
+            return Ok(());
         }
     };
 
-    let mut completions = unit
-        .storages_with_ids()
-        .filter(|(_, storage)| matches!(storage.kind(), crate::MirStorageKind::FrameCompletion));
-
     match (descriptor.completion_state(), completions.next()) {
         (Some(state), Some((storage, value))) => {
-            if !descriptor
+            let storage_site = MirValidationSite::Storage(storage);
+
+            let retention = descriptor
                 .states()
                 .iter()
-                .find(|entry| entry.state() == state)?
-                .retention()
-                .is_completion_cleanup()
-                || value.ty() != descriptor.result_type()
-                || !descriptor
-                    .states()
-                    .iter()
-                    .find(|entry| entry.state() == state)?
-                    .retention()
-                    .initialized_storages()
-                    .contains(&storage)
-            {
-                return None;
+                .find(|entry| entry.state() == state)
+                .ok_or_else(|| site.error(Rule::UnknownFrameState).about(state))?
+                .retention();
+
+            if !retention.is_completion_cleanup() {
+                return Err(storage_site.error(Rule::FrameCompletionCleanup).about(state));
+            }
+
+            if value.ty() != descriptor.result_type() {
+                return Err(storage_site.error(Rule::FrameCompletionType));
+            }
+
+            if !retention.initialized_storages().contains(&storage) {
+                return Err(storage_site.error(Rule::FrameCompletionRetention).about(state));
             }
         }
         (None, None) => {}
-        _ => return None,
+        (Some(state), None) => return Err(site.error(Rule::CompletionStateWithoutStorage).about(state)),
+        (None, Some((storage, _))) => {
+            return Err(MirValidationSite::Storage(storage).error(Rule::CompletionStorageWithoutState));
+        }
     }
 
-    if completions.next().is_some() {
-        return None;
+    if let Some((storage, _)) = completions.next() {
+        return Err(MirValidationSite::Storage(storage).error(Rule::FrameCompletionDuplicate));
     }
 
     for state in descriptor.states() {
-        if state.entry().unit() != unit.unit() || unit.block(state.entry()).is_none() {
-            return None;
-        }
+        let state_site = MirValidationSite::FrameState(state.state());
 
-        validate_frame_retention(unit, state.retention())?;
+        find_block(unit, state.entry(), state_site)?;
+
+        validate_frame_retention(unit, state.retention(), state_site)?;
     }
 
-    Some(())
+    Ok(())
 }
 
-pub(super) fn validate_frame_retention(unit: &MirUnit, retention: &crate::MirFrameRetention) -> Option<()> {
-    let descriptor = unit.frame_descriptor()?;
+pub(super) fn validate_frame_retention(
+    unit: &MirUnit,
+    retention: &crate::MirFrameRetention,
+    site: MirValidationSite,
+) -> Result<(), MirValidationError> {
+    let Some(descriptor) = unit.frame_descriptor() else {
+        return Err(site.error(Rule::FrameDescriptorMissing));
+    };
 
     if retention.is_completion_cleanup() && descriptor.completion_state().is_none() {
-        return None;
+        return Err(site.error(Rule::RetentionCompletionCleanup));
     }
 
-    if retention.broadcast().unit() != unit.unit() || unit.block(retention.broadcast()).is_none() {
-        return None;
-    }
+    find_block(unit, retention.broadcast(), site)?;
 
     for storage in retention.initialized_storages() {
-        if storage.unit() != unit.unit() || unit.storage(*storage).is_none() {
-            return None;
-        }
+        find_storage(unit, *storage, site)?;
     }
 
-    Some(())
+    Ok(())
 }
 
-fn validate_value_definitions(unit: &MirUnit) -> Option<()> {
+fn validate_value_definitions(unit: &MirUnit) -> Result<(), MirValidationError> {
     for (index, value) in unit.values().iter().enumerate() {
-        let id = MirValueId::from_slot(unit.unit(), compact_slot(index)?);
+        let id = MirValueId::from_slot(unit.unit(), compact_slot(index));
+
+        let site = MirValidationSite::Value(id);
 
         match value.origin() {
             MirValueOrigin::BlockParameter(block) => {
-                let block = unit.block(block)?;
-
-                if !block.parameters().contains(&id) {
-                    return None;
+                if !find_block(unit, block, site)?.parameters().contains(&id) {
+                    return Err(site.error(Rule::ValueOriginBlockParameter).about(block));
                 }
             }
             MirValueOrigin::Operation(operation) => {
-                let operation = unit.operation(operation)?;
-
-                if operation.result() != Some(id) {
-                    return None;
+                if find_operation(unit, operation, site)?.result() != Some(id) {
+                    return Err(site.error(Rule::ValueOriginOperation).about(operation));
                 }
             }
         }
     }
 
-    Some(())
+    Ok(())
 }
 
-fn validate_blocks(unit: &MirUnit) -> Option<()> {
+fn validate_blocks(unit: &MirUnit) -> Result<(), MirValidationError> {
     let mut seen_operations = vec![false; unit.operations().len()];
 
     for (index, block) in unit.blocks().iter().enumerate() {
-        let id = MirBlockId::from_slot(unit.unit(), compact_slot(index)?);
+        let id = MirBlockId::from_slot(unit.unit(), compact_slot(index));
 
-        validate_block_parameters(unit, block)?;
+        let site = MirValidationSite::Block(id);
 
-        for operation in block.operations() {
-            let operation_id = *operation;
+        for parameter in block.parameters() {
+            find_value(unit, *parameter, site)?;
+        }
 
-            let operation_index = local_index(unit, operation.unit(), operation.to_index())?;
+        for operation_id in block.operations() {
+            let operation = find_operation(unit, *operation_id, site)?;
 
-            let seen = seen_operations.get_mut(operation_index)?;
+            let seen = &mut seen_operations[operation_id.to_index().expect("a found operation has a local index")];
 
             if *seen {
-                return None;
+                return Err(MirValidationSite::Operation(*operation_id)
+                    .error(Rule::OperationListedTwice)
+                    .about(id));
             }
 
             *seen = true;
 
-            let operation = unit.operations().get(operation_index)?;
-
-            validate_operation(unit, id, block.kind(), operation_id, operation)?;
+            validate_operation(unit, id, block.kind(), *operation_id, operation)?;
         }
 
         validate_terminator(unit, id, block)?;
     }
 
-    for seen in seen_operations {
-        if !seen {
-            return None;
-        }
+    if let Some(unlisted) = seen_operations.iter().position(|seen| !seen) {
+        let operation = crate::MirOperationId::from_slot(unit.unit(), compact_slot(unlisted));
+
+        return Err(MirValidationSite::Operation(operation).error(Rule::OperationUnlisted));
     }
 
-    Some(())
+    Ok(())
 }
 
-fn validate_block_parameters(unit: &MirUnit, block: &MirBlock) -> Option<()> {
-    for parameter in block.parameters() {
-        super::operation::validate_value(unit, *parameter)?;
-    }
-
-    Some(())
+fn compact_slot(index: usize) -> u32 {
+    crate::id::compact_slot(index).expect("unit tables fit their compact identities")
 }
 
-fn local_index(unit: &MirUnit, owner: crate::MirUnitId, index: Option<usize>) -> Option<usize> {
-    (owner == unit.unit()).then_some(index).flatten()
-}
-
-fn compact_slot(index: usize) -> Option<u32> {
-    crate::id::compact_slot(index)
-}
-
-pub(super) fn validate_frame_state(unit: &MirUnit, state: crate::MirFrameStateId) -> Option<()> {
-    let descriptor = unit.frame_descriptor()?;
+pub(super) fn validate_frame_state(
+    unit: &MirUnit,
+    state: crate::MirFrameStateId,
+    site: MirValidationSite,
+) -> Result<(), MirValidationError> {
+    let Some(descriptor) = unit.frame_descriptor() else {
+        return Err(site.error(Rule::FrameDescriptorMissing));
+    };
 
     if !descriptor.states().iter().any(|candidate| candidate.state() == state) {
-        return None;
+        return Err(site.error(Rule::UnknownFrameState).about(state));
     }
 
-    Some(())
+    Ok(())
 }
 
 pub(super) fn validate_runtime_role(
     unit: &MirUnit,
     runtime: crate::MirRuntimeReference,
-    expected: bray_runtime_interface::RuntimeAbiRole,
-) -> Option<()> {
+    expected: RuntimeAbiRole,
+    site: MirValidationSite,
+) -> Result<(), MirValidationError> {
     if runtime.abi_version() != unit.target().runtime_abi() {
-        return None;
+        return Err(site.error(Rule::RuntimeVersionMismatch).about(runtime.role()));
     }
 
     if runtime.role() != expected {
-        return None;
+        return Err(site.error(Rule::RuntimeRoleMismatch).about(runtime.role()));
     }
 
-    Some(())
+    Ok(())
 }

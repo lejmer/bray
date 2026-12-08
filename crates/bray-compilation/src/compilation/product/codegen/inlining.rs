@@ -323,7 +323,7 @@ mod tests {
         assert!(direct_calls(&basic) > 0);
         assert_eq!(direct_calls(&full), 0);
         assert_eq!(direct_calls(&timed), 0);
-        assert!(full.graph().instances()[0].mir().is_valid());
+        assert_eq!(full.graph().instances()[0].mir().validate(), Ok(()));
     }
 
     #[test]
@@ -361,7 +361,7 @@ mod tests {
 
         assert_eq!(direct_calls(&full), 0);
         assert_eq!(full.graph().instances().len(), 1);
-        assert!(full.graph().instances()[0].mir().is_valid());
+        assert_eq!(full.graph().instances()[0].mir().validate(), Ok(()));
     }
 
     #[test]
@@ -405,7 +405,9 @@ mod tests {
         for source in [direct, mutual] {
             let full = reachability(source, crate::BuildConfiguration::Release.codegen_options());
 
-            assert!(full.graph().instances().iter().all(|instance| instance.mir().is_valid()));
+            for instance in full.graph().instances() {
+                assert_eq!(instance.mir().validate(), Ok(()), "{:?}", instance.key());
+            }
         }
     }
 
@@ -539,7 +541,9 @@ mod tests {
 
         assert!(direct_calls(&full) > 0);
 
-        assert!(full.graph().instances().iter().all(|instance| instance.mir().is_valid()));
+        for instance in full.graph().instances() {
+            assert_eq!(instance.mir().validate(), Ok(()), "{:?}", instance.key());
+        }
     }
 
     #[test]
@@ -622,7 +626,9 @@ mod tests {
         assert_eq!(direct_calls(&full), 0);
         assert_eq!(full.graph().instances().len(), 1);
 
-        assert!(full.graph().instances().iter().all(|instance| instance.mir().is_valid()));
+        for instance in full.graph().instances() {
+            assert_eq!(instance.mir().validate(), Ok(()), "{:?}", instance.key());
+        }
     }
 
     #[test]
@@ -666,7 +672,9 @@ mod tests {
         assert_eq!(direct_calls(&size), 2);
         assert_eq!(direct_calls(&minimum), 2);
 
-        assert!(size.graph().instances().iter().all(|instance| instance.mir().is_valid()));
+        for instance in size.graph().instances() {
+            assert_eq!(instance.mir().validate(), Ok(()), "{:?}", instance.key());
+        }
     }
 
     #[test]
@@ -762,7 +770,7 @@ mod tests {
         .expect("MIR capacity")
         .expect("scalar call is eligible");
 
-        assert!(inlined.is_valid());
+        assert_eq!(inlined.validate(), Ok(()));
 
         assert!(
             inlined.blocks().iter().any(|block| block.parameters().len() > 1),
@@ -845,7 +853,7 @@ mod tests {
                 .any(|block| block.source() == callee.mir().blocks()[0].source())
         );
 
-        assert!(inlined.is_valid());
+        assert_eq!(inlined.validate(), Ok(()));
     }
 
     fn imported_consumer(library_source: &str, consumer_source: &str) -> crate::Compilation {
@@ -1018,7 +1026,9 @@ mod tests {
                 // The imported calls keep their non-unwinding behavior, so release builds inline them all.
                 assert_eq!(keeps_imported_bodies, options.optimization() != OptimizationLevel::Full);
 
-                assert!(graph.graph().instances().iter().all(|instance| instance.mir().is_valid()));
+                for instance in graph.graph().instances() {
+                    assert_eq!(instance.mir().validate(), Ok(()), "{:?}", instance.key());
+                }
 
                 let symbols = graph
                     .graph()
@@ -1194,7 +1204,9 @@ mod tests {
                     assert!(type_arguments > 0, "the generic helper remains a closed call");
                 }
 
-                assert!(graph.graph().instances().iter().all(|instance| instance.mir().is_valid()));
+                for instance in graph.graph().instances() {
+                    assert_eq!(instance.mir().validate(), Ok(()), "{:?}", instance.key());
+                }
             }
         }
     }
@@ -1266,7 +1278,7 @@ mod tests {
         .expect("MIR capacity")
         .expect("scalar splice");
 
-        assert!(inlined.is_valid());
+        assert_eq!(inlined.validate(), Ok(()));
         assert_ne!(imported.mir().blocks()[0].source(), operation.source());
 
         assert!(
@@ -1312,6 +1324,8 @@ mod tests {
         assert_eq!(direct_calls(&full), 0);
         assert_eq!(full.graph().instances().len(), 1);
 
-        assert!(full.graph().instances().iter().all(|instance| instance.mir().is_valid()));
+        for instance in full.graph().instances() {
+            assert_eq!(instance.mir().validate(), Ok(()), "{:?}", instance.key());
+        }
     }
 }
