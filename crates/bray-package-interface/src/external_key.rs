@@ -402,10 +402,7 @@ fn read_string(
     })?;
 
     if value.is_empty() {
-        return Err(InterfaceValidationError::Malformed {
-            context,
-            cause: InterfaceMalformedCause::InvalidValue { field },
-        });
+        return Err(InterfaceValidationError::Malformed { context, cause: InterfaceMalformedCause::Missing { field } });
     }
 
     Ok(std::sync::Arc::from(value))

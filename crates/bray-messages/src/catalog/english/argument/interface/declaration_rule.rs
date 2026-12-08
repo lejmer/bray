@@ -137,6 +137,11 @@ pub(super) const fn format_english_interface_declaration_rule(rule: Rule) -> &'s
         Rule::CompilerKnownReferenceRoot => {
             "gives a compiler-known reference a key that leads to no compiler-known declaration"
         }
+        Rule::ConstantBodyOwnerNotCallable => "gives a constant callable body to a declaration that is not callable",
+        Rule::ModuleKeyKind => "gives a module key to a symbol that is not a module",
+        Rule::PackageKeyKind => "gives a package key to a symbol that is not a package",
+        Rule::PackageKeyContainer => "gives a package key to a symbol that has a container",
+        Rule::SynthesizedKeyKind => "gives a symbol a synthesized key whose role produces another kind",
         Rule::DirectoryRecordDuplicate => "lists more than one record of one kind for an owner",
     }
 }

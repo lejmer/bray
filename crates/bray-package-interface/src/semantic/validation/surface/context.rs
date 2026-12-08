@@ -34,7 +34,9 @@ mod tests {
 
     #[test]
     fn semantic_validation_failure_retains_record_kind_and_index() {
-        let error = crate::semantic::codec::invalid_value(InterfaceValidationField::Reference);
+        let error = crate::semantic::codec::malformed(InterfaceMalformedCause::Missing {
+            field: InterfaceValidationField::Reference,
+        });
 
         assert_eq!(
             super::semantic_record_error(error, InterfaceSemanticRecordKind::CallableSignature, 7,),
@@ -43,7 +45,7 @@ mod tests {
                     kind: InterfaceSemanticRecordKind::CallableSignature,
                     index: 7,
                 },
-                cause: InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::Reference },
+                cause: InterfaceMalformedCause::Missing { field: InterfaceValidationField::Reference },
             }
         );
     }

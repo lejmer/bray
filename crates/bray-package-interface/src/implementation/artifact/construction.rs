@@ -161,7 +161,7 @@ impl PackageImplementationArtifact {
         }
 
         for body in &bodies {
-            if !is_body_owner(surface, body.owner(), body.template()) {
+            if check_body_owner(surface, body.owner(), body.template()).is_err() {
                 return Err(PackageImplementationArtifactBuildError::InvalidCallableOwner(body.owner()));
             }
 
@@ -359,14 +359,35 @@ fn validate_native_boundary_owner(
 }
 
 /// Returns whether the owner is a callable symbol of the surface and the template is a constant callable body.
-pub(super) fn is_body_owner(
+/// Checks that a constant callable body belongs to a callable and holds a constant callable body template.
+pub(super) fn check_body_owner(
     surface: &PackageInterfaceSurface,
     owner: InterfaceSymbolId,
     template: &InterfaceCheckedTemplate,
-) -> bool {
-    surface
-        .symbols()
-        .symbol(owner)
-        .is_some_and(|symbol| symbol.kind().is_callable())
-        && template.kind() == CheckedTemplateKind::ConstantCallableBody
+) -> Result<(), crate::InterfaceMalformedCause> {
+    let symbols = surface.symbols().symbols();
+
+    let Some(symbol) = surface.symbols().symbol(owner) else {
+        return Err(crate::InterfaceMalformedCause::InvalidReference {
+            field: crate::InterfaceValidationField::Owner,
+            index: u64::from(owner.raw()),
+            available: symbols.len() as u64,
+        });
+    };
+
+    if !symbol.kind().is_callable() {
+        return Err(crate::InterfaceMalformedCause::DeclarationRule {
+            rule: bray_diagnostics::DiagnosticInterfaceDeclarationRule::ConstantBodyOwnerNotCallable,
+            subject: Some(bray_diagnostics::DiagnosticInterfaceSemanticSubject::Declaration(owner.raw())),
+        });
+    }
+
+    if template.kind() != CheckedTemplateKind::ConstantCallableBody {
+        return Err(crate::InterfaceMalformedCause::TemplateRule {
+            rule: bray_diagnostics::DiagnosticInterfaceTemplateRule::ConstantBodyTemplateKind,
+            subject: None,
+        });
+    }
+
+    Ok(())
 }

@@ -6,7 +6,7 @@ use bray_symbols::{
 };
 
 use super::decoding::{
-    invalid_discriminant, invalid_value, malformed, package_identity, read_string, read_tag, symbol_name,
+    invalid_discriminant, malformed, package_identity, read_string, read_tag, symbol_name,
 };
 use super::model::MAXIMUM_COMPILER_KNOWN_KEY_COMPONENTS;
 use crate::decode::{DecodeBudget, read_optional_u32, read_u32};
@@ -31,7 +31,10 @@ pub(super) fn decode_local_key_component(
         1 => decode_package_key(reader, strings, kind, container, context),
         2 => {
             if kind != SymbolKind::Module {
-                return Err(invalid_value(context, InterfaceValidationField::SymbolKind));
+                return Err(malformed(
+                    context,
+                    InterfaceMalformedCause::DeclarationRule { rule: bray_diagnostics::DiagnosticInterfaceDeclarationRule::ModuleKeyKind, subject: None },
+                ));
             }
 
             ExternalSymbolKey::module(
@@ -232,8 +235,18 @@ fn decode_package_key(
     container: Option<InterfaceSymbolId>,
     context: InterfaceValidationContext,
 ) -> Result<ExternalSymbolKey, InterfaceValidationError> {
-    if kind != SymbolKind::Package || container.is_some() {
-        return Err(invalid_value(context, InterfaceValidationField::Identity));
+    if kind != SymbolKind::Package {
+        return Err(malformed(
+            context,
+            InterfaceMalformedCause::DeclarationRule { rule: bray_diagnostics::DiagnosticInterfaceDeclarationRule::PackageKeyKind, subject: None },
+        ));
+    }
+
+    if container.is_some() {
+        return Err(malformed(
+            context,
+            InterfaceMalformedCause::DeclarationRule { rule: bray_diagnostics::DiagnosticInterfaceDeclarationRule::PackageKeyContainer, subject: None },
+        ));
     }
 
     Ok(ExternalSymbolKey::package(package_identity(
@@ -269,7 +282,10 @@ fn decode_synthesized_key(
     let key = ExternalSymbolKey::synthesized(owner, role, ordinal).map_err(|error| malformed(context, error.into()))?;
 
     if key.kind() != kind {
-        return Err(invalid_value(context, InterfaceValidationField::SymbolKind));
+        return Err(malformed(
+            context,
+            InterfaceMalformedCause::DeclarationRule { rule: bray_diagnostics::DiagnosticInterfaceDeclarationRule::SynthesizedKeyKind, subject: None },
+        ));
     }
 
     Ok(key)

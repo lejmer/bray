@@ -34,8 +34,7 @@ pub(super) fn read_arguments(
 
     budget.limits().check(InterfaceLimit::RecordCount, u64::from(count))?;
 
-    let count = usize::try_from(count)
-        .map_err(|_| crate::implementation::invalid_value(crate::InterfaceValidationField::RecordCount))?;
+    let count = host_size(InterfaceValidationField::RecordCount, count)?;
 
     let mut arguments = budget.allocate_items_with_minimum(
         reader,
@@ -110,8 +109,7 @@ pub(super) fn read_string(
 
     limits.check(InterfaceLimit::StringLength, u64::from(length))?;
 
-    let length = usize::try_from(length)
-        .map_err(|_| crate::implementation::invalid_value(crate::InterfaceValidationField::String))?;
+    let length = host_size(InterfaceValidationField::String, length)?;
 
     let offset = reader.position();
 
@@ -132,7 +130,7 @@ pub(super) fn read_string(
     })?;
 
     if value.is_empty() {
-        return Err(crate::implementation::invalid_value(crate::InterfaceValidationField::String));
+        return Err(missing(InterfaceValidationField::String));
     }
 
     Ok(Arc::from(value))
@@ -157,6 +155,38 @@ pub(super) const fn product_kind_from_wire(raw: u32) -> Result<InterfaceProductK
 
 pub(super) fn checked_u32(value: usize) -> u32 {
     u32::try_from(value).unwrap_or(u32::MAX)
+}
+
+/// Converts a wire count or length to a host size.
+pub(super) fn host_size(field: InterfaceValidationField, value: u32) -> Result<usize, InterfaceValidationError> {
+    usize::try_from(value).map_err(|_| InterfaceValidationError::Malformed {
+        context: InterfaceValidationContext::Artifact,
+        cause: InterfaceMalformedCause::NumericOverflow {
+            field,
+            value: u64::from(value),
+            target: crate::InterfaceIntegerTarget::Usize,
+        },
+    })
+}
+
+/// Reports the first entry that repeats or goes back from the entry before it.
+pub(super) fn check_strictly_increasing<T: Ord>(
+    field: InterfaceValidationField,
+    values: &[T],
+) -> Result<(), InterfaceValidationError> {
+    let Some(position) = values.windows(2).position(|pair| pair[0] >= pair[1]) else {
+        return Ok(());
+    };
+
+    let index = (position + 1) as u64;
+
+    let cause = if values[position] == values[position + 1] {
+        InterfaceMalformedCause::DuplicateAt { field, index }
+    } else {
+        InterfaceMalformedCause::OrderingViolationAt { field, index }
+    };
+
+    Err(InterfaceValidationError::Malformed { context: InterfaceValidationContext::Artifact, cause })
 }
 
 pub(crate) const fn missing(field: InterfaceValidationField) -> InterfaceValidationError {

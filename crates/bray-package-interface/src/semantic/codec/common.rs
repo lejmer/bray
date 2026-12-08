@@ -360,10 +360,6 @@ pub(in crate::semantic) const fn malformed(cause: InterfaceMalformedCause) -> In
     }
 }
 
-pub(in crate::semantic) const fn invalid_value(field: InterfaceValidationField) -> InterfaceValidationError {
-    malformed(InterfaceMalformedCause::InvalidValue { field })
-}
-
 /// Reports a broken package-interface semantic rule, with the local entity it concerns.
 pub(in crate::semantic) const fn broken_rule(
     rule: bray_diagnostics::DiagnosticInterfaceSemanticRule,

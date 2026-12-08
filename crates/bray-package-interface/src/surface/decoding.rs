@@ -135,7 +135,7 @@ pub(crate) fn decode_strings(
         })?;
 
         if value.is_empty() {
-            return Err(invalid_value(record_context, InterfaceValidationField::String));
+            return Err(missing(record_context, InterfaceValidationField::String));
         }
 
         if strings.last().is_some_and(|previous: &Arc<str>| previous.as_ref() >= value) {
@@ -528,12 +528,6 @@ pub(super) const fn missing(
     malformed(context, InterfaceMalformedCause::Missing { field })
 }
 
-pub(super) const fn invalid_value(
-    context: InterfaceValidationContext,
-    field: InterfaceValidationField,
-) -> InterfaceValidationError {
-    malformed(context, InterfaceMalformedCause::InvalidValue { field })
-}
 
 pub(super) const fn invalid_discriminant(
     context: InterfaceValidationContext,
