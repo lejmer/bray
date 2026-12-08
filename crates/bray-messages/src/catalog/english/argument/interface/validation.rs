@@ -2,6 +2,7 @@ use super::super::native::format_english_document_parse_kind;
 use super::field::format_english_interface_field;
 use super::inventory::format_english_semantic_record_kind;
 use super::problem::format_english_interface_symbol_graph_problem;
+use super::semantic_rule::{format_english_interface_semantic_rule, format_english_interface_semantic_subject};
 use super::semantic_value::format_english_semantic_value_defect;
 use super::unit_rule::{format_english_mir_validation_rule, format_english_unit_rule_location};
 use super::{format_english_interface_limit, format_english_interface_section};
@@ -346,6 +347,11 @@ fn format_malformed(
             "{context} has {} {}",
             format_english_interface_field(field),
             format_english_semantic_value_defect(defect)
+        ),
+        Cause::SemanticRule { rule, subject } => format!(
+            "{context} {}{}",
+            format_english_interface_semantic_rule(rule),
+            subject.map(format_english_interface_semantic_subject).unwrap_or_default()
         ),
         Cause::UnitRule { rule, site, subject } => format!(
             "{context} {}{}",

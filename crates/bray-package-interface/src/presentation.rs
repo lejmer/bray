@@ -339,6 +339,11 @@ const fn diagnostic_field(field: InterfaceValidationField) -> DiagnosticInterfac
         Field::PlatformService => Diagnostic::PlatformService,
         Field::ModulePath => Diagnostic::ModulePath,
         Field::SymbolReferenceShape => Diagnostic::SymbolReferenceShape,
+        Field::ConstantTerm => Diagnostic::ConstantTerm,
+        Field::ConstantValue => Diagnostic::ConstantValue,
+        Field::Substitution => Diagnostic::Substitution,
+        Field::CallableInstance => Diagnostic::CallableInstance,
+        Field::TraitApplication => Diagnostic::TraitApplication,
         Field::Value => Diagnostic::Value,
         Field::ExecutableTemplate(field) => Diagnostic::ExecutableTemplate(field.diagnostic()),
     }
@@ -414,6 +419,9 @@ const fn diagnostic_malformed_cause(cause: InterfaceMalformedCause) -> Diagnosti
         }
         InterfaceMalformedCause::InvalidSemanticValue { field, defect } => {
             DiagnosticInterfaceMalformedCause::InvalidSemanticValue { field: diagnostic_field(field), defect }
+        }
+        InterfaceMalformedCause::SemanticRule { rule, subject } => {
+            DiagnosticInterfaceMalformedCause::SemanticRule { rule, subject }
         }
         InterfaceMalformedCause::UnitRule(error) => DiagnosticInterfaceMalformedCause::UnitRule {
             rule: error.rule(),

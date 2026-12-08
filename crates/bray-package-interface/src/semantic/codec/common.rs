@@ -347,6 +347,27 @@ pub(in crate::semantic) const fn invalid_value(field: InterfaceValidationField) 
     malformed(InterfaceMalformedCause::InvalidValue { field })
 }
 
+/// Reports a broken package-interface semantic rule, with the local entity it concerns.
+pub(in crate::semantic) const fn broken_rule(
+    rule: bray_diagnostics::DiagnosticInterfaceSemanticRule,
+    subject: Option<bray_diagnostics::DiagnosticInterfaceSemanticSubject>,
+) -> InterfaceValidationError {
+    malformed(InterfaceMalformedCause::SemanticRule { rule, subject })
+}
+
+/// Reports a reference to a table slot past the end of its table.
+pub(in crate::semantic) fn missing_slot(
+    field: InterfaceValidationField,
+    index: u32,
+    available: usize,
+) -> InterfaceValidationError {
+    malformed(InterfaceMalformedCause::InvalidReference {
+        field,
+        index: u64::from(index),
+        available: u64::try_from(available).expect("table lengths fit u64"),
+    })
+}
+
 pub(in crate::semantic) const fn invalid_semantic_value(
     field: InterfaceValidationField,
     defect: bray_diagnostics::DiagnosticSemanticValueDefect,

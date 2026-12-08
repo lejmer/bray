@@ -1,6 +1,6 @@
 mod coherence;
 mod common;
-pub(in crate::semantic) use common::{invalid_discriminant, invalid_value, malformed};
+pub(in crate::semantic) use common::{broken_rule, invalid_discriminant, invalid_value, malformed, missing_slot};
 mod decoding;
 mod encoding;
 mod index;

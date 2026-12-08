@@ -335,6 +335,14 @@ fn malformed_cause_fields(
             fields.push(problem_text("field", field.as_str()));
             fields.push(problem_text("defect", defect.as_str()));
         }
+        Cause::SemanticRule { rule, subject } => {
+            fields.push(problem_text("rule", rule.as_str()));
+
+            if let Some(subject) = subject {
+                fields.push(problem_text("subject", subject.as_str()));
+                fields.push(problem_count_u64("subject_slot", u64::from(subject.slot())));
+            }
+        }
         Cause::UnitRule { rule, site, subject } => {
             fields.push(problem_text("rule", rule.as_str()));
             fields.push(problem_text("site", site.as_str()));
