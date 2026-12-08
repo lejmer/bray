@@ -441,7 +441,10 @@ fn validate_payload_address(
         }
         Some(ImplementationPayloadKind::NativeBinding) => {
             if owner.raw() == 0 {
-                return Err(invalid_value(context, InterfaceValidationField::Owner));
+                return Err(InterfaceValidationError::Malformed {
+                    context,
+                    cause: InterfaceMalformedCause::Missing { field: InterfaceValidationField::Owner },
+                });
             }
 
             family_size_is_zero()?;
@@ -540,14 +543,7 @@ mod tests {
                 None,
                 Cause::InvalidDiscriminant { field: Field::PayloadDiscriminator, actual: 3 },
             ),
-            (
-                Kind::NativeBinding,
-                0,
-                [0; 32],
-                0,
-                None,
-                Cause::InvalidValue { field: Field::Owner },
-            ),
+            (Kind::NativeBinding, 0, [0; 32], 0, None, Cause::Missing { field: Field::Owner }),
         ];
 
         for (kind, owner, discriminator, family_size, platform_service, cause) in cases {
