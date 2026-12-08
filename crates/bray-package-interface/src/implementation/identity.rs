@@ -176,8 +176,8 @@ impl PackageImplementationTargetProperties {
             return Err(TargetPropertiesError::ValueKind { index });
         }
 
-        if !machine_properties_match(&identity, &machine, &properties) {
-            return Err(TargetPropertiesError::MachineMismatch);
+        if let Some(kind) = machine_property_mismatch(&identity, &machine, &properties) {
+            return Err(TargetPropertiesError::MachineMismatch(kind));
         }
 
         Ok(Self { identity, machine, properties })
@@ -207,8 +207,8 @@ pub(crate) enum TargetPropertiesError {
         /// Zero-based position of the property.
         index: usize,
     },
-    /// The identity, architecture, pointer and endianness properties disagree with the target.
-    MachineMismatch,
+    /// An identity, architecture, pointer or endianness property disagrees with the target.
+    MachineMismatch(TargetPropertyKind),
 }
 
 fn target_property_value_matches_kind(
@@ -313,44 +313,40 @@ fn target_property_value_matches_kind(
     }
 }
 
-fn machine_properties_match(
+/// Returns the first property, in kind order, that disagrees with the target identity and machine.
+fn machine_property_mismatch(
     identity: &TargetIdentity,
     machine: &TargetMachineProperties,
     properties: &[PackageImplementationTargetProperty],
-) -> bool {
-    let value = |kind| {
-        TargetPropertyKind::ALL
-            .iter()
-            .position(|candidate| *candidate == kind)
-            .and_then(|index| properties.get(index))
-            .map(PackageImplementationTargetProperty::value)
-    };
+) -> Option<TargetPropertyKind> {
+    let pointer_bits = u64::from(machine.pointer_width_bits().get());
+    let little = machine.endianness() == bray_target::Endianness::Little;
 
-    matches!(
-        value(TargetPropertyKind::IdentityName),
-        Some(PackageImplementationTargetPropertyValue::String(actual))
-            if actual.as_str() == identity.as_str()
-    ) && matches!(
-        value(TargetPropertyKind::IdentityArchitecture),
-        Some(PackageImplementationTargetPropertyValue::String(actual))
-            if actual.as_str() == machine.architecture().as_str()
-    ) && matches!(
-        value(TargetPropertyKind::PointerBits),
-        Some(PackageImplementationTargetPropertyValue::Usize(actual))
-            if *actual == u64::from(machine.pointer_width_bits().get())
-    ) && matches!(
-        value(TargetPropertyKind::PointerBytes),
-        Some(PackageImplementationTargetPropertyValue::Usize(actual))
-            if *actual == u64::from(machine.pointer_width_bits().get() / 8)
-    ) && matches!(
-        value(TargetPropertyKind::EndianLittle),
-        Some(PackageImplementationTargetPropertyValue::Boolean(actual))
-            if *actual == (machine.endianness() == bray_target::Endianness::Little)
-    ) && matches!(
-        value(TargetPropertyKind::EndianBig),
-        Some(PackageImplementationTargetPropertyValue::Boolean(actual))
-            if *actual == (machine.endianness() == bray_target::Endianness::Big)
-    )
+    properties.iter().map(PackageImplementationTargetProperty::kind).find(|kind| {
+        let value = properties
+            .iter()
+            .find(|property| property.kind() == *kind)
+            .map(PackageImplementationTargetProperty::value);
+
+        let agrees = match kind {
+            TargetPropertyKind::IdentityName => matches!(value,
+                Some(PackageImplementationTargetPropertyValue::String(actual)) if actual.as_str() == identity.as_str()),
+            TargetPropertyKind::IdentityArchitecture => matches!(value,
+                Some(PackageImplementationTargetPropertyValue::String(actual))
+                    if actual.as_str() == machine.architecture().as_str()),
+            TargetPropertyKind::PointerBits => matches!(value,
+                Some(PackageImplementationTargetPropertyValue::Usize(actual)) if *actual == pointer_bits),
+            TargetPropertyKind::PointerBytes => matches!(value,
+                Some(PackageImplementationTargetPropertyValue::Usize(actual)) if *actual == pointer_bits / 8),
+            TargetPropertyKind::EndianLittle => matches!(value,
+                Some(PackageImplementationTargetPropertyValue::Boolean(actual)) if *actual == little),
+            TargetPropertyKind::EndianBig => matches!(value,
+                Some(PackageImplementationTargetPropertyValue::Boolean(actual)) if *actual == !little),
+            _ => true,
+        };
+
+        !agrees
+    })
 }
 
 /// Complete semantic identity required by one package implementation artifact.

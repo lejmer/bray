@@ -111,7 +111,7 @@ fn target_machine_properties_must_match_their_individual_target_properties() {
             context: crate::InterfaceValidationContext::Artifact,
             cause: crate::InterfaceMalformedCause::InvalidSemanticValue {
                 field: crate::InterfaceValidationField::TargetProperty,
-                defect: bray_diagnostics::DiagnosticSemanticValueDefect::TargetMachineMismatch,
+                defect: bray_diagnostics::DiagnosticSemanticValueDefect::TargetPointerBitsMismatch,
             },
         })
     );

@@ -211,8 +211,18 @@ fn read_target_properties(
             field: InterfaceValidationField::TargetPropertyValueKind,
             index: index as u64,
         }),
-        TargetPropertiesError::MachineMismatch => {
-            invalid_semantic_value(InterfaceValidationField::TargetProperty, Defect::TargetMachineMismatch)
+        TargetPropertiesError::MachineMismatch(kind) => {
+            let defect = match kind {
+                TargetPropertyKind::IdentityName => Defect::TargetIdentityNameMismatch,
+                TargetPropertyKind::IdentityArchitecture => Defect::TargetArchitectureMismatch,
+                TargetPropertyKind::PointerBits => Defect::TargetPointerBitsMismatch,
+                TargetPropertyKind::PointerBytes => Defect::TargetPointerBytesMismatch,
+                TargetPropertyKind::EndianLittle => Defect::TargetLittleEndianMismatch,
+                TargetPropertyKind::EndianBig => Defect::TargetBigEndianMismatch,
+                kind => unreachable!("only machine-derived properties can disagree with the machine: {kind:?}"),
+            };
+
+            invalid_semantic_value(InterfaceValidationField::TargetProperty, defect)
         }
     })
 }
