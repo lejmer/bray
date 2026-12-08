@@ -69,7 +69,7 @@ fn push_invalid_compilation_cause(
     match cause {
         Cause::Capacity { field, actual } => {
             fields.push(key_field("capacity_field", field));
-            facts.push(DiagnosticFailureFact::RequestedCount(*actual));
+            facts.push(DiagnosticFailureFact::ActualValue(*actual));
         }
         Cause::RuntimeRequirements(cause) => {
             fields.push(key_field("runtime_requirements_cause", cause.as_str()));

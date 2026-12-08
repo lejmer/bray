@@ -268,7 +268,7 @@ pub(in crate::output::diagnostic::json) fn diagnostic_failure_facts(
         .flat_map(|fact| {
             let value = match fact {
                 Fact::HostReport(report) => DiagnosticEmissionFieldValueJson::Foreign(report.into()),
-                Fact::RequestedCount(value) | Fact::SupportedLimit(value) | Fact::SourceBytes(value) => {
+                Fact::ActualValue(value) | Fact::SupportedLimit(value) | Fact::SourceBytes(value) => {
                     DiagnosticEmissionFieldValueJson::Natural(value.to_string())
                 }
                 Fact::RequestedProduct(name) | Fact::LoadedPackage(name) => {
@@ -491,6 +491,101 @@ mod tests {
 
     fn package(name: &str) -> DiagnosticInterfaceSymbolIdentity {
         DiagnosticInterfaceSymbolIdentity::Package(bray_testing::diagnostic_name(name))
+    }
+
+    #[test]
+    fn every_failure_fact_serializes_under_its_stable_key() {
+        use bray_diagnostics::{
+            DiagnosticArtifactContentProblem, DiagnosticArtifactKind, DiagnosticCodegenLimit,
+            DiagnosticCodegenResource, DiagnosticFailureFact as Fact, DiagnosticForeignText, DiagnosticProductKind,
+            DiagnosticRuntimeRole, DiagnosticSourceRole, DiagnosticTargetConstraint,
+        };
+
+        let role = DiagnosticRuntimeRole::AtomicWordWait;
+
+        let facts = super::diagnostic_failure_facts(&[
+            Fact::HostReport(DiagnosticForeignText::of(&std::io::Error::other("disk full"))),
+            Fact::ActualValue(70_000),
+            Fact::SupportedLimit(65_535),
+            Fact::SourceBytes(12),
+            Fact::RequestedProduct(bray_testing::diagnostic_name("example.app")),
+            Fact::LoadedPackage(bray_testing::diagnostic_name("example")),
+            Fact::LoadedProductKind(DiagnosticProductKind::Library),
+            Fact::ExpectedVariadic(false),
+            Fact::ActualVariadic(true),
+            Fact::ExpectedPanicReportContext(true),
+            Fact::ActualPanicReportContext(false),
+            Fact::ExpectedParameters(Box::new([[1; 32]])),
+            Fact::ActualParameters(Box::new([])),
+            Fact::CodegenLimit(DiagnosticCodegenLimit::TargetValue {
+                constraint: DiagnosticTargetConstraint::AllocationAlignment,
+                actual: 1 << 40,
+            }),
+            Fact::CodegenLimit(DiagnosticCodegenLimit::Resource {
+                resource: DiagnosticCodegenResource::StaticArrayLength,
+                actual: 5_000_000_000,
+            }),
+            Fact::CodegenLimit(DiagnosticCodegenLimit::ArtifactContent {
+                artifact: DiagnosticArtifactKind::RelocatableObject,
+                problem: DiagnosticArtifactContentProblem::LengthExceeded,
+            }),
+            Fact::RuntimeRole(role),
+            Fact::PlatformRole(bray_testing::diagnostic_snippet("bray.thread.spawn")),
+            Fact::FirstRole(DiagnosticSourceRole::Runtime(role)),
+            Fact::DuplicateRole(DiagnosticSourceRole::Platform(bray_testing::diagnostic_snippet(
+                "bray.thread.spawn",
+            ))),
+            Fact::InterfaceValidation(Box::new(
+                bray_diagnostics::DiagnosticInterfaceValidationFailure::UnsupportedFormatRevision {
+                    expected: 3,
+                    actual: 2,
+                },
+            )),
+        ]);
+
+        let facts = serde_json::to_value(facts).expect("fixture JSON must serialize");
+
+        assert_eq!(
+            facts,
+            serde_json::json!([
+            {"name": "report", "value": {"kind": "foreign", "value": "disk full"}},
+            {"name": "actual", "value": {"kind": "natural", "value": "70000"}},
+            {"name": "maximum", "value": {"kind": "natural", "value": "65535"}},
+            {"name": "source_byte_count", "value": {"kind": "natural", "value": "12"}},
+            {"name": "requested_product", "value": {"kind": "text", "value": "example.app"}},
+            {"name": "compilation_package", "value": {"kind": "text", "value": "example"}},
+            {"name": "compilation_product_kind", "value": {"kind": "text", "value": "library"}},
+            {"name": "expected_variadic", "value": {"kind": "boolean", "value": false}},
+            {"name": "actual_variadic", "value": {"kind": "boolean", "value": true}},
+            {"name": "expected_panic_report_context", "value": {"kind": "boolean", "value": true}},
+            {"name": "actual_panic_report_context", "value": {"kind": "boolean", "value": false}},
+            {"name": "expected_parameters", "value": {"kind": "identity_list", "value": ["0101010101010101010101010101010101010101010101010101010101010101"]}},
+            {"name": "actual_parameters", "value": {"kind": "identity_list", "value": []}},
+            {"name": "constraint", "value": {"kind": "text", "value": "allocation_alignment"}},
+            {"name": "actual", "value": {"kind": "natural", "value": "1099511627776"}},
+            {"name": "resource", "value": {"kind": "text", "value": "static_array_length"}},
+            {"name": "actual", "value": {"kind": "natural", "value": "5000000000"}},
+            {"name": "artifact_kind", "value": {"kind": "text", "value": "relocatable_object"}},
+            {"name": "cause", "value": {"kind": "text", "value": "length_exceeded"}},
+            {"name": "runtime_role", "value": {"kind": "text", "value": "atomic_word_wait"}},
+            {"name": "platform_role", "value": {"kind": "text", "value": "bray.thread.spawn"}},
+            {"name": "first_role", "value": {"kind": "text", "value": "atomic_word_wait"}},
+            {"name": "duplicate_role", "value": {"kind": "text", "value": "bray.thread.spawn"}},
+            {
+                "name": "interface_validation_cause",
+                "value": {
+                    "kind": "interface_validation_failure",
+                    "value": {
+                        "reason": "unsupported_format_revision",
+                        "context": [
+                            {"name": "expected", "value": {"kind": "count", "value": 3}},
+                            {"name": "actual", "value": {"kind": "count", "value": 2}},
+                        ],
+                    },
+                },
+            },
+            ])
+        );
     }
 
     #[test]

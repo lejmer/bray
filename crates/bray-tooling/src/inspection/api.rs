@@ -252,7 +252,7 @@ fn type_error_detail(error: super::types::TypeInspectionError) -> DiagnosticInsp
 
 fn capacity_detail(resource: DiagnosticInspectionResource, actual: usize) -> DiagnosticInspectionFailureDetail {
     DiagnosticInspectionFailureDetail::new(Reason::ResourceLimit(resource), [])
-        .with_facts([DiagnosticFailureFact::RequestedCount(natural(actual))])
+        .with_facts([DiagnosticFailureFact::ActualValue(natural(actual))])
 }
 
 fn natural(value: usize) -> u128 {

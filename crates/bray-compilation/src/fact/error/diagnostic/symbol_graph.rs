@@ -2,6 +2,6 @@ use bray_diagnostics::{DiagnosticFailureFact, DiagnosticSemanticQueryFailure, Di
 
 pub(crate) fn diagnostic_symbol_capacity_failure(index: usize) -> DiagnosticSemanticQueryFailure {
     DiagnosticSemanticQueryFailure::new(DiagnosticSemanticQueryReason::SymbolCapacityExceeded, []).with_facts([
-        DiagnosticFailureFact::RequestedCount(super::diagnostic_context::natural(index)),
+        DiagnosticFailureFact::ActualValue(super::diagnostic_context::natural(index)),
     ])
 }

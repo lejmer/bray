@@ -49,5 +49,5 @@ fn symbol_graph_failures_retain_exact_capacity_index() {
     assert_eq!(failure.reason().category(), "symbol_capacity");
     assert!(failure.context().is_empty());
 
-    assert_eq!(failure.facts(), [bray_diagnostics::DiagnosticFailureFact::RequestedCount(47)]);
+    assert_eq!(failure.facts(), [bray_diagnostics::DiagnosticFailureFact::ActualValue(47)]);
 }

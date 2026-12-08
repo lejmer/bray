@@ -321,7 +321,7 @@ pub(in crate::catalog::english::argument) fn format_failure_detail(
     for fact in facts {
         let (label, value) = match fact {
             Fact::HostReport(report) => ("host report", super::super::source::format_english_foreign_text(report)),
-            Fact::RequestedCount(count) => ("requested count", count.to_string()),
+            Fact::ActualValue(value) => ("actual value", value.to_string()),
             Fact::SupportedLimit(limit) => ("supported limit", limit.to_string()),
             Fact::SourceBytes(bytes) => ("source bytes", bytes.to_string()),
             Fact::RequestedProduct(product) => ("requested product", product.to_string()),
@@ -458,7 +458,7 @@ mod tests {
                     DiagnosticFailureValue::Identity([7; 32]),
                 )],
             )
-            .with_facts([DiagnosticFailureFact::RequestedCount(4294967296)]),
+            .with_facts([DiagnosticFailureFact::ActualValue(4294967296)]),
         );
 
         assert!(message.contains("declaration count"));

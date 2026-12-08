@@ -219,7 +219,7 @@ fn package_interface_invalid_compilation_cause(
                 "field",
                 DiagnosticFailureValue::Key(field),
             )]),
-            Box::new([DiagnosticFailureFact::RequestedCount(*actual)]),
+            Box::new([DiagnosticFailureFact::ActualValue(*actual)]),
         ),
         Cause::RuntimeRequirements(cause) => {
             let reason = match cause {

@@ -81,7 +81,7 @@ fn diagnostic_imported_query_failure(
             bray_diagnostics::DiagnosticSemanticQueryReason::ImportedInterfaceCapacityExceeded,
             [],
         )
-        .with_facts([bray_diagnostics::DiagnosticFailureFact::RequestedCount(
+        .with_facts([bray_diagnostics::DiagnosticFailureFact::ActualValue(
             crate::fact::diagnostic_context::natural(*index),
         )]),
     }

@@ -14,7 +14,7 @@ pub(crate) fn diagnostic_semantic_query_failure(error: &SemanticQueryError) -> D
             context.push(key_field("data", semantic_data_kind(failure.data())));
 
             DiagnosticSemanticQueryFailure::new(DiagnosticSemanticQueryReason::CapacityExceeded, context)
-                .with_facts([DiagnosticFailureFact::RequestedCount(failure.value())])
+                .with_facts([DiagnosticFailureFact::ActualValue(failure.value())])
         }
         SemanticQueryFailure::GenericSubstitution { owner, .. } => DiagnosticSemanticQueryFailure::new(
             DiagnosticSemanticQueryReason::GenericSubstitutionOrdinalOverflow,

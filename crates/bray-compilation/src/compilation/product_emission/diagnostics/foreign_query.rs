@@ -16,7 +16,7 @@ pub(super) fn diagnostic_foreign_query_failure(error: &ForeignQueryError) -> Dia
             fields.push(key_field("integer_width", foreign_integer_width(*target)));
 
             DiagnosticForeignQueryFailure::new(DiagnosticForeignQueryReason::NumericOverflow, fields)
-                .with_facts([DiagnosticFailureFact::RequestedCount(natural(*value))])
+                .with_facts([DiagnosticFailureFact::ActualValue(natural(*value))])
         }
         Failure::ConflictingSourceRoles { function, runtime, platform } => DiagnosticForeignQueryFailure::new(
             DiagnosticForeignQueryReason::ConflictingSourceRoles,
