@@ -220,11 +220,6 @@ pub(in crate::output::diagnostic::json) fn diagnostic_failure_context(
                         value,
                     ))
                 }
-                bray_diagnostics::DiagnosticFailureValue::InterfaceValidationFailure(value) => {
-                    DiagnosticEmissionFieldValueJson::InterfaceValidationFailure(
-                        super::super::interface_validation_failure_json(value),
-                    )
-                }
                 bray_diagnostics::DiagnosticFailureValue::IoErrorKind(value) => {
                     DiagnosticEmissionFieldValueJson::IoErrorKind(value.as_str())
                 }
@@ -539,31 +534,6 @@ mod tests {
         assert_eq!(context[0]["value"]["value"]["context"][1]["name"], "owner");
 
         assert_eq!(context[0]["value"]["value"]["context"][1]["value"]["value"], 29);
-    }
-
-    #[test]
-    fn nested_interface_validation_failures_serialize_their_exact_payload() {
-        let context = diagnostic_failure_context(&[DiagnosticFailureField::new(
-            "interface_validation_cause",
-            DiagnosticFailureValue::InterfaceValidationFailure(
-                bray_diagnostics::DiagnosticInterfaceValidationFailure::Truncated {
-                    context: bray_diagnostics::DiagnosticInterfaceValidationContext::Header,
-                    field: bray_diagnostics::DiagnosticInterfaceValidationField::RecordCount,
-                    offset: 13,
-                    expected_length: 8,
-                    actual_length: 3,
-                },
-            ),
-        )]);
-
-        let context = serde_json::to_value(context)
-            .unwrap_or_else(|error| panic!("nested validation context should serialize: {error:?}"));
-
-        assert_eq!(context[0]["value"]["value"]["reason"], "truncated");
-
-        assert_eq!(context[0]["value"]["value"]["context"][0]["value"]["value"], "header");
-
-        assert_eq!(context[0]["value"]["value"]["context"][2]["value"]["value"], 13);
     }
 
     #[test]
