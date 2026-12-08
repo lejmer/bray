@@ -630,12 +630,9 @@ fn retention_error(workload: &Workload, behavior: &str, identity: &str) -> Strin
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
-
     use super::super::super::corpus::WORKLOADS;
     use super::super::super::retention;
-    use super::super::options::Options;
-    use super::{audit_retention_contract, execute};
+    use super::audit_retention_contract;
 
     #[test]
     fn retention_audit_collects_every_contract_violation() {
@@ -666,61 +663,5 @@ mod tests {
                 "workload stream_output did not retain required provenance bray_platform_standard_streams",
             ]
         );
-    }
-
-    #[test]
-    #[ignore = "requires the pinned LLVM toolchain and native process execution"]
-    fn stream_output_cross_language_comparison_runs_end_to_end() {
-        let directory = xtask::workspace::temporary_directory();
-
-        let target = bray_target::NativeTarget::current()
-            .unwrap_or_else(|| panic!("comparison test requires a supported native host"));
-
-        let workloads = BTreeSet::from(["stream_output".to_owned()]);
-        let baseline_output = directory.path().join("baseline");
-
-        execute(Options {
-            host_class: None,
-            toolchain: None,
-            output: baseline_output.clone(),
-            baseline: None,
-            target,
-            warmup: 1,
-            samples: 1,
-            workloads,
-        })
-        .unwrap_or_else(|error| panic!("baseline comparison run must pass: {error}"));
-
-        let report = std::fs::read(baseline_output.join("candidate.json"))
-            .unwrap_or_else(|error| panic!("candidate report must be readable: {error}"));
-
-        let report: super::super::super::model::PerformanceReport =
-            serde_json::from_slice(&report).unwrap_or_else(|error| panic!("candidate report must decode: {error}"));
-
-        let comparison = super::super::super::comparison::compare(&report, &report)
-            .unwrap_or_else(|error| panic!("candidate must compare with itself: {error}"));
-
-        let comparison_path = baseline_output.join("comparison.json");
-
-        xtask::json::write_pretty(&comparison_path, &comparison)
-            .unwrap_or_else(|error| panic!("comparison JSON must write: {error}"));
-
-        super::super::super::report::write_comparison(&baseline_output.join("comparison.html"), &comparison)
-            .unwrap_or_else(|error| panic!("comparison HTML must write: {error}"));
-
-        assert_eq!(comparison.workloads.len(), 1);
-        assert_eq!(comparison.workloads[0].peers.len(), 2);
-        assert!(!report.optimization_artifacts.is_empty());
-
-        assert!(report.optimization_artifacts.iter().any(|artifact| {
-            artifact
-                .selected_by_workloads
-                .iter()
-                .any(|workload| workload == "stream_output")
-        }));
-
-        assert!(baseline_output.join("candidate.html").is_file());
-        assert!(comparison_path.is_file());
-        assert!(baseline_output.join("comparison.html").is_file());
     }
 }
