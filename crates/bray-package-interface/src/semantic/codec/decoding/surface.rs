@@ -164,14 +164,18 @@ pub(super) fn decode_runtime_record(
         false => None,
     };
 
-    let target = TargetIdentity::try_new(read_string(reader, context)?)
-        .ok_or(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Type))?;
+    let target = TargetIdentity::try_new(read_string(reader, context)?).ok_or(
+        crate::semantic::codec::invalid_value(crate::InterfaceValidationField::TargetIdentity),
+    )?;
 
     let panic_abi = PanicAbiIdentity::try_new(read_string(reader, context)?)
-        .ok_or(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Type))?;
+        .ok_or(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::PanicAbi))?;
 
-    let capabilities = read_tags::<RuntimeCapability>(reader, limits, context)?;
-    let lanes = read_tags::<ExecutionLaneRequirement>(reader, limits, context)?;
+    let capabilities =
+        read_tags::<RuntimeCapability>(crate::InterfaceValidationField::RuntimeCapability, reader, limits, context)?;
+
+    let lanes =
+        read_tags::<ExecutionLaneRequirement>(crate::InterfaceValidationField::ExecutionLane, reader, limits, context)?;
 
     Ok(InterfaceRuntimeRequirement::new(
         owner,
@@ -227,23 +231,33 @@ fn read_version(reader: &mut WireReader<'_>) -> Result<RuntimeAbiVersion, Interf
     Ok(RuntimeAbiVersion::new(major, minor))
 }
 
+/// Reads a strictly increasing set of wire tags.
 fn read_tags<T: WireTag + Ord>(
+    field: crate::InterfaceValidationField,
     reader: &mut WireReader<'_>,
     limits: InterfaceValidationLimits,
     context: &mut SemanticDecodeContext,
 ) -> Result<Vec<T>, InterfaceValidationError> {
     let count = read_count(reader, limits, InterfaceLimit::RecordCount)?;
-    let mut values = context.allocate_items(reader, count)?;
+    let mut values: Vec<(u32, T)> = context.allocate_items(reader, count)?;
 
     for _ in 0..count {
-        values.push(decode_tag(read_u32(reader)?)?);
+        let raw = read_u32(reader)?;
+
+        values.push((raw, decode_tag(field, raw)?));
     }
 
-    if !values.windows(2).all(|pair| pair[0] < pair[1]) {
-        return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Type));
+    if let Some(pair) = values.windows(2).find(|pair| pair[0].1 >= pair[1].1) {
+        return Err(crate::semantic::codec::malformed(
+            crate::InterfaceMalformedCause::OrderingViolation {
+                field,
+                previous: u64::from(pair[0].0),
+                actual: u64::from(pair[1].0),
+            },
+        ));
     }
 
-    Ok(values)
+    Ok(values.into_iter().map(|(_, value)| value).collect())
 }
 
 pub(super) fn decode_provenance(

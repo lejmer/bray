@@ -1,3 +1,4 @@
+use bray_diagnostics::{DiagnosticInterfaceDeclarationRule as Rule, DiagnosticInterfaceSemanticSubject as Subject};
 use std::collections::BTreeSet;
 
 use bray_symbols::{SemanticReference, SemanticValue};
@@ -251,13 +252,13 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
                 InterfaceSectionTag::Implementations,
             )?;
 
-            let [index] = indexes.as_slice() else {
-                return Err(crate::semantic::codec::invalid_value(
-                    crate::InterfaceValidationField::Reference,
-                ));
+            let index = match indexes.as_slice() {
+                [index] => *index,
+                [] => return Err(self.directory_rule(Rule::DirectoryRecordMissing)),
+                _ => return Err(self.directory_rule(Rule::DirectoryRecordDuplicate)),
             };
 
-            self.enqueue(PendingRecord::Implementation(*index));
+            self.enqueue(PendingRecord::Implementation(index));
         }
 
         if matches!(
@@ -361,9 +362,7 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
 
             for record in representations {
                 if record.section() != InterfaceSectionTag::DeclarationSemantics {
-                    return Err(crate::semantic::codec::invalid_value(
-                        crate::InterfaceValidationField::Reference,
-                    ));
+                    return Err(directory_rule(Rule::DirectoryRecordSection, record.owner()));
                 }
 
                 self.enqueue(PendingRecord::TypeRepresentation(record.record()));
@@ -434,9 +433,7 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
 
         for entry in entries {
             if entry.section() != section {
-                return Err(crate::semantic::codec::invalid_value(
-                    crate::InterfaceValidationField::Reference,
-                ));
+                return Err(self.directory_rule(Rule::DirectoryRecordSection));
             }
 
             indexes.push(entry.record());
@@ -453,13 +450,11 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
     ) -> Result<u32, InterfaceValidationError> {
         let indexes = self.record_indexes(directory, kind, section)?;
 
-        let [index] = indexes.as_slice() else {
-            return Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Reference,
-            ));
-        };
-
-        Ok(*index)
+        match indexes.as_slice() {
+            [index] => Ok(*index),
+            [] => Err(self.directory_rule(Rule::DirectoryRecordMissing)),
+            _ => Err(self.directory_rule(Rule::DirectoryRecordDuplicate)),
+        }
     }
 
     fn optional_record_index(
@@ -473,9 +468,7 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
         match indexes.as_slice() {
             [] => Ok(None),
             [index] => Ok(Some(*index)),
-            _ => Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Reference,
-            )),
+            _ => Err(self.directory_rule(Rule::DirectoryRecordDuplicate)),
         }
     }
 
@@ -495,22 +488,26 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
             _ => unreachable!("only callable signatures and contracts join an execution proof graph"),
         };
 
-        let [entry] = directory::records_for_owner(self.directory, &InterfaceSymbolReference::Local(owner), kind)
-        else {
-            return Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Reference,
-            ));
+        let owner_reference = InterfaceSymbolReference::Local(owner);
+
+        let entry = match directory::records_for_owner(self.directory, &owner_reference, kind) {
+            [entry] => entry,
+            [] => return Err(directory_rule(Rule::DirectoryRecordMissing, &owner_reference)),
+            _ => return Err(directory_rule(Rule::DirectoryRecordDuplicate, &owner_reference)),
         };
 
         if entry.section() != section {
-            return Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Reference,
-            ));
+            return Err(directory_rule(Rule::DirectoryRecordSection, &owner_reference));
         }
 
         self.enqueue(record(entry.record(), owner));
 
         Ok(())
+    }
+
+    /// Reports a broken directory rule for the selected owner.
+    pub(super) fn directory_rule(&self, rule: Rule) -> InterfaceValidationError {
+        directory_rule(rule, &self.owner)
     }
 
     /// Schedules every record that a semantic value refers to.
@@ -537,4 +534,14 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
             self.enqueue(record);
         });
     }
+}
+
+/// Reports a broken directory rule that concerns one owner.
+pub(super) fn directory_rule(rule: Rule, owner: &InterfaceSymbolReference) -> InterfaceValidationError {
+    let subject = match owner {
+        InterfaceSymbolReference::Local(symbol) => Some(Subject::Declaration(symbol.raw())),
+        InterfaceSymbolReference::Dependency { .. } | InterfaceSymbolReference::CompilerKnown(_) => None,
+    };
+
+    crate::semantic::codec::broken_declaration_rule(rule, subject)
 }

@@ -228,12 +228,13 @@ impl PackageImplementationArtifact {
             return Ok(None);
         };
 
-        let payload = self.payload(index, entry)?;
+        let payload = nonempty_payload(self.payload(index, entry)?)?;
 
-        InterfaceExecutableTemplate::new(owner, identity, entry.family_size, payload)
-            .map(|template| template.with_platform_service(entry.platform_service))
-            .map(Some)
-            .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::Value))
+        // Loading checked each executable template family's size and member discriminators.
+        let template = InterfaceExecutableTemplate::new(owner, identity, entry.family_size, payload)
+            .expect("a loaded executable template entry is a member of its family");
+
+        Ok(Some(template.with_platform_service(entry.platform_service)))
     }
 
     /// Returns the native symbol boundary of one declaration, when present.
@@ -285,9 +286,9 @@ impl PackageImplementationArtifact {
             InterfaceSymbolId::new(0),
             MirExecutableTemplateId::ROOT,
             1,
-            mir.shared_payload(),
+            nonempty_payload(mir.shared_payload())?,
         )
-        .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::Value))?;
+        .expect("the root of a one-member family is a member");
 
         let unit = crate::implementation::decode_executable_template(
             &template,
@@ -417,4 +418,18 @@ impl PackageImplementationArtifact {
             .ok()
             .and_then(|index| self.directory.get(index).map(|entry| (index, entry)))
     }
+}
+
+/// Rejects an executable template payload without bytes.
+fn nonempty_payload<P: AsRef<[u8]>>(payload: P) -> Result<P, InterfaceValidationError> {
+    if payload.as_ref().is_empty() {
+        return Err(InterfaceValidationError::Malformed {
+            context: crate::InterfaceValidationContext::Artifact,
+            cause: crate::InterfaceMalformedCause::Missing {
+                field: crate::InterfaceValidationField::RecordPayload,
+            },
+        });
+    }
+
+    Ok(payload)
 }

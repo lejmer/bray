@@ -383,8 +383,9 @@ mod tests {
                 InterfaceSemanticRecordKind::Implementation,
                 InterfaceValidationLimits::default(),
             ),
-            Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Reference
+            Err(crate::semantic::codec::broken_declaration_rule(
+                bray_diagnostics::DiagnosticInterfaceDeclarationRule::DirectoryRecordMissing,
+                Some(bray_diagnostics::DiagnosticInterfaceSemanticSubject::Declaration(owner.raw())),
             ))
         );
     }

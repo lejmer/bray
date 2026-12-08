@@ -79,7 +79,7 @@ pub(super) fn decode_directory_entry(
 
     let discriminator = reader
         .read_array::<32>()
-        .map_err(wire_error(context, InterfaceValidationField::Discriminant))?;
+        .map_err(wire_error(context, InterfaceValidationField::PayloadDiscriminator))?;
 
     let family_size = reader
         .read_u32()

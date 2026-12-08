@@ -113,10 +113,10 @@ pub(super) fn decode_native_binding(
 
     let symbol = read_nonempty_string(&mut reader, limits)?;
 
-    let lanes = reader.read_u8().map_err(wire_error(InterfaceValidationField::Discriminant))?;
+    let lanes = reader.read_u8().map_err(wire_error(InterfaceValidationField::ExecutionLane))?;
 
     if lanes >> ExecutionLaneRequirement::ALL.len() != 0 {
-        return Err(invalid_discriminant(lanes));
+        return Err(invalid_discriminant(InterfaceValidationField::ExecutionLane, lanes));
     }
 
     reader.finish().map_err(wire_error(InterfaceValidationField::RecordPayload))?;
@@ -166,37 +166,36 @@ fn encode_producer_options(options: CodegenOptions, encoder: &mut WireEncoder) {
 }
 
 fn decode_producer_options(reader: &mut WireReader<'_>) -> Result<CodegenOptions, InterfaceValidationError> {
-    let read =
-        |reader: &mut WireReader<'_>| reader.read_u8().map_err(wire_error(InterfaceValidationField::Discriminant));
+    let read = |reader: &mut WireReader<'_>, field| reader.read_u8().map_err(wire_error(field));
 
-    let optimization = match read(reader)? {
+    let optimization = match read(reader, InterfaceValidationField::OptimizationLevel)? {
         0 => OptimizationLevel::None,
         1 => OptimizationLevel::Basic,
         2 => OptimizationLevel::Full,
-        actual => return Err(invalid_discriminant(actual)),
+        actual => return Err(invalid_discriminant(InterfaceValidationField::OptimizationLevel, actual)),
     };
 
-    let size_preference = match read(reader)? {
+    let size_preference = match read(reader, InterfaceValidationField::SizePreference)? {
         0 => SizePreference::None,
         1 => SizePreference::Size,
         2 => SizePreference::MinimumSize,
-        actual => return Err(invalid_discriminant(actual)),
+        actual => return Err(invalid_discriminant(InterfaceValidationField::SizePreference, actual)),
     };
 
-    let debug_information = match read(reader)? {
+    let debug_information = match read(reader, InterfaceValidationField::DebugInformation)? {
         0 => DebugInformationMode::None,
         1 => DebugInformationMode::LineTables,
         2 => DebugInformationMode::Full,
-        actual => return Err(invalid_discriminant(actual)),
+        actual => return Err(invalid_discriminant(InterfaceValidationField::DebugInformation, actual)),
     };
 
-    let reproducibility = match read(reader)? {
+    let reproducibility = match read(reader, InterfaceValidationField::Reproducibility)? {
         0 => ReproducibilityLevel::Semantic,
         1 => ReproducibilityLevel::ByteForByte,
-        actual => return Err(invalid_discriminant(actual)),
+        actual => return Err(invalid_discriminant(InterfaceValidationField::Reproducibility, actual)),
     };
 
-    let runtime_observations = match read(reader)? {
+    let runtime_observations = match read(reader, InterfaceValidationField::RuntimeObservations)? {
         0 => RuntimeObservationMode::None,
         1 => RuntimeObservationMode::Memory,
         2 => {
@@ -207,7 +206,7 @@ fn decode_producer_options(reader: &mut WireReader<'_>) -> Result<CodegenOptions
 
             RuntimeObservationMode::PerformanceInterval { inner_iterations }
         }
-        actual => return Err(invalid_discriminant(actual)),
+        actual => return Err(invalid_discriminant(InterfaceValidationField::RuntimeObservations, actual)),
     };
 
     Ok(CodegenOptions::new(
@@ -303,17 +302,21 @@ pub(super) fn decode_native_boundary(
 ) -> Result<InterfaceNativeBoundary, InterfaceValidationError> {
     let mut reader = WireReader::new(payload);
 
-    let raw_direction = reader.read_u8().map_err(wire_error(InterfaceValidationField::Discriminant))?;
+    let raw_direction = reader
+        .read_u8()
+        .map_err(wire_error(InterfaceValidationField::NativeDirection))?;
 
     let direction = match raw_direction {
         0 => ForeignCallableDirection::Import,
         1 => ForeignCallableDirection::Export,
         _ => {
-            return Err(invalid_discriminant(raw_direction));
+            return Err(invalid_discriminant(InterfaceValidationField::NativeDirection, raw_direction));
         }
     };
 
-    let raw_kind = reader.read_u8().map_err(wire_error(InterfaceValidationField::Discriminant))?;
+    let raw_kind = reader
+        .read_u8()
+        .map_err(wire_error(InterfaceValidationField::NativeBoundaryKind))?;
 
     let kind = match raw_kind {
         0 => InterfaceNativeBoundaryKind::Callable,
@@ -334,47 +337,61 @@ pub(super) fn decode_native_boundary(
             mutable: true,
         },
         _ => {
-            return Err(invalid_discriminant(raw_kind));
+            return Err(invalid_discriminant(InterfaceValidationField::NativeBoundaryKind, raw_kind));
         }
     };
 
-    let raw_identity = reader.read_u8().map_err(wire_error(InterfaceValidationField::Discriminant))?;
+    let raw_identity = reader
+        .read_u8()
+        .map_err(wire_error(InterfaceValidationField::NativeSymbolIdentity))?;
 
     let identity = match raw_identity {
         0 => NativeSymbolIdentity::Name(read_nonempty_string(&mut reader, limits)?),
         1 => NativeSymbolIdentity::Ordinal(reader.read_u64().map_err(wire_error(InterfaceValidationField::Ordinal))?),
         _ => {
-            return Err(invalid_discriminant(raw_identity));
+            return Err(invalid_discriminant(
+                InterfaceValidationField::NativeSymbolIdentity,
+                raw_identity,
+            ));
         }
     };
 
-    let raw_version = reader.read_u8().map_err(wire_error(InterfaceValidationField::Discriminant))?;
+    let raw_version = reader
+        .read_u8()
+        .map_err(wire_error(InterfaceValidationField::NativeSymbolVersion))?;
 
     let version = match raw_version {
         0 => None,
         1 => Some(read_nonempty_string(&mut reader, limits)?),
         _ => {
-            return Err(invalid_discriminant(raw_version));
+            return Err(invalid_discriminant(InterfaceValidationField::NativeSymbolVersion, raw_version));
         }
     };
 
-    let raw_binding = reader.read_u8().map_err(wire_error(InterfaceValidationField::Discriminant))?;
+    let raw_binding = reader
+        .read_u8()
+        .map_err(wire_error(InterfaceValidationField::NativeSymbolBinding))?;
 
     let binding = match raw_binding {
         0 => NativeSymbolBinding::Strong,
         1 => NativeSymbolBinding::Weak,
         _ => {
-            return Err(invalid_discriminant(raw_binding));
+            return Err(invalid_discriminant(InterfaceValidationField::NativeSymbolBinding, raw_binding));
         }
     };
 
-    let raw_presence = reader.read_u8().map_err(wire_error(InterfaceValidationField::Discriminant))?;
+    let raw_presence = reader
+        .read_u8()
+        .map_err(wire_error(InterfaceValidationField::NativeSymbolPresence))?;
 
     let presence = match raw_presence {
         0 => NativeSymbolPresence::Required,
         1 => NativeSymbolPresence::Optional,
         _ => {
-            return Err(invalid_discriminant(raw_presence));
+            return Err(invalid_discriminant(
+                InterfaceValidationField::NativeSymbolPresence,
+                raw_presence,
+            ));
         }
     };
 
@@ -392,14 +409,14 @@ pub(super) fn decode_native_boundary(
     for _ in 0..count {
         let name = read_nonempty_string(&mut reader, limits)?;
 
-        let raw_kind = reader.read_u8().map_err(wire_error(InterfaceValidationField::Discriminant))?;
+        let raw_kind = reader.read_u8().map_err(wire_error(InterfaceValidationField::NativeLinkKind))?;
 
         let kind = match raw_kind {
             0 => NativeLinkKind::Dynamic,
             1 => NativeLinkKind::Static,
             2 => NativeLinkKind::System,
             3 => NativeLinkKind::Framework,
-            _ => return Err(invalid_discriminant(raw_kind)),
+            _ => return Err(invalid_discriminant(InterfaceValidationField::NativeLinkKind, raw_kind)),
         };
 
         links.push(NativeLinkRequirement::new(name, kind));
@@ -449,13 +466,10 @@ fn read_nonempty_string(
         .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::String))
 }
 
-const fn invalid_discriminant(actual: u8) -> InterfaceValidationError {
+const fn invalid_discriminant(field: InterfaceValidationField, actual: u8) -> InterfaceValidationError {
     InterfaceValidationError::Malformed {
         context: InterfaceValidationContext::Artifact,
-        cause: InterfaceMalformedCause::InvalidDiscriminant {
-            field: InterfaceValidationField::Discriminant,
-            actual: actual as u64,
-        },
+        cause: InterfaceMalformedCause::InvalidDiscriminant { field, actual: actual as u64 },
     }
 }
 

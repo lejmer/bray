@@ -189,12 +189,18 @@ fn encode_payloads(
 ) -> Result<Arc<[u8]>, PackageImplementationArtifactBuildError> {
     payloads.sort_by_key(EncodedImplementationPayload::directory_key);
 
-    if payloads
+    if let Some(index) = payloads
         .windows(2)
-        .any(|pair| pair[0].directory_key() == pair[1].directory_key())
+        .position(|pair| pair[0].directory_key() == pair[1].directory_key())
     {
         return Err(PackageImplementationArtifactBuildError::InvalidArtifact(
-            crate::implementation::invalid_value(crate::InterfaceValidationField::Value),
+            InterfaceValidationError::Malformed {
+                context: crate::InterfaceValidationContext::Directory,
+                cause: crate::InterfaceMalformedCause::Duplicate {
+                    field: crate::InterfaceValidationField::EntryKind,
+                    index: index as u64 + 1,
+                },
+            },
         ));
     }
 

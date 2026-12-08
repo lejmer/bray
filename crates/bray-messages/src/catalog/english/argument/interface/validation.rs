@@ -301,6 +301,12 @@ fn format_malformed(
                 format_english_interface_field(field)
             )
         }
+        Cause::OrderingViolationAt { field, index } => {
+            format!(
+                "{context} has {} out of order at index {index}",
+                format_english_interface_field(field)
+            )
+        }
         Cause::Duplicate { field, index } => {
             format!("{context} repeats {} value {index}", format_english_interface_field(field))
         }

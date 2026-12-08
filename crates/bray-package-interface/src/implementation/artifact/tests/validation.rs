@@ -133,7 +133,14 @@ fn artifacts_reject_incomplete_executable_template_families() {
 
     assert_eq!(
         result,
-        Err(crate::implementation::invalid_value(crate::InterfaceValidationField::Value))
+        Err(crate::InterfaceValidationError::Malformed {
+            context: crate::InterfaceValidationContext::Directory,
+            cause: crate::InterfaceMalformedCause::CountMismatch {
+                field: crate::InterfaceValidationField::FamilySize,
+                expected: 2,
+                actual: 1,
+            },
+        })
     );
 }
 

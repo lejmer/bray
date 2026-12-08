@@ -73,8 +73,13 @@ fn read_semantic_directory(
     limits: InterfaceValidationLimits,
     context: &mut SemanticDecodeContext,
 ) -> Result<Arc<[InterfaceSemanticRecord]>, InterfaceValidationError> {
-    let count = usize::try_from(section.record_count())
-        .map_err(|_| crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference))?;
+    let count = usize::try_from(section.record_count()).map_err(|_| {
+        crate::semantic::codec::malformed(crate::InterfaceMalformedCause::NumericOverflow {
+            field: crate::InterfaceValidationField::RecordCount,
+            value: section.record_count(),
+            target: crate::InterfaceIntegerTarget::Usize,
+        })
+    })?;
 
     limits.check(InterfaceLimit::RecordCount, section.record_count())?;
 
@@ -87,7 +92,7 @@ fn read_semantic_directory(
         let kind_raw = read_u32(&mut reader)?;
 
         let kind = InterfaceSemanticRecordKind::from_wire(kind_raw).ok_or(
-            crate::semantic::codec::invalid_discriminant(crate::InterfaceValidationField::Discriminant, kind_raw),
+            crate::semantic::codec::invalid_discriminant(crate::InterfaceValidationField::SemanticRecordKind, kind_raw),
         )?;
 
         let section_raw = read_u32(&mut reader)?;
@@ -104,8 +109,9 @@ fn read_semantic_directory(
     reader.finish().map_err(map_wire_error)?;
 
     if !is_strictly_sorted(&entries) {
-        return Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Reference,
+        return Err(crate::semantic::codec::broken_declaration_rule(
+            bray_diagnostics::DiagnosticInterfaceDeclarationRule::DirectoryOrder,
+            None,
         ));
     }
 
@@ -210,7 +216,13 @@ mod tests {
         let mut context = SemanticDecodeContext::new(limits);
         let expected = decode_semantic_directory(section, limits, &mut context);
 
-        assert!(expected.is_err());
+        assert_eq!(
+            expected,
+            Err(crate::semantic::codec::broken_declaration_rule(
+                bray_diagnostics::DiagnosticInterfaceDeclarationRule::DirectoryOrder,
+                None,
+            ))
+        );
 
         let index = Arc::new(SemanticRecordIndex::default());
 

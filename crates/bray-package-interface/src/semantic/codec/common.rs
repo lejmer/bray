@@ -55,7 +55,7 @@ pub(crate) fn read_symbol_reference(
             let key = read_compiler_known_key(reader, context)?;
 
             let reference = crate::CompilerKnownSymbolReference::try_new(key)
-                .ok_or_else(|| invalid_value(InterfaceValidationField::Reference))?;
+                .ok_or_else(|| invalid_value(InterfaceValidationField::CompilerKnownReference))?;
 
             Ok(InterfaceSymbolReference::CompilerKnown(reference))
         }
@@ -148,7 +148,7 @@ fn read_compiler_known_key(
                 SymbolKey::synthesized(synthesized)
             }
             _ => {
-                return Err(invalid_discriminant(InterfaceValidationField::Discriminant, shape));
+                return Err(invalid_discriminant(InterfaceValidationField::SymbolKeyShape, shape));
             }
         });
     }
