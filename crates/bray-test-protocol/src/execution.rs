@@ -253,32 +253,52 @@ pub enum TestInfrastructureFailureKind {
     TimeoutClock(bray_runtime_abi::NativePlatformStatus),
 }
 
-/// Number of runtime cleanup failures per cause after one test entry.
+/// Failed cleanups of one cause, with the status of the first failure when the cause reports one.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+pub struct TestCleanupCause {
+    /// Number of failed cleanups.
+    pub count: u32,
+    /// Status of the first failure, absent when the cause reports none or nothing failed.
+    pub first_status: Option<u32>,
+}
+
+impl TestCleanupCause {
+    /// Counts failed cleanups, keeping the status of the first failure.
+    pub fn record(&mut self, count: u32, status: Option<u32>) {
+        if self.count == 0 {
+            self.first_status = status;
+        }
+
+        self.count = self.count.saturating_add(count);
+    }
+}
+
+/// Runtime cleanup failures per cause after one test entry.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub struct TestCleanupFailures {
-    /// Execution scopes that could not be retired.
-    pub execution_scopes: u32,
-    /// Thread attachments that could not be released.
-    pub thread_attachments: u32,
-    /// Retained runtime owners that could not be released.
-    pub retained_owners: u32,
-    /// Failures reported by the work that runs after the test entry returned.
-    pub entry_continuations: u32,
-    /// Product task entries that could not be retired.
-    pub product_task_entries: u32,
-    /// Rejected timeout registrations that could not be released.
-    pub timeout_registrations: u32,
+    /// Execution scopes that could not be retired. The status is a runtime status code.
+    pub execution_scopes: TestCleanupCause,
+    /// Thread attachments that could not be released. The status is the attachment exit code.
+    pub thread_attachments: TestCleanupCause,
+    /// Retained runtime owners that could not be released. This cause reports no status.
+    pub retained_owners: TestCleanupCause,
+    /// Failures of the step after the test entry returned. The status is a runtime status code.
+    pub entry_continuations: TestCleanupCause,
+    /// Product task entries that could not be retired. The status is a runtime status code.
+    pub product_task_entries: TestCleanupCause,
+    /// Rejected timeout registrations that could not be released. The status is a runtime status code.
+    pub timeout_registrations: TestCleanupCause,
 }
 
 impl TestCleanupFailures {
     /// Returns the number of failures across every cause.
     pub const fn total(self) -> u64 {
-        self.execution_scopes as u64
-            + self.thread_attachments as u64
-            + self.retained_owners as u64
-            + self.entry_continuations as u64
-            + self.product_task_entries as u64
-            + self.timeout_registrations as u64
+        self.execution_scopes.count as u64
+            + self.thread_attachments.count as u64
+            + self.retained_owners.count as u64
+            + self.entry_continuations.count as u64
+            + self.product_task_entries.count as u64
+            + self.timeout_registrations.count as u64
     }
 }
 

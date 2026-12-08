@@ -133,8 +133,14 @@ impl Scope {
             let status = bray_runtime_entry_context_registration(&Callbacks::selected(), &mut previous);
 
             if status != 0 {
-                if attachment.finish() != 0 {
-                    super::host::record_cleanup_failure(super::host::NativeCleanupFailure::ThreadAttachment, 1);
+                let exit = attachment.finish();
+
+                if exit != 0 {
+                    super::host::record_cleanup_failure(
+                        super::host::NativeCleanupFailure::ThreadAttachment,
+                        1,
+                        Some(exit),
+                    );
                 }
 
                 return Err(NativeRuntimeStatus::RUNTIME_FAILURE);
@@ -153,11 +159,12 @@ impl Scope {
         Ok(Self { attachment: Some(attachment), _thread: PhantomData })
     }
 
-    pub(crate) fn finish(mut self) -> usize {
+    /// Retires the scope and returns the attachment exit code, zero on success.
+    pub(crate) fn finish(mut self) -> u32 {
         self.retire()
     }
 
-    fn retire(&mut self) -> usize {
+    fn retire(&mut self) -> u32 {
         let Some(attachment) = self.attachment.take() else {
             return 0;
         };
@@ -254,10 +261,10 @@ pub(in crate::native) extern "C" fn finish_provider(scope: &mut Scope) {
 
 impl Drop for Scope {
     fn drop(&mut self) {
-        let failures = self.retire();
+        let exit = self.retire();
 
-        if failures != 0 {
-            super::host::record_cleanup_failure(super::host::NativeCleanupFailure::ThreadAttachment, failures);
+        if exit != 0 {
+            super::host::record_cleanup_failure(super::host::NativeCleanupFailure::ThreadAttachment, 1, Some(exit));
         }
     }
 }
@@ -289,7 +296,7 @@ extern "C" fn invoke(
         }
 
         if status != 0 {
-            super::host::record_cleanup_failure(super::host::NativeCleanupFailure::EntryContinuation, 1);
+            super::host::record_cleanup_failure(super::host::NativeCleanupFailure::EntryContinuation, 1, Some(status));
         }
 
         status

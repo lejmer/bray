@@ -334,7 +334,7 @@ pub(super) fn record_returned_error() -> NativeRuntimeStatus {
     })
 }
 
-pub(super) fn record_cleanup_failure(cause: NativeCleanupFailure, count: usize) {
+pub(super) fn record_cleanup_failure(cause: NativeCleanupFailure, count: usize, status: Option<u32>) {
     TEST_SESSION.with(|session| {
         let mut session = session.borrow_mut();
 
@@ -353,7 +353,7 @@ pub(super) fn record_cleanup_failure(cause: NativeCleanupFailure, count: usize) 
             NativeCleanupFailure::TimeoutRegistration => &mut failures.timeout_registrations,
         };
 
-        *slot = slot.saturating_add(u32::try_from(count).unwrap_or(u32::MAX));
+        slot.record(u32::try_from(count).unwrap_or(u32::MAX), status);
     });
 }
 
@@ -731,23 +731,22 @@ mod tests {
         );
     }
     #[test]
-    fn cleanup_failures_accumulate_per_cause() {
-        TEST_SESSION.set(Some(session()));
-        super::record_cleanup_failure(bray_runtime::native::implementation::NativeCleanupFailure::ThreadAttachment, 2);
-        super::record_cleanup_failure(bray_runtime::native::implementation::NativeCleanupFailure::ThreadAttachment, 1);
+    fn cleanup_failures_accumulate_per_cause_with_the_first_status() {
+        use bray_runtime::native::implementation::NativeCleanupFailure;
+        use bray_test_protocol::TestCleanupCause;
 
-        super::record_cleanup_failure(
-            bray_runtime::native::implementation::NativeCleanupFailure::TimeoutRegistration,
-            1,
-        );
+        TEST_SESSION.set(Some(session()));
+        super::record_cleanup_failure(NativeCleanupFailure::ThreadAttachment, 1, Some(1));
+        super::record_cleanup_failure(NativeCleanupFailure::ThreadAttachment, 2, Some(9));
+        super::record_cleanup_failure(NativeCleanupFailure::RetainedOwner, 3, None);
 
         let result = TEST_SESSION.take().expect("fixture owner must contain the value being taken");
 
         assert_eq!(
             result.cleanup_failures,
             bray_test_protocol::TestCleanupFailures {
-                thread_attachments: 3,
-                timeout_registrations: 1,
+                thread_attachments: TestCleanupCause { count: 3, first_status: Some(1) },
+                retained_owners: TestCleanupCause { count: 3, first_status: None },
                 ..Default::default()
             }
         );

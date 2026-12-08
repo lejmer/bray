@@ -574,26 +574,41 @@ impl<'report> From<&'report TestOutcome> for JsonTestOutcome<'report> {
     }
 }
 
-/// Every cleanup cause with its count, zeros included, so the shape stays stable.
+/// Every cleanup cause with its count and first status, zeros included, so the shape stays stable.
 #[derive(Serialize)]
 struct JsonCleanupFailures {
-    execution_scopes: u32,
-    thread_attachments: u32,
-    retained_owners: u32,
-    entry_continuations: u32,
-    product_task_entries: u32,
-    timeout_registrations: u32,
+    execution_scopes: JsonCleanupCause,
+    thread_attachments: JsonCleanupCause,
+    retained_owners: JsonCleanupCause,
+    entry_continuations: JsonCleanupCause,
+    product_task_entries: JsonCleanupCause,
+    timeout_registrations: JsonCleanupCause,
+}
+
+#[derive(Serialize)]
+struct JsonCleanupCause {
+    count: u32,
+    first_status: Option<u32>,
+}
+
+impl From<bray_test_protocol::TestCleanupCause> for JsonCleanupCause {
+    fn from(cause: bray_test_protocol::TestCleanupCause) -> Self {
+        Self {
+            count: cause.count,
+            first_status: cause.first_status,
+        }
+    }
 }
 
 impl From<bray_test_protocol::TestCleanupFailures> for JsonCleanupFailures {
     fn from(failures: bray_test_protocol::TestCleanupFailures) -> Self {
         Self {
-            execution_scopes: failures.execution_scopes,
-            thread_attachments: failures.thread_attachments,
-            retained_owners: failures.retained_owners,
-            entry_continuations: failures.entry_continuations,
-            product_task_entries: failures.product_task_entries,
-            timeout_registrations: failures.timeout_registrations,
+            execution_scopes: failures.execution_scopes.into(),
+            thread_attachments: failures.thread_attachments.into(),
+            retained_owners: failures.retained_owners.into(),
+            entry_continuations: failures.entry_continuations.into(),
+            product_task_entries: failures.product_task_entries.into(),
+            timeout_registrations: failures.timeout_registrations.into(),
         }
     }
 }

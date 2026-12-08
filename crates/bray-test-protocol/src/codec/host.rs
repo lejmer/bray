@@ -9,8 +9,8 @@ use bray_diagnostics::{
 
 use crate::{
     AssertionFailure, CapturedStream, CapturedStreamPolicy, ExplicitTestFailure, TestCancellationSource,
-    TestCaptureLimits, TestCapturePolicy, TestCatalogDigest, TestCatalogEntryId, TestCleanupFailures, TestDuration,
-    TestHostCommand, TestHostCommandId, TestHostControl, TestHostResult, TestHostTermination,
+    TestCaptureLimits, TestCapturePolicy, TestCatalogDigest, TestCatalogEntryId, TestCleanupCause, TestCleanupFailures,
+    TestDuration, TestHostCommand, TestHostCommandId, TestHostControl, TestHostResult, TestHostTermination,
     TestInfrastructureFailure, TestInfrastructureFailureKind, TestOutcome, TestPanicCause, TestPanicReport,
     TestSourceAnchor, TestStreamFailure, TestStreamFailureKind, TestTimeoutPolicy,
 };
@@ -506,12 +506,24 @@ fn encode_infrastructure_failure(encoder: &mut Encoder, failure: TestInfrastruct
     }
 
     if let TestInfrastructureFailureKind::Cleanup(failures) = failure.kind() {
-        encoder.u32(failures.execution_scopes);
-        encoder.u32(failures.thread_attachments);
-        encoder.u32(failures.retained_owners);
-        encoder.u32(failures.entry_continuations);
-        encoder.u32(failures.product_task_entries);
-        encoder.u32(failures.timeout_registrations);
+        for cause in [
+            failures.execution_scopes,
+            failures.thread_attachments,
+            failures.retained_owners,
+            failures.entry_continuations,
+            failures.product_task_entries,
+            failures.timeout_registrations,
+        ] {
+            encoder.u32(cause.count);
+
+            match cause.first_status {
+                Some(status) => {
+                    encoder.u8(1);
+                    encoder.u32(status);
+                }
+                None => encoder.u8(0),
+            }
+        }
     }
 
     match failure.detail_code() {
@@ -556,12 +568,12 @@ fn decode_infrastructure_failure(decoder: &mut Decoder<'_>) -> Result<TestInfras
         19 => TestInfrastructureFailureKind::PanicMessageCopy,
         20 => TestInfrastructureFailureKind::EntryWithoutOutcome,
         21 => TestInfrastructureFailureKind::Cleanup(TestCleanupFailures {
-            execution_scopes: decoder.u32(Field::CleanupExecutionScopes)?,
-            thread_attachments: decoder.u32(Field::CleanupThreadAttachments)?,
-            retained_owners: decoder.u32(Field::CleanupRetainedOwners)?,
-            entry_continuations: decoder.u32(Field::CleanupEntryContinuations)?,
-            product_task_entries: decoder.u32(Field::CleanupProductTaskEntries)?,
-            timeout_registrations: decoder.u32(Field::CleanupTimeoutRegistrations)?,
+            execution_scopes: decode_cleanup_cause(decoder, Field::CleanupExecutionScopes)?,
+            thread_attachments: decode_cleanup_cause(decoder, Field::CleanupThreadAttachments)?,
+            retained_owners: decode_cleanup_cause(decoder, Field::CleanupRetainedOwners)?,
+            entry_continuations: decode_cleanup_cause(decoder, Field::CleanupEntryContinuations)?,
+            product_task_entries: decode_cleanup_cause(decoder, Field::CleanupProductTaskEntries)?,
+            timeout_registrations: decode_cleanup_cause(decoder, Field::CleanupTimeoutRegistrations)?,
         }),
         actual => return Err(unknown(decoder, Field::InfrastructureFailureKind, actual)),
     };
@@ -580,6 +592,18 @@ fn decode_infrastructure_failure(decoder: &mut Decoder<'_>) -> Result<TestInfras
     };
 
     Ok(TestInfrastructureFailure::new(kind, detail).with_host_termination(termination))
+}
+
+fn decode_cleanup_cause(decoder: &mut Decoder<'_>, field: Field) -> Result<TestCleanupCause, TestProtocolError> {
+    let count = decoder.u32(field)?;
+
+    let first_status = if decoder.present(field)? {
+        Some(decoder.u32(field)?)
+    } else {
+        None
+    };
+
+    Ok(TestCleanupCause { count, first_status })
 }
 
 /// Encodes a protocol bound that the host's original result exceeded.
@@ -696,12 +720,10 @@ mod tests {
             (TestInfrastructureFailureKind::EntryWithoutOutcome, None),
             (
                 TestInfrastructureFailureKind::Cleanup(crate::TestCleanupFailures {
-                    execution_scopes: 1,
-                    thread_attachments: 2,
-                    retained_owners: 3,
-                    entry_continuations: 4,
-                    product_task_entries: 5,
-                    timeout_registrations: 6,
+                    execution_scopes: crate::TestCleanupCause { count: 1, first_status: Some(4) },
+                    thread_attachments: crate::TestCleanupCause { count: 2, first_status: Some(1) },
+                    retained_owners: crate::TestCleanupCause { count: 3, first_status: None },
+                    ..Default::default()
                 }),
                 None,
             ),

@@ -33,9 +33,9 @@ pub use codec::{
 pub use event::{TestHostEvent, TestHostEventKind, TestHostEventSequence};
 pub use execution::{
     TEST_HOST_COMMAND_REJECTED_EXIT_CODE, TEST_HOST_COMMAND_UNREADABLE_EXIT_CODE, TEST_HOST_CONTROL_REJECTED_EXIT_CODE,
-    TEST_HOST_RESULT_UNWRITABLE_EXIT_CODE, TestCancellationSource, TestCatalogEntryId, TestCleanupFailures,
-    TestDuration, TestErrorTypeIdentity, TestHostCommand, TestHostCommandId, TestHostControl, TestHostOperation,
-    TestHostOperationFailure, TestHostResult, TestHostTermination, TestInfrastructureFailure,
+    TEST_HOST_RESULT_UNWRITABLE_EXIT_CODE, TestCancellationSource, TestCatalogEntryId, TestCleanupCause,
+    TestCleanupFailures, TestDuration, TestErrorTypeIdentity, TestHostCommand, TestHostCommandId, TestHostControl,
+    TestHostOperation, TestHostOperationFailure, TestHostResult, TestHostTermination, TestInfrastructureFailure,
     TestInfrastructureFailureKind, TestInvocationPlan, TestInvocationResult, TestOutcome, TestPanicCause,
     TestPanicReport, TestTimeoutPolicy,
 };

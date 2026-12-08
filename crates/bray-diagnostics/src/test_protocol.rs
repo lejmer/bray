@@ -79,12 +79,12 @@ define_test_protocol_fields! {
     LimitField => "limit_field", "Field that a reported protocol bound concerns.";
     LimitActual => "limit_actual", "Size that exceeded a reported protocol bound.";
     LimitMaximum => "limit_maximum", "Largest size a reported protocol bound supports.";
-    CleanupExecutionScopes => "cleanup_execution_scopes", "Number of execution scopes that cleanup could not retire.";
-    CleanupThreadAttachments => "cleanup_thread_attachments", "Number of thread attachments that cleanup could not release.";
-    CleanupRetainedOwners => "cleanup_retained_owners", "Number of retained runtime owners that cleanup could not release.";
-    CleanupEntryContinuations => "cleanup_entry_continuations", "Number of failures after the test entry returned.";
-    CleanupProductTaskEntries => "cleanup_product_task_entries", "Number of product task entries that cleanup could not retire.";
-    CleanupTimeoutRegistrations => "cleanup_timeout_registrations", "Number of rejected timeout registrations that cleanup could not release.";
+    CleanupExecutionScopes => "cleanup_execution_scopes", "Failed execution scope cleanups.";
+    CleanupThreadAttachments => "cleanup_thread_attachments", "Failed thread attachment cleanups.";
+    CleanupRetainedOwners => "cleanup_retained_owners", "Failed retained owner cleanups.";
+    CleanupEntryContinuations => "cleanup_entry_continuations", "Failures after the test entry returned.";
+    CleanupProductTaskEntries => "cleanup_product_task_entries", "Failed product task entry cleanups.";
+    CleanupTimeoutRegistrations => "cleanup_timeout_registrations", "Failed timeout registration cleanups.";
 }
 
 /// Part of a test catalog or test host message that a failure concerns.

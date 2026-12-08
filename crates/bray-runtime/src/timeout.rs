@@ -93,6 +93,7 @@ pub fn register_run_timeout(
                         crate::native::record_cleanup_failure(
                             crate::native::NativeCleanupFailure::TimeoutRegistration,
                             1,
+                            Some(status.code()),
                         );
                     }
 

@@ -830,7 +830,7 @@ mod tests {
     #[test]
     fn missing_and_malformed_terminal_results_keep_their_specific_failure() {
         for (scenario, kind) in [
-            ("missing", TestInfrastructureFailureKind::ResultFileEmpty),
+            ("empty", TestInfrastructureFailureKind::ResultFileEmpty),
             // The fixture's text reads as an oversized frame length, so the frame budget rejects it first.
             (
                 "malformed",

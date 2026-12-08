@@ -114,7 +114,7 @@ pub(crate) fn infrastructure_failure(identity: &str, failure: bray_test_protocol
             "the test returned an error, but its catalog entry declares no error type".to_owned()
         }
         Kind::RuntimeFailure => match detail {
-            Some(status) => format!("the test runtime failed with status {status}"),
+            Some(_) => with_runtime_status("the test runtime failed", detail),
             None => "the test runtime failed without a status".to_owned(),
         },
         Kind::HostOperation(host) => {
@@ -138,10 +138,7 @@ pub(crate) fn infrastructure_failure(identity: &str, failure: bray_test_protocol
             "the test host could not reserve memory to keep a suppressed outcome".to_owned()
         }
         Kind::PanicMessageStorage => "the test host could not reserve memory to keep a panic message".to_owned(),
-        Kind::PanicMessageCopy => match detail {
-            Some(status) => format!("the test host could not copy a panic message (status {status})"),
-            None => "the test host could not copy a panic message".to_owned(),
-        },
+        Kind::PanicMessageCopy => with_runtime_status("the test host could not copy a panic message", detail),
         Kind::EntryWithoutOutcome => "the test entry finished without recording an outcome".to_owned(),
         Kind::ResultFileMissing => "the test host's result file no longer exists".to_owned(),
         Kind::ResultFileEmpty => "the test host exited without writing its result file".to_owned(),
@@ -199,59 +196,74 @@ pub(crate) fn infrastructure_failure(identity: &str, failure: bray_test_protocol
             status.category(),
             status.native_code()
         ),
-        Kind::TimeoutRuntime => with_status("execution services are unavailable", detail),
-        Kind::TimeoutCallbackResources => with_status("cancellation callback storage is unavailable", detail),
-        Kind::TimeoutDeadlineOverflow => with_status("deadline is outside the target clock range", detail),
-        Kind::TimeoutCapacity => with_status("pending timeout capacity is exhausted", detail),
-        Kind::TimeoutStorage => with_status("pending timeout storage is unavailable", detail),
-        Kind::TimeoutIdentityExhausted => with_status("pending timeout identities are exhausted", detail),
-        Kind::TimeoutClosed => with_status("timeout admission is closed", detail),
+        Kind::TimeoutRuntime => with_runtime_status("execution services are unavailable", detail),
+        Kind::TimeoutCallbackResources => with_runtime_status("cancellation callback storage is unavailable", detail),
+        Kind::TimeoutDeadlineOverflow => "deadline is outside the target clock range".to_owned(),
+        Kind::TimeoutCapacity => "pending timeout capacity is exhausted".to_owned(),
+        Kind::TimeoutStorage => "pending timeout storage is unavailable".to_owned(),
+        Kind::TimeoutIdentityExhausted => "pending timeout identities are exhausted".to_owned(),
+        Kind::TimeoutClosed => "timeout admission is closed".to_owned(),
     };
 
     format!("Test {identity}: {cause}")
 }
 
-/// Lists every cleanup cause with failures, such as "1 execution scope retirement and 2 thread attachment releases".
+/// Lists every cleanup cause with failures and the first failure's status, such as
+/// "1 execution scope retirement (first failure: runtime contract failure)".
 fn cleanup_failures(failures: bray_test_protocol::TestCleanupFailures) -> String {
-    let causes = [
+    let runtime = |status| format!(" (first failure: {})", runtime_status(status));
+
+    let attachment = |status| format!(" (first failure: {})", attachment_exit(status));
+
+    let causes: [(_, _, _, &dyn Fn(u32) -> String); 6] = [
         (
             failures.execution_scopes,
             "execution scope retirement",
             "execution scope retirements",
+            &runtime,
         ),
         (
             failures.thread_attachments,
             "thread attachment release",
             "thread attachment releases",
+            &attachment,
         ),
         (
             failures.retained_owners,
             "retained runtime owner release",
             "retained runtime owner releases",
+            &runtime,
         ),
         (
             failures.entry_continuations,
             "step after the test entry",
             "steps after the test entry",
+            &runtime,
         ),
         (
             failures.product_task_entries,
             "product task entry retirement",
             "product task entry retirements",
+            &runtime,
         ),
         (
             failures.timeout_registrations,
             "timeout registration release",
             "timeout registration releases",
+            &runtime,
         ),
     ];
 
     let phrases = causes
         .into_iter()
-        .filter(|(count, _, _)| *count != 0)
-        .map(|(count, singular, plural)| match count {
-            1 => format!("1 {singular}"),
-            count => format!("{count} {plural}"),
+        .filter(|(cause, ..)| cause.count != 0)
+        .map(|(cause, singular, plural, status)| {
+            let counted = match cause.count {
+                1 => format!("1 {singular}"),
+                count => format!("{count} {plural}"),
+            };
+
+            format!("{counted}{}", cause.first_status.map(status).unwrap_or_default())
         })
         .collect::<Vec<_>>();
 
@@ -262,9 +274,41 @@ fn cleanup_failures(failures: bray_test_protocol::TestCleanupFailures) -> String
     }
 }
 
-fn with_status(description: &str, detail: Option<u64>) -> String {
+/// Names a status code of the native runtime.
+fn runtime_status(code: u32) -> String {
+    use bray_runtime_abi::NativeRuntimeStatus as Status;
+
+    match Status::from_code(code) {
+        Status::SUCCESS => "success",
+        Status::NOT_INITIALIZED => "runtime not initialized on this thread",
+        Status::ALREADY_INITIALIZED => "runtime already initialized on this thread",
+        Status::INVALID_ARGUMENT => "invalid argument to a runtime call",
+        Status::RUNTIME_FAILURE => "runtime contract failure",
+        Status::PANICKED => "panic inside the runtime",
+        Status::PENDING => "task not yet finished",
+        Status::UNKNOWN_TASK => "unknown task",
+        Status::IDENTITY_EXHAUSTED => "runtime identities exhausted",
+        Status::OUTGOING_STORAGE_UNAVAILABLE => "no storage for outgoing cleanup",
+        _ => return format!("unknown runtime status {code}"),
+    }
+    .to_owned()
+}
+
+/// Names the exit code of a thread attachment release.
+fn attachment_exit(code: u32) -> String {
+    match code {
+        1 => "attachment left with cleanup incidents".to_owned(),
+        code => format!("attachment exit code {code}"),
+    }
+}
+
+/// Describes a failure with the runtime status that caused it, when one is known.
+fn with_runtime_status(description: &str, detail: Option<u64>) -> String {
     match detail {
-        Some(code) => format!("{description} (status {code})"),
+        Some(code) => match u32::try_from(code) {
+            Ok(code) => format!("{description}: {}", runtime_status(code)),
+            Err(_) => format!("{description}: unknown runtime status {code}"),
+        },
         None => description.to_owned(),
     }
 }
@@ -277,7 +321,20 @@ mod tests {
     };
     use bray_test_protocol::{TestCleanupFailures, TestInfrastructureFailure, TestInfrastructureFailureKind};
 
-    use super::infrastructure_failure;
+    use super::{infrastructure_failure, runtime_status};
+
+    const fn cause(count: u32, first_status: Option<u32>) -> bray_test_protocol::TestCleanupCause {
+        bray_test_protocol::TestCleanupCause { count, first_status }
+    }
+
+    #[test]
+    fn every_runtime_status_has_its_own_phrase() {
+        let phrases = (0..=9).map(runtime_status).collect::<std::collections::BTreeSet<_>>();
+
+        assert_eq!(phrases.len(), 10);
+        assert!(phrases.iter().all(|phrase| !phrase.starts_with("unknown runtime status")));
+        assert_eq!(runtime_status(10), "unknown runtime status 10");
+    }
 
     #[test]
     fn host_protocol_failures_name_the_failed_step_and_its_detail() {
@@ -290,7 +347,7 @@ mod tests {
             (
                 TestInfrastructureFailureKind::RuntimeFailure,
                 Some(5),
-                "Test app.example: the test runtime failed with status 5",
+                "Test app.example: the test runtime failed: panic inside the runtime",
             ),
             (
                 TestInfrastructureFailureKind::HostOperation(bray_test_protocol::TestHostOperationFailure {
@@ -320,7 +377,7 @@ mod tests {
             (
                 TestInfrastructureFailureKind::PanicMessageCopy,
                 Some(3),
-                "Test app.example: the test host could not copy a panic message (status 3)",
+                "Test app.example: the test host could not copy a panic message: invalid argument to a runtime call",
             ),
             (
                 TestInfrastructureFailureKind::EntryWithoutOutcome,
@@ -339,35 +396,44 @@ mod tests {
             ),
             (
                 TestInfrastructureFailureKind::Cleanup(TestCleanupFailures {
-                    thread_attachments: 1,
+                    thread_attachments: cause(1, Some(1)),
                     ..Default::default()
                 }),
                 None,
-                "Test app.example: 1 thread attachment release failed during test cleanup",
+                "Test app.example: 1 thread attachment release (first failure: attachment left with cleanup \
+                 incidents) failed during test cleanup",
             ),
             (
                 TestInfrastructureFailureKind::Cleanup(TestCleanupFailures {
-                    execution_scopes: 2,
-                    timeout_registrations: 1,
+                    execution_scopes: cause(2, Some(4)),
+                    timeout_registrations: cause(1, Some(9)),
                     ..Default::default()
                 }),
                 None,
-                "Test app.example: 2 execution scope retirements and 1 timeout registration release failed during \
-                 test cleanup",
+                "Test app.example: 2 execution scope retirements (first failure: runtime contract failure) and 1 \
+                 timeout registration release (first failure: no storage for outgoing cleanup) failed during test \
+                 cleanup",
             ),
             (
                 TestInfrastructureFailureKind::Cleanup(TestCleanupFailures {
-                    execution_scopes: 1,
-                    thread_attachments: 2,
-                    retained_owners: 1,
-                    entry_continuations: 1,
-                    product_task_entries: 3,
-                    timeout_registrations: 1,
+                    execution_scopes: cause(1, Some(1)),
+                    thread_attachments: cause(2, Some(7)),
+                    retained_owners: cause(1, None),
+                    entry_continuations: cause(1, Some(5)),
+                    product_task_entries: cause(3, Some(37)),
+                    timeout_registrations: cause(1, Some(4)),
                 }),
                 None,
-                "Test app.example: 1 execution scope retirement, 2 thread attachment releases, 1 retained runtime \
-                 owner release, 1 step after the test entry, 3 product task entry retirements and 1 timeout \
-                 registration release failed during test cleanup",
+                "Test app.example: 1 execution scope retirement (first failure: runtime not initialized on this \
+                 thread), 2 thread attachment releases (first failure: attachment exit code 7), 1 retained runtime \
+                 owner release, 1 step after the test entry (first failure: panic inside the runtime), 3 product task \
+                 entry retirements (first failure: unknown runtime status 37) and 1 timeout registration release \
+                 (first failure: runtime contract failure) failed during test cleanup",
+            ),
+            (
+                TestInfrastructureFailureKind::TimeoutRuntime,
+                Some(8),
+                "Test app.example: execution services are unavailable: runtime identities exhausted",
             ),
             (
                 TestInfrastructureFailureKind::ForcedAfterTimeout,

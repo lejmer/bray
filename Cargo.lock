@@ -491,6 +491,7 @@ version = "0.0.0"
 dependencies = [
  "bray-diagnostics",
  "bray-profile",
+ "bray-runtime-abi",
  "bray-source",
  "bray-syntax",
  "bray-test-protocol",

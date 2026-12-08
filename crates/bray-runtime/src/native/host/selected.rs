@@ -34,7 +34,7 @@ pub struct NativeHostCallbacks {
     record_outcome: fn(&NativeRunOutcome),
     record_report: fn(&NativePanicPrimary, Option<bray_runtime_abi::NativeTypeIdentity>) -> NativeRuntimeStatus,
     record_returned_error: fn() -> NativeRuntimeStatus,
-    record_cleanup_failure: fn(super::NativeCleanupFailure, usize),
+    record_cleanup_failure: fn(super::NativeCleanupFailure, usize, Option<u32>),
     finish: fn() -> io::Result<()>,
 }
 
@@ -51,7 +51,7 @@ impl NativeHostCallbacks {
         record_outcome: fn(&NativeRunOutcome),
         record_report: fn(&NativePanicPrimary, Option<bray_runtime_abi::NativeTypeIdentity>) -> NativeRuntimeStatus,
         record_returned_error: fn() -> NativeRuntimeStatus,
-        record_cleanup_failure: fn(super::NativeCleanupFailure, usize),
+        record_cleanup_failure: fn(super::NativeCleanupFailure, usize, Option<u32>),
         finish: fn() -> io::Result<()>,
     ) -> Self {
         Self {
@@ -151,9 +151,10 @@ pub(in crate::native) fn record_returned_error() -> NativeRuntimeStatus {
     })
 }
 
-pub(crate) fn record_cleanup_failure(cause: super::NativeCleanupFailure, count: usize) {
+/// Reports failed cleanups of one cause with the status of the first failure, when the cause has one.
+pub(crate) fn record_cleanup_failure(cause: super::NativeCleanupFailure, count: usize, status: Option<u32>) {
     if let Some(callbacks) = callbacks() {
-        (callbacks.record_cleanup_failure)(cause, count);
+        (callbacks.record_cleanup_failure)(cause, count, status);
     }
 }
 
@@ -292,7 +293,7 @@ mod tests {
         panic!("the test body must not return an error");
     }
 
-    fn record_cleanup_failure(_: super::super::NativeCleanupFailure, count: usize) {
+    fn record_cleanup_failure(_: super::super::NativeCleanupFailure, count: usize, _: Option<u32>) {
         OBSERVED.with_borrow_mut(|observed| observed.cleanup_failures += count);
     }
 

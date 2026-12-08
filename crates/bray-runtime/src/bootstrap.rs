@@ -82,7 +82,8 @@ impl RuntimeThreadEntry {
         }
     }
 
-    pub(crate) fn finish(self) -> usize {
+    /// Releases an attachment this entry created and returns the attachment exit code, zero on success.
+    pub(crate) fn finish(self) -> u32 {
         match self {
             Self::Current(_) => 0,
             Self::Attached(scope) => scope.finish(),
@@ -119,11 +120,13 @@ impl RuntimeThreadScope {
         &self.runtime
     }
 
-    pub(crate) fn finish(mut self) -> usize {
+    /// Leaves the attachment and returns its exit code, zero on success.
+    pub(crate) fn finish(mut self) -> u32 {
         self.finish_attachment()
     }
 
-    fn finish_attachment(&mut self) -> usize {
+    /// Returns the attachment exit code. One means the attachment left with cleanup incidents.
+    fn finish_attachment(&mut self) -> u32 {
         if !self.active {
             return 0;
         }
@@ -134,7 +137,7 @@ impl RuntimeThreadScope {
             self.active = false;
         }
 
-        usize::from(status != 0)
+        status
     }
 }
 
