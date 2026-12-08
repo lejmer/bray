@@ -131,11 +131,11 @@ where
     let clobbers = LiteralText::new(request, literals, *clobbers, Parameter::Clobbers)?;
     let features = LiteralText::new(request, literals, *features, Parameter::Features)?;
     let options_span = expression_span(request, *options);
+
     let (options, bits) = literal_integer(request, literals, *options, Parameter::Options)?;
 
-    let option_set = InlineAssemblyOptions::try_new(bits).map_err(|unknown| {
-        Rejection::Problem(options_span, Problem::UnknownOptionBits { bits: unknown.bits() })
-    })?;
+    let option_set = InlineAssemblyOptions::try_new(bits)
+        .map_err(|unknown| Rejection::Problem(options_span, Problem::UnknownOptionBits { bits: unknown.bits() }))?;
 
     if option_set.may_unwind() {
         return Err(Rejection::Problem(options_span, Problem::UnwindOption));

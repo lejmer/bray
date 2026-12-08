@@ -902,8 +902,9 @@ const CHECKING_STATIC_CONSTRAINT_UNSATISFIED: &[MessageTemplatePart] = &[Message
     "static generic arguments must satisfy every declared constraint",
 )];
 
-const CHECKING_INVALID_TARGET_CONTROL_CONTRACT: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Arg(DiagnosticArgName::TargetControlProblem)];
+const CHECKING_INVALID_TARGET_CONTROL_CONTRACT: &[MessageTemplatePart] = &[MessageTemplatePart::Arg(
+    DiagnosticArgName::TargetControlProblem,
+)];
 
 const CHECKING_TARGET_CONTROL_UNSUPPORTED: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("target "),

@@ -1,5 +1,6 @@
 use crate::test_support::{
     NULL_POINTER_SOURCE, compilation_with_options, compilation_with_target_operations, source_callable_body_key,
+    source_function_body_key,
 };
 use bray_bound_tree::CheckedMemoryOperationKind;
 use bray_diagnostics::{DiagnosticKind, DiagnosticRelatedLocationKind};
@@ -104,6 +105,60 @@ fn assert_unavailable_memory_operation(source: &str, raw_memory: bool, allocatio
     );
 }
 
+// Operands after the last input, such as outputs and labels, have no element in the inputs tuple.
+#[test]
+fn inline_assembly_operands_after_the_inputs_check_without_diagnostics() {
+    let source = r#"trusted module app;
+
+using core.target;
+
+func alternate() -> never
+{
+    loop {}
+}
+
+trusted func main(pos pointer: DataPointer<u8>)
+    uses(device_memory, intrinsic, raw_memory, unchecked_alias, unchecked_init)
+{
+    let branching: (i32,) = core.target.branching_assembly<(i32,), (i32,), (func() -> never,)>(
+        template = "",
+        constraints = "+reg,label",
+        clobbers = "",
+        features = "",
+        options = 1,
+        inputs = (42,),
+        labels = (alternate,),
+    );
+
+    core.target.branching_assembly<(DataPointer<u8>,), unit, (func() -> never,)>(
+        template = "",
+        constraints = "m,label",
+        clobbers = "",
+        features = "",
+        options = 0,
+        inputs = (pointer,),
+        labels = (alternate,),
+    );
+}
+"#;
+
+    let compilation = compilation_with_options(
+        source,
+        bray_compilation::CompilationOptions::new(
+            bray_compilation::WorkerBudget::serial(),
+            bray_symbols::ProductKind::Library,
+            bray_compilation::SelectedTarget::for_native(bray_target::NativeTarget::X86_64LinuxGnu),
+        ),
+    );
+
+    let operations = compilation
+        .memory_operations(source_function_body_key(&compilation, "main"))
+        .unwrap_or_else(|error| panic!("inline assembly memory operations must publish: {error:?}"));
+
+    assert!(operations.diagnostics().is_empty(), "{:#?}", operations.diagnostics());
+    assert_eq!(operations.value().operations().len(), 2);
+}
+
 const TARGET_CONTROL_PRELUDE: &str = r#"trusted module app;
 
 using core.target;
@@ -124,6 +179,7 @@ trusted func main(
     pos real: f32,
     pos text: string,
     pos order: MemoryOrder,
+    pos bits: u32,
 )
     uses(device_memory, intrinsic, raw_memory, unchecked_alias, unchecked_init)
 {
@@ -138,7 +194,14 @@ fn assembly(types: &str, template: &str, constraints: &str, clobbers: &str, feat
 
 /// An assembly call with one `i32` input and one `i32` output, varying only its constraints and inputs.
 fn operands(constraints: &str, inputs: &str) -> String {
-    assembly("(i32,), (i32,)", "", constraints, "", "", &format!("options = 0,\n    inputs = {inputs},"))
+    assembly(
+        "(i32,), (i32,)",
+        "",
+        constraints,
+        "",
+        "",
+        &format!("options = 0,\n    inputs = {inputs},"),
+    )
 }
 
 /// An assembly call with typed operands, varying only its constraints and inputs.
@@ -168,100 +231,106 @@ fn literal(template: &str, clobbers: &str, features: &str, options: &str) -> Str
 fn target_control_diagnostics_name_the_broken_rule_at_its_source() {
     use bray_target::NativeTarget::{Aarch64LinuxGnu, X86_64LinuxGnu};
 
-    let invalid = DiagnosticKind::CheckingInvalidTargetControlContract;
-    let unsupported = DiagnosticKind::CheckingTargetControlUnsupported;
     let too_many = format!("{}reg", "reg,".repeat(32));
     let too_long = "a".repeat(65_536);
 
-    let rows: Vec<(bray_target::NativeTarget, String, DiagnosticKind, &str)> = vec![
-        (X86_64LinuxGnu, "let enabled = core.target.feature_enabled([[text]]);".into(), invalid, "not_literal"),
-        (X86_64LinuxGnu, "core.target.compiler_fence([[MemoryOrder.Relaxed]]);".into(), invalid, "relaxed_fence"),
-        (X86_64LinuxGnu, "core.target.hardware_fence([[order]]);".into(), invalid, "not_literal"),
-        (X86_64LinuxGnu, literal("", "", "", "[[number]]"), invalid, "not_literal"),
-        (X86_64LinuxGnu, literal("", "", "", "[[16]]"), invalid, "unknown_option_bits"),
-        (X86_64LinuxGnu, literal("", "", "", "[[8]]"), invalid, "unwind_option"),
+    let rows = [
+        (X86_64LinuxGnu, "let enabled = core.target.feature_enabled([[text]]);".to_owned(), DiagnosticKind::CheckingInvalidTargetControlContract, "not_literal"),
+        (X86_64LinuxGnu, "core.target.compiler_fence([[MemoryOrder.Relaxed]]);".to_owned(), DiagnosticKind::CheckingInvalidTargetControlContract, "relaxed_fence"),
+        (X86_64LinuxGnu, "core.target.hardware_fence([[order]]);".to_owned(), DiagnosticKind::CheckingInvalidTargetControlContract, "not_literal"),
+        (X86_64LinuxGnu, literal("", "", "", "[[bits]]"), DiagnosticKind::CheckingInvalidTargetControlContract, "not_literal"),
+        (X86_64LinuxGnu, literal("", "", "", "[[16]]"), DiagnosticKind::CheckingInvalidTargetControlContract, "unknown_option_bits"),
+        (X86_64LinuxGnu, literal("", "", "", "[[8]]"), DiagnosticKind::CheckingInvalidTargetControlContract, "unwind_option"),
         (
             X86_64LinuxGnu,
-            "core.target.diverging_assembly<(i32,)>(\n    template = \"ud2\",\n    constraints = \"reg\",\n    clobbers = \"\",\n    features = \"\",\n    options = [[1]],\n    inputs = (number,),\n);".into(),
-            invalid,
+            "core.target.diverging_assembly<(i32,)>(\n    template = \"ud2\",\n    constraints = \"reg\",\n    clobbers = \"\",\n    features = \"\",\n    options = [[1]],\n    inputs = (number,),\n);".to_owned(),
+            DiagnosticKind::CheckingInvalidTargetControlContract,
             "pure_diverging_assembly",
         ),
-        (X86_64LinuxGnu, literal("", "[[memory]]", "", "1"), invalid, "pure_memory_clobber"),
-        (Aarch64LinuxGnu, literal("", "", "", "[[4]]"), unsupported, "intel_dialect"),
-        (X86_64LinuxGnu, operands("=reg,[[]],reg", "(number,)"), invalid, "empty_list_entry"),
-        (X86_64LinuxGnu, literal("", "rax,[[]]", "", "0"), invalid, "empty_list_entry"),
-        (X86_64LinuxGnu, whole_constraints(&too_many), invalid, "too_many_operands"),
-        (X86_64LinuxGnu, whole_constraints(&too_long), invalid, "constraint_list_too_long"),
-        (X86_64LinuxGnu, operands("[[=]],reg", "(number,)"), invalid, "constraint_missing_class"),
-        (X86_64LinuxGnu, operands("=reg,[[&reg]]", "(number,)"), invalid, "constraint_modifier_in_class"),
-        (X86_64LinuxGnu, operands("=reg,[[r\\0]]", "(number,)"), invalid, "constraint_nul"),
-        (X86_64LinuxGnu, operands("=reg,[[{rax]]", "(number,)"), invalid, "constraint_unclosed_register"),
-        (X86_64LinuxGnu, operands("=reg,[[rax}]]", "(number,)"), invalid, "constraint_unopened_register"),
-        (X86_64LinuxGnu, operands("=reg,[[{}]]", "(number,)"), invalid, "constraint_empty_register"),
-        (X86_64LinuxGnu, operands("=reg,[[{r{ax}]]", "(number,)"), invalid, "constraint_brace_in_class"),
-        (X86_64LinuxGnu, operands("[[=m]],reg", "(number,)"), invalid, "constraint_reserved_class_output"),
-        (X86_64LinuxGnu, typed_operands("i32, (i32,)", "=reg,reg", "[[number]]"), invalid, "group_not_tuple"),
+        (X86_64LinuxGnu, literal("", "[[memory]]", "", "1"), DiagnosticKind::CheckingInvalidTargetControlContract, "pure_memory_clobber"),
+        (Aarch64LinuxGnu, literal("", "", "", "[[4]]"), DiagnosticKind::CheckingTargetControlUnsupported, "intel_dialect"),
+        (X86_64LinuxGnu, operands("=reg,[[]],reg", "(number,)"), DiagnosticKind::CheckingInvalidTargetControlContract, "empty_list_entry"),
+        (X86_64LinuxGnu, literal("", "rax,[[]]", "", "0"), DiagnosticKind::CheckingInvalidTargetControlContract, "empty_list_entry"),
+        (X86_64LinuxGnu, whole_constraints(&too_many), DiagnosticKind::CheckingInvalidTargetControlContract, "too_many_operands"),
+        (X86_64LinuxGnu, whole_constraints(&too_long), DiagnosticKind::CheckingInvalidTargetControlContract, "constraint_list_too_long"),
+        (X86_64LinuxGnu, operands("[[=]],reg", "(number,)"), DiagnosticKind::CheckingInvalidTargetControlContract, "constraint_missing_class"),
+        (X86_64LinuxGnu, operands("=reg,[[&reg]]", "(number,)"), DiagnosticKind::CheckingInvalidTargetControlContract, "constraint_modifier_in_class"),
+        (X86_64LinuxGnu, operands("=reg,[[r\\0]]", "(number,)"), DiagnosticKind::CheckingInvalidTargetControlContract, "constraint_nul"),
+        (X86_64LinuxGnu, operands("=reg,[[{rax]]", "(number,)"), DiagnosticKind::CheckingInvalidTargetControlContract, "constraint_unclosed_register"),
+        (X86_64LinuxGnu, operands("=reg,[[rax}]]", "(number,)"), DiagnosticKind::CheckingInvalidTargetControlContract, "constraint_unopened_register"),
+        (X86_64LinuxGnu, operands("=reg,[[{}]]", "(number,)"), DiagnosticKind::CheckingInvalidTargetControlContract, "constraint_empty_register"),
+        (X86_64LinuxGnu, operands("=reg,[[{r{ax}]]", "(number,)"), DiagnosticKind::CheckingInvalidTargetControlContract, "constraint_brace_in_class"),
+        (X86_64LinuxGnu, operands("[[=m]],reg", "(number,)"), DiagnosticKind::CheckingInvalidTargetControlContract, "constraint_reserved_class_output"),
+        (X86_64LinuxGnu, typed_operands("i32, (i32,)", "=reg,reg", "[[number]]"), DiagnosticKind::CheckingInvalidTargetControlContract, "group_not_tuple"),
         (
             X86_64LinuxGnu,
-            "core.target.branching_assembly<(i32,), (i32,), i32>(\n    template = \"\",\n    constraints = \"=reg,reg\",\n    clobbers = \"\",\n    features = \"\",\n    options = 0,\n    inputs = (number,),\n    labels = [[number]],\n);".into(),
-            invalid,
+            "core.target.branching_assembly<(i32,), (i32,), i32>(\n    template = \"\",\n    constraints = \"=reg,reg\",\n    clobbers = \"\",\n    features = \"\",\n    options = 0,\n    inputs = (number,),\n    labels = [[number]],\n);".to_owned(),
+            DiagnosticKind::CheckingInvalidTargetControlContract,
             "group_not_tuple",
         ),
-        (X86_64LinuxGnu, operands("=reg,reg,[[reg]]", "(number,)"), invalid, "constraint_without_element"),
-        (X86_64LinuxGnu, whole_constraints("=reg"), invalid, "elements_without_constraint"),
-        (X86_64LinuxGnu, typed_operands("(i32,), (u8,)", "[[+reg]]", "(number,)"), invalid, "in_out_type_mismatch"),
-        (X86_64LinuxGnu, operands("reg,[[=reg]]", "(number,)"), invalid, "output_after_input"),
-        (X86_64LinuxGnu, operands("=reg,[[i]]", "(number,)"), invalid, "immediate_not_literal"),
-        (X86_64LinuxGnu, typed_operands("(f32,), (i32,)", "=reg,[[i]]", "(1.5,)"), invalid, "immediate_not_integer"),
+        (X86_64LinuxGnu, operands("=reg,reg,[[reg]]", "(number,)"), DiagnosticKind::CheckingInvalidTargetControlContract, "constraint_without_element"),
+        (X86_64LinuxGnu, whole_constraints("=reg"), DiagnosticKind::CheckingInvalidTargetControlContract, "elements_without_constraint"),
+        (X86_64LinuxGnu, typed_operands("(i32,), (u8,)", "[[+reg]]", "(number,)"), DiagnosticKind::CheckingInvalidTargetControlContract, "in_out_type_mismatch"),
+        (X86_64LinuxGnu, operands("reg,[[=reg]]", "(number,)"), DiagnosticKind::CheckingInvalidTargetControlContract, "output_after_input"),
+        (X86_64LinuxGnu, operands("=reg,[[i]]", "(number,)"), DiagnosticKind::CheckingInvalidTargetControlContract, "immediate_not_literal"),
+        (X86_64LinuxGnu, typed_operands("(f32,), (i32,)", "=reg,[[i]]", "(1.5,)"), DiagnosticKind::CheckingInvalidTargetControlContract, "immediate_not_integer"),
         (
             X86_64LinuxGnu,
             typed_operands("(u128,), (i32,)", "=reg,[[i]]", "(18446744073709551616,)"),
-            invalid,
+            DiagnosticKind::CheckingInvalidTargetControlContract,
             "immediate_too_large",
         ),
-        (X86_64LinuxGnu, typed_operands("(DataPointer<u8>,), (i32,)", "=reg,[[s]]", "(pointer,)"), invalid, "symbol_not_callable"),
+        (X86_64LinuxGnu, typed_operands("(DataPointer<u8>,), (i32,)", "=reg,[[s]]", "(pointer,)"), DiagnosticKind::CheckingInvalidTargetControlContract, "symbol_not_callable"),
         (
             X86_64LinuxGnu,
             format!(
                 "let callback: func() -> never = alternate;\n{}",
                 typed_operands("(func() -> never,), (i32,)", "=reg,[[s]]", "(callback,)")
             ),
-            invalid,
+            DiagnosticKind::CheckingInvalidTargetControlContract,
             "symbol_not_declaration_name",
         ),
-        (X86_64LinuxGnu, operands("=reg,[[m]]", "(number,)"), invalid, "memory_not_pointer"),
+        (X86_64LinuxGnu, operands("=reg,[[m]]", "(number,)"), DiagnosticKind::CheckingInvalidTargetControlContract, "memory_not_pointer"),
         (
             X86_64LinuxGnu,
-            "core.target.branching_assembly<(i32,), (i32,), (func() -> i32,)>(\n    template = \"\",\n    constraints = \"=reg,reg,[[label]]\",\n    clobbers = \"\",\n    features = \"\",\n    options = 0,\n    inputs = (number,),\n    labels = (produce,),\n);".into(),
-            invalid,
+            "core.target.branching_assembly<(i32,), (i32,), (func() -> i32,)>(\n    template = \"\",\n    constraints = \"=reg,reg,[[label]]\",\n    clobbers = \"\",\n    features = \"\",\n    options = 0,\n    inputs = (number,),\n    labels = (produce,),\n);".to_owned(),
+            DiagnosticKind::CheckingInvalidTargetControlContract,
             "label_not_never_callable",
         ),
-        (X86_64LinuxGnu, typed_operands("(bool,), (i32,)", "=reg,[[reg]]", "(true,)"), invalid, "register_type_unsupported"),
-        (X86_64LinuxGnu, operands("=reg,[[xmm_reg]]", "(number,)"), invalid, "register_integer_in_floating_class"),
+        (X86_64LinuxGnu, typed_operands("((i32, i32),), (i32,)", "=reg,[[reg]]", "((1, 2),)"), DiagnosticKind::CheckingInvalidTargetControlContract, "register_type_unsupported"),
+        (X86_64LinuxGnu, operands("=reg,[[xmm_reg]]", "(number,)"), DiagnosticKind::CheckingInvalidTargetControlContract, "register_integer_in_floating_class"),
         (
             X86_64LinuxGnu,
             typed_operands("(DataPointer<u8>,), (i32,)", "=reg,[[xmm_reg]]", "(pointer,)"),
-            invalid,
+            DiagnosticKind::CheckingInvalidTargetControlContract,
             "register_pointer_in_floating_class",
         ),
-        (X86_64LinuxGnu, typed_operands("(f32,), (i32,)", "=reg,[[reg]]", "(real,)"), invalid, "register_floating_in_integer_class"),
-        (X86_64LinuxGnu, operands("=reg,[[reg_byte]]", "(number,)"), invalid, "register_too_wide"),
-        (X86_64LinuxGnu, literal("nop[[\\0]]", "", "", "0"), invalid, "template_nul"),
-        (X86_64LinuxGnu, literal("mov [[$]]x", "", "", "0"), invalid, "template_placeholder_number"),
-        (X86_64LinuxGnu, literal("mov [[${0]]", "", "", "0"), invalid, "template_placeholder_unclosed"),
-        (X86_64LinuxGnu, literal("mov [[$2]]", "", "", "0"), invalid, "template_operand"),
-        (X86_64LinuxGnu, literal("", "", "[[sse/2]]", "0"), invalid, "feature_name_character"),
-        (X86_64LinuxGnu, operands("=reg,[[unknown]]", "(number,)"), unsupported, "register_class"),
-        (X86_64LinuxGnu, operands("=reg,{[[x0]]}", "(number,)"), unsupported, "physical_register"),
-        (X86_64LinuxGnu, literal("", "[[x0]]", "", "0"), unsupported, "clobber"),
-        (X86_64LinuxGnu, literal("", "abi:[[unknown]]", "", "0"), unsupported, "clobber_abi"),
-        (X86_64LinuxGnu, literal("", "", "[[neon]]", "0"), unsupported, "feature"),
+        (X86_64LinuxGnu, typed_operands("(f32,), (i32,)", "=reg,[[reg]]", "(real,)"), DiagnosticKind::CheckingInvalidTargetControlContract, "register_floating_in_integer_class"),
+        (X86_64LinuxGnu, operands("=reg,[[reg_byte]]", "(number,)"), DiagnosticKind::CheckingInvalidTargetControlContract, "register_too_wide"),
+        (X86_64LinuxGnu, literal("nop[[\\0]]", "", "", "0"), DiagnosticKind::CheckingInvalidTargetControlContract, "template_nul"),
+        (X86_64LinuxGnu, literal("mov [[$]]x", "", "", "0"), DiagnosticKind::CheckingInvalidTargetControlContract, "template_placeholder_number"),
+        (X86_64LinuxGnu, literal("mov [[${0]]", "", "", "0"), DiagnosticKind::CheckingInvalidTargetControlContract, "template_placeholder_unclosed"),
+        (X86_64LinuxGnu, literal("mov [[$2]]", "", "", "0"), DiagnosticKind::CheckingInvalidTargetControlContract, "template_operand"),
+        (X86_64LinuxGnu, literal("", "", "[[sse/2]]", "0"), DiagnosticKind::CheckingInvalidTargetControlContract, "feature_name_character"),
+        (X86_64LinuxGnu, operands("=reg,[[unknown]]", "(number,)"), DiagnosticKind::CheckingTargetControlUnsupported, "register_class"),
+        (X86_64LinuxGnu, operands("=reg,{[[x0]]}", "(number,)"), DiagnosticKind::CheckingTargetControlUnsupported, "physical_register"),
+        (X86_64LinuxGnu, literal("", "[[x0]]", "", "0"), DiagnosticKind::CheckingTargetControlUnsupported, "clobber"),
+        (X86_64LinuxGnu, literal("", "abi:[[unknown]]", "", "0"), DiagnosticKind::CheckingTargetControlUnsupported, "clobber_abi"),
+        (X86_64LinuxGnu, literal("", "", "[[neon]]", "0"), DiagnosticKind::CheckingTargetControlUnsupported, "feature"),
     ];
 
     for (target, statement, kind, key) in rows {
         let marked = format!("{TARGET_CONTROL_PRELUDE}{statement}\nreturn;\n}}\n");
-        let start = marked.find("[[").unwrap_or_else(|| panic!("row must mark its range: {statement}"));
-        let end = marked.find("]]").unwrap_or_else(|| panic!("row must mark its range: {statement}")) - "[[".len();
+
+        let start = marked
+            .find("[[")
+            .unwrap_or_else(|| panic!("row must mark its range: {statement}"));
+
+        let end = marked
+            .find("]]")
+            .unwrap_or_else(|| panic!("row must mark its range: {statement}"))
+            - "[[".len();
+
         let source = marked.replace("[[", "").replace("]]", "");
 
         let options = bray_compilation::CompilationOptions::new(
@@ -273,7 +342,7 @@ fn target_control_diagnostics_name_the_broken_rule_at_its_source() {
         let compilation = compilation_with_options(&source, options);
 
         let operations = compilation
-            .memory_operations(source_callable_body_key(&compilation))
+            .memory_operations(source_function_body_key(&compilation, "main"))
             .unwrap_or_else(|error| panic!("target-control memory operations must publish: {error:?}"));
 
         let [diagnostic] = operations.diagnostics().iter().collect::<Vec<_>>()[..] else {
@@ -289,7 +358,12 @@ fn target_control_diagnostics_name_the_broken_rule_at_its_source() {
         let range = diagnostic.primary_span().expect("the diagnostic has a source span").range();
 
         assert_eq!(
-            (diagnostic.kind(), reason, range.start().bytes() as usize, range.end().bytes() as usize),
+            (
+                diagnostic.kind(),
+                reason,
+                range.start().bytes() as usize,
+                range.end().bytes() as usize
+            ),
             (kind, Some(key), start, end),
             "{statement}\n{:#?}",
             operations.diagnostics()

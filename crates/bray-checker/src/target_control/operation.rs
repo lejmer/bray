@@ -214,10 +214,7 @@ fn report<C>(
             SeverityKind::Error,
         )
         .with_primary_span(span)
-        .with_label(DiagnosticLabel::primary(
-            DiagnosticLabelKind::TargetControlContractBreak,
-            span,
-        ))
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::TargetControlContractBreak, span))
         .with_arg(DiagnosticArg::target_control_problem(problem)),
         Rejection::Unsupported(span, requirement) => Diagnostic::new(
             diagnostic_id(diagnostics.len()),
@@ -317,12 +314,9 @@ fn literal_value<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    literals.expression(expression).ok_or_else(|| {
-        Rejection::Problem(
-            expression_span(request, expression),
-            Problem::NotLiteral { parameter },
-        )
-    })
+    literals
+        .expression(expression)
+        .ok_or_else(|| Rejection::Problem(expression_span(request, expression), Problem::NotLiteral { parameter }))
 }
 
 /// Returns the source of one bound expression.
@@ -354,11 +348,17 @@ where
     let Some(SemanticSelection::Operation(SelectedOperation::Construction(construction))) =
         selections.expression(expression)
     else {
-        return Ok(Err(Rejection::Problem(span, Problem::NotLiteral { parameter: Parameter::Order })));
+        return Ok(Err(Rejection::Problem(
+            span,
+            Problem::NotLiteral { parameter: Parameter::Order },
+        )));
     };
 
     let ConstructionTarget::UnionVariant(variant) = construction.target() else {
-        return Ok(Err(Rejection::Problem(span, Problem::NotLiteral { parameter: Parameter::Order })));
+        return Ok(Err(Rejection::Problem(
+            span,
+            Problem::NotLiteral { parameter: Parameter::Order },
+        )));
     };
 
     assert!(

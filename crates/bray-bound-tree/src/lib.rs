@@ -60,10 +60,11 @@ pub use literal::{CheckedLiteralValueEntry, CheckedLiteralValueTableBuildError, 
 pub use memory::{
     AtomicFetchKind, CheckedMemoryOperation, CheckedMemoryOperationKind, CheckedMemoryOperations,
     CheckedMemoryOperationsBuildError, InlineAssemblyConstraint, InlineAssemblyConstraintError, InlineAssemblyContract,
-    InlineAssemblyContractError, InlineAssemblyEmptyEntry, InlineAssemblyOperand, InlineAssemblyOperandKind, InlineAssemblyOperandPart, InlineAssemblyOrdinalSequence,
-    InlineAssemblySymbol, InlineAssemblyTypeMismatch, MAX_INLINE_ASSEMBLY_OPERANDS, MemoryAddressKind, MemoryCopyKind,
-    MemoryLayoutQueryKind, MemoryOffsetUnit, MemoryOperationDecision, MemoryOperationStatus, MemoryOrder,
-    MemoryReadKind, PointerAddressComparison, VolatileAddressSpace,
+    InlineAssemblyContractError, InlineAssemblyEmptyEntry, InlineAssemblyOperand, InlineAssemblyOperandKind,
+    InlineAssemblyOperandPart, InlineAssemblyOrdinalSequence, InlineAssemblySymbol, InlineAssemblyTypeMismatch,
+    MAX_INLINE_ASSEMBLY_OPERANDS, MemoryAddressKind, MemoryCopyKind, MemoryLayoutQueryKind, MemoryOffsetUnit,
+    MemoryOperationDecision, MemoryOperationStatus, MemoryOrder, MemoryReadKind, PointerAddressComparison,
+    VolatileAddressSpace,
 };
 pub use node::{
     AnyBoundNodeId, BoundAnonymousCallableExpression, BoundArgument, BoundAssignmentExpression,

@@ -13,14 +13,23 @@ pub(in crate::output::diagnostic::json) fn target_control_problem_json(problem: 
         Problem::PureMemoryClobber { clobber } => vec![text("clobber", clobber)],
         Problem::EmptyListEntry { list } => vec![problem_text("list", list.source_name())],
         Problem::TooManyOperands { count, maximum } => {
-            vec![problem_count_u64("count", *count), problem_count_u64("maximum", *maximum)]
+            vec![
+                problem_count_u64("count", *count),
+                problem_count_u64("maximum", *maximum),
+            ]
         }
         Problem::ConstraintListTooLong { length, maximum } => {
-            vec![problem_count_u64("length", *length), problem_count_u64("maximum", *maximum)]
+            vec![
+                problem_count_u64("length", *length),
+                problem_count_u64("maximum", *maximum),
+            ]
         }
         Problem::GroupNotTuple { group } => vec![problem_text("group", group.source_name())],
         Problem::ConstraintWithoutElement { constraint, group } => {
-            vec![text("constraint", constraint), problem_text("group", group.source_name())]
+            vec![
+                text("constraint", constraint),
+                problem_text("group", group.source_name()),
+            ]
         }
         Problem::ElementsWithoutConstraint { group, elements, constraints } => vec![
             problem_text("group", group.source_name()),
@@ -58,7 +67,10 @@ pub(in crate::output::diagnostic::json) fn target_control_problem_json(problem: 
             vec![text("placeholder", placeholder)]
         }
         Problem::TemplateOperand { placeholder, count } => {
-            vec![text("placeholder", placeholder), problem_count_u64("count", *count)]
+            vec![
+                text("placeholder", placeholder),
+                problem_count_u64("count", *count),
+            ]
         }
         Problem::FeatureNameCharacter { feature } => vec![text("feature", feature)],
         Problem::RelaxedFence | Problem::UnwindOption | Problem::PureDivergingAssembly | Problem::TemplateNul => {

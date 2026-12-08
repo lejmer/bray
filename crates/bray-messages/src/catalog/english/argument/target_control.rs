@@ -11,20 +11,18 @@ pub(super) fn format_english_target_control_problem(problem: &Problem) -> String
             "the {} argument is not a compile-time literal",
             format_english_quoted_code(parameter.source_name())
         ),
-        Problem::RelaxedFence => format!(
-            "a fence cannot use the {} memory order",
-            format_english_quoted_code("Relaxed")
-        ),
+        Problem::RelaxedFence => {
+            format!("a fence cannot use the {} memory order", format_english_quoted_code("Relaxed"))
+        }
         Problem::UnknownOptionBits { bits } => {
             format!("the options set bits {bits:#x} outside the known option bits 0xf")
         }
         Problem::UnwindOption => String::from("assembly cannot unwind, so the options cannot set bit 0x8"),
         Problem::PureDivergingAssembly => String::from("diverging assembly cannot set the pure option"),
         Problem::PureMemoryClobber { clobber } => format!("pure assembly cannot clobber {}", code(clobber)),
-        Problem::EmptyListEntry { list } => format!(
-            "the {} list has an empty entry",
-            format_english_quoted_code(list.source_name())
-        ),
+        Problem::EmptyListEntry { list } => {
+            format!("the {} list has an empty entry", format_english_quoted_code(list.source_name()))
+        }
         Problem::TooManyOperands { count, maximum } => {
             format!("the constraints declare {count} operands, more than the {maximum} allowed")
         }
@@ -70,10 +68,9 @@ pub(super) fn format_english_target_control_problem(problem: &Problem) -> String
             "{} has {elements} elements but the constraints describe {constraints}",
             format_english_quoted_code(group.source_name())
         ),
-        Problem::InOutTypeMismatch { constraint } => format!(
-            "constraint {} ties an input to an output of a different type",
-            code(constraint)
-        ),
+        Problem::InOutTypeMismatch { constraint } => {
+            format!("constraint {} ties an input to an output of a different type", code(constraint))
+        }
         Problem::OutputAfterInput { constraint } => {
             format!("output constraint {} follows an input constraint", code(constraint))
         }
@@ -280,7 +277,11 @@ mod tests {
 
             assert_plain_english(requirement.as_str(), &message);
             assert!(keys.insert(requirement.as_str()), "{requirement:?} repeats a key");
-            assert!(phrases.insert(phrase.clone()), "{requirement:?} repeats another phrase: {phrase}");
+
+            assert!(
+                phrases.insert(phrase.clone()),
+                "{requirement:?} repeats another phrase: {phrase}"
+            );
         }
 
         assert_eq!(keys.len(), 6);

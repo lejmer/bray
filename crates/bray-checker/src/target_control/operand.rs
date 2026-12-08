@@ -48,16 +48,20 @@ where
     C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableSignatureQuery> + ?Sized,
 {
     let (inputs_type, inputs_expression) = groups.inputs;
+
     let group = |ty, group, expression| {
-        tuple_elements(request, ty).ok_or_else(|| {
-            Rejection::Problem(expression_span(request, expression), Problem::GroupNotTuple { group })
-        })
+        tuple_elements(request, ty)
+            .ok_or_else(|| Rejection::Problem(expression_span(request, expression), Problem::GroupNotTuple { group }))
     };
 
     let elements = (
         group(inputs_type, Group::Inputs, inputs_expression),
-        groups.outputs.map_or(Ok(Vec::new()), |ty| group(ty, Group::Outputs, groups.call)),
-        groups.labels.map_or(Ok(Vec::new()), |(ty, labels)| group(ty, Group::Labels, labels)),
+        groups
+            .outputs
+            .map_or(Ok(Vec::new()), |ty| group(ty, Group::Outputs, groups.call)),
+        groups
+            .labels
+            .map_or(Ok(Vec::new()), |(ty, labels)| group(ty, Group::Labels, labels)),
     );
 
     let (inputs, outputs, labels) = match elements {
@@ -68,7 +72,11 @@ where
     let input_expressions = tuple_expression_elements(request, inputs_expression);
 
     if let Some(expressions) = &input_expressions {
-        assert_eq!(expressions.len(), inputs.len(), "a tuple expression has one operand per element type");
+        assert_eq!(
+            expressions.len(),
+            inputs.len(),
+            "a tuple expression has one operand per element type"
+        );
     }
 
     let pointer_width = request.selected_target().machine().pointer_width_bits().get();
@@ -105,7 +113,9 @@ where
                 if input == output {
                     Ok((Some(next.input), Some(next.output), input))
                 } else {
-                    Err(constraint_problem(source, |constraint| Problem::InOutTypeMismatch { constraint }))
+                    Err(constraint_problem(source, |constraint| Problem::InOutTypeMismatch {
+                        constraint,
+                    }))
                 }
             }),
             Kind::Label => element(&labels, next.label, Group::Labels).map(|ty| (None, None, ty)),
@@ -120,17 +130,18 @@ where
             return Ok(Err(rejection));
         }
 
-        let input_expression = || input_expressions.as_ref().map(|expressions| expressions[next.input]);
+        // Only input operands have an element in the inputs tuple, and `element` found it.
+        let input_expression = input.zip(input_expressions.as_ref()).map(|(ordinal, expressions)| expressions[ordinal]);
 
         let constant = match parsed.kind() {
-            Kind::Immediate => match immediate(request, literals, input_expression(), source) {
+            Kind::Immediate => match immediate(request, literals, input_expression, source) {
                 Ok(constant) => Some(constant),
                 Err(rejection) => return Ok(Err(rejection)),
             },
             _ => None,
         };
 
-        let symbol = match (parsed.kind(), input_expression()) {
+        let symbol = match (parsed.kind(), input_expression) {
             (Kind::Symbol, Some(expression)) => {
                 match super::symbol::callable_symbol(request, expression, ty, source)? {
                     Ok(symbol) => Some(symbol),
@@ -237,10 +248,7 @@ fn constraint_rejection(source: CheckerSource<'_>, rejection: ConstraintRejectio
         ConstraintRejection::PhysicalRegister { register } => {
             let register = source.part(register.0, register.1);
 
-            Rejection::Unsupported(
-                register.span(),
-                Requirement::PhysicalRegister { register: register.snippet() },
-            )
+            Rejection::Unsupported(register.span(), Requirement::PhysicalRegister { register: register.snippet() })
         }
     }
 }
@@ -273,7 +281,9 @@ where
         {
             fail(|constraint| Problem::MemoryNotPointer { constraint })
         }
-        Kind::Label if !label_type_valid(request, ty) => fail(|constraint| Problem::LabelNotNeverCallable { constraint }),
+        Kind::Label if !label_type_valid(request, ty) => {
+            fail(|constraint| Problem::LabelNotNeverCallable { constraint })
+        }
         Kind::Input | Kind::Output | Kind::LateOutput | Kind::InOut | Kind::EarlyInOut => {
             check_register_type(representation, constraint.class(), pointer_width).map_err(|mismatch| {
                 constraint_problem(source, |constraint| match mismatch {
@@ -310,7 +320,9 @@ where
     C: CheckerRequestContext + ?Sized,
 {
     let Some(constant) = expression.and_then(|expression| literals.expression(expression)) else {
-        return Err(constraint_problem(source, |constraint| Problem::ImmediateNotLiteral { constraint }));
+        return Err(constraint_problem(source, |constraint| Problem::ImmediateNotLiteral {
+            constraint,
+        }));
     };
 
     let ConstantValueKind::Integer(integer) = request.semantic_values().constant_value_data(constant).kind() else {
@@ -318,7 +330,9 @@ where
     };
 
     if integer.to_u64().is_none() {
-        return Err(constraint_problem(source, |constraint| Problem::ImmediateTooLarge { constraint }));
+        return Err(constraint_problem(source, |constraint| Problem::ImmediateTooLarge {
+            constraint,
+        }));
     }
 
     Ok(constant)

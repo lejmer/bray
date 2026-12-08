@@ -46,10 +46,10 @@ use super::source::{
     format_english_source_input_kind, format_english_type, format_source_span,
 };
 use super::syntax::format_english_syntax_kind;
-use super::target_control::{format_english_target_control_problem, format_english_target_control_requirement};
 use super::target::{
     format_english_target_fact, format_english_target_predicate_value_kind, format_english_target_value,
 };
+use super::target_control::{format_english_target_control_problem, format_english_target_control_requirement};
 use bray_diagnostics::DiagnosticArgValue;
 
 pub(crate) fn format_value(value: &DiagnosticArgValue) -> String {

@@ -8,9 +8,13 @@ pub(super) enum ConstraintRejection {
     /// The constraint does not parse.
     Structure(InlineAssemblyConstraintError),
     /// The target has no register class of this name. The range locates the class in the constraint.
-    RegisterClass { class: (usize, usize) },
+    RegisterClass {
+        class: (usize, usize),
+    },
     /// The target has no physical register of this name. The range locates the register in the constraint.
-    PhysicalRegister { register: (usize, usize) },
+    PhysicalRegister {
+        register: (usize, usize),
+    },
 }
 
 /// Why one clobber is not usable for the selected target and options.
@@ -36,7 +40,10 @@ pub(super) enum RegisterTypeMismatch {
     /// A floating-point value goes to a general-purpose class.
     FloatingInIntegerClass,
     /// The value is wider than the class.
-    TooWide { width: u16, limit: u16 },
+    TooWide {
+        width: u16,
+        limit: u16,
+    },
 }
 
 pub(super) fn parse_constraint(

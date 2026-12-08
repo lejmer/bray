@@ -297,12 +297,14 @@ mod tests {
 
     #[test]
     fn inline_assembly_options_reject_unknown_bits() {
-        let options = InlineAssemblyOptions::try_new(0b1111).expect("all declared inline assembly options must be valid");
+        let options =
+            InlineAssemblyOptions::try_new(0b1111).expect("all declared inline assembly options must be valid");
 
         assert!(options.pure());
         assert!(options.aligned_stack());
         assert!(options.intel_dialect());
         assert!(options.may_unwind());
+
         assert_eq!(
             InlineAssemblyOptions::try_new(0b11_0001).map_err(|unknown| unknown.bits()),
             Err(0b11_0000)

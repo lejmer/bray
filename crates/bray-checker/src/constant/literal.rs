@@ -384,6 +384,7 @@ pub(crate) fn string_literal_source_range(literal: &str, decoded: (usize, usize)
         .unwrap_or_else(|| panic!("checked string literal {literal:?} must be quoted"));
 
     let (decoded_start, decoded_length) = decoded;
+
     let decoded_end = decoded_start + decoded_length;
     let mut position = 0_usize;
     let mut start = None;
@@ -430,7 +431,11 @@ fn decode_quoted_units(
         let mut bytes = [0_u8; 4];
 
         if character != '\\' {
-            unit(start..start + character.len_utf8(), character.encode_utf8(&mut bytes).as_bytes());
+            unit(
+                start..start + character.len_utf8(),
+                character.encode_utf8(&mut bytes).as_bytes(),
+            );
+
             continue;
         }
 

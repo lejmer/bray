@@ -127,8 +127,9 @@ const REFINEMENT_CAPACITY_EXCEEDED: &[MessageTemplatePart] = &[MessageTemplatePa
 )];
 const MEMORY_OPERATION_FAILURE: &[MessageTemplatePart] = &[MessageTemplatePart::Text("memory operation fails here")];
 
-const TARGET_CONTROL_CONTRACT_BREAK: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("the call breaks its contract here")];
+const TARGET_CONTROL_CONTRACT_BREAK: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "the call breaks its contract here",
+)];
 
 const DUPLICATE_DECLARATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text("duplicate declaration")];
 

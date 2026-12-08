@@ -97,7 +97,9 @@ pub(super) const fn format_english_executable_template_rule(rule: Rule) -> &'sta
         Rule::InlineAssemblyConstraintUnopenedRegister => {
             "closes an inline assembly explicit register with a brace without opening it"
         }
-        Rule::InlineAssemblyConstraintEmptyRegister => "leaves the braces of an inline assembly explicit register empty",
+        Rule::InlineAssemblyConstraintEmptyRegister => {
+            "leaves the braces of an inline assembly explicit register empty"
+        }
         Rule::InlineAssemblyConstraintBraceInClass => "puts a brace inside an inline assembly register name",
         Rule::InlineAssemblyConstraintReservedClassOutput => {
             "gives an inline assembly output constraint a reserved class"

@@ -111,9 +111,8 @@ impl DiagnosticKind {
             ProjectSelectionProblem, PropagationProblem, ReferencedName, RefinementCapacity, RequiredAlignment,
             RuntimeArtifactProblem, SelectionCandidates, SelectionKind, SelectionRejections, SourceCount, SourceInput,
             StandardLibraryManifestProblem, StorageAccess, StoredTypeProblem, TargetControlProblem,
-            TargetControlRequirement, TargetFact, TargetRepresentation,
-            TargetTriple, TextOffset, TokenText, TraitFulfillmentMismatch, TraitMemberName, UnionTagProblem,
-            UnsupportedEmissionReason, WorkerCount,
+            TargetControlRequirement, TargetFact, TargetRepresentation, TargetTriple, TextOffset, TokenText,
+            TraitFulfillmentMismatch, TraitMemberName, UnionTagProblem, UnsupportedEmissionReason, WorkerCount,
         };
 
         use DiagnosticNoteKind::{

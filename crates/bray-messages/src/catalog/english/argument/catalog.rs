@@ -63,5 +63,6 @@ pub(crate) const USER_FACING_SOURCES: &[(&str, &str)] = &[
     ("argument/source.rs", include_str!("source.rs")),
     ("argument/syntax.rs", include_str!("syntax.rs")),
     ("argument/target.rs", include_str!("target.rs")),
+    ("argument/target_control.rs", include_str!("target_control.rs")),
     ("argument/value.rs", include_str!("value.rs")),
 ];

@@ -1,7 +1,7 @@
 use bray_bound_tree::{
     InlineAssemblyConstraintError, InlineAssemblyContract, InlineAssemblyContractError, InlineAssemblyOperand,
-    InlineAssemblyOperandKind,
-    InlineAssemblyOperandPart, InlineAssemblyOrdinalSequence, InlineAssemblyTypeMismatch, MAX_INLINE_ASSEMBLY_OPERANDS,
+    InlineAssemblyOperandKind, InlineAssemblyOperandPart, InlineAssemblyOrdinalSequence, InlineAssemblyTypeMismatch,
+    MAX_INLINE_ASSEMBLY_OPERANDS,
 };
 
 use crate::{ExecutableTemplateField, InterfaceConstantValueKind, InterfaceMalformedCause, InterfaceSymbolResolver};
@@ -345,7 +345,9 @@ fn decoded_inline_assembly_contract(
             InlineAssemblyContractError::OperandSlots => {
                 unreachable!("the decoder fills exactly the checked operand count of slots, in order")
             }
-            InlineAssemblyContractError::ConstraintEmpty { .. } => broken_rule(Rule::InlineAssemblyConstraintEmpty, None),
+            InlineAssemblyContractError::ConstraintEmpty { .. } => {
+                broken_rule(Rule::InlineAssemblyConstraintEmpty, None)
+            }
             InlineAssemblyContractError::ConstraintCount { constraints } => {
                 malformed(InterfaceMalformedCause::CountMismatch {
                     field: ExecutableTemplateField::InlineAssemblyConstraintPartCount.into(),

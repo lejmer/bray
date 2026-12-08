@@ -21,11 +21,17 @@ pub(super) fn callable_symbol<C>(
 where
     C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableSignatureQuery> + ?Sized,
 {
-    let not_declaration_name =
-        || Ok(Err(constraint_problem(constraint, |constraint| Problem::SymbolNotDeclarationName { constraint })));
+    let not_declaration_name = || {
+        Ok(Err(constraint_problem(constraint, |constraint| {
+            Problem::SymbolNotDeclarationName { constraint }
+        })))
+    };
 
-    let not_instantiable =
-        || Ok(Err(constraint_problem(constraint, |constraint| Problem::SymbolNotInstantiable { constraint })));
+    let not_instantiable = || {
+        Ok(Err(constraint_problem(constraint, |constraint| {
+            Problem::SymbolNotInstantiable { constraint }
+        })))
+    };
 
     let Some(BoundExpression::Name(name)) = request.view().expression(expression) else {
         return not_declaration_name();

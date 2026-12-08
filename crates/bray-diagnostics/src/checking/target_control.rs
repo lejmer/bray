@@ -51,46 +51,126 @@ impl DiagnosticInlineAssemblyGroup {
 /// Snippets hold the source text of the offending constraint, placeholder, clobber or feature.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticTargetControlProblem {
-    NotLiteral { parameter: DiagnosticTargetControlParameter },
+    NotLiteral {
+        parameter: DiagnosticTargetControlParameter,
+    },
     RelaxedFence,
-    UnknownOptionBits { bits: u64 },
+    UnknownOptionBits {
+        bits: u64,
+    },
     UnwindOption,
     PureDivergingAssembly,
-    PureMemoryClobber { clobber: DiagnosticSnippet },
-    EmptyListEntry { list: DiagnosticTargetControlParameter },
-    TooManyOperands { count: u64, maximum: u64 },
-    ConstraintListTooLong { length: u64, maximum: u64 },
-    ConstraintMissingClass { constraint: DiagnosticSnippet },
-    ConstraintModifierInClass { constraint: DiagnosticSnippet },
-    ConstraintNul { constraint: DiagnosticSnippet },
-    ConstraintUnclosedRegister { constraint: DiagnosticSnippet },
-    ConstraintUnopenedRegister { constraint: DiagnosticSnippet },
-    ConstraintEmptyRegister { constraint: DiagnosticSnippet },
-    ConstraintBraceInClass { constraint: DiagnosticSnippet },
-    ConstraintReservedClassOutput { constraint: DiagnosticSnippet },
-    GroupNotTuple { group: DiagnosticInlineAssemblyGroup },
-    ConstraintWithoutElement { constraint: DiagnosticSnippet, group: DiagnosticInlineAssemblyGroup },
-    ElementsWithoutConstraint { group: DiagnosticInlineAssemblyGroup, elements: u64, constraints: u64 },
-    InOutTypeMismatch { constraint: DiagnosticSnippet },
-    OutputAfterInput { constraint: DiagnosticSnippet },
-    ImmediateNotLiteral { constraint: DiagnosticSnippet },
-    ImmediateNotInteger { constraint: DiagnosticSnippet },
-    ImmediateTooLarge { constraint: DiagnosticSnippet },
-    SymbolNotCallable { constraint: DiagnosticSnippet },
-    SymbolNotDeclarationName { constraint: DiagnosticSnippet },
-    SymbolNotInstantiable { constraint: DiagnosticSnippet },
-    MemoryNotPointer { constraint: DiagnosticSnippet },
-    LabelNotNeverCallable { constraint: DiagnosticSnippet },
-    RegisterTypeUnsupported { constraint: DiagnosticSnippet },
-    RegisterIntegerInFloatingClass { constraint: DiagnosticSnippet },
-    RegisterPointerInFloatingClass { constraint: DiagnosticSnippet },
-    RegisterFloatingInIntegerClass { constraint: DiagnosticSnippet },
-    RegisterTooWide { constraint: DiagnosticSnippet, width: u64, limit: u64 },
+    PureMemoryClobber {
+        clobber: DiagnosticSnippet,
+    },
+    EmptyListEntry {
+        list: DiagnosticTargetControlParameter,
+    },
+    TooManyOperands {
+        count: u64,
+        maximum: u64,
+    },
+    ConstraintListTooLong {
+        length: u64,
+        maximum: u64,
+    },
+    ConstraintMissingClass {
+        constraint: DiagnosticSnippet,
+    },
+    ConstraintModifierInClass {
+        constraint: DiagnosticSnippet,
+    },
+    ConstraintNul {
+        constraint: DiagnosticSnippet,
+    },
+    ConstraintUnclosedRegister {
+        constraint: DiagnosticSnippet,
+    },
+    ConstraintUnopenedRegister {
+        constraint: DiagnosticSnippet,
+    },
+    ConstraintEmptyRegister {
+        constraint: DiagnosticSnippet,
+    },
+    ConstraintBraceInClass {
+        constraint: DiagnosticSnippet,
+    },
+    ConstraintReservedClassOutput {
+        constraint: DiagnosticSnippet,
+    },
+    GroupNotTuple {
+        group: DiagnosticInlineAssemblyGroup,
+    },
+    ConstraintWithoutElement {
+        constraint: DiagnosticSnippet,
+        group: DiagnosticInlineAssemblyGroup,
+    },
+    ElementsWithoutConstraint {
+        group: DiagnosticInlineAssemblyGroup,
+        elements: u64,
+        constraints: u64,
+    },
+    InOutTypeMismatch {
+        constraint: DiagnosticSnippet,
+    },
+    OutputAfterInput {
+        constraint: DiagnosticSnippet,
+    },
+    ImmediateNotLiteral {
+        constraint: DiagnosticSnippet,
+    },
+    ImmediateNotInteger {
+        constraint: DiagnosticSnippet,
+    },
+    ImmediateTooLarge {
+        constraint: DiagnosticSnippet,
+    },
+    SymbolNotCallable {
+        constraint: DiagnosticSnippet,
+    },
+    SymbolNotDeclarationName {
+        constraint: DiagnosticSnippet,
+    },
+    SymbolNotInstantiable {
+        constraint: DiagnosticSnippet,
+    },
+    MemoryNotPointer {
+        constraint: DiagnosticSnippet,
+    },
+    LabelNotNeverCallable {
+        constraint: DiagnosticSnippet,
+    },
+    RegisterTypeUnsupported {
+        constraint: DiagnosticSnippet,
+    },
+    RegisterIntegerInFloatingClass {
+        constraint: DiagnosticSnippet,
+    },
+    RegisterPointerInFloatingClass {
+        constraint: DiagnosticSnippet,
+    },
+    RegisterFloatingInIntegerClass {
+        constraint: DiagnosticSnippet,
+    },
+    RegisterTooWide {
+        constraint: DiagnosticSnippet,
+        width: u64,
+        limit: u64,
+    },
     TemplateNul,
-    TemplatePlaceholderNumber { placeholder: DiagnosticSnippet },
-    TemplatePlaceholderUnclosed { placeholder: DiagnosticSnippet },
-    TemplateOperand { placeholder: DiagnosticSnippet, count: u64 },
-    FeatureNameCharacter { feature: DiagnosticSnippet },
+    TemplatePlaceholderNumber {
+        placeholder: DiagnosticSnippet,
+    },
+    TemplatePlaceholderUnclosed {
+        placeholder: DiagnosticSnippet,
+    },
+    TemplateOperand {
+        placeholder: DiagnosticSnippet,
+        count: u64,
+    },
+    FeatureNameCharacter {
+        feature: DiagnosticSnippet,
+    },
 }
 
 impl DiagnosticTargetControlProblem {
@@ -144,11 +224,21 @@ impl DiagnosticTargetControlProblem {
 /// One target-control facility that a target-control operation in source requires from the selected target.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticTargetControlRequirement {
-    RegisterClass { class: DiagnosticSnippet },
-    PhysicalRegister { register: DiagnosticSnippet },
-    Clobber { clobber: DiagnosticSnippet },
-    ClobberAbi { abi: DiagnosticSnippet },
-    Feature { feature: DiagnosticSnippet },
+    RegisterClass {
+        class: DiagnosticSnippet,
+    },
+    PhysicalRegister {
+        register: DiagnosticSnippet,
+    },
+    Clobber {
+        clobber: DiagnosticSnippet,
+    },
+    ClobberAbi {
+        abi: DiagnosticSnippet,
+    },
+    Feature {
+        feature: DiagnosticSnippet,
+    },
     IntelDialect,
 }
 
