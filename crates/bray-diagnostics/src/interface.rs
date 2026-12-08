@@ -1,3 +1,4 @@
+mod compression;
 mod context;
 mod identity;
 mod inventory;
@@ -23,7 +24,8 @@ pub use semantic_rule::{
     DiagnosticInterfaceSemanticSubject, DiagnosticInterfaceTemplateRule,
 };
 pub use template::DiagnosticExecutableTemplateField;
+pub use compression::DiagnosticInterfaceCompressionFailure;
 pub use validation::{
-    DiagnosticInterfaceCompressionFailure, DiagnosticInterfaceIntegerTarget, DiagnosticInterfaceMalformedCause,
+    DiagnosticInterfaceIntegerTarget, DiagnosticInterfaceMalformedCause,
     DiagnosticInterfaceUtf8Failure, DiagnosticInterfaceValidationFailure, DiagnosticInterfaceValidationField,
 };
