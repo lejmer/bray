@@ -1020,6 +1020,13 @@ fn executable_template_failures_name_their_field_and_values() {
             "executable template has 1 trailing byte starting at byte 8",
         ),
         (
+            Failure::Malformed {
+                context: Context::Section(bray_diagnostics::DiagnosticInterfaceSection::Dependencies),
+                cause: Cause::SectionMissing,
+            },
+            "package-interface dependencies section is missing from the artifact",
+        ),
+        (
             Failure::InvalidPackageVersion { context: Context::Artifact, text: "1.02".into() },
             "package interface has package version '1.02', which is not a semantic version",
         ),
