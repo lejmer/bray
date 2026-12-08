@@ -314,6 +314,11 @@ fn malformed_cause_fields(
             fields.push(problem_count_u64("index", index));
             fields.push(problem_count_u64("available", available));
         }
+        Cause::PositionPastSequence { field, position, count } => {
+            fields.push(problem_text("field", field.as_str()));
+            fields.push(problem_count_u64("position", position));
+            fields.push(problem_count_u64("count", count));
+        }
         Cause::OrderingViolation { field, previous, actual } => {
             fields.push(problem_text("field", field.as_str()));
             fields.push(problem_count_u64("previous", previous));

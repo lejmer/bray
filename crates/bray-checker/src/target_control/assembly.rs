@@ -1,21 +1,20 @@
 use bray_bound_tree::{
-    BoundExpressionId, CheckedLiteralValues, CheckedMemoryOperationKind, InlineAssemblyContract,
-    InlineAssemblyContractError, MAX_INLINE_ASSEMBLY_OPERANDS,
+    BoundExpressionId, CheckedLiteralValues, CheckedMemoryOperationKind, CheckedSemanticSelections,
+    InlineAssemblyContract, InlineAssemblyContractError, MAX_INLINE_ASSEMBLY_OPERANDS,
 };
 use bray_compiler_known::ImplementationHook;
-use bray_diagnostics::DiagnosticBag;
 use bray_diagnostics::{
     DiagnosticTargetControlParameter as Parameter, DiagnosticTargetControlProblem as Problem,
     DiagnosticTargetControlRequirement as Requirement,
 };
-use bray_symbols::{CallableSignatureQuery, ConstantValueId, TypeId};
+use bray_symbols::{ConstantValueId, TypeId};
 use bray_target::{InlineAssemblyOptions, TargetControlSupport};
 
 use super::contract::{ClobberRejection, check_clobber, feature_name_valid};
 use super::operand::{AssemblyGroups, checked_operands};
-use super::operation::{Checked, LiteralText, Rejection, literal_integer};
+use super::operation::{LiteralText, Rejection, literal_integer};
 use crate::diagnostic::expression_span;
-use crate::{CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView};
+use crate::{CheckerRequestContext, CheckerUnitView};
 
 /// The longest constraint list whose operand ranges fit their 16-bit encoding.
 const MAX_CONSTRAINT_LIST_BYTES: usize = u16::MAX as usize;
@@ -37,10 +36,10 @@ pub(super) fn checked_assembly<C>(
     types: &[TypeId],
     arguments: &[BoundExpressionId],
     literals: &CheckedLiteralValues,
-    diagnostics: &mut DiagnosticBag,
-) -> Checked<CheckedMemoryOperationKind, C::UpstreamError>
+    selections: &CheckedSemanticSelections,
+) -> Result<CheckedMemoryOperationKind, Rejection>
 where
-    C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableSignatureQuery> + ?Sized,
+    C: CheckerRequestContext + ?Sized,
 {
     let (inputs, output, labels) = match (hook, types) {
         (ImplementationHook::InlineAssembly, [inputs, output]) => (*inputs, Some(*output), None),
@@ -60,19 +59,16 @@ where
     let control = TargetControlSupport::for_profile(request.selected_target());
 
     if !control.inline_assembly() {
-        return Ok(Err(Rejection::InlineAssemblyUnavailable));
+        return Err(Rejection::InlineAssemblyUnavailable);
     }
 
-    let assembly = match assembly_literals(
+    let assembly = assembly_literals(
         request,
         literals,
         control,
         hook == ImplementationHook::DivergingInlineAssembly,
         literal_arguments,
-    ) {
-        Ok(assembly) => assembly,
-        Err(rejection) => return Ok(Err(rejection)),
-    };
+    )?;
 
     let groups = AssemblyGroups {
         call,
@@ -81,18 +77,15 @@ where
         labels: labels.zip(labels_expression),
     };
 
-    let (operands, operand_count) = match checked_operands(
+    let (operands, operand_count) = checked_operands(
         request,
         literals,
         control,
         &assembly.constraints,
         &assembly.constraint_ranges,
         groups,
-        diagnostics,
-    )? {
-        Ok(operands) => operands,
-        Err(rejection) => return Ok(Err(rejection)),
-    };
+        selections,
+    )?;
 
     let contract = InlineAssemblyContract::try_new(
         assembly.template.value(),
@@ -107,12 +100,12 @@ where
     )
     .map_err(|error| contract_rejection(error, &assembly));
 
-    Ok(contract.map(|contract| CheckedMemoryOperationKind::InlineAssembly {
+    contract.map(|contract| CheckedMemoryOperationKind::InlineAssembly {
         inputs,
         output,
         labels,
         contract: contract.into(),
-    }))
+    })
 }
 
 fn assembly_literals<'request, C>(

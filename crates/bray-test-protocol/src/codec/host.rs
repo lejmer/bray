@@ -1,19 +1,23 @@
 use std::io::{Read, Write};
 use std::sync::Arc;
 
-use bray_source::{SourceId, SourceSpan, SourceVersion, TextRange, TextSize};
+use bray_diagnostics::{
+    DiagnosticTestProtocolContext as Context, DiagnosticTestProtocolField as Field,
+    DiagnosticTestProtocolLimit as Limit, DiagnosticTestProtocolLimitExceeded,
+    DiagnosticTestProtocolMalformedCause as Cause,
+};
 
 use crate::{
     AssertionFailure, CapturedStream, CapturedStreamPolicy, ExplicitTestFailure, TestCancellationSource,
-    TestCaptureLimits, TestCapturePolicy, TestCatalogDigest, TestCatalogEntryId, TestDuration, TestErrorTypeIdentity,
-    TestHostCommand, TestHostCommandId, TestHostControl, TestHostResult, TestHostTermination,
-    TestInfrastructureFailure, TestInfrastructureFailureKind, TestOutcome, TestPanicCause, TestPanicReport,
-    TestSourceAnchor, TestStreamFailure, TestStreamFailureKind, TestTimeoutPolicy,
+    TestCaptureLimits, TestCapturePolicy, TestCatalogDigest, TestCatalogEntryId, TestDuration, TestHostCommand,
+    TestHostCommandId, TestHostControl, TestHostResult, TestHostTermination, TestInfrastructureFailure,
+    TestInfrastructureFailureKind, TestOutcome, TestPanicCause, TestPanicReport, TestSourceAnchor, TestStreamFailure,
+    TestStreamFailureKind, TestTimeoutPolicy,
 };
 
 use super::support::{
-    Decoder, Encoder, TestProtocolError, decode_optional_error_type, encode_optional_error_type, read_frame,
-    write_frame,
+    Decoder, Encoder, TestProtocolError, decode_error_type, decode_optional_error_type, decode_source,
+    encode_optional_error_type, encode_source, read_frame, write_frame,
 };
 
 const COMMAND_MAGIC: &[u8; 8] = b"BRAYTSCM";
@@ -24,8 +28,8 @@ const RESULT_MAGIC: &[u8; 8] = b"BRAYTSRS";
 pub fn write_host_command(writer: &mut impl Write, command: &TestHostCommand) -> Result<(), TestProtocolError> {
     let mut encoder = Encoder::new(COMMAND_MAGIC);
 
-    encoder.bytes(&command.id().bytes())?;
-    encoder.bytes(&command.catalog_digest().bytes())?;
+    encoder.bytes(Field::CommandId, &command.id().bytes())?;
+    encoder.bytes(Field::CatalogDigest, &command.catalog_digest().bytes())?;
     encoder.u32(command.entry().value());
     encode_timeout(&mut encoder, command.timeout());
     encode_capture_policy(&mut encoder, command.capture());
@@ -39,9 +43,9 @@ pub fn write_host_command(writer: &mut impl Write, command: &TestHostCommand) ->
 pub fn read_host_command(reader: &mut impl Read) -> Result<TestHostCommand, TestProtocolError> {
     let payload = read_frame(reader)?;
     let mut decoder = Decoder::new(&payload, COMMAND_MAGIC)?;
-    let id = TestHostCommandId::from_bytes(decode_digest(&mut decoder)?);
-    let catalog_digest = TestCatalogDigest::from_bytes(decode_digest(&mut decoder)?);
-    let entry = TestCatalogEntryId::new(decoder.u32()?);
+    let id = TestHostCommandId::from_bytes(decoder.digest(Field::CommandId)?);
+    let catalog_digest = TestCatalogDigest::from_bytes(decoder.digest(Field::CatalogDigest)?);
+    let entry = TestCatalogEntryId::new(decoder.u32(Field::EntryId)?);
     let timeout = decode_timeout(&mut decoder)?;
     let capture = decode_capture_policy(&mut decoder)?;
 
@@ -68,9 +72,9 @@ pub fn read_host_control(reader: &mut impl Read) -> Result<TestHostControl, Test
     let payload = read_frame(reader)?;
     let mut decoder = Decoder::new(&payload, CONTROL_MAGIC)?;
 
-    let control = match decoder.u8()? {
+    let control = match decoder.u8(Field::ControlKind)? {
         0 => TestHostControl::Cancel,
-        _ => return Err(TestProtocolError::Malformed),
+        actual => return Err(unknown(&decoder, Field::ControlKind, actual)),
     };
 
     decoder.finish()?;
@@ -82,16 +86,21 @@ pub fn read_host_control(reader: &mut impl Read) -> Result<TestHostControl, Test
 pub fn write_host_result(writer: &mut impl Write, result: &TestHostResult) -> Result<(), TestProtocolError> {
     let mut encoder = Encoder::new(RESULT_MAGIC);
 
-    encoder.bytes(&result.command_id().bytes())?;
-    encoder.bytes(&result.catalog_digest().bytes())?;
+    encoder.bytes(Field::CommandId, &result.command_id().bytes())?;
+    encoder.bytes(Field::CatalogDigest, &result.catalog_digest().bytes())?;
+    encoder.context = Context::Outcome;
     encode_outcome(&mut encoder, result.outcome())?;
-    encoder.length(result.suppressed().len())?;
+    encoder.context = Context::Record;
+    encoder.count(Field::SuppressedOutcomes, result.suppressed().len())?;
 
-    for incident in result.suppressed() {
+    for (index, incident) in (0_u64..).zip(result.suppressed()) {
+        encoder.context = Context::SuppressedOutcome { index };
         encode_outcome(&mut encoder, incident)?;
     }
 
+    encoder.context = Context::StandardOutput;
     encode_stream(&mut encoder, result.standard_output())?;
+    encoder.context = Context::StandardError;
     encode_stream(&mut encoder, result.standard_error())?;
 
     write_frame(writer, &encoder.finish()?)
@@ -101,19 +110,32 @@ pub fn write_host_result(writer: &mut impl Write, result: &TestHostResult) -> Re
 pub fn read_host_result(reader: &mut impl Read) -> Result<TestHostResult, TestProtocolError> {
     let payload = read_frame(reader)?;
     let mut decoder = Decoder::new(&payload, RESULT_MAGIC)?;
-    let command_id = TestHostCommandId::from_bytes(decode_digest(&mut decoder)?);
-    let catalog_digest = TestCatalogDigest::from_bytes(decode_digest(&mut decoder)?);
+    let command_id = TestHostCommandId::from_bytes(decoder.digest(Field::CommandId)?);
+    let catalog_digest = TestCatalogDigest::from_bytes(decoder.digest(Field::CatalogDigest)?);
+
+    decoder.context = Context::Outcome;
+
     let outcome = decode_outcome(&mut decoder)?;
-    let count = decoder.length()?;
+
+    decoder.context = Context::Record;
+
+    let count = decoder.count(Field::SuppressedOutcomes)?;
     let mut suppressed = Vec::new();
 
-    for _ in 0..count {
+    for index in 0..count as u64 {
+        decoder.context = Context::SuppressedOutcome { index };
         suppressed.push(decode_outcome(&mut decoder)?);
     }
 
+    decoder.context = Context::StandardOutput;
+
     let standard_output = decode_stream(&mut decoder)?;
+
+    decoder.context = Context::StandardError;
+
     let standard_error = decode_stream(&mut decoder)?;
 
+    decoder.context = Context::Record;
     decoder.finish()?;
 
     Ok(
@@ -122,8 +144,8 @@ pub fn read_host_result(reader: &mut impl Read) -> Result<TestHostResult, TestPr
     )
 }
 
-fn decode_digest(decoder: &mut Decoder<'_>) -> Result<[u8; 32], TestProtocolError> {
-    decoder.bytes()?.try_into().map_err(|_| TestProtocolError::Malformed)
+fn unknown(decoder: &Decoder<'_>, field: Field, actual: u8) -> TestProtocolError {
+    decoder.malformed(Cause::InvalidDiscriminant { field, actual: u64::from(actual) })
 }
 
 fn encode_timeout(encoder: &mut Encoder, timeout: TestTimeoutPolicy) {
@@ -137,10 +159,12 @@ fn encode_timeout(encoder: &mut Encoder, timeout: TestTimeoutPolicy) {
 }
 
 fn decode_timeout(decoder: &mut Decoder<'_>) -> Result<TestTimeoutPolicy, TestProtocolError> {
-    match decoder.u8()? {
+    match decoder.u8(Field::TimeoutPolicy)? {
         0 => Ok(TestTimeoutPolicy::Unlimited),
-        1 => Ok(TestTimeoutPolicy::Limit(TestDuration::from_nanoseconds(decoder.u64()?))),
-        _ => Err(TestProtocolError::Malformed),
+        1 => Ok(TestTimeoutPolicy::Limit(TestDuration::from_nanoseconds(
+            decoder.u64(Field::TimeoutLimit)?,
+        ))),
+        actual => Err(unknown(decoder, Field::TimeoutPolicy, actual)),
     }
 }
 
@@ -157,14 +181,14 @@ fn encode_capture_policy(encoder: &mut Encoder, capture: TestCapturePolicy) {
 }
 
 fn decode_capture_policy(decoder: &mut Decoder<'_>) -> Result<TestCapturePolicy, TestProtocolError> {
-    match decoder.u8()? {
+    match decoder.u8(Field::CapturePolicy)? {
         0 => Ok(TestCapturePolicy::Captured(TestCaptureLimits::new(
-            decoder.u64()?,
-            decoder.u64()?,
+            decoder.u64(Field::PerStreamByteLimit)?,
+            decoder.u64(Field::InvocationByteLimit)?,
         ))),
         1 => Ok(TestCapturePolicy::Inherited),
         2 => Ok(TestCapturePolicy::Discarded),
-        _ => Err(TestProtocolError::Malformed),
+        actual => Err(unknown(decoder, Field::CapturePolicy, actual)),
     }
 }
 
@@ -173,21 +197,21 @@ fn encode_outcome(encoder: &mut Encoder, outcome: &TestOutcome) -> Result<(), Te
         TestOutcome::Passed => encoder.u8(0),
         TestOutcome::ReturnedError { error_type, source, formatted_value } => {
             encoder.u8(1);
-            encoder.string(error_type.as_str())?;
+            encoder.string(Field::ErrorType, error_type.as_str())?;
             encode_optional_source(encoder, *source)?;
-            encode_optional_string(encoder, formatted_value.as_deref())?;
+            encode_optional_string(encoder, Field::FormattedValue, formatted_value.as_deref())?;
         }
         TestOutcome::ExplicitFailure(failure) => {
             encoder.u8(2);
 
             encode_optional_source(encoder, failure.source())?;
 
-            encoder.string(failure.message())?;
+            encoder.string(Field::FailureMessage, failure.message())?;
         }
         TestOutcome::AssertionFailure(failure) => {
             encoder.u8(3);
             encode_source(encoder, failure.source())?;
-            encode_optional_string(encoder, failure.message())?;
+            encode_optional_string(encoder, Field::AssertionMessage, failure.message())?;
         }
         TestOutcome::Panicked(report) => {
             encoder.u8(4);
@@ -211,7 +235,7 @@ fn encode_outcome(encoder: &mut Encoder, outcome: &TestOutcome) -> Result<(), Te
 
             encode_optional_source(encoder, report.source())?;
 
-            encoder.string(report.message())?;
+            encoder.string(Field::PanicMessage, report.message())?;
         }
         TestOutcome::TimedOut(limit) => {
             encoder.u8(5);
@@ -235,13 +259,12 @@ fn encode_outcome(encoder: &mut Encoder, outcome: &TestOutcome) -> Result<(), Te
 }
 
 fn decode_outcome(decoder: &mut Decoder<'_>) -> Result<TestOutcome, TestProtocolError> {
-    match decoder.u8()? {
+    match decoder.u8(Field::OutcomeKind)? {
         0 => Ok(TestOutcome::Passed),
         1 => {
-            let error_type = TestErrorTypeIdentity::try_new(decoder.string()?).ok_or(TestProtocolError::Malformed)?;
-
+            let error_type = decode_error_type(decoder)?;
             let source = decode_optional_source(decoder)?;
-            let formatted_value = decode_optional_string(decoder)?.map(Arc::from);
+            let formatted_value = decode_optional_string(decoder, Field::FormattedValue)?.map(Arc::from);
 
             Ok(TestOutcome::ReturnedError { error_type, source, formatted_value })
         }
@@ -250,55 +273,67 @@ fn decode_outcome(decoder: &mut Decoder<'_>) -> Result<TestOutcome, TestProtocol
 
             Ok(TestOutcome::ExplicitFailure(ExplicitTestFailure::new(
                 source,
-                decoder.string()?,
+                decoder.string(Field::FailureMessage)?,
             )))
         }
         3 => {
             let source = decode_source(decoder)?;
 
-            match decode_optional_string(decoder)? {
+            match decode_optional_string(decoder, Field::AssertionMessage)? {
                 Some(message) => Ok(TestOutcome::AssertionFailure(AssertionFailure::with_message(source, message))),
                 None => Ok(TestOutcome::AssertionFailure(AssertionFailure::without_message(source))),
             }
         }
         4 => {
-            let cause = match decoder.u8()? {
-                0 => TestPanicCause::Message,
-                1 => TestPanicCause::Assertion,
-                3 => TestPanicCause::RuntimePanic,
-                4 => TestPanicCause::AllocationFailure,
-                5 => TestPanicCause::EntryFailure,
-                6 => TestPanicCause::MemoryLayoutSizeOverflow,
-                7 => TestPanicCause::MemoryLayoutUnsupportedAlignment,
-                8 => {
-                    let failure = bray_runtime_abi::NativeWorkerFailure {
-                        stage: decoder.u32()?,
-                        category: decoder.u32()?,
-                        native_code: i64::from_le_bytes(decoder.u64()?.to_le_bytes()),
-                    };
-
-                    if !(1..=4).contains(&failure.stage) {
-                        return Err(TestProtocolError::Malformed);
-                    }
-
-                    TestPanicCause::WorkerFormationFailure(failure)
-                }
-                _ => return Err(TestProtocolError::Malformed),
-            };
-
+            let cause = decode_panic_cause(decoder)?;
             let source = decode_optional_source(decoder)?;
 
-            Ok(TestOutcome::Panicked(TestPanicReport::new(cause, source, decoder.string()?)))
+            Ok(TestOutcome::Panicked(TestPanicReport::new(
+                cause,
+                source,
+                decoder.string(Field::PanicMessage)?,
+            )))
         }
-        5 => Ok(TestOutcome::TimedOut(TestDuration::from_nanoseconds(decoder.u64()?))),
-        6 => Ok(TestOutcome::Cancelled(match decoder.u8()? {
+        5 => Ok(TestOutcome::TimedOut(TestDuration::from_nanoseconds(
+            decoder.u64(Field::TimeoutLimit)?,
+        ))),
+        6 => Ok(TestOutcome::Cancelled(match decoder.u8(Field::CancellationSource)? {
             0 => TestCancellationSource::Command,
             1 => TestCancellationSource::Invocation,
-            _ => return Err(TestProtocolError::Malformed),
+            actual => return Err(unknown(decoder, Field::CancellationSource, actual)),
         })),
         7 => Ok(TestOutcome::InfrastructureFailed(decode_infrastructure_failure(decoder)?)),
-        _ => Err(TestProtocolError::Malformed),
+        actual => Err(unknown(decoder, Field::OutcomeKind, actual)),
     }
+}
+
+fn decode_panic_cause(decoder: &mut Decoder<'_>) -> Result<TestPanicCause, TestProtocolError> {
+    Ok(match decoder.u8(Field::PanicCause)? {
+        0 => TestPanicCause::Message,
+        1 => TestPanicCause::Assertion,
+        3 => TestPanicCause::RuntimePanic,
+        4 => TestPanicCause::AllocationFailure,
+        5 => TestPanicCause::EntryFailure,
+        6 => TestPanicCause::MemoryLayoutSizeOverflow,
+        7 => TestPanicCause::MemoryLayoutUnsupportedAlignment,
+        8 => {
+            let stage = decoder.u32(Field::WorkerStage)?;
+
+            if !(1..=4).contains(&stage) {
+                return Err(decoder.malformed(Cause::InvalidDiscriminant {
+                    field: Field::WorkerStage,
+                    actual: u64::from(stage),
+                }));
+            }
+
+            TestPanicCause::WorkerFormationFailure(bray_runtime_abi::NativeWorkerFailure {
+                stage,
+                category: decoder.u32(Field::WorkerStatusCategory)?,
+                native_code: i64::from_le_bytes(decoder.u64(Field::WorkerNativeCode)?.to_le_bytes()),
+            })
+        }
+        actual => return Err(unknown(decoder, Field::PanicCause, actual)),
+    })
 }
 
 fn encode_stream(encoder: &mut Encoder, stream: &CapturedStream) -> Result<(), TestProtocolError> {
@@ -308,7 +343,7 @@ fn encode_stream(encoder: &mut Encoder, stream: &CapturedStream) -> Result<(), T
         CapturedStreamPolicy::Discarded => 2,
     });
 
-    encoder.bytes(stream.bytes())?;
+    encoder.bytes(Field::CapturedBytes, stream.bytes())?;
     encoder.u64(stream.discarded_byte_count());
 
     match stream.failure() {
@@ -336,37 +371,49 @@ fn encode_stream(encoder: &mut Encoder, stream: &CapturedStream) -> Result<(), T
 }
 
 fn decode_stream(decoder: &mut Decoder<'_>) -> Result<CapturedStream, TestProtocolError> {
-    let policy = decoder.u8()?;
-    let bytes = decoder.bytes()?.to_vec();
-    let discarded = decoder.u64()?;
-
-    let failure = match decoder.u8()? {
-        0 => None,
-        1 => {
-            let kind = match decoder.u8()? {
-                0 => TestStreamFailureKind::ResourceExhausted,
-                1 => TestStreamFailureKind::SinkUnavailable,
-                2 => TestStreamFailureKind::Platform,
-                _ => return Err(TestProtocolError::Malformed),
-            };
-
-            let platform_code = match decoder.u8()? {
-                0 => None,
-                1 => Some(i64::from_le_bytes(decoder.u64()?.to_le_bytes())),
-                _ => return Err(TestProtocolError::Malformed),
-            };
-
-            Some(TestStreamFailure::new(kind, platform_code))
-        }
-        _ => return Err(TestProtocolError::Malformed),
+    let policy = match decoder.u8(Field::StreamPolicy)? {
+        0 => CapturedStreamPolicy::Captured,
+        1 => CapturedStreamPolicy::Inherited,
+        2 => CapturedStreamPolicy::Discarded,
+        actual => return Err(unknown(decoder, Field::StreamPolicy, actual)),
     };
 
-    match policy {
-        0 => Ok(CapturedStream::captured(bytes, discarded, failure)),
-        1 if bytes.is_empty() && discarded == 0 => Ok(CapturedStream::inherited(failure)),
-        2 if bytes.is_empty() && discarded == 0 && failure.is_none() => Ok(CapturedStream::discarded()),
-        _ => Err(TestProtocolError::Malformed),
-    }
+    let bytes = decoder.bytes(Field::CapturedBytes)?.to_vec();
+    let discarded = decoder.u64(Field::DiscardedByteCount)?;
+
+    let failure = if decoder.present(Field::StreamFailure)? {
+        let kind = match decoder.u8(Field::StreamFailureKind)? {
+            0 => TestStreamFailureKind::ResourceExhausted,
+            1 => TestStreamFailureKind::SinkUnavailable,
+            2 => TestStreamFailureKind::Platform,
+            actual => return Err(unknown(decoder, Field::StreamFailureKind, actual)),
+        };
+
+        let platform_code = if decoder.present(Field::PlatformCode)? {
+            Some(i64::from_le_bytes(decoder.u64(Field::PlatformCode)?.to_le_bytes()))
+        } else {
+            None
+        };
+
+        Some(TestStreamFailure::new(kind, platform_code))
+    } else {
+        None
+    };
+
+    let captured = bytes.len() as u64;
+
+    let cause = match policy {
+        CapturedStreamPolicy::Captured => return Ok(CapturedStream::captured(bytes, discarded, failure)),
+        CapturedStreamPolicy::Inherited if captured > 0 => Cause::InheritedStreamBytes { count: captured },
+        CapturedStreamPolicy::Inherited if discarded > 0 => Cause::InheritedStreamDiscardedBytes { count: discarded },
+        CapturedStreamPolicy::Inherited => return Ok(CapturedStream::inherited(failure)),
+        CapturedStreamPolicy::Discarded if captured > 0 => Cause::DiscardedStreamBytes { count: captured },
+        CapturedStreamPolicy::Discarded if discarded > 0 => Cause::DiscardedStreamDiscardedBytes { count: discarded },
+        CapturedStreamPolicy::Discarded if failure.is_some() => Cause::DiscardedStreamFailure,
+        CapturedStreamPolicy::Discarded => return Ok(CapturedStream::discarded()),
+    };
+
+    Err(decoder.malformed(cause))
 }
 
 fn encode_optional_source(encoder: &mut Encoder, source: Option<TestSourceAnchor>) -> Result<(), TestProtocolError> {
@@ -382,50 +429,18 @@ fn encode_optional_source(encoder: &mut Encoder, source: Option<TestSourceAnchor
 }
 
 fn decode_optional_source(decoder: &mut Decoder<'_>) -> Result<Option<TestSourceAnchor>, TestProtocolError> {
-    match decoder.u8()? {
-        0 => Ok(None),
-        1 => decode_source(decoder).map(Some),
-        _ => Err(TestProtocolError::Malformed),
+    if decoder.present(Field::Source)? {
+        decode_source(decoder).map(Some)
+    } else {
+        Ok(None)
     }
 }
 
-fn encode_source(encoder: &mut Encoder, source: TestSourceAnchor) -> Result<(), TestProtocolError> {
-    let span = source.span();
-
-    encoder.bytes(&source.package())?;
-    encoder.u32(span.source_id().raw());
-    encoder.u32(span.start().bytes());
-    encoder.u32(span.end().bytes());
-    encoder.u64(source.version().raw());
-
-    Ok(())
-}
-
-fn decode_source(decoder: &mut Decoder<'_>) -> Result<TestSourceAnchor, TestProtocolError> {
-    let package = decoder.bytes()?;
-
-    let package: [u8; 32] = package.try_into().map_err(|_| TestProtocolError::Malformed)?;
-
-    let source = SourceId::stored(decoder.u32()?).ok_or(TestProtocolError::Malformed)?;
-    let start = TextSize::new(decoder.u32()?);
-    let end = TextSize::new(decoder.u32()?);
-
-    if start > end {
-        return Err(TestProtocolError::Malformed);
-    }
-
-    Ok(TestSourceAnchor::new(
-        package,
-        SourceSpan::new(source, TextRange::new(start, end)),
-        SourceVersion::new(decoder.u64()?),
-    ))
-}
-
-fn encode_optional_string(encoder: &mut Encoder, value: Option<&str>) -> Result<(), TestProtocolError> {
+fn encode_optional_string(encoder: &mut Encoder, field: Field, value: Option<&str>) -> Result<(), TestProtocolError> {
     match value {
         Some(value) => {
             encoder.u8(1);
-            encoder.string(value)?;
+            encoder.string(field, value)?;
         }
         None => encoder.u8(0),
     }
@@ -433,16 +448,29 @@ fn encode_optional_string(encoder: &mut Encoder, value: Option<&str>) -> Result<
     Ok(())
 }
 
-fn decode_optional_string<'bytes>(decoder: &mut Decoder<'bytes>) -> Result<Option<&'bytes str>, TestProtocolError> {
-    match decoder.u8()? {
-        0 => Ok(None),
-        1 => decoder.string().map(Some),
-        _ => Err(TestProtocolError::Malformed),
+fn decode_optional_string<'bytes>(
+    decoder: &mut Decoder<'bytes>,
+    field: Field,
+) -> Result<Option<&'bytes str>, TestProtocolError> {
+    if decoder.present(field)? {
+        decoder.string(field).map(Some)
+    } else {
+        Ok(None)
     }
 }
 
 fn encode_infrastructure_failure(encoder: &mut Encoder, failure: TestInfrastructureFailure) {
     encoder.u8(match failure.kind() {
+        kind @ (TestInfrastructureFailureKind::HostCommandUnreadable
+        | TestInfrastructureFailureKind::HostCommandRejected
+        | TestInfrastructureFailureKind::HostControlRejected
+        | TestInfrastructureFailureKind::ResultCommandMismatch
+        | TestInfrastructureFailureKind::ResultCatalogMismatch
+        | TestInfrastructureFailureKind::HostResultUnwritable
+        | TestInfrastructureFailureKind::ResultMalformed(_)
+        | TestInfrastructureFailureKind::ResultUnsupportedVersion) => {
+            panic!("only the runner observes this failure, so a host never reports it: {kind:?}")
+        }
         TestInfrastructureFailureKind::Protocol => 0,
         TestInfrastructureFailureKind::Host => 1,
         TestInfrastructureFailureKind::Capture => 2,
@@ -458,17 +486,16 @@ fn encode_infrastructure_failure(encoder: &mut Encoder, failure: TestInfrastruct
         TestInfrastructureFailureKind::TimeoutIdentityExhausted => 12,
         TestInfrastructureFailureKind::TimeoutClosed => 13,
         TestInfrastructureFailureKind::TimeoutClock(_) => 14,
-        TestInfrastructureFailureKind::HostCommandUnreadable => 15,
-        TestInfrastructureFailureKind::HostResultUnwritable => 16,
-        TestInfrastructureFailureKind::ResultMalformed => 17,
-        TestInfrastructureFailureKind::ResultInvalidUtf8 => 18,
-        TestInfrastructureFailureKind::ResultUnsupportedVersion => 19,
-        TestInfrastructureFailureKind::ResultResourceLimit => 20,
+        TestInfrastructureFailureKind::ResultResourceLimit(_) => 15,
     });
 
     if let TestInfrastructureFailureKind::TimeoutClock(status) = failure.kind() {
         encoder.u32(status.category());
         encoder.u64(status.native_code().cast_unsigned());
+    }
+
+    if let TestInfrastructureFailureKind::ResultResourceLimit(limit) = failure.kind() {
+        encode_limit(encoder, limit);
     }
 
     match failure.detail_code() {
@@ -493,7 +520,7 @@ fn encode_infrastructure_failure(encoder: &mut Encoder, failure: TestInfrastruct
 }
 
 fn decode_infrastructure_failure(decoder: &mut Decoder<'_>) -> Result<TestInfrastructureFailure, TestProtocolError> {
-    let kind = match decoder.u8()? {
+    let kind = match decoder.u8(Field::InfrastructureFailureKind)? {
         0 => TestInfrastructureFailureKind::Protocol,
         1 => TestInfrastructureFailureKind::Host,
         2 => TestInfrastructureFailureKind::Capture,
@@ -509,32 +536,114 @@ fn decode_infrastructure_failure(decoder: &mut Decoder<'_>) -> Result<TestInfras
         12 => TestInfrastructureFailureKind::TimeoutIdentityExhausted,
         13 => TestInfrastructureFailureKind::TimeoutClosed,
         14 => TestInfrastructureFailureKind::TimeoutClock(bray_runtime_abi::NativePlatformStatus::new(
-            decoder.u32()?,
-            decoder.u64()?.cast_signed(),
+            decoder.u32(Field::ClockStatusCategory)?,
+            decoder.u64(Field::ClockNativeCode)?.cast_signed(),
         )),
-        15 => TestInfrastructureFailureKind::HostCommandUnreadable,
-        16 => TestInfrastructureFailureKind::HostResultUnwritable,
-        17 => TestInfrastructureFailureKind::ResultMalformed,
-        18 => TestInfrastructureFailureKind::ResultInvalidUtf8,
-        19 => TestInfrastructureFailureKind::ResultUnsupportedVersion,
-        20 => TestInfrastructureFailureKind::ResultResourceLimit,
-        _ => return Err(TestProtocolError::Malformed),
+        15 => TestInfrastructureFailureKind::ResultResourceLimit(decode_limit(decoder)?),
+        actual => return Err(unknown(decoder, Field::InfrastructureFailureKind, actual)),
     };
 
-    let detail = match decoder.u8()? {
-        0 => None,
-        1 => Some(decoder.u64()?),
-        _ => return Err(TestProtocolError::Malformed),
+    let detail = if decoder.present(Field::DetailCode)? {
+        Some(decoder.u64(Field::DetailCode)?)
+    } else {
+        None
     };
 
-    let termination = match decoder.u8()? {
+    let termination = match decoder.u8(Field::HostTermination)? {
         0 => return Ok(TestInfrastructureFailure::new(kind, detail)),
-        1 => TestHostTermination::ExitCode { code: decoder.u32()?.cast_signed() },
-        2 => TestHostTermination::Signal { signal: decoder.u64()?.cast_signed() },
-        _ => return Err(TestProtocolError::Malformed),
+        1 => TestHostTermination::ExitCode { code: decoder.u32(Field::ExitCode)?.cast_signed() },
+        2 => TestHostTermination::Signal { signal: decoder.u64(Field::Signal)?.cast_signed() },
+        actual => return Err(unknown(decoder, Field::HostTermination, actual)),
     };
 
     Ok(TestInfrastructureFailure::new(kind, detail).with_host_termination(termination))
+}
+
+/// Encodes a protocol bound that the host's original result exceeded.
+fn encode_limit(encoder: &mut Encoder, limit: DiagnosticTestProtocolLimitExceeded) {
+    match limit.context {
+        Context::Record => encoder.u8(0),
+        Context::CatalogEntry { index } => {
+            encoder.u8(1);
+            encoder.u64(index);
+        }
+        Context::ModulePathSegment { entry, segment } => {
+            encoder.u8(2);
+            encoder.u64(entry);
+            encoder.u64(segment);
+        }
+        Context::Outcome => encoder.u8(3),
+        Context::SuppressedOutcome { index } => {
+            encoder.u8(4);
+            encoder.u64(index);
+        }
+        Context::StandardOutput => encoder.u8(5),
+        Context::StandardError => encoder.u8(6),
+    }
+
+    match limit.limit {
+        Limit::RecordBytes => encoder.u8(0),
+        Limit::Items(field) => {
+            encoder.u8(1);
+            encoder.u8(field_number(field));
+        }
+        Limit::Bytes(field) => {
+            encoder.u8(2);
+            encoder.u8(field_number(field));
+        }
+    }
+
+    encoder.u64(limit.actual);
+    encoder.u64(limit.maximum);
+}
+
+fn decode_limit(decoder: &mut Decoder<'_>) -> Result<DiagnosticTestProtocolLimitExceeded, TestProtocolError> {
+    let context = match decoder.u8(Field::LimitContext)? {
+        0 => Context::Record,
+        1 => Context::CatalogEntry { index: decoder.u64(Field::LimitContextIndex)? },
+        2 => Context::ModulePathSegment {
+            entry: decoder.u64(Field::LimitContextIndex)?,
+            segment: decoder.u64(Field::LimitContextSegment)?,
+        },
+        3 => Context::Outcome,
+        4 => Context::SuppressedOutcome { index: decoder.u64(Field::LimitContextIndex)? },
+        5 => Context::StandardOutput,
+        6 => Context::StandardError,
+        actual => return Err(unknown(decoder, Field::LimitContext, actual)),
+    };
+
+    let limit = match decoder.u8(Field::LimitKind)? {
+        0 => Limit::RecordBytes,
+        1 => Limit::Items(decode_field(decoder)?),
+        2 => Limit::Bytes(decode_field(decoder)?),
+        actual => return Err(unknown(decoder, Field::LimitKind, actual)),
+    };
+
+    Ok(DiagnosticTestProtocolLimitExceeded {
+        context,
+        limit,
+        actual: decoder.u64(Field::LimitActual)?,
+        maximum: decoder.u64(Field::LimitMaximum)?,
+    })
+}
+
+/// Returns a field's stable wire number, its position in the field list.
+fn field_number(field: Field) -> u8 {
+    let position = Field::ALL
+        .iter()
+        .position(|candidate| *candidate == field)
+        .expect("the field list holds every field");
+
+    u8::try_from(position).expect("the field list fits one byte")
+}
+
+fn decode_field(decoder: &mut Decoder<'_>) -> Result<Field, TestProtocolError> {
+    let number = decoder.u8(Field::LimitField)?;
+
+    Field::ALL
+        .get(usize::from(number))
+        .copied()
+        .ok_or_else(|| unknown(decoder, Field::LimitField, number))
 }
 
 #[cfg(test)]
@@ -546,6 +655,10 @@ mod tests {
         TestCatalogEntryId, TestDuration, TestErrorTypeIdentity, TestHostCommand, TestHostCommandId, TestHostControl,
         TestHostResult, TestInfrastructureFailureKind, TestOutcome, TestPanicCause, TestPanicReport, TestSourceAnchor,
         TestTimeoutPolicy,
+    };
+    use bray_diagnostics::{
+        DiagnosticTestProtocolContext as Context, DiagnosticTestProtocolField as Field,
+        DiagnosticTestProtocolMalformedCause as Cause,
     };
     use bray_source::{SourceId, SourceSpan, SourceVersion, TextRange, TextSize};
 
@@ -562,6 +675,17 @@ mod tests {
             (TestInfrastructureFailureKind::TimeoutClosed, None),
             (
                 TestInfrastructureFailureKind::TimeoutClock(bray_runtime_abi::NativePlatformStatus::new(12, i64::MIN)),
+                None,
+            ),
+            (
+                TestInfrastructureFailureKind::ResultResourceLimit(
+                    bray_diagnostics::DiagnosticTestProtocolLimitExceeded {
+                        context: Context::ModulePathSegment { entry: 2, segment: 1 },
+                        limit: bray_diagnostics::DiagnosticTestProtocolLimit::Bytes(Field::PanicMessage),
+                        actual: 2_000_000,
+                        maximum: 1_048_576,
+                    },
+                ),
                 None,
             ),
         ];
@@ -768,5 +892,245 @@ mod tests {
             .unwrap_or_else(|error| panic!("bounded capture must decode: {error:?}"));
 
         assert_eq!(decoded, result);
+    }
+
+    fn raw_result(outcome: &[u8], suppressed: &[&[u8]], standard_output: &[u8]) -> Vec<u8> {
+        let mut encoder = super::Encoder::new(super::RESULT_MAGIC);
+
+        encoder.bytes(Field::CommandId, &[3; 32]).expect("command id");
+        encoder.bytes(Field::CatalogDigest, &[4; 32]).expect("catalog digest");
+        raw(&mut encoder, outcome);
+
+        encoder
+            .count(Field::SuppressedOutcomes, suppressed.len())
+            .expect("suppressed count");
+
+        for incident in suppressed {
+            raw(&mut encoder, incident);
+        }
+
+        raw(&mut encoder, standard_output);
+        raw(&mut encoder, &DISCARDED_STREAM);
+
+        let mut frame = Vec::new();
+
+        super::write_frame(&mut frame, &encoder.finish().expect("raw result")).expect("raw frame");
+
+        frame
+    }
+
+    fn raw(encoder: &mut super::Encoder, bytes: &[u8]) {
+        for byte in bytes {
+            encoder.u8(*byte);
+        }
+    }
+
+    /// Policy, empty captured bytes, no discarded bytes and no failure.
+    const DISCARDED_STREAM: [u8; 14] = [2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+
+    fn stream(policy: u8, captured: &[u8], discarded: u8, failure: bool) -> Vec<u8> {
+        let mut bytes = vec![policy];
+
+        bytes.extend_from_slice(&u32::try_from(captured.len()).expect("small capture").to_le_bytes());
+        bytes.extend_from_slice(captured);
+        bytes.extend_from_slice(&u64::from(discarded).to_le_bytes());
+
+        bytes.extend_from_slice(if failure {
+            &[1, 0, 0]
+        } else {
+            &[0]
+        });
+
+        bytes
+    }
+
+    fn malformed(context: Context, cause: Cause) -> Result<(), super::TestProtocolError> {
+        Err(super::TestProtocolError::Malformed(
+            bray_diagnostics::DiagnosticTestProtocolMalformed { context, cause },
+        ))
+    }
+
+    #[test]
+    fn decoded_results_name_the_exact_part_and_defect() {
+        let valid_stream = stream(0, b"", 0, false);
+
+        let panic_with_text = |text: &[u8]| {
+            let mut bytes = vec![4, 0, 0];
+
+            bytes.extend_from_slice(&u32::try_from(text.len()).expect("small text").to_le_bytes());
+            bytes.extend_from_slice(text);
+
+            bytes
+        };
+
+        let cases: [(Vec<u8>, Context, Cause); 10] = [
+            (
+                raw_result(&[9], &[], &valid_stream),
+                Context::Outcome,
+                Cause::InvalidDiscriminant { field: Field::OutcomeKind, actual: 9 },
+            ),
+            (
+                raw_result(&[0], &[&[0], &[6, 2]], &valid_stream),
+                Context::SuppressedOutcome { index: 1 },
+                Cause::InvalidDiscriminant { field: Field::CancellationSource, actual: 2 },
+            ),
+            (
+                raw_result(&[2, 5], &[], &valid_stream),
+                Context::Outcome,
+                Cause::InvalidPresence { field: Field::Source, actual: 5 },
+            ),
+            (
+                raw_result(&[4, 8, 9, 0, 0, 0], &[], &valid_stream),
+                Context::Outcome,
+                Cause::InvalidDiscriminant { field: Field::WorkerStage, actual: 9 },
+            ),
+            (
+                raw_result(&panic_with_text(b"ok\xff"), &[], &valid_stream),
+                Context::Outcome,
+                Cause::InvalidUtf8 { field: Field::PanicMessage, offset: 2 },
+            ),
+            (
+                raw_result(&[0], &[], &stream(1, b"abc", 0, false)),
+                Context::StandardOutput,
+                Cause::InheritedStreamBytes { count: 3 },
+            ),
+            (
+                raw_result(&[0], &[], &stream(1, b"", 4, false)),
+                Context::StandardOutput,
+                Cause::InheritedStreamDiscardedBytes { count: 4 },
+            ),
+            (
+                raw_result(&[0], &[], &stream(2, b"a", 0, false)),
+                Context::StandardOutput,
+                Cause::DiscardedStreamBytes { count: 1 },
+            ),
+            (
+                raw_result(&[0], &[], &stream(2, b"", 6, false)),
+                Context::StandardOutput,
+                Cause::DiscardedStreamDiscardedBytes { count: 6 },
+            ),
+            (
+                raw_result(&[0], &[], &stream(2, b"", 0, true)),
+                Context::StandardOutput,
+                Cause::DiscardedStreamFailure,
+            ),
+        ];
+
+        for (bytes, context, cause) in cases {
+            assert_eq!(
+                super::read_host_result(&mut bytes.as_slice()).map(|_| ()),
+                malformed(context, cause)
+            );
+        }
+
+        // An inherited stream may still report why its sink failed.
+        let inherited_failure = raw_result(&[0], &[], &stream(1, b"", 0, true));
+
+        assert!(super::read_host_result(&mut inherited_failure.as_slice()).is_ok());
+    }
+
+    #[test]
+    fn decoded_host_messages_name_the_exact_defect() {
+        let mut control = super::Encoder::new(super::CONTROL_MAGIC);
+
+        control.u8(4);
+
+        let mut control_frame = Vec::new();
+
+        super::write_frame(&mut control_frame, &control.finish().expect("raw control")).expect("raw frame");
+
+        assert_eq!(
+            super::read_host_control(&mut control_frame.as_slice()).map(|_| ()),
+            malformed(
+                Context::Record,
+                Cause::InvalidDiscriminant { field: Field::ControlKind, actual: 4 }
+            )
+        );
+
+        let mut command = super::Encoder::new(super::COMMAND_MAGIC);
+
+        command.bytes(Field::CommandId, &[3; 31]).expect("short command id");
+
+        let mut command_frame = Vec::new();
+
+        super::write_frame(&mut command_frame, &command.finish().expect("raw command")).expect("raw frame");
+
+        assert_eq!(
+            super::read_host_command(&mut command_frame.as_slice()).map(|_| ()),
+            malformed(
+                Context::Record,
+                Cause::LengthMismatch { field: Field::CommandId, expected: 32, actual: 31 }
+            )
+        );
+
+        let mut truncated = super::Encoder::new(super::RESULT_MAGIC);
+
+        truncated.bytes(Field::CommandId, &[3; 32]).expect("command id");
+        truncated.bytes(Field::CatalogDigest, &[4; 32]).expect("catalog digest");
+        raw(&mut truncated, &[5, 1, 2]);
+
+        let mut truncated_frame = Vec::new();
+
+        super::write_frame(&mut truncated_frame, &truncated.finish().expect("raw result")).expect("raw frame");
+
+        assert_eq!(
+            super::read_host_result(&mut truncated_frame.as_slice()).map(|_| ()),
+            malformed(
+                Context::Outcome,
+                Cause::Truncated {
+                    field: Field::TimeoutLimit,
+                    part: bray_diagnostics::DiagnosticTestProtocolPart::Value,
+                    required: 8,
+                    remaining: 2
+                }
+            )
+        );
+
+        let oversized = (16_u32 * 1024 * 1024 + 1).to_le_bytes();
+
+        assert_eq!(
+            super::read_host_result(&mut oversized.as_slice()).map(|_| ()),
+            Err(super::TestProtocolError::ResourceLimit(
+                bray_diagnostics::DiagnosticTestProtocolLimitExceeded {
+                    context: Context::Record,
+                    limit: bray_diagnostics::DiagnosticTestProtocolLimit::RecordBytes,
+                    actual: 16 * 1024 * 1024 + 1,
+                    maximum: 16 * 1024 * 1024,
+                }
+            ))
+        );
+    }
+
+    #[test]
+    fn decoded_results_reject_failures_that_only_the_runner_observes() {
+        let failure = [7, 16, 0, 0];
+
+        assert_eq!(
+            super::read_host_result(&mut raw_result(&failure, &[], &stream(0, b"", 0, false)).as_slice()).map(|_| ()),
+            malformed(
+                Context::Outcome,
+                Cause::InvalidDiscriminant {
+                    field: Field::InfrastructureFailureKind,
+                    actual: 16
+                }
+            )
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "only the runner observes this failure")]
+    fn hosts_never_encode_failures_that_only_the_runner_observes() {
+        let result = TestHostResult::after_cleanup(
+            TestHostCommandId::from_bytes([3; 32]),
+            TestCatalogDigest::from_bytes([4; 32]),
+            TestOutcome::InfrastructureFailed(crate::TestInfrastructureFailure::new(
+                TestInfrastructureFailureKind::HostCommandRejected,
+                None,
+            )),
+            CapturedStream::discarded(),
+            CapturedStream::discarded(),
+        );
+
+        let _ = super::write_host_result(&mut Vec::new(), &result);
     }
 }

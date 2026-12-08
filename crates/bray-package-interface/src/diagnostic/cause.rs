@@ -71,6 +71,12 @@ pub enum InterfaceMalformedCause {
         index: u64,
         available: u64,
     },
+    /// A position is not below the number of positions in its sequence.
+    PositionPastSequence {
+        field: InterfaceValidationField,
+        position: u64,
+        count: u64,
+    },
     /// A reference addressed a slot that its owner did not declare.
     UndeclaredReference {
         field: InterfaceValidationField,

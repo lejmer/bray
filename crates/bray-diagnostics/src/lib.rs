@@ -28,6 +28,7 @@ mod suggestion;
 
 pub use storage::{DiagnosticRetainedGenerationProblem, DiagnosticStorageOperation};
 mod target_predicate;
+mod test_protocol;
 mod type_representation;
 
 pub use argument::{
@@ -136,6 +137,11 @@ pub use suggestion::{
     DiagnosticSuggestionKind,
 };
 pub use target_predicate::DiagnosticTargetPredicateValueKind;
+pub use test_protocol::{
+    DiagnosticTestProtocolContext, DiagnosticTestProtocolField, DiagnosticTestProtocolLimit,
+    DiagnosticTestProtocolLimitExceeded, DiagnosticTestProtocolMalformed, DiagnosticTestProtocolMalformedCause,
+    DiagnosticTestProtocolPart,
+};
 pub use type_representation::{
     DiagnosticCopyContractProblem, DiagnosticLayoutOption, DiagnosticLayoutProblem, DiagnosticStoredTypeProblem,
     DiagnosticUnionTagProblem,

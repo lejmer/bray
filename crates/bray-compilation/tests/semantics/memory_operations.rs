@@ -160,6 +160,93 @@ trusted func main(pos pointer: DataPointer<u8>)
     assert_eq!(operations.value().operations().len(), 2);
 }
 
+// A symbol operand records the instance the source names, including generic arguments that its callable type does
+// not mention. A function of a generic type is reached through a member access, which is not a direct callable name.
+#[test]
+fn symbol_operands_record_the_instance_the_source_names() {
+    let source = r#"trusted module app;
+
+using core.target;
+
+func marker<T>() -> usize
+{
+    return 0;
+}
+
+struct Holder<T>
+{
+    value: T;
+}
+
+impl Holder<T>
+{
+    static func halt() -> never
+    {
+        loop {}
+    }
+}
+
+trusted func main()
+    uses(device_memory, intrinsic, raw_memory, unchecked_alias, unchecked_init)
+{
+    let generic: (i32,) = core.target.assembly<(func() -> usize,), (i32,)>(
+        template = "",
+        constraints = "=reg,s",
+        clobbers = "",
+        features = "",
+        options = 0,
+        inputs = (marker<i32>,),
+    );
+
+    let member: (i32,) = core.target.assembly<(func() -> never,), (i32,)>(
+        template = "",
+        constraints = "=reg,s",
+        clobbers = "",
+        features = "",
+        options = 0,
+        inputs = (Holder<i32>.halt,),
+    );
+}
+"#;
+
+    let member = source.rfind("=reg,s").expect("the member call has a symbol constraint") + "=reg,".len();
+
+    let compilation = compilation_with_options(
+        source,
+        bray_compilation::CompilationOptions::new(
+            bray_compilation::WorkerBudget::serial(),
+            bray_symbols::ProductKind::Library,
+            bray_compilation::SelectedTarget::for_native(bray_target::NativeTarget::X86_64LinuxGnu),
+        ),
+    );
+
+    let operations = compilation
+        .memory_operations(source_function_body_key(&compilation, "main"))
+        .unwrap_or_else(|error| panic!("symbol operand memory operations must publish: {error:?}"));
+
+    let [diagnostic] = operations.diagnostics().iter().collect::<Vec<_>>()[..] else {
+        panic!("only the member access must be rejected: {:#?}", operations.diagnostics());
+    };
+
+    let range = diagnostic.primary_span().expect("the diagnostic has a source span").range();
+
+    assert_eq!(
+        (
+            diagnostic.kind(),
+            DiagnosticRenderer::english().render(diagnostic).message().to_owned(),
+            range.start().bytes() as usize,
+        ),
+        (
+            DiagnosticKind::CheckingInvalidTargetControlContract,
+            "the value for symbol constraint 's' is not a name".to_owned(),
+            member,
+        )
+    );
+
+    assert_eq!(operations.value().operations().len(), 1);
+    assert!(!operations.value().is_recovered());
+}
+
 const TARGET_CONTROL_PRELUDE: &str = r#"trusted module app;
 
 using core.target;
@@ -182,6 +269,11 @@ func diverge_with(pos value: i32) -> never
 func pick() -> func() -> never
 {
     return alternate;
+}
+
+async func wait_forever() -> never
+{
+    loop {}
 }
 
 trusted func main(
@@ -362,6 +454,7 @@ fn target_control_diagnostics_name_the_broken_rule_at_its_source() {
         (X86_64LinuxGnu, operands("=reg,[[m]]", "(number,)"), DiagnosticKind::CheckingInvalidTargetControlContract, "memory_not_pointer", ""),
         (X86_64LinuxGnu, label_row("(i32,)", "(number,)"), DiagnosticKind::CheckingInvalidTargetControlContract, "label_not_callable", ""),
         (X86_64LinuxGnu, label_row("(func(pos value: i32) -> never,)", "(diverge_with,)"), DiagnosticKind::CheckingInvalidTargetControlContract, "label_has_parameters", ""),
+        (X86_64LinuxGnu, label_row("(async func() -> never,)", "(wait_forever,)"), DiagnosticKind::CheckingInvalidTargetControlContract, "label_not_synchronous", ""),
         (X86_64LinuxGnu, label_row("(func() -> i32,)", "(produce,)"), DiagnosticKind::CheckingInvalidTargetControlContract, "label_returns", ""),
         (X86_64LinuxGnu, typed_operands("((i32, i32),), (i32,)", "=reg,[[reg]]", "((1, 2),)"), DiagnosticKind::CheckingInvalidTargetControlContract, "register_type_no_representation", ""),
         (X86_64LinuxGnu, typed_operands("(bool,), (i32,)", "=reg,[[reg]]", "(true,)"), DiagnosticKind::CheckingInvalidTargetControlContract, "register_type_not_scalar", ""),

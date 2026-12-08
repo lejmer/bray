@@ -255,6 +255,15 @@ pub enum DiagnosticInterfaceMalformedCause {
         /// Number of available entries.
         available: u64,
     },
+    /// A position is not below the number of positions in its sequence.
+    PositionPastSequence {
+        /// Position field.
+        field: DiagnosticInterfaceValidationField,
+        /// Position past the sequence.
+        position: u64,
+        /// Number of positions in the sequence.
+        count: u64,
+    },
     /// A reference addressed a slot that its owner did not declare.
     UndeclaredReference {
         /// Reference field.
@@ -425,6 +434,7 @@ impl DiagnosticInterfaceMalformedCause {
             Self::InvalidDiscriminant { .. } => "invalid_discriminant",
             Self::CountMismatch { .. } => "count_mismatch",
             Self::InvalidReference { .. } => "invalid_reference",
+            Self::PositionPastSequence { .. } => "position_past_sequence",
             Self::UndeclaredReference { .. } => "undeclared_reference",
             Self::Unsupported { .. } => "unsupported",
             Self::OrderingViolation { .. } => "ordering_violation",

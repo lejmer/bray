@@ -45,6 +45,9 @@ where
     let mut read_kinds = BTreeMap::new();
     let mut diagnostics = DiagnosticBag::new();
 
+    // Set when a call is left unchecked because an earlier pass rejected a value it needs.
+    let mut recovered = false;
+
     for entry in selections.entries() {
         if request.is_cancelled() {
             return CheckerOutcome::Cancelled;
@@ -133,6 +136,11 @@ where
                 }
             }
             crate::target_control::TargetControlCheck::Invalid => continue,
+            crate::target_control::TargetControlCheck::Recovered => {
+                recovered = true;
+
+                continue;
+            }
         };
 
         if resolution.hook() == bray_compiler_known::ImplementationHook::CallbackState {
@@ -167,7 +175,7 @@ where
         request.unit().unit(),
         request.unit().key().kind(),
         operations,
-        false,
+        recovered,
     ) {
         Ok(operations) => operations,
         Err(error) => {

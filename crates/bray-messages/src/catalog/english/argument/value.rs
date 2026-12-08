@@ -255,3 +255,16 @@ const fn format_english_visibility(visibility: bray_diagnostics::DiagnosticVisib
         bray_diagnostics::DiagnosticVisibility::Internal => "internal",
     }
 }
+
+/// Formats bytes as uppercase hexadecimal digit pairs.
+pub(super) fn format_hex_bytes(bytes: &[u8]) -> String {
+    let mut text = String::with_capacity(bytes.len() * 2);
+
+    for byte in bytes {
+        use std::fmt::Write;
+
+        let _ = write!(text, "{byte:02X}");
+    }
+
+    text
+}

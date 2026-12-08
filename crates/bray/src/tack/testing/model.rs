@@ -87,8 +87,8 @@ fn read_host(
     let bytes = read(catalog_path)?;
 
     let (catalog, catalog_digest) = decode_test_catalog(&bytes).map_err(|error| match error {
-        TestCatalogDecodeError::Protocol(TestProtocolError::Malformed | TestProtocolError::InvalidUtf8(_)) => {
-            DiagnosticProjectCommandFailure::MalformedTestCatalog { path: catalog_path.to_path_buf() }
+        TestCatalogDecodeError::Protocol(TestProtocolError::Malformed(failure)) => {
+            DiagnosticProjectCommandFailure::MalformedTestCatalog { path: catalog_path.to_path_buf(), failure }
         }
         TestCatalogDecodeError::Entries(cause) => match cause {
             bray_test_protocol::TestCatalogBuildError::DuplicateIdentity(identity) => {
@@ -114,8 +114,8 @@ fn read_host(
                 supported: protocol_version(),
             }
         }
-        TestCatalogDecodeError::Protocol(TestProtocolError::ResourceLimit) => {
-            DiagnosticProjectCommandFailure::TestCatalogCapacityExceeded { path: catalog_path.to_path_buf() }
+        TestCatalogDecodeError::Protocol(TestProtocolError::ResourceLimit(limit)) => {
+            DiagnosticProjectCommandFailure::TestCatalogCapacityExceeded { path: catalog_path.to_path_buf(), limit }
         }
         TestCatalogDecodeError::Protocol(TestProtocolError::Io(kind)) => {
             panic!("in-memory test catalog decoding cannot perform host I/O ({kind:?}): {catalog_path:?}")
@@ -247,7 +247,18 @@ mod tests {
             if malformed {
                 assert_eq!(
                     failure,
-                    DiagnosticProjectCommandFailure::MalformedTestCatalog { path: catalog_path }
+                    DiagnosticProjectCommandFailure::MalformedTestCatalog {
+                        path: catalog_path,
+                        failure: bray_diagnostics::DiagnosticTestProtocolMalformed {
+                            context: bray_diagnostics::DiagnosticTestProtocolContext::Record,
+                            cause: bray_diagnostics::DiagnosticTestProtocolMalformedCause::Truncated {
+                                field: bray_diagnostics::DiagnosticTestProtocolField::Magic,
+                                part: bray_diagnostics::DiagnosticTestProtocolPart::Value,
+                                required: 8,
+                                remaining: 0,
+                            },
+                        },
+                    }
                 );
             } else {
                 assert_eq!(

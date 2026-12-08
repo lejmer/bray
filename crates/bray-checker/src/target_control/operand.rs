@@ -1,19 +1,19 @@
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, CheckedLiteralValues, InlineAssemblyConstraint,
-    InlineAssemblyOperand, InlineAssemblyOperandKind as Kind, MAX_INLINE_ASSEMBLY_OPERANDS,
+    BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, CheckedLiteralValues, CheckedSemanticSelections,
+    InlineAssemblyConstraint, InlineAssemblyOperand, InlineAssemblyOperandKind as Kind, MAX_INLINE_ASSEMBLY_OPERANDS,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
-    DiagnosticBag, DiagnosticInlineAssemblyGroup as Group, DiagnosticSnippet,
-    DiagnosticTargetControlProblem as Problem, DiagnosticTargetControlRequirement as Requirement,
+    DiagnosticInlineAssemblyGroup as Group, DiagnosticSnippet, DiagnosticTargetControlProblem as Problem,
+    DiagnosticTargetControlRequirement as Requirement,
 };
-use bray_symbols::{CallableExecution, CallableSignatureQuery, ConstantValueId, ConstantValueKind, TypeData, TypeId};
+use bray_symbols::{CallableExecution, ConstantValueId, ConstantValueKind, TypeData, TypeId};
 use bray_target::TargetControlSupport;
 
 use super::contract::{ConstraintRejection, RegisterTypeMismatch, check_register_type, parse_constraint};
-use super::operation::{Checked, LiteralText, Rejection};
+use super::operation::{LiteralText, Rejection};
 use crate::diagnostic::expression_span;
-use crate::{CheckerRequestContext, CheckerSemanticQueryProvider, CheckerSource, CheckerUnitView};
+use crate::{CheckerRequestContext, CheckerSource, CheckerUnitView};
 
 pub(super) type CheckedAssemblyOperands = ([Option<InlineAssemblyOperand>; MAX_INLINE_ASSEMBLY_OPERANDS], u8);
 
@@ -43,10 +43,10 @@ pub(super) fn checked_operands<C>(
     constraints: &LiteralText<'_>,
     ranges: &[(usize, usize)],
     groups: AssemblyGroups,
-    diagnostics: &mut DiagnosticBag,
-) -> Checked<CheckedAssemblyOperands, C::UpstreamError>
+    selections: &CheckedSemanticSelections,
+) -> Result<CheckedAssemblyOperands, Rejection>
 where
-    C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableSignatureQuery> + ?Sized,
+    C: CheckerRequestContext + ?Sized,
 {
     let (inputs_type, inputs_expression) = groups.inputs;
 
@@ -71,7 +71,7 @@ where
 
     let (inputs, outputs, labels) = match elements {
         (Ok(inputs), Ok(outputs), Ok(labels)) => (inputs, outputs, labels),
-        (Err(rejection), _, _) | (_, Err(rejection), _) | (_, _, Err(rejection)) => return Ok(Err(rejection)),
+        (Err(rejection), _, _) | (_, Err(rejection), _) | (_, _, Err(rejection)) => return Err(rejection),
     };
 
     let input_expressions = tuple_expression_elements(request, inputs_expression);
@@ -81,7 +81,7 @@ where
         .as_ref()
         .is_some_and(|expressions| expressions.len() != inputs.len())
     {
-        return Ok(Err(Rejection::Recovered));
+        return Err(Rejection::Recovered);
     }
 
     let pointer_width = request.selected_target().machine().pointer_width_bits().get();
@@ -93,7 +93,7 @@ where
 
         let parsed = match parse_constraint(control, &constraints.text()[start..start + length]) {
             Ok(parsed) => parsed,
-            Err(rejection) => return Ok(Err(constraint_rejection(constraints, start, source, rejection))),
+            Err(rejection) => return Err(constraint_rejection(constraints, start, source, rejection)),
         };
 
         let element = |elements: &[TypeId], ordinal: usize, group| {
@@ -130,16 +130,16 @@ where
 
         let (input, output, ty) = match element {
             Ok(element) => element,
-            Err(rejection) => return Ok(Err(rejection)),
+            Err(rejection) => return Err(rejection),
         };
 
         // A recovered element type comes with the diagnostic that explains it.
         if is_recovered_type(request, ty) {
-            return Ok(Err(Rejection::Recovered));
+            return Err(Rejection::Recovered);
         }
 
         if let Err(rejection) = check_operand_type(request, parsed, ty, source, pointer_width) {
-            return Ok(Err(rejection));
+            return Err(rejection);
         }
 
         // Only input operands have an element in the inputs tuple, and `element` found it.
@@ -150,9 +150,9 @@ where
         // Immediate and symbol operands are compile-time values, read from the inputs tuple as written.
         let compile_time_expression = match (parsed.kind(), input_expression) {
             (Kind::Immediate | Kind::Symbol, None) => {
-                return Ok(Err(constraint_problem(source, |constraint| Problem::InputsNotWrittenInPlace {
+                return Err(constraint_problem(source, |constraint| Problem::InputsNotWrittenInPlace {
                     constraint,
-                })));
+                }));
             }
             (Kind::Immediate | Kind::Symbol, Some(expression)) => Some(expression),
             _ => None,
@@ -161,17 +161,14 @@ where
         let constant = match (parsed.kind(), compile_time_expression) {
             (Kind::Immediate, Some(expression)) => match immediate(request, literals, expression, source) {
                 Ok(constant) => Some(constant),
-                Err(rejection) => return Ok(Err(rejection)),
+                Err(rejection) => return Err(rejection),
             },
             _ => None,
         };
 
         let symbol = match (parsed.kind(), compile_time_expression) {
             (Kind::Symbol, Some(expression)) => {
-                match super::symbol::callable_symbol(request, expression, ty, source, diagnostics)? {
-                    Ok(symbol) => Some(symbol),
-                    Err(rejection) => return Ok(Err(rejection)),
-                }
+                Some(super::symbol::callable_symbol(request, selections, expression, ty, source)?)
             }
             _ => None,
         };
@@ -204,20 +201,20 @@ where
         (Group::Labels, labels.len(), next.label),
     ] {
         if elements != constraints_used {
-            return Ok(Err(Rejection::Problem(
+            return Err(Rejection::Problem(
                 constraints.source().span(),
                 Problem::ElementsWithoutConstraint {
                     group,
                     elements: elements as u64,
                     constraints: constraints_used as u64,
                 },
-            )));
+            ));
         }
     }
 
     let count = u8::try_from(ranges.len()).expect("the checked constraint list has at most the operand maximum");
 
-    Ok(Ok((descriptors, count)))
+    Ok((descriptors, count))
 }
 
 fn ordinal(value: usize) -> u16 {

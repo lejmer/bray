@@ -104,8 +104,6 @@ pub enum ProductEmissionErrorKind {
     },
     /// A requested test catalog has no matching planned artifact.
     MissingTestCatalogArtifact,
-    /// The encoded test catalog cannot be represented as artifact content.
-    TestCatalogContent(bray_codegen::ArtifactContentBuildError),
     /// Immutable emitter planning rejected the selected request and producer inputs.
     Planning(EmissionPlanningError),
     /// Compilation error diagnostics prevent complete product publication.

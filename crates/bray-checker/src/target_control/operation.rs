@@ -22,7 +22,10 @@ use crate::{
 
 pub(crate) enum TargetControlCheck {
     NotApplicable,
+    /// The call breaks a rule, and a diagnostic names it.
     Invalid,
+    /// An earlier pass rejected a value the call needs, so the call is left unchecked.
+    Recovered,
     Valid(CheckedMemoryOperationKind),
 }
 
@@ -170,13 +173,14 @@ where
         ImplementationHook::InlineAssembly
         | ImplementationHook::DivergingInlineAssembly
         | ImplementationHook::BranchingInlineAssembly => {
-            super::assembly::checked_assembly(request, hook, call, types, arguments, literals, diagnostics)?
+            super::assembly::checked_assembly(request, hook, call, types, arguments, literals, selections)
         }
         _ => return Ok(TargetControlCheck::NotApplicable),
     };
 
     Ok(match checked {
         Ok(kind) => TargetControlCheck::Valid(kind),
+        Err(Rejection::Recovered) => TargetControlCheck::Recovered,
         Err(rejection) => {
             report(request, hook, call, rejection, diagnostics);
 
@@ -197,7 +201,7 @@ fn report<C>(
     let target = DiagnosticName::of(request.selected_target().identity());
 
     let diagnostic = match rejection {
-        Rejection::Recovered => return,
+        Rejection::Recovered => unreachable!("a recovered call reports nothing"),
         Rejection::InlineAssemblyUnavailable => {
             let operation = crate::memory_diagnostics::diagnostic_memory_operation(hook)
                 .unwrap_or_else(|| panic!("inline assembly hook {hook:?} must name a memory operation"));

@@ -5,6 +5,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
+use std::time::Duration;
 
 use bray_base::{lowercase_hex, sha256_file};
 use serde::{Deserialize, Serialize};
@@ -20,6 +21,8 @@ const DOWNLOAD_DIRECTORY: &str = "downloads";
 const MARKER_FILE: &str = "bray-llvm-toolchain.json";
 const BRAY_LLVM_PREFIX: &str = "BRAY_LLVM_PREFIX";
 const LLVM_SYS_PREFIX: &str = "LLVM_SYS_231_PREFIX";
+const RENAME_ATTEMPTS: u32 = 8;
+const RENAME_RETRY_DELAY: Duration = Duration::from_millis(100);
 
 /// Runs one LLVM toolchain provisioning command.
 pub fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
@@ -258,21 +261,15 @@ fn install_archive(
     }
 
     if active.exists()
-        && let Err(error) = fs::rename(&active, &backup)
+        && let Err(error) = rename_directory(&active, &backup)
     {
-        let error = ToolchainError::rename(&active, &backup, error);
-
         return cleanup_after_failure(root, &staging, error);
     }
 
-    if let Err(error) = fs::rename(&staging, &active) {
-        let publication = ToolchainError::rename(&staging, &active, error);
-
+    if let Err(publication) = rename_directory(&staging, &active) {
         if backup.exists()
-            && let Err(error) = fs::rename(&backup, &active)
+            && let Err(rollback) = rename_directory(&backup, &active)
         {
-            let rollback = ToolchainError::rename(&backup, &active, error);
-
             let error = ToolchainError::PublicationRollback {
                 publication: Box::new(publication),
                 rollback: Box::new(rollback),
@@ -285,6 +282,30 @@ fn install_archive(
     }
 
     remove_owned_directory(root, &backup)
+}
+
+/// Renames a toolchain directory, retrying while another process briefly holds its files.
+///
+/// On Windows, scanning and indexing services open newly extracted files, and a directory rename then fails with
+/// access denied until they close them. When the attempts run out, the last failure is reported unchanged.
+fn rename_directory(source: &Path, destination: &Path) -> Result<(), ToolchainError> {
+    retry_denied(RENAME_ATTEMPTS, RENAME_RETRY_DELAY, || fs::rename(source, destination))
+        .map_err(|error| ToolchainError::rename(source, destination, error))
+}
+
+/// Runs an operation up to `attempts` times while it fails with access denied, pausing longer after each failure.
+fn retry_denied(attempts: u32, delay: Duration, mut operation: impl FnMut() -> io::Result<()>) -> io::Result<()> {
+    let mut attempt = 1;
+
+    loop {
+        match operation() {
+            Err(error) if error.kind() == io::ErrorKind::PermissionDenied && attempt < attempts => {
+                std::thread::sleep(delay * attempt);
+                attempt += 1;
+            }
+            result => return result,
+        }
+    }
 }
 
 fn prepare_staging(
@@ -686,13 +707,15 @@ impl fmt::Display for ToolchainError {
 #[cfg(test)]
 mod tests {
     use std::fs;
+    use std::io;
     use std::path::Path;
     use std::process::Command;
+    use std::time::Duration;
 
     use crate::process::output_detail;
 
     use super::{
-        ToolchainError, cleanup_after_failure, extract_archive, manifest, parse_rustc_host, read_marker,
+        ToolchainError, cleanup_after_failure, extract_archive, manifest, parse_rustc_host, read_marker, retry_denied,
         tool_path_with_prefix, write_marker,
     };
 
@@ -893,5 +916,56 @@ mod tests {
 
         assert!(matches!(result, Err(ToolchainError::InvalidManifest)));
         assert!(!staging.exists());
+    }
+
+    #[test]
+    fn denied_renames_retry_until_the_holder_releases_the_files() {
+        let mut calls = 0;
+
+        let result = retry_denied(4, Duration::ZERO, || {
+            calls += 1;
+
+            match calls {
+                1 | 2 => Err(io::Error::from(io::ErrorKind::PermissionDenied)),
+                _ => Ok(()),
+            }
+        });
+
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(calls, 3);
+    }
+
+    #[test]
+    fn exhausted_retries_report_the_last_exact_failure() {
+        let mut calls = 0;
+
+        let result = retry_denied(4, Duration::ZERO, || {
+            calls += 1;
+
+            Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                format!("denied on attempt {calls}"),
+            ))
+        });
+
+        let error = result.expect_err("every attempt is denied");
+
+        assert_eq!(calls, 4);
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+        assert_eq!(error.to_string(), "denied on attempt 4");
+    }
+
+    #[test]
+    fn other_rename_failures_are_not_retried() {
+        let mut calls = 0;
+
+        let result = retry_denied(4, Duration::ZERO, || {
+            calls += 1;
+
+            Err(io::Error::from(io::ErrorKind::NotFound))
+        });
+
+        assert_eq!(result.map_err(|error| error.kind()), Err(io::ErrorKind::NotFound));
+        assert_eq!(calls, 1);
     }
 }
