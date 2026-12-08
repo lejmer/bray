@@ -58,7 +58,7 @@ fn runtime_selection_reports_unresolved_native_symbol() {
 
     assert_eq!(
         detail.reason(),
-        bray_diagnostics::DiagnosticNativeResolutionReason::SymbolUnresolved.into()
+        bray_diagnostics::DiagnosticNativeResolutionReason::SymbolUnresolved
     );
 
     assert!(matches!(
@@ -179,7 +179,7 @@ fn native_library_failures_preserve_product_target_and_exact_symbol() {
 
     assert!(diagnostic.args().iter().any(|arg| matches!(arg.value(),
         DiagnosticArgValue::NativeProductFailureKind(DiagnosticNativeProductFailureKind::NativeResolution(detail))
-        if detail.reason() == bray_diagnostics::DiagnosticNativeResolutionReason::SymbolUnresolved.into()
+        if detail.reason() == bray_diagnostics::DiagnosticNativeResolutionReason::SymbolUnresolved
             && detail.context().iter().any(|field| matches!(field.value(), DiagnosticFailureValue::Name(name) if name == "provider_entry"))
     )));
 }
