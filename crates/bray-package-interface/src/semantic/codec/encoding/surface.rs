@@ -10,9 +10,7 @@ use crate::{InterfaceSectionTag, InterfaceSemantics};
 use bray_runtime_interface::{ProtectedFrameAbiOperation, RuntimeAbiVersion};
 
 pub(super) fn encode_implementations(semantics: &InterfaceSemantics) -> EncodedSemanticSection {
-    let Some(coherence_by_implementation) = coherence_record_indexes(&semantics.coherence) else {
-        unreachable!("validated coherence indexes fit the wire format");
-    };
+    let coherence_by_implementation = coherence_record_indexes(&semantics.coherence);
 
     let mut encoder = WireEncoder::new();
 

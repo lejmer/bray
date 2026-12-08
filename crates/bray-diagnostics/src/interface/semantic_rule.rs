@@ -347,6 +347,10 @@ define_interface_rules! {
         DirectoryRecordOwner => "directory_record_owner";
         /// An implementation refers to a coherence record that does not list the implementation.
         CoherenceOmitsImplementation => "coherence_omits_implementation";
+        /// An implementation lists coherence records other than the records that list the implementation.
+        ImplementationCoherenceMismatch => "implementation_coherence_mismatch";
+        /// A provenance record names an empty document.
+        ProvenanceDocumentEmpty => "provenance_document_empty";
         /// A directory entry places a record in a section that does not hold that record kind.
         DirectoryRecordSection => "directory_record_section";
         /// A directory lists no record for an owner that requires exactly one.

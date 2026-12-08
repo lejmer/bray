@@ -97,6 +97,10 @@ pub(super) const fn format_english_interface_declaration_rule(rule: Rule) -> &'s
         Rule::DefaultParameterKind => "gives a default to a symbol that is not a callable parameter",
         Rule::DefaultWithoutProvider => "marks a parameter default present when no default provider is declared",
         Rule::ProviderWithoutDefault => "marks a parameter default absent when a default provider is declared",
+        Rule::ImplementationCoherenceMismatch => {
+            "lists coherence records for an implementation that differ from the records that list the implementation"
+        }
+        Rule::ProvenanceDocumentEmpty => "gives a provenance record an empty document name",
         Rule::CoherenceOmitsImplementation => {
             "refers an implementation to a coherence record that does not list the implementation"
         }
