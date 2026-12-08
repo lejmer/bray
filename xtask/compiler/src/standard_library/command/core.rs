@@ -128,6 +128,36 @@ pub(in crate::standard_library) fn compare_bundles(first: &Path, second: &Path) 
     Ok(())
 }
 
+/// Requires the bundle's manifest to decode, to list a target, and to list only artifacts that exist in the bundle.
+pub(crate) fn verify_bundle_completeness(bundle: &Path) -> Result<(), String> {
+    let manifest = read_manifest(bundle).map_err(|error| error.to_string())?;
+    let manifest_path = bundle.join(STANDARD_LIBRARY_MANIFEST_FILE_NAME);
+
+    if manifest.targets().is_empty() {
+        return Err(BuildError::conformance(
+            "bundle-completeness",
+            format!("manifest {} lists no target", manifest_path.display()),
+        )
+        .to_string());
+    }
+
+    for artifact in manifest.targets().iter().flat_map(StandardLibraryTargetArtifacts::artifacts) {
+        if !artifact.beneath(bundle).is_file() {
+            return Err(BuildError::conformance(
+                "bundle-completeness",
+                format!(
+                    "manifest {} lists artifact {}, which is missing",
+                    manifest_path.display(),
+                    artifact.path()
+                ),
+            )
+            .to_string());
+        }
+    }
+
+    Ok(())
+}
+
 pub(in crate::standard_library) fn read_manifest(root: &Path) -> Result<StandardLibraryBundleManifest, BuildError> {
     let bytes = read_manifest_bytes(root)?;
 
@@ -742,8 +772,7 @@ mod tests {
     use bray_target::NativeTarget;
 
     use super::{
-        BuildError, build, compare_bundles, native_test_options, platform_abi_archive_name, read_manifest,
-        standard_library_archive_name,
+        BuildError, compare_bundles, native_test_options, platform_abi_archive_name, standard_library_archive_name,
     };
 
     #[test]
@@ -842,31 +871,5 @@ mod tests {
             compare_bundles(&first, &second),
             Err(BuildError::NonReproducibleManifest)
         ));
-    }
-
-    #[test]
-    #[ignore = "builds every production standard-library target"]
-    fn production_standard_library_build_emits_a_complete_bundle() {
-        let workspace =
-            xtask::workspace::root().unwrap_or_else(|error| panic!("workspace root must be available: {error}"));
-
-        let directory = xtask::workspace::temporary_directory();
-
-        let source = workspace.join("standard-library");
-        let output = directory.path().join("bundle");
-
-        build(&source, &output).unwrap_or_else(|error| panic!("production standard library must build: {error}"));
-
-        let manifest = read_manifest(&output).unwrap_or_else(|error| panic!("built manifest must decode: {error}"));
-
-        assert!(!manifest.targets().is_empty());
-
-        for artifact in manifest
-            .targets()
-            .iter()
-            .flat_map(bray_standard_library::StandardLibraryTargetArtifacts::artifacts)
-        {
-            assert!(artifact.beneath(&output).is_file());
-        }
     }
 }

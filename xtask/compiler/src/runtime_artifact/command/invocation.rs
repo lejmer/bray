@@ -109,6 +109,13 @@ fn run_smoke(mut package: Package, target: NativeTarget) -> Result<(), CommandEr
     let directory =
         xtask::workspace::test_directory("bray-runtime-artifact-smoke-").map_err(CommandError::TemporaryDirectory)?;
 
+    // Checks the standard library bundle that the runtime build above published or reused.
+    xtask::progress::run("Checking the standard library bundle", || {
+        let bundle = super::super::smoke::standard_library(target)?;
+
+        crate::standard_library::verify_bundle_completeness(bundle.path()).map_err(CommandError::StandardLibraryBundle)
+    })?;
+
     xtask::progress::run("Preparing runtime smoke dependencies", || {
         super::super::smoke::add_package_dependencies(&mut package, target, directory.path())
     })?;

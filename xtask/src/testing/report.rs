@@ -45,6 +45,8 @@ pub(super) struct Recorder {
     last: Instant,
     binary: String,
     expected: BTreeSet<String>,
+    /// A test whose result line a child process interrupted with output to the inherited standard output.
+    interrupted: Option<String>,
     pub(super) tests: Vec<TestTiming>,
 }
 
@@ -55,6 +57,7 @@ impl Recorder {
             last: Instant::now(),
             binary: tests[0].binary.clone(),
             expected: tests.iter().map(|test| test.name.clone()).collect(),
+            interrupted: None,
             tests: Vec::new(),
         }
     }
@@ -71,19 +74,35 @@ impl Recorder {
     }
 
     fn line(&mut self, line: &str, now: Instant) {
+        if line == "ok" || line == "FAILED" {
+            if let Some(name) = self.interrupted.take() {
+                self.record(name, line, now);
+            }
+
+            return;
+        }
+
         let Some((name, status)) = line.strip_prefix("test ").and_then(|line| line.rsplit_once(" ... ")) else {
             return;
         };
 
-        let name = name.strip_suffix(" - should panic").unwrap_or(name);
+        let name = name.strip_suffix(" - should panic").unwrap_or(name).to_owned();
 
+        // The harness prints the name before the test runs and the result after it. A child process that writes
+        // to the inherited standard output lands in between, so the result follows on a line of its own.
         if status != "ok" && status != "FAILED" {
+            self.interrupted = (status != "ignored" && self.expected.contains(&name)).then_some(name);
+
             return;
         }
 
+        self.record(name, status, now);
+    }
+
+    fn record(&mut self, name: String, status: &str, now: Instant) {
         self.tests.push(TestTiming {
             binary: self.binary.clone(),
-            name: name.to_owned(),
+            name,
             completion_gap_seconds: now.duration_since(self.last).as_secs_f64(),
             success: status == "ok",
         });
@@ -193,6 +212,7 @@ mod tests {
         let tests = ["normal", "panics"].map(|name| SelectedTest {
             binary: "compiler".to_owned(),
             executable: "compiler".into(),
+            directory: std::path::PathBuf::new(),
             name: name.to_owned(),
             tier: "fast".to_owned(),
         });
@@ -213,5 +233,25 @@ mod tests {
         assert!(!recorder.tests[0].success);
         assert_eq!(recorder.tests[0].completion_gap_seconds, 2.0);
         assert!(recorder.tests[1].success);
+    }
+
+    #[test]
+    fn records_results_that_child_output_separates_from_the_test_name() {
+        let tests = ["inherits", "next"].map(|name| SelectedTest {
+            binary: "compiler".to_owned(),
+            executable: "compiler".into(),
+            directory: std::path::PathBuf::new(),
+            name: name.to_owned(),
+            tier: "fast".to_owned(),
+        });
+
+        let mut recorder = Recorder::new(&tests);
+
+        recorder.observe(b"test inherits ... child output\nmore child output\nok\ntest next ... FAILED\n");
+
+        assert!(recorder.complete());
+        assert_eq!(recorder.tests[0].name, "inherits");
+        assert!(recorder.tests[0].success);
+        assert!(!recorder.tests[1].success);
     }
 }

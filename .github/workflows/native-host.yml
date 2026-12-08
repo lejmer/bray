@@ -61,18 +61,18 @@ jobs:
 
   compiler-tests:
     runs-on: ${{ inputs.os }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/prepare-native-host
         with:
           os: ${{ inputs.os }}
           rust-cache: 'true'
-      - name: Prepare compiler tests and dependency-light runner
+      - name: Build the dependency-light runner
         id: prepare
-        run: |
-          cargo test --profile ci -p bray-compilation --no-run
-          cargo build --profile ci -p xtask --bin xtask
+        run: cargo build --profile ci -p xtask --bin xtask
+      # Builds the tests of every compiler package, which the later tiers reuse. The report records
+      # the build as preparation time, separate from test execution.
       - name: Report fast compiler reference timing
         run: cargo run --profile ci -p xtask --bin xtask -- test compiler --profile ci
       - name: Run native compiler integration coverage
@@ -94,6 +94,11 @@ jobs:
           name: compiler-test-reports-${{ inputs.os }}
           path: target/compiler-tests/
           if-no-files-found: error
+      # Reuses the build scripts and procedural macros of the test builds. `runtime-tests` lints the
+      # runtime crates, whose build script needs the bootstrap from `build`.
+      - name: Lint the workspace
+        if: ${{ !cancelled() }}
+        run: cargo clippy --profile ci --workspace --all-targets --exclude bray-runtime --exclude bray-runtime-adapter -- -D warnings
 
   # The runtime tests link the Bray runtime bootstrap built by the current compiler, so a compiler
   # change can break them. They link the bootstrap that the build job published, so this job
@@ -113,6 +118,24 @@ jobs:
         env:
           BRAY_RUNTIME_BOOTSTRAP: ${{ github.workspace }}/target/runtime-rust-host
         run: cargo test --profile ci -p bray-runtime --lib --no-default-features --features prebuilt-bootstrap
+      # Every adapter test needs the test host, which links the runtime and its bootstrap.
+      - name: Run runtime adapter tests
+        if: ${{ !cancelled() }}
+        env:
+          BRAY_RUNTIME_BOOTSTRAP: ${{ github.workspace }}/target/runtime-rust-host
+        run: cargo test --profile ci -p bray-runtime-adapter --features test-host,bray-runtime/prebuilt-bootstrap
+      - name: Lint the runtime
+        if: ${{ !cancelled() }}
+        env:
+          BRAY_RUNTIME_BOOTSTRAP: ${{ github.workspace }}/target/runtime-rust-host
+        run: cargo clippy --profile ci -p bray-runtime --all-targets --no-default-features --features prebuilt-bootstrap -- -D warnings
+      # The test host enables every adapter feature and the runtime's test output, so this also lints
+      # the runtime with that feature.
+      - name: Lint the runtime adapter
+        if: ${{ !cancelled() }}
+        env:
+          BRAY_RUNTIME_BOOTSTRAP: ${{ github.workspace }}/target/runtime-rust-host
+        run: cargo clippy --profile ci -p bray-runtime-adapter --all-targets --features test-host,bray-runtime/prebuilt-bootstrap -- -D warnings
 
   runtime-artifact-smoke:
     needs: build

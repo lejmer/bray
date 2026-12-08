@@ -14,13 +14,7 @@ pub(super) struct Execution {
     pub(super) success: bool,
 }
 
-pub(super) fn run(
-    root: &Path,
-    directory: &Path,
-    tests: &[SelectedTest],
-    started: Instant,
-    timeout: Duration,
-) -> Execution {
+pub(super) fn run(directory: &Path, tests: &[SelectedTest], started: Instant, timeout: Duration) -> Execution {
     let batches = batches(tests);
 
     let workers = std::thread::available_parallelism()
@@ -48,8 +42,7 @@ pub(super) fn run(
                         break;
                     };
 
-                    let result =
-                        execute_batch(root, directory, batch, threads, timeout.saturating_sub(started.elapsed()));
+                    let result = execute_batch(directory, batch, threads, timeout.saturating_sub(started.elapsed()));
 
                     let success = result.success;
 
@@ -73,13 +66,7 @@ pub(super) fn run(
     merge(results)
 }
 
-fn execute_batch(
-    root: &Path,
-    directory: &Path,
-    batch: &[SelectedTest],
-    threads: usize,
-    remaining: Duration,
-) -> Execution {
+fn execute_batch(directory: &Path, batch: &[SelectedTest], threads: usize, remaining: Duration) -> Execution {
     let command = Exec::cmd(&batch[0].executable)
         .args([
             "--include-ignored",
@@ -88,7 +75,7 @@ fn execute_batch(
             "--color=never",
         ])
         .args(batch.iter().map(|test| test.name.as_str()))
-        .cwd(root.join("crates/bray-compilation"))
+        .cwd(&batch[0].directory)
         .env("BRAY_TEST_PROFILE_OUTPUT", directory.join("phases"));
 
     let mut recorder = Recorder::new(batch);

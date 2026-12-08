@@ -782,9 +782,10 @@ mod tests {
         }
     }
 
+    // Needs clang++, readelf and native process execution.
     #[test]
     #[cfg(target_os = "linux")]
-    #[ignore = "requires clang++, readelf and native process execution"]
+    #[ignore = "tier:native"]
     fn linux_static_runtime_link_preserves_exception_cleanup_without_dynamic_runtime_dependencies() {
         use std::process::Command;
 
@@ -972,9 +973,10 @@ mod tests {
         );
     }
 
+    // Needs cc, GNU ld, ar, nm and native process execution.
     #[test]
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-    #[ignore = "requires cc, GNU ld, ar, nm and native process execution"]
+    #[ignore = "tier:native"]
     fn cyclic_archive_dependencies_link_without_retaining_unused_members() {
         use crate::test_support::TestOutput;
         use std::process::Command;

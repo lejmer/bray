@@ -6,6 +6,10 @@ on:
     paths:
       - '**'
       - '!docs/**'
+      # Agent skills and the Markdown files in the repository root. No check reads them. `*` does
+      # not match `/`, so Markdown below the root, such as fixtures and crate guides, still runs.
+      - '!.agents/**'
+      - '!*.md'
       # The parser readiness audit checks this grammar against the parser coverage fixture.
       - 'docs/language/syntax-grammar.ebnf'
   schedule:
@@ -61,3 +65,28 @@ jobs:
       # Warnings such as module-too-large fail here too, although they do not fail the local check.
       - name: Check source style
         run: cargo xtask style check --deny-warnings
+
+  # The task runner and tool packages do not depend on the compiler, so their tests need neither
+  # LLVM nor the compiler build. They include the documentation test, which the documentation
+  # workflow also runs for pull requests that change only documentation.
+  tool-tests:
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+      - name: Restore compiled Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/develop' }}
+      - name: Run the task runner and tool tests
+        run: cargo test --profile ci -p xtask -p rust-style -p bray-llvm-toolchain -p bray-worktree-cache

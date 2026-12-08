@@ -1,19 +1,35 @@
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use syn::visit::Visit;
 
 use super::options::{Options, Tier};
 
+/// Every workspace package except these belongs to the compiler. The runtime crates link the bootstrap that
+/// `runtime-artifact build` publishes. The task runner and tool packages do not depend on the compiler.
+const NON_COMPILER_PACKAGES: &[&str] = &[
+    "bray-runtime",
+    "bray-runtime-adapter",
+    "xtask",
+    "rust-style",
+    "bray-llvm-toolchain",
+    "bray-worktree-cache",
+];
+
 #[derive(Serialize)]
 pub(super) struct SelectedTest {
+    /// The package and test target, such as `brayc/command_routing`.
     pub(super) binary: String,
-    pub(super) executable: std::path::PathBuf,
+    pub(super) executable: PathBuf,
+    /// The package root, where the test executable runs as it does under `cargo test`.
+    #[serde(skip)]
+    pub(super) directory: PathBuf,
     pub(super) name: String,
     pub(super) tier: String,
 }
 
+/// Builds every compiler package's tests in one Cargo invocation, so they share one feature set.
 pub(super) fn inventory(root: &Path, profile: &str) -> Result<Vec<SelectedTest>, String> {
     let mut build = std::process::Command::new("cargo");
 
@@ -21,14 +37,17 @@ pub(super) fn inventory(root: &Path, profile: &str) -> Result<Vec<SelectedTest>,
         "test",
         "--profile",
         profile,
-        "-p",
-        "bray-compilation",
+        "--workspace",
         "--no-run",
         "--message-format=json",
     ]);
 
+    for package in NON_COMPILER_PACKAGES {
+        build.args(["--exclude", package]);
+    }
+
     let output = crate::command::require_success(build, "compiler test preparation")?;
-    let tags = tier_tags(root)?;
+    let mut package_tags = BTreeMap::new();
     let mut tests = Vec::new();
 
     for line in output.stdout.split(|byte| *byte == b'\n').filter(|line| !line.is_empty()) {
@@ -43,10 +62,22 @@ pub(super) fn inventory(root: &Path, profile: &str) -> Result<Vec<SelectedTest>,
             continue;
         };
 
-        let binary = artifact["target"]["name"].as_str().ok_or("test artifact has no target name")?;
+        let directory = Path::new(artifact["manifest_path"].as_str().ok_or("test artifact has no manifest path")?)
+            .parent()
+            .ok_or("test artifact manifest has no package directory")?
+            .to_path_buf();
 
-        let all = list(root, executable, false)?;
-        let ignored = list(root, executable, true)?;
+        let package = package_name(&artifact, &directory)?;
+        let target = artifact["target"]["name"].as_str().ok_or("test artifact has no target name")?;
+        let binary = format!("{package}/{target}");
+
+        if !package_tags.contains_key(&directory) {
+            package_tags.insert(directory.clone(), tier_tags(&directory)?);
+        }
+
+        let tags = &package_tags[&directory];
+        let all = list(&directory, executable, false)?;
+        let ignored = list(&directory, executable, true)?;
 
         for name in all {
             let tier = if ignored.contains(&name) {
@@ -54,14 +85,15 @@ pub(super) fn inventory(root: &Path, profile: &str) -> Result<Vec<SelectedTest>,
 
                 tags.get(short_name)
                     .copied()
-                    .ok_or_else(|| format!("ignored compiler test {name} needs a tier tag"))?
+                    .ok_or_else(|| format!("ignored compiler test {binary} {name} needs a tier tag"))?
             } else {
                 Tier::Fast
             };
 
             tests.push(SelectedTest {
-                binary: binary.to_owned(),
+                binary: binary.clone(),
                 executable: executable.into(),
+                directory: directory.clone(),
                 name,
                 tier: tier.name().to_owned(),
             });
@@ -73,12 +105,31 @@ pub(super) fn inventory(root: &Path, profile: &str) -> Result<Vec<SelectedTest>,
     Ok(tests)
 }
 
-fn list(root: &Path, executable: &str, ignored: bool) -> Result<std::collections::BTreeSet<String>, String> {
+/// Cargo writes a path package's identifier as `path+file:///<directory>#<name>@<version>`, and omits the name
+/// when it matches the directory name.
+fn package_name(artifact: &serde_json::Value, directory: &Path) -> Result<String, String> {
+    let identifier = artifact["package_id"]
+        .as_str()
+        .ok_or("test artifact has no package identifier")?;
+
+    let (_, fragment) = identifier
+        .rsplit_once('#')
+        .ok_or_else(|| format!("test artifact package identifier has no fragment: {identifier}"))?;
+
+    match fragment.split_once('@') {
+        Some((name, _)) => Ok(name.to_owned()),
+        None => directory
+            .file_name()
+            .and_then(|name| name.to_str())
+            .map(str::to_owned)
+            .ok_or_else(|| format!("test package directory has no name: {}", directory.display())),
+    }
+}
+
+fn list(directory: &Path, executable: &str, ignored: bool) -> Result<std::collections::BTreeSet<String>, String> {
     let mut command = std::process::Command::new(executable);
 
-    command
-        .current_dir(root.join("crates/bray-compilation"))
-        .args(["--list", "--format", "terse"]);
+    command.current_dir(directory).args(["--list", "--format", "terse"]);
 
     if ignored {
         command.arg("--ignored");
@@ -129,10 +180,10 @@ pub(super) fn batches(tests: &[SelectedTest]) -> Vec<&[SelectedTest]> {
     batches
 }
 
-pub(super) fn tier_tags(root: &Path) -> Result<BTreeMap<String, Tier>, String> {
+pub(super) fn tier_tags(directory: &Path) -> Result<BTreeMap<String, Tier>, String> {
     let mut files = Vec::new();
 
-    crate::workspace::collect_rust_files(&root.join("crates/bray-compilation"), &mut files)?;
+    crate::workspace::collect_rust_files(directory, &mut files)?;
 
     let mut tags = Tags::default();
 
@@ -210,6 +261,8 @@ impl<'ast> Visit<'ast> for Tags {
 mod tests {
     use std::collections::BTreeSet;
 
+    use std::path::PathBuf;
+
     use super::{Options, SelectedTest, Tier, batches, select};
 
     fn fixture() -> Vec<SelectedTest> {
@@ -217,6 +270,7 @@ mod tests {
             .map(|name| SelectedTest {
                 binary: "compiler".to_owned(),
                 executable: "compiler".into(),
+                directory: PathBuf::new(),
                 name: name.to_owned(),
                 tier: if name == "c" {
                     "proof"
@@ -291,6 +345,7 @@ mod tests {
             .map(|index| SelectedTest {
                 binary: "compiler".to_owned(),
                 executable: "compiler".into(),
+                directory: PathBuf::new(),
                 name: format!("case_{index}"),
                 tier: "fast".to_owned(),
             })

@@ -349,10 +349,21 @@ mod tests {
         );
     }
 
+    /// Marks the process where this test runs as a child of itself, in an isolated tool-selection environment.
+    /// `BRAY_LLVM_PREFIX` cannot mark it, because Cargo sets that variable for every test.
+    #[cfg(unix)]
+    const PROVIDER_TOOLS_CHILD: &str = "BRAY_PROVIDER_TOOLS_TEST_CHILD";
+
     #[cfg(unix)]
     #[test]
     fn configured_provider_tools_override_ambient_selection() {
         use std::os::unix::fs::PermissionsExt as _;
+
+        if std::env::var_os(PROVIDER_TOOLS_CHILD).is_some() {
+            configured_provider_tools_child();
+
+            return;
+        }
 
         let directory = xtask::workspace::temporary_directory();
         let bin = directory.path().join("bin");
@@ -379,9 +390,9 @@ mod tests {
             command
                 .args([
                     "--exact",
-                    "preparation_tools::tests::configured_provider_tools_child",
-                    "--ignored",
+                    "preparation_tools::tests::configured_provider_tools_override_ambient_selection",
                 ])
+                .env(PROVIDER_TOOLS_CHILD, "1")
                 .env("BRAY_LLVM_PREFIX", directory.path())
                 .env("RUSTC_WRAPPER", bin.join("sccache"))
                 .env("CXX", directory.path().join("unrelated-compiler"))
@@ -422,8 +433,6 @@ mod tests {
     }
 
     #[cfg(unix)]
-    #[test]
-    #[ignore = "invoked in a subprocess with isolated tool-selection environment"]
     fn configured_provider_tools_child() {
         use crate::native_archive::NativeCompilation;
 

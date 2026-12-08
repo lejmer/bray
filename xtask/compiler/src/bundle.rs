@@ -342,64 +342,76 @@ mod tests {
 
     use super::{DirectoryPublication, DirectoryPublicationError, NativeBuildOptionsBuilder, NativeBuildOptionsError};
 
+    /// Selects the publication step that this test runs as a child of itself.
+    const PUBLICATION_MODE: &str = "BRAY_PUBLICATION_TEST_MODE";
+
     #[test]
     fn process_restart_reuses_published_contents_after_interrupted_preparation() {
+        if let Some(mode) = std::env::var_os(PUBLICATION_MODE) {
+            publication_child(mode.to_str().expect("test mode"));
+
+            return;
+        }
+
         let directory = xtask::workspace::temporary_directory();
         let output = directory.path().join("bundle");
 
+        // Captures the child's output, so its test result lines do not mix with this test's in the parent harness.
         let child = |mode: &str| {
-            std::process::Command::new(std::env::current_exe().expect("test executable"))
+            let child = std::process::Command::new(std::env::current_exe().expect("test executable"))
                 .args([
                     "--exact",
-                    "bundle::tests::publication_child",
-                    "--ignored",
+                    "bundle::tests::process_restart_reuses_published_contents_after_interrupted_preparation",
                     "--nocapture",
                 ])
                 .env("BRAY_PUBLICATION_TEST_OUTPUT", &output)
-                .env("BRAY_PUBLICATION_TEST_MODE", mode)
-                .status()
-                .expect("publication subprocess")
+                .env(PUBLICATION_MODE, mode)
+                .output()
+                .expect("publication subprocess");
+
+            assert!(
+                child.status.success(),
+                "publication child {mode} failed\n{}\n{}",
+                String::from_utf8_lossy(&child.stdout),
+                String::from_utf8_lossy(&child.stderr)
+            );
         };
 
-        assert!(child("interrupt").success());
+        child("interrupt");
         assert!(!output.exists());
-        assert!(child("publish").success());
+        child("publish");
 
         assert_eq!(std::fs::read(output.join("complete")).expect("published artifact"), b"complete");
 
-        assert!(child("interrupt").success());
+        child("interrupt");
 
         assert_eq!(std::fs::read(output.join("complete")).expect("retained artifact"), b"complete");
 
         assert!(!output.join("partial").exists());
-        assert!(child("publish").success());
+        child("publish");
 
-        assert!(child("interrupt-replacement").success());
+        child("interrupt-replacement");
         assert!(!output.exists());
-        assert!(child("recover").success());
+        child("recover");
 
         assert_eq!(
             std::fs::read(output.join("complete")).expect("recovered previous bundle"),
             b"complete"
         );
 
-        assert!(child("interrupt-after-publication").success());
-        assert!(child("recover").success());
+        child("interrupt-after-publication");
+        child("recover");
 
         assert_eq!(
             std::fs::read(output.join("new")).expect("new published bundle retained"),
             b"new"
         );
 
-        assert!(child("publish").success());
+        child("publish");
     }
 
-    #[test]
-    #[ignore = "invoked in a separate process by the publication recovery test"]
-    fn publication_child() {
+    fn publication_child(mode: &str) {
         let output = PathBuf::from(std::env::var_os("BRAY_PUBLICATION_TEST_OUTPUT").expect("test output"));
-
-        let mode = std::env::var("BRAY_PUBLICATION_TEST_MODE").expect("test mode");
 
         if mode == "recover" {
             DirectoryPublication::recover(&output).expect("recover publication");

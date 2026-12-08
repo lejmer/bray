@@ -31,20 +31,22 @@ Non-draft pull requests select CI from their changed paths:
 | Changed paths | Compiler tests | Documentation tests |
 | --- | --- | --- |
 | Only `docs/**` | Skip | Run |
-| Only paths outside `docs/**` | Run | Skip |
-| Both | Run | Run |
+| Only `.agents/**` or Markdown files in the repository root | Skip | Skip |
+| Any other path | Run | Skip |
+| `docs/**` and any other path | Run | Run |
 
-Deleted paths participate in the same selection, so deleting the specification still runs and fails the documentation
-check. Scheduled and manually dispatched compiler test runs keep their full coverage.
+The compiler tests include the `tool-tests` job, which runs the documentation tests too. Deleted paths participate in
+the same selection, so deleting the specification still runs and fails the documentation check. Scheduled and manually
+dispatched compiler test runs keep their full coverage.
 
 ## Local and CI verification
 
-Pull request CI runs the fast and native compiler tests, the `bray-runtime` tests, the readiness audits, the runtime
-artifact smoke test, the standard library test suites and the native execution readiness checks on `ubuntu-24.04` and
-`windows-2025`. The smoke test also checks the [release hello world
-size](runtime-artifacts.md#verify-packaging-and-native-linking). The [performance corpus](performance.md#run-in-ci) runs
-only in the nightly and manual workflow. No CI job runs on macOS, so name macOS targets as uncovered when a change
-affects them.
+Pull request CI runs the tests of every workspace package, clippy over every workspace package, the readiness audits,
+the runtime artifact smoke test, the standard library test suites and the native execution readiness checks on
+`ubuntu-24.04` and `windows-2025`. Of the compiler tests it runs the fast and native tiers. The smoke test
+also checks the [release hello world size](runtime-artifacts.md#verify-packaging-and-native-linking). The [performance
+corpus](performance.md#run-in-ci) runs only in the nightly and manual workflow. No CI job runs on macOS, so name macOS
+targets as uncovered when a change affects them. Code under a macOS-only `cfg` is therefore not linted either.
 
 The `Compiler tests` workflow runs the same jobs on each runner image through the reusable `Native host checks`
 workflow:
@@ -52,22 +54,36 @@ workflow:
 | Job                      | Work                                                                                        |
 |--------------------------|---------------------------------------------------------------------------------------------|
 | `build`                  | Builds `xtask-compiler`, `brayc` and `bray`, then the host standard library and runtime bundles and the Rust host bootstrap |
-| `compiler-tests`         | Builds and runs the `bray-compilation` tests                                                |
-| `runtime-tests`          | Builds and runs the `bray-runtime` tests against the bootstrap from `build`                 |
+| `compiler-tests`         | Builds and runs the [compiler tests](#compiler-test-tiers), then runs clippy over the workspace except the runtime crates |
+| `runtime-tests`          | Builds and runs the `bray-runtime` and `bray-runtime-adapter` tests against the bootstrap from `build`, and runs clippy over both crates |
 | `runtime-artifact-smoke` | Runs the readiness audits and the runtime artifact smoke test                               |
 | `standard-library-api`   | Runs the standard library API and outcome tests                                             |
 | `native-execution`       | Runs the standard library Unicode, provider and interoperability audits, then native readiness |
 | `performance-corpus`     | Runs the performance corpus, nightly and manual runs only                                   |
 
-Every job except `compiler-tests` starts when `build` on the same image finishes, and they run in parallel. The last
-four jobs install its `xtask-compiler`, compiler tools and bundles instead of compiling the Rust workspace. They run
-`xtask-compiler` directly from the same path with the same environment as `build`, so the bundles' input identities
-match and the tasks reuse the bundles. They set `BRAY_PREBUILT_COMPILER_TOOLS`, which makes tasks use the `brayc` and
-`bray` beside `xtask-compiler` instead of building them with Cargo.
+The `Compiler tests` workflow also runs two jobs of its own on each image. `style` runs the [style
+check](coding-conventions.md). `tool-tests` runs the tests of `xtask`, including the [documentation
+tests](#documentation-tests), and of the packages under `tools/`. Neither needs LLVM or the compiler build.
+
+Every job except `compiler-tests` starts when `build` on the same image finishes, and they run in parallel.
+
+The last four jobs in the table install the `xtask-compiler`, compiler tools and bundles of `build` instead of compiling
+the Rust workspace. They run `xtask-compiler` directly from the same path with the same environment as `build`, so the
+bundles' input identities match and the tasks reuse the bundles. They set `BRAY_PREBUILT_COMPILER_TOOLS`, which makes
+tasks use the `brayc` and `bray` beside `xtask-compiler` instead of building them with Cargo.
 
 `runtime-tests` still compiles the Rust runtime crate and its tests. It enables the `prebuilt-bootstrap` feature of
 `bray-runtime` instead of the default `bundled-bootstrap` feature, so its build script links the bootstrap from `build`
-rather than compiling the compiler as a build dependency and building the bootstrap again.
+rather than compiling the compiler as a build dependency and building the bootstrap again. Every `bray-runtime-adapter`
+test needs its `test-host` feature, which links the runtime, so the job runs them with the same bootstrap. Both crates
+are linted there for the same reason. Linting `bray-runtime-adapter` with `test-host` also lints `bray-runtime` with its
+`test-output` feature.
+
+Clippy runs with `-D warnings`, so any clippy finding or compiler warning fails the job. Lint levels come from the
+workspace `[workspace.lints]` table, and lint configuration from `clippy.toml`. A plain workspace run unifies the
+features of every other package, so it lints all of their code. On each image it lints the code for that host, so
+`cfg(windows)` code is linted on `windows-2025` and `cfg(unix)` code on `ubuntu-24.04`. The `bundled-bootstrap` build
+script of `bray-runtime` is not linted in CI, because linting it builds the compiler and the bootstrap.
 
 The input identities also cover the system C and C++ tools of the runner image. While GitHub rolls out a new image
 version, `build` and a later job can run on different versions. That job then rebuilds the bundles it needs. The
@@ -80,7 +96,10 @@ formatting and focused parse or check coverage.
 
 ## Compiler test tiers
 
-The default `bray-compilation` suite is the fast behavior tier. Its reference execution target is **120 seconds** on a
+The compiler tests are the tests of every compiler package. That is every workspace package except the runtime
+crates, which `runtime-tests` runs against the prebuilt bootstrap, and the task runner and tool packages, which
+`tool-tests` runs. `cargo xtask test compiler` builds them in one Cargo invocation, so they share one feature set and
+each crate compiles once. The default selection is the fast behavior tier. Its reference execution target is **120 seconds** on a
 development host with four available CPU workers and the pinned LLVM toolchain. Wall time is reported rather than used
 as a portable pass/fail threshold. Compilation is measured separately. The workspace uses an optimized compiler test
 profile and retains Cargo's incremental cache for local rebuilds. The profile turns off the thin local LTO that Rust
@@ -94,8 +113,9 @@ Run the measured suite with stable Cargo and Rust's standard test harness:
 cargo xtask test compiler
 ```
 
-No additional test runner is required. `cargo test -p bray-compilation` runs the same fast test selection through
-Cargo's ordinary harness. Focused Cargo filters continue to work. The command records preparation and execution
+No additional test runner is required. `cargo test -p bray-compilation` runs the fast tests of one package through
+Cargo's ordinary harness. It resolves the features of that package alone, so it can build crates differently from the
+shared build of `cargo xtask test compiler`, which is the one CI tests. Focused Cargo filters continue to work. The command records preparation and execution
 separately and returns failure for incomplete coverage or failed tests. A generous command timeout contains hangs.
 The default is 30 minutes and can be changed with `--timeout-seconds`, so slower or busy machines do not fail a speed
 threshold. Exceeding the reference target is recorded in the report and printed without failing the suite.
@@ -117,11 +137,13 @@ cargo xtask test compiler --tier all
 cargo xtask test compiler --tier proof --shard 2/4
 ```
 
-The `all` tier has a 600 second reference target. To run everything directly with Cargo, use
+The `all` tier has a 600 second reference target. To run every tier of one package directly with Cargo, use
 `cargo test -p bray-compilation -- --include-ignored`. Use `--ignored` to run only the explicit slow tiers. A focused
 ignored test also needs `--ignored` or `--include-ignored`.
 
-Shards divide the sorted `(binary, test name)` inventory by ordinal modulo the shard count. The shard union covers the
+Shards divide the sorted `(binary, test name)` inventory by ordinal modulo the shard count. A binary is named by its
+package and Cargo target, such as `brayc/command_routing`, so equal names in different packages stay distinct. Each
+test binary runs from its package directory, as under `cargo test`. The shard union covers the
 selected tier exactly once. Pull requests selected by [CI paths](#ci-paths) run fast and native coverage. Proof and
 exhaustive coverage runs nightly on `develop` and on manual workflow dispatch, with four deterministic shards per tier. To check
 those tiers before merging a relevant change, run the documented commands locally or dispatch the full workflow for
@@ -132,8 +154,8 @@ behavior test in `fast` where appropriate. New ignored tests must carry one of t
 The routine PR path avoids repeating full production proofs and cross-target matrices for every update. CI uses the
 `ci` Cargo profile, which retains test optimization and disables debug information. The runner is built with
 `cargo build --profile ci -p xtask --bin xtask`. The `xtask` package keeps the checker, code generation, and LLVM
-bindings out of the runner's dependencies. Its test command uses `--profile ci` so discovery reuses the prepared
-compiler-test binaries. Local commands retain the normal test profile and debug information. The `build` job builds
+bindings out of the runner's dependencies. CI passes `--profile ci` to its test command, so every tier reuses the
+test binaries that the first tier builds. Local commands retain the normal test profile and debug information. The `build` job builds
 `xtask-compiler`, `brayc` and `bray` in the `ci` profile, as described in [compiler tools follow the task
 profile](xtask.md#compiler-tools-follow-the-task-profile).
 
@@ -141,10 +163,10 @@ Compiled third-party dependencies and prepared LLVM toolchains are cached, inclu
 `develop`, which are the nightly and manual runs, save caches. Pull requests only restore them, so pull request entries
 cannot evict the shared entries from the repository's cache budget. Workspace crates are not cached because a fresh
 checkout makes Cargo rebuild them anyway. Prepared LLVM toolchains are validated when restored. See [LLVM
-provisioning](llvm.md) for the cache identity and reuse contract. Report upload requires successful test preparation and
+provisioning](llvm.md) for the cache identity and reuse contract. Report upload requires a successful runner build and
 still runs when tests fail.
-Superseded PR runs are cancelled. Nightly and manual full runs use a separate concurrency group. Cold-cache setup and
-compilation remain visible in the workflow's preparation steps and are separate from test execution times.
+Superseded PR runs are cancelled. Nightly and manual full runs use a separate concurrency group. Each report records the
+build of the test binaries as preparation time, separate from test execution.
 
 Reports remain under `target/compiler-tests/<tier>/<index>-of-<count>/`, respecting `CARGO_TARGET_DIR`. They include the
 complete selection, raw log, JUnit report, and a JSON timing report with the slowest cases first. CI retains these
@@ -203,8 +225,8 @@ cargo test -p bray-compilation --test semantics -- array_repetition
 cargo test -p bray-compilation --lib
 ```
 
-`cargo xtask test compiler` discovers every test binary of the package, so `--tier`, `--shard`, and `--filter` select
-from the integration targets and the unit tests together.
+`cargo xtask test compiler` discovers every test binary of every compiler package, so `--tier`, `--shard`, and
+`--filter` select from the integration targets and the unit tests of all of them together.
 
 ## Test a changed Rust crate
 
