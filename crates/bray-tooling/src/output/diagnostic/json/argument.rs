@@ -404,7 +404,8 @@ impl DiagnosticNativeProductFailureJson {
             | NativeFailureKind::RuntimeSelectionMissingRoleOwner(detail)
             | NativeFailureKind::RuntimeSelectionMissingCapabilityOwner(detail)
             | NativeFailureKind::CodegenBackendUnsupportedArtifact(detail)
-            | NativeFailureKind::CodegenBackendUnsupportedTargetDetail(detail)
+            | NativeFailureKind::CodegenBackendUnbuiltTarget(detail)
+            | NativeFailureKind::CodegenBackendTargetLimit(detail)
             | NativeFailureKind::CodegenBackendInvalidConfigurationDetail(detail)
             | NativeFailureKind::CodegenBackendLibraryFailure(detail)
             | NativeFailureKind::CodegenBackendToolFailure(detail)
@@ -432,6 +433,7 @@ impl DiagnosticNativeProductFailureJson {
             | NativeFailureKind::EvaluationSemanticValueStoreCreate
             | NativeFailureKind::CodegenTargetUnsupportedProfile
             | NativeFailureKind::CodegenBackendUnsupportedTarget
+            | NativeFailureKind::CodegenBackendTargetMachineUnavailable
             | NativeFailureKind::CodegenBackendInvalidConfiguration
             | NativeFailureKind::CodegenBackendUnavailable
             | NativeFailureKind::CodegenMirCapacityExceeded

@@ -1209,9 +1209,13 @@ impl DiagnosticKind {
                     IoErrorKind,
                 ]),
             ),
-            Self::CodegenUnsupportedTarget => Self::quality_artifact(
+            Self::CodegenUnsupportedTarget | Self::CodegenTargetMachineUnavailable => Self::quality_artifact(
                 &[CodegenBackendIdentity, TargetTriple],
                 primary_components!(&[CodegenBackendIdentity, TargetTriple]),
+            ),
+            Self::CodegenUnbuiltTarget => Self::quality_artifact(
+                &[CodegenBackendIdentity, TargetTriple, CodegenBackendReport],
+                primary_components!(&[CodegenBackendIdentity, TargetTriple, CodegenBackendReport]),
             ),
             Self::CodegenInvalidConfiguration => Self::quality_artifact(
                 &[CodegenBackendIdentity, TargetTriple],

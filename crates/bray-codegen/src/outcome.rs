@@ -10,12 +10,14 @@ use crate::{ArtifactContentBuildError, BackendArtifactContribution, BackendArtif
 /// Structured reason one backend operation could not produce a complete artifact set.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum CodegenFailure {
-    /// The selected backend does not support the requested target.
+    /// The selected backend does not list the requested target.
     UnsupportedTarget,
-    /// The selected backend rejected the target and retained its exact report.
-    UnsupportedTargetReport {
+    /// The selected backend was built without the requested target and retained its exact report.
+    UnbuiltTarget {
         report: BackendReport,
     },
+    /// The selected backend could not create a machine description for the requested target.
+    TargetMachineUnavailable,
     /// A requested value exceeds one exact target, resource or artifact-content limit.
     Limit(bray_diagnostics::DiagnosticCodegenLimit),
     /// The selected backend does not support one requested artifact kind.
@@ -153,17 +155,17 @@ impl CodegenFailure {
         }
     }
 
+    /// Retains the exact report of a backend built without the requested target.
+    pub fn unbuilt_target(error: impl std::fmt::Display) -> Self {
+        Self::UnbuiltTarget {
+            report: BackendReport(Arc::from(error.to_string())),
+        }
+    }
+
     /// Retains an exact backend-configuration rejection report.
     pub fn invalid_configuration(error: impl std::fmt::Debug) -> Self {
         Self::InvalidConfigurationReport {
             report: BackendReport(Arc::from(format!("{error:?}"))),
-        }
-    }
-
-    /// Retains an exact backend report for an unsupported target.
-    pub fn unsupported_target_report(error: impl std::fmt::Display) -> Self {
-        Self::UnsupportedTargetReport {
-            report: BackendReport(Arc::from(error.to_string())),
         }
     }
 
@@ -226,9 +228,9 @@ fn failure_diagnostic(
     severity: SeverityKind,
 ) -> Diagnostic {
     let (kind, artifact) = match failure {
-        CodegenFailure::UnsupportedTarget | CodegenFailure::UnsupportedTargetReport { .. } => {
-            (DiagnosticKind::CodegenUnsupportedTarget, None)
-        }
+        CodegenFailure::UnsupportedTarget => (DiagnosticKind::CodegenUnsupportedTarget, None),
+        CodegenFailure::UnbuiltTarget { .. } => (DiagnosticKind::CodegenUnbuiltTarget, None),
+        CodegenFailure::TargetMachineUnavailable => (DiagnosticKind::CodegenTargetMachineUnavailable, None),
         CodegenFailure::Limit(_) => (DiagnosticKind::CodegenLimitExceeded, None),
         CodegenFailure::UnsupportedArtifact(artifact) => (DiagnosticKind::CodegenUnsupportedArtifact, Some(*artifact)),
         CodegenFailure::InvalidConfiguration | CodegenFailure::InvalidConfigurationReport { .. } => {
@@ -258,7 +260,7 @@ fn failure_diagnostic(
                 bray_diagnostics::DiagnosticForeignText::of(report),
             ));
         }
-        CodegenFailure::UnsupportedTargetReport { report } | CodegenFailure::ArtifactSerialization { report, .. } => {
+        CodegenFailure::UnbuiltTarget { report } | CodegenFailure::ArtifactSerialization { report, .. } => {
             diagnostic = diagnostic.with_arg(DiagnosticArg::codegen_backend_report(
                 bray_diagnostics::DiagnosticForeignText::of(report),
             ));
@@ -333,6 +335,22 @@ mod tests {
             CodegenOutcome::failed(fixture.request(), CodegenFailure::UnsupportedTarget, DiagnosticBag::new());
 
         assert_goal_state_diagnostic_kind(unsupported_target.diagnostics(), DiagnosticKind::CodegenUnsupportedTarget);
+
+        let unbuilt_target = CodegenOutcome::failed(
+            fixture.request(),
+            CodegenFailure::unbuilt_target("No available targets are compatible with triple"),
+            DiagnosticBag::new(),
+        );
+
+        assert_goal_state_diagnostic_kind(unbuilt_target.diagnostics(), DiagnosticKind::CodegenUnbuiltTarget);
+
+        let target_machine =
+            CodegenOutcome::failed(fixture.request(), CodegenFailure::TargetMachineUnavailable, DiagnosticBag::new());
+
+        assert_goal_state_diagnostic_kind(
+            target_machine.diagnostics(),
+            DiagnosticKind::CodegenTargetMachineUnavailable,
+        );
 
         let unsupported_artifact = CodegenOutcome::failed(
             fixture.request(),

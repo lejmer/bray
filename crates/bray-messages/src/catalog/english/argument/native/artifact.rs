@@ -100,12 +100,18 @@ pub(crate) fn format_english_native_product_failure(
         Kind::RuntimeSelectionMissingCapabilityOwner(_) => {
             "the selected runtime has no owner for a required capability"
         }
-        Kind::CodegenBackendUnsupportedTarget => "native code generation is unavailable for the selected target",
-        Kind::CodegenBackendUnsupportedTargetDetail(detail) => {
+        Kind::CodegenBackendUnsupportedTarget => "the native-code generator does not support the selected target",
+        Kind::CodegenBackendUnbuiltTarget(detail) => {
             return format_failure_detail(
-                "native code generation is unavailable for the selected target",
+                "the native-code generator was built without support for the selected target",
                 detail.facts(),
             );
+        }
+        Kind::CodegenBackendTargetMachineUnavailable => {
+            "the native-code generator could not create a target machine for the selected target"
+        }
+        Kind::CodegenBackendTargetLimit(detail) => {
+            return format_failure_detail("native code generation cannot compile for the selected target", detail.facts());
         }
         Kind::CodegenBackendUnsupportedArtifact(_) => "native code generation cannot produce a requested artifact",
         Kind::CodegenBackendInvalidConfiguration => "native-code configuration is internally inconsistent",

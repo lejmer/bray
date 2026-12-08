@@ -144,6 +144,8 @@ fn native_product_failure_keys_are_unique_and_domain_named() {
             "runtime_selection_missing_capability_owner",
         )),
         Kind::CodegenBackendUnsupportedTarget,
+        Kind::CodegenBackendUnbuiltTarget(native_product_detail("codegen_backend_unbuilt_target")),
+        Kind::CodegenBackendTargetMachineUnavailable,
         Kind::CodegenBackendUnsupportedArtifact(native_product_detail("codegen_backend_unsupported_artifact")),
         Kind::CodegenBackendInvalidConfiguration,
         Kind::CodegenBackendLibraryFailure(native_product_detail("codegen_backend_library_failure")),

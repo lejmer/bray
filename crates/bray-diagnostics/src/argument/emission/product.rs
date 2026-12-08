@@ -244,7 +244,9 @@ pub enum DiagnosticNativeProductFailureKind {
     RuntimeSelectionMissingRoleOwner(DiagnosticNativeProductFailureDetail),
     RuntimeSelectionMissingCapabilityOwner(DiagnosticNativeProductFailureDetail),
     CodegenBackendUnsupportedTarget,
-    CodegenBackendUnsupportedTargetDetail(DiagnosticNativeProductFailureDetail),
+    CodegenBackendUnbuiltTarget(DiagnosticNativeProductFailureDetail),
+    CodegenBackendTargetMachineUnavailable,
+    CodegenBackendTargetLimit(DiagnosticNativeProductFailureDetail),
     CodegenBackendUnsupportedArtifact(DiagnosticNativeProductFailureDetail),
     CodegenBackendInvalidConfiguration,
     CodegenBackendInvalidConfigurationDetail(DiagnosticNativeProductFailureDetail),
@@ -290,7 +292,9 @@ impl DiagnosticNativeProductFailureKind {
             | Self::RuntimeSelectionMissingRoleOwner(detail)
             | Self::RuntimeSelectionMissingCapabilityOwner(detail) => detail.reason(),
             Self::CodegenBackendUnsupportedTarget => "codegen_backend_unsupported_target",
-            Self::CodegenBackendUnsupportedTargetDetail(detail)
+            Self::CodegenBackendTargetMachineUnavailable => "codegen_backend_target_machine_unavailable",
+            Self::CodegenBackendUnbuiltTarget(detail)
+            | Self::CodegenBackendTargetLimit(detail)
             | Self::CodegenBackendUnsupportedArtifact(detail)
             | Self::CodegenBackendInvalidConfigurationDetail(detail)
             | Self::CodegenBackendLibraryFailure(detail)

@@ -8,9 +8,10 @@ pub(super) fn codegen_backend_failure_kind(error: &bray_codegen::CodegenFailure)
 
     match error {
         Error::UnsupportedTarget => Kind::CodegenBackendUnsupportedTarget,
-        Error::UnsupportedTargetReport { report } => Kind::CodegenBackendUnsupportedTargetDetail(
-            failure_detail("codegen_backend_unsupported_target_report", []).with_facts([backend_report(report)]),
+        Error::UnbuiltTarget { report } => Kind::CodegenBackendUnbuiltTarget(
+            failure_detail("codegen_backend_unbuilt_target", []).with_facts([backend_report(report)]),
         ),
+        Error::TargetMachineUnavailable => Kind::CodegenBackendTargetMachineUnavailable,
         Error::Limit(limit) => codegen_limit_kind(*limit),
         Error::UnsupportedArtifact(artifact) => Kind::CodegenBackendUnsupportedArtifact(failure_detail(
             "codegen_backend_unsupported_artifact",
@@ -66,10 +67,7 @@ fn codegen_limit_kind(limit: bray_diagnostics::DiagnosticCodegenLimit) -> Diagno
     use bray_diagnostics::DiagnosticCodegenLimit as Limit;
 
     let (reason, kind): (_, fn(_) -> _) = match limit {
-        Limit::TargetValue { .. } => (
-            "codegen_backend_unsupported_target_value",
-            Kind::CodegenBackendUnsupportedTargetDetail,
-        ),
+        Limit::TargetValue { .. } => ("codegen_backend_target_limit", Kind::CodegenBackendTargetLimit),
         Limit::Resource { .. } => ("codegen_backend_resource_limit", Kind::CodegenBackendResourceLimit),
         Limit::ArtifactContent { .. } => (
             "codegen_backend_invalid_artifact_content",

@@ -290,6 +290,96 @@ fn generator_reports_render_quoted_in_terminal_and_native_product_text() {
 }
 
 #[test]
+fn target_causes_render_what_happened_in_terminal_and_native_product_text() {
+    use bray_diagnostics::{
+        DiagnosticCodegenLimit, DiagnosticFailureFact, DiagnosticNativeProductFailureDetail,
+        DiagnosticNativeProductFailureKind, DiagnosticTargetConstraint,
+    };
+
+    for (kind, expected) in [
+        (
+            DiagnosticKind::CodegenUnsupportedTarget,
+            "native-code generator 'llvm' does not support target 'x86_64-unknown-linux-gnu'",
+        ),
+        (
+            DiagnosticKind::CodegenTargetMachineUnavailable,
+            "native-code generator 'llvm' could not create a target machine for target 'x86_64-unknown-linux-gnu'",
+        ),
+    ] {
+        let terminal = Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error)
+            .with_arg(DiagnosticArg::codegen_backend_identity(crate::test_support::name("llvm")))
+            .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
+                "x86_64-unknown-linux-gnu",
+            )));
+
+        assert_eq!(DiagnosticRenderer::english().render(&terminal).message(), expected);
+    }
+
+    let report = bray_diagnostics::DiagnosticForeignText::of(&std::io::Error::other(
+        "No available targets are compatible with triple",
+    ));
+
+    let unbuilt = Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::CodegenUnbuiltTarget, SeverityKind::Error)
+        .with_arg(DiagnosticArg::codegen_backend_identity(crate::test_support::name("llvm")))
+        .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
+            "x86_64-unknown-linux-gnu",
+        )))
+        .with_arg(DiagnosticArg::codegen_backend_report(report.clone()));
+
+    assert_eq!(
+        DiagnosticRenderer::english().render(&unbuilt).message(),
+        "native-code generator 'llvm' was built without support for target 'x86_64-unknown-linux-gnu' and \
+         reported \"No available targets are compatible with triple\""
+    );
+
+    let unbuilt = DiagnosticNativeProductFailureDetail::new("codegen_backend_unbuilt_target", [])
+        .with_facts([DiagnosticFailureFact::BackendReport(report)]);
+
+    let limit = DiagnosticNativeProductFailureDetail::new("codegen_backend_target_limit", []).with_facts([
+        DiagnosticFailureFact::CodegenLimit(DiagnosticCodegenLimit::TargetValue {
+            constraint: DiagnosticTargetConstraint::AllocationAlignment,
+            actual: 1 << 40,
+        }),
+    ]);
+
+    for (kind, expected) in [
+        (
+            DiagnosticNativeProductFailureKind::CodegenBackendUnsupportedTarget,
+            "the native-code generator does not support the selected target",
+        ),
+        (
+            DiagnosticNativeProductFailureKind::CodegenBackendUnbuiltTarget(unbuilt),
+            "the native-code generator was built without support for the selected target. the native-code \
+             generator reported \"No available targets are compatible with triple\"",
+        ),
+        (
+            DiagnosticNativeProductFailureKind::CodegenBackendTargetMachineUnavailable,
+            "the native-code generator could not create a target machine for the selected target",
+        ),
+        (
+            DiagnosticNativeProductFailureKind::CodegenBackendTargetLimit(limit),
+            "native code generation cannot compile for the selected target. allocation alignment 1099511627776 \
+             exceeds what the target supports",
+        ),
+    ] {
+        let native = Diagnostic::new(
+            DiagnosticId::new(0),
+            DiagnosticKind::NativeProductPreparationFailed,
+            SeverityKind::Error,
+        )
+        .with_arg(DiagnosticArg::actual_product_identity(crate::test_support::name("example.app")))
+        .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
+            "x86_64-unknown-linux-gnu",
+        )))
+        .with_arg(DiagnosticArg::native_product_failure_kind(kind));
+
+        let rendered = DiagnosticRenderer::english().render(&native);
+
+        assert!(rendered.message().contains(expected), "{}", rendered.message());
+    }
+}
+
+#[test]
 fn renderer_localizes_structured_emission_diagnostics() {
     let diagnostic = Diagnostic::new(
         DiagnosticId::new(0),
