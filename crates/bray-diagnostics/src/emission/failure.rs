@@ -43,8 +43,8 @@ pub enum DiagnosticEmissionFailure {
     },
     LinkPlan(DiagnosticEmissionLinkPlanFailure),
     Evaluation(DiagnosticEmissionEvaluationFailure),
-    /// Test-catalog encoding failed before the output could be published.
-    TestCatalogCapacityExceeded,
+    /// Test-catalog encoding exceeded a protocol bound before the output could be published.
+    TestCatalogCapacityExceeded(crate::DiagnosticTestProtocolLimitExceeded),
     MissingContribution(DiagnosticEmissionArtifact),
     InvalidContribution(DiagnosticEmissionArtifact),
     Publication(DiagnosticEmissionArtifact),
@@ -431,7 +431,7 @@ impl DiagnosticEmissionFailure {
             Self::NativeRead { .. } => "native_read",
             Self::LinkPlan(_) => "link_plan",
             Self::Evaluation(_) => "evaluation",
-            Self::TestCatalogCapacityExceeded => "test_catalog_capacity_exceeded",
+            Self::TestCatalogCapacityExceeded(_) => "test_catalog_capacity_exceeded",
             Self::MissingContribution(_) => "missing_contribution",
             Self::InvalidContribution(_) => "invalid_contribution",
             Self::Publication(_) => "publication",
@@ -448,7 +448,7 @@ impl DiagnosticEmissionFailure {
             Self::NativeRead { .. } => "read",
             Self::LinkPlan(failure) => failure.as_str(),
             Self::Evaluation(failure) => failure.as_str(),
-            Self::TestCatalogCapacityExceeded => "test_catalog_capacity_exceeded",
+            Self::TestCatalogCapacityExceeded(_) => "test_catalog_capacity_exceeded",
             Self::MissingContribution(_) => "missing_contribution",
             Self::InvalidContribution(_) => "invalid_contribution",
             Self::Publication(_) => "publication",

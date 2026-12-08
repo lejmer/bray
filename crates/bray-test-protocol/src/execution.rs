@@ -172,6 +172,17 @@ impl TestPanicReport {
 /// Exit status of a test host that could not read the runner's command, its only channel before a result exists.
 pub const TEST_HOST_COMMAND_UNREADABLE_EXIT_CODE: i32 = 121;
 
+/// Exit status of a test host that rejected the command the runner sent.
+///
+/// The runner encodes the command itself, so the status reports a defect in the runner or a host that another
+/// protocol revision built. The host writes the decode failure to its standard error first.
+pub const TEST_HOST_COMMAND_REJECTED_EXIT_CODE: i32 = 123;
+
+/// Exit status of a test host that rejected a control message the runner sent.
+///
+/// The host writes the decode failure to its standard error first.
+pub const TEST_HOST_CONTROL_REJECTED_EXIT_CODE: i32 = 124;
+
 /// Exit status of a test host that could not write its result for the runner.
 pub const TEST_HOST_RESULT_UNWRITABLE_EXIT_CODE: i32 = 122;
 
@@ -192,18 +203,24 @@ pub enum TestInfrastructureFailureKind {
     Cleanup,
     /// The host process required forced termination.
     ForcedTermination,
-    /// The host could not read the runner's command, so the runner and host disagree on the protocol.
+    /// The host could not read the runner's command from its input stream.
     HostCommandUnreadable,
+    /// The host rejected the command that the runner sent.
+    HostCommandRejected,
+    /// The host rejected a control message that the runner sent.
+    HostControlRejected,
     /// The host could not write its result for the runner.
     HostResultUnwritable,
-    /// The host's result file is not a valid result record.
-    ResultMalformed,
-    /// A text field of the host's result is not UTF-8. The detail code is the byte offset in that field.
-    ResultInvalidUtf8,
+    /// The host's result names another command than the runner sent.
+    ResultCommandMismatch,
+    /// The host's result names another test catalog than the runner's command.
+    ResultCatalogMismatch,
+    /// The host's result file does not follow the protocol encoding.
+    ResultMalformed(bray_diagnostics::DiagnosticTestProtocolMalformed),
     /// The host's result uses a protocol version this runner does not support. The detail code is that version.
     ResultUnsupportedVersion,
-    /// The host's result exceeds a protocol size limit.
-    ResultResourceLimit,
+    /// The host's result exceeds a protocol bound.
+    ResultResourceLimit(bray_diagnostics::DiagnosticTestProtocolLimitExceeded),
     /// Execution services for a test timeout could not be formed or retained.
     TimeoutRuntime,
     /// A timeout's native cancellation callback backing could not be admitted.

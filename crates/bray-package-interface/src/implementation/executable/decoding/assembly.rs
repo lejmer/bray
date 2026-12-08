@@ -397,10 +397,10 @@ fn decoded_inline_assembly_contract(
                 })
             }
             InlineAssemblyContractError::OrdinalRange { sequence, ordinal, count } => {
-                malformed(InterfaceMalformedCause::InvalidReference {
+                malformed(InterfaceMalformedCause::PositionPastSequence {
                     field: position_field(sequence).into(),
-                    index: u64::from(ordinal),
-                    available: count as u64,
+                    position: u64::from(ordinal),
+                    count: count as u64,
                 })
             }
             InlineAssemblyContractError::OutputAfterInput { operand: index } => {
@@ -711,10 +711,10 @@ mod tests {
 
         assert_eq!(
             decode(runtime_gap, 2, "", "reg,reg"),
-            Err(malformed(InterfaceMalformedCause::InvalidReference {
+            Err(malformed(InterfaceMalformedCause::PositionPastSequence {
                 field: ExecutableTemplateField::InlineAssemblyRuntimeInputPosition.into(),
-                index: 2,
-                available: 2,
+                position: 2,
+                count: 2,
             }))
         );
 

@@ -7,6 +7,7 @@ use super::execution::{
     test_execution_plan_failure_json,
 };
 use super::inspection::DiagnosticInspectionFailureJson;
+use crate::output::diagnostic::json::{DiagnosticTestProtocolLimitExceededJson, DiagnosticTestProtocolMalformedJson};
 use crate::output::path_to_output_string;
 
 #[derive(Serialize)]
@@ -206,6 +207,7 @@ pub(in crate::output::diagnostic::json) enum DiagnosticProjectCommandFailureJson
     },
     MalformedTestCatalog {
         path: String,
+        failure: DiagnosticTestProtocolMalformedJson,
     },
     DuplicateTestCatalogEntry {
         path: String,
@@ -222,6 +224,7 @@ pub(in crate::output::diagnostic::json) enum DiagnosticProjectCommandFailureJson
     },
     TestCatalogCapacityExceeded {
         path: String,
+        limit: DiagnosticTestProtocolLimitExceededJson,
     },
     TestHostChanged {
         path: String,
@@ -327,7 +330,10 @@ impl DiagnosticProjectCommandFailureJson {
                 path: path_to_output_string(path),
                 error: error.as_str(),
             },
-            Failure::MalformedTestCatalog { path } => Self::MalformedTestCatalog { path: path_to_output_string(path) },
+            Failure::MalformedTestCatalog { path, failure } => Self::MalformedTestCatalog {
+                path: path_to_output_string(path),
+                failure: DiagnosticTestProtocolMalformedJson::from_failure(*failure),
+            },
             Failure::DuplicateTestCatalogEntry { path, identity } => Self::DuplicateTestCatalogEntry {
                 path: path_to_output_string(path),
                 identity: identity.as_str().to_owned(),
@@ -341,9 +347,10 @@ impl DiagnosticProjectCommandFailureJson {
                 actual: *actual,
                 supported: *supported,
             },
-            Failure::TestCatalogCapacityExceeded { path } => {
-                Self::TestCatalogCapacityExceeded { path: path_to_output_string(path) }
-            }
+            Failure::TestCatalogCapacityExceeded { path, limit } => Self::TestCatalogCapacityExceeded {
+                path: path_to_output_string(path),
+                limit: DiagnosticTestProtocolLimitExceededJson::from_limit(*limit),
+            },
             Failure::TestHostChanged { path } => Self::TestHostChanged { path: path_to_output_string(path) },
             Failure::CurrentExecutable { operation, error } => Self::CurrentExecutable {
                 operation: operation.as_str(),

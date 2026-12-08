@@ -844,6 +844,15 @@ fn executable_template_failures_name_their_field_and_values() {
             "executable template has type reference 0, but no entries are available",
         ),
         (
+            malformed(Cause::PositionPastSequence {
+                field: field(Field::InlineAssemblyRuntimeInputPosition),
+                position: 2,
+                count: 2,
+            }),
+            "executable template has inline assembly runtime input position 2, which is past the 2 positions in its \
+             sequence",
+        ),
+        (
             malformed(Cause::UndeclaredReference {
                 field: DiagnosticInterfaceValidationField::Type,
                 index: 40,

@@ -10,6 +10,7 @@ mod style;
 pub use diagnostic::diagnostic_evaluation_failure_json;
 #[cfg(feature = "analysis")]
 pub(crate) use diagnostic::{DiagnosticJson, diagnostic_jsons};
+pub use diagnostic::{test_protocol_limit_json, test_protocol_malformed_json};
 pub use diagnostic::{write_diagnostic_groups, write_diagnostics};
 pub(crate) use location::SourceLocationOutput;
 #[cfg(feature = "analysis")]

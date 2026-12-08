@@ -3,7 +3,7 @@ use serde::Serialize;
 use super::super::DiagnosticInterfaceSymbolIdentityJson;
 use super::super::{
     DiagnosticArtifactDigestJson, DiagnosticExternalToolExitJson, DiagnosticOutputSinkJson, DiagnosticPathJson,
-    DiagnosticProblemJson,
+    DiagnosticProblemJson, DiagnosticTestProtocolLimitExceededJson,
 };
 use super::context::{
     codegen_failure_context, evaluation_failure_context, link_plan_failure_context, package_interface_failure_context,
@@ -27,7 +27,12 @@ impl DiagnosticEmissionFailureJson {
             Failure::Planning(failure) => planning_failure_context(failure),
             Failure::PackageInterface(failure) => package_interface_failure_context(failure),
             Failure::Evaluation(failure) => evaluation_failure_context(failure),
-            Failure::TestCatalogCapacityExceeded => Vec::new(),
+            Failure::TestCatalogCapacityExceeded(limit) => vec![field(
+                "limit",
+                DiagnosticEmissionFieldValueJson::TestProtocolLimit(
+                    DiagnosticTestProtocolLimitExceededJson::from_limit(*limit),
+                ),
+            )],
             Failure::Codegen(failure) => codegen_failure_context(failure),
             Failure::Staging(failure) => staging_failure_context(failure),
             Failure::NativeIndexSizeLimitExceeded => Vec::new(),
@@ -105,6 +110,7 @@ pub(super) enum DiagnosticEmissionFieldValueJson {
     Signed(i64),
     Text(String),
     TextList(Vec<String>),
+    TestProtocolLimit(DiagnosticTestProtocolLimitExceededJson),
     Foreign(String),
 }
 

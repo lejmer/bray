@@ -450,6 +450,9 @@ const fn diagnostic_malformed_cause(cause: InterfaceMalformedCause) -> Diagnosti
         InterfaceMalformedCause::InvalidReference { field, index, available } => {
             DiagnosticInterfaceMalformedCause::InvalidReference { field: diagnostic_field(field), index, available }
         }
+        InterfaceMalformedCause::PositionPastSequence { field, position, count } => {
+            DiagnosticInterfaceMalformedCause::PositionPastSequence { field: diagnostic_field(field), position, count }
+        }
         InterfaceMalformedCause::OrderingViolation { field, previous, actual } => {
             DiagnosticInterfaceMalformedCause::OrderingViolation { field: diagnostic_field(field), previous, actual }
         }

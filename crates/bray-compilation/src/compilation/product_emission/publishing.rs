@@ -94,7 +94,8 @@ pub(super) fn test_catalog_contribution(
         .find(|artifact| artifact.id().kind() == ArtifactKind::TestCatalog)
         .ok_or(ProductEmissionErrorKind::MissingTestCatalogArtifact)?;
 
-    let content = ArtifactContent::try_memory(catalog).map_err(ProductEmissionErrorKind::TestCatalogContent)?;
+    let content = ArtifactContent::try_memory(catalog)
+        .unwrap_or_else(|error| panic!("a host-sized byte length always fits a 64-bit content length: {error:?}"));
 
     Ok(ArtifactContribution::new(
         planned.id().clone(),
