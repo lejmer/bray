@@ -108,8 +108,9 @@ pub(crate) fn format_english_native_product_failure(
             );
         }
         Kind::CodegenBackendUnsupportedArtifact(_) => "native code generation cannot produce a requested artifact",
-        Kind::CodegenBackendInvalidConfiguration | Kind::CodegenBackendInvalidConfigurationDetail(_) => {
-            "native-code configuration is internally inconsistent"
+        Kind::CodegenBackendInvalidConfiguration => "native-code configuration is internally inconsistent",
+        Kind::CodegenBackendInvalidConfigurationDetail(detail) => {
+            return format_failure_detail("native-code configuration is internally inconsistent", detail.facts());
         }
         Kind::CodegenBackendResourceLimit(detail) => {
             return format_failure_detail(
@@ -117,7 +118,12 @@ pub(crate) fn format_english_native_product_failure(
                 detail.facts(),
             );
         }
-        Kind::CodegenBackendLibraryFailure(_) => "backend-library processing failed for valid native-code input",
+        Kind::CodegenBackendLibraryFailure(detail) => {
+            return format_failure_detail(
+                "backend-library processing failed for valid native-code input",
+                detail.facts(),
+            );
+        }
         Kind::CodegenBackendToolFailure(_) => "native code generation received an unsuccessful support-program result",
         Kind::CodegenBackendArtifactConstruction(detail) => {
             return format_failure_detail("a requested native artifact could not be constructed", detail.facts());
@@ -338,6 +344,12 @@ pub(in crate::catalog::english::argument) fn format_failure_detail(
             Fact::InterfaceValidation(failure) => {
                 output.push_str(". ");
                 output.push_str(&super::super::interface::format_english_interface_validation_failure(failure));
+
+                continue;
+            }
+            Fact::BackendReport(report) => {
+                output.push_str(". the native-code generator reported ");
+                output.push_str(&super::super::source::format_english_foreign_text(report));
 
                 continue;
             }

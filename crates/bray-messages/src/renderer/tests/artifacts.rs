@@ -242,6 +242,54 @@ fn runtime_roles_render_as_catalog_phrases_and_platform_roles_as_spellings() {
 }
 
 #[test]
+fn generator_reports_render_quoted_in_terminal_and_native_product_text() {
+    use bray_diagnostics::{
+        DiagnosticArtifactKind, DiagnosticFailureFact, DiagnosticForeignText, DiagnosticNativeProductFailureDetail,
+        DiagnosticNativeProductFailureKind,
+    };
+
+    let report = DiagnosticForeignText::of(&std::io::Error::other("bitcode writer failed"));
+
+    let terminal = Diagnostic::new(
+        DiagnosticId::new(0),
+        DiagnosticKind::CodegenArtifactConstructionFailed,
+        SeverityKind::Error,
+    )
+    .with_arg(DiagnosticArg::codegen_backend_identity(crate::test_support::name("llvm")))
+    .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
+        "x86_64-unknown-linux-gnu",
+    )))
+    .with_arg(DiagnosticArg::artifact_kind(DiagnosticArtifactKind::RelocatableObject))
+    .with_arg(DiagnosticArg::codegen_backend_report(report.clone()));
+
+    assert_eq!(
+        DiagnosticRenderer::english().render(&terminal).message(),
+        "native-code generator 'llvm' could not construct relocatable object output for target \
+         'x86_64-unknown-linux-gnu' and reported \"bitcode writer failed\""
+    );
+
+    let detail = DiagnosticNativeProductFailureDetail::new("codegen_backend_artifact_serialization", [])
+        .with_facts([DiagnosticFailureFact::BackendReport(report)]);
+
+    let native = Diagnostic::new(
+        DiagnosticId::new(0),
+        DiagnosticKind::NativeProductPreparationFailed,
+        SeverityKind::Error,
+    )
+    .with_arg(DiagnosticArg::actual_product_identity(crate::test_support::name("example.app")))
+    .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
+        "x86_64-unknown-linux-gnu",
+    )))
+    .with_arg(DiagnosticArg::native_product_failure_kind(
+        DiagnosticNativeProductFailureKind::CodegenBackendArtifactConstruction(detail),
+    ));
+
+    assert!(DiagnosticRenderer::english().render(&native).message().contains(
+        "a requested native artifact could not be constructed. the native-code generator reported \"bitcode writer failed\""
+    ));
+}
+
+#[test]
 fn renderer_localizes_structured_emission_diagnostics() {
     let diagnostic = Diagnostic::new(
         DiagnosticId::new(0),

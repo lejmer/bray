@@ -35,8 +35,6 @@ pub enum CodegenFailure {
         program: PathBuf,
         exit: Box<bray_diagnostics::DiagnosticExternalToolExit>,
     },
-    /// Serialization failed for one requested artifact kind.
-    ArtifactConstruction(BackendArtifactKind),
     /// Backend serialization failed for one requested artifact kind.
     ArtifactSerialization {
         artifact: BackendArtifactKind,
@@ -238,7 +236,7 @@ fn failure_diagnostic(
         }
         CodegenFailure::BackendLibrary { .. } => (DiagnosticKind::CodegenBackendLibraryFailed, None),
         CodegenFailure::BackendToolExited { .. } => (DiagnosticKind::CodegenBackendToolExited, None),
-        CodegenFailure::ArtifactConstruction(artifact) | CodegenFailure::ArtifactSerialization { artifact, .. } => {
+        CodegenFailure::ArtifactSerialization { artifact, .. } => {
             (DiagnosticKind::CodegenArtifactConstructionFailed, Some(*artifact))
         }
         CodegenFailure::ArtifactRead { artifact, .. } => (DiagnosticKind::CodegenArtifactReadFailed, Some(*artifact)),
@@ -380,7 +378,10 @@ mod tests {
 
         let artifact_construction = CodegenOutcome::failed(
             fixture.request(),
-            CodegenFailure::ArtifactConstruction(crate::BackendArtifactKind::BackendBitcode),
+            CodegenFailure::ArtifactSerialization {
+                artifact: crate::BackendArtifactKind::BackendBitcode,
+                report: super::BackendReport(std::sync::Arc::from("bitcode writer failed")),
+            },
             DiagnosticBag::new(),
         );
 

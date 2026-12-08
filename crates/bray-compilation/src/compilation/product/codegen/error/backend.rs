@@ -1,6 +1,6 @@
 use bray_diagnostics::{DiagnosticFailureField, DiagnosticFailureValue, DiagnosticNativeProductFailureKind};
 
-use super::context::{failure_detail, foreign_failure_field, key_failure_field, path_failure_field};
+use super::context::{failure_detail, key_failure_field, path_failure_field};
 
 pub(super) fn codegen_backend_failure_kind(error: &bray_codegen::CodegenFailure) -> DiagnosticNativeProductFailureKind {
     use DiagnosticNativeProductFailureKind as Kind;
@@ -8,24 +8,21 @@ pub(super) fn codegen_backend_failure_kind(error: &bray_codegen::CodegenFailure)
 
     match error {
         Error::UnsupportedTarget => Kind::CodegenBackendUnsupportedTarget,
-        Error::UnsupportedTargetReport { report } => Kind::CodegenBackendUnsupportedTargetDetail(failure_detail(
-            "codegen_backend_unsupported_target_report",
-            [foreign_failure_field("report", report)],
-        )),
+        Error::UnsupportedTargetReport { report } => Kind::CodegenBackendUnsupportedTargetDetail(
+            failure_detail("codegen_backend_unsupported_target_report", []).with_facts([backend_report(report)]),
+        ),
         Error::Limit(limit) => codegen_limit_kind(*limit),
         Error::UnsupportedArtifact(artifact) => Kind::CodegenBackendUnsupportedArtifact(failure_detail(
             "codegen_backend_unsupported_artifact",
             [key_failure_field("artifact_kind", artifact.as_str())],
         )),
         Error::InvalidConfiguration => Kind::CodegenBackendInvalidConfiguration,
-        Error::InvalidConfigurationReport { report } => Kind::CodegenBackendInvalidConfigurationDetail(failure_detail(
-            "codegen_backend_invalid_configuration_report",
-            [foreign_failure_field("report", report)],
-        )),
-        Error::BackendLibrary { report } => Kind::CodegenBackendLibraryFailure(failure_detail(
-            "codegen_backend_library_failure",
-            [foreign_failure_field("report", report)],
-        )),
+        Error::InvalidConfigurationReport { report } => Kind::CodegenBackendInvalidConfigurationDetail(
+            failure_detail("codegen_backend_invalid_configuration_report", []).with_facts([backend_report(report)]),
+        ),
+        Error::BackendLibrary { report } => Kind::CodegenBackendLibraryFailure(
+            failure_detail("codegen_backend_library_failure", []).with_facts([backend_report(report)]),
+        ),
         Error::BackendToolExited { program, exit } => {
             Kind::CodegenBackendToolFailure(failure_detail(
                 "codegen_backend_tool_failure",
@@ -42,17 +39,13 @@ pub(super) fn codegen_backend_failure_kind(error: &bray_codegen::CodegenFailure)
                 ],
             ))
         }
-        Error::ArtifactConstruction(artifact) => Kind::CodegenBackendArtifactConstruction(failure_detail(
-            "codegen_backend_artifact_construction",
-            [key_failure_field("artifact_kind", artifact.as_str())],
-        )),
-        Error::ArtifactSerialization { artifact, report } => Kind::CodegenBackendArtifactConstruction(failure_detail(
-            "codegen_backend_artifact_serialization",
-            [
-                key_failure_field("artifact_kind", artifact.as_str()),
-                foreign_failure_field("report", report),
-            ],
-        )),
+        Error::ArtifactSerialization { artifact, report } => Kind::CodegenBackendArtifactConstruction(
+            failure_detail(
+                "codegen_backend_artifact_serialization",
+                [key_failure_field("artifact_kind", artifact.as_str())],
+            )
+            .with_facts([backend_report(report)]),
+        ),
         Error::ArtifactRead { artifact, operation, kind } => Kind::CodegenBackendArtifactRead(failure_detail(
             "codegen_backend_artifact_read",
             [
@@ -62,6 +55,10 @@ pub(super) fn codegen_backend_failure_kind(error: &bray_codegen::CodegenFailure)
             ],
         )),
     }
+}
+
+fn backend_report(report: &bray_codegen::BackendReport) -> bray_diagnostics::DiagnosticFailureFact {
+    bray_diagnostics::DiagnosticFailureFact::BackendReport(bray_diagnostics::DiagnosticForeignText::of(report))
 }
 
 fn codegen_limit_kind(limit: bray_diagnostics::DiagnosticCodegenLimit) -> DiagnosticNativeProductFailureKind {

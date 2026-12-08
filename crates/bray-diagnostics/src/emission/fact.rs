@@ -5,6 +5,8 @@
 pub enum DiagnosticFailureFact {
     /// Exact report from the host or an external library.
     HostReport(crate::DiagnosticForeignText),
+    /// Exact report from the native-code generator.
+    BackendReport(crate::DiagnosticForeignText),
     /// Observed count, index, size or value that exceeded what the operation supports.
     ActualValue(u128),
     /// Largest value the compiler supports for the requested quantity.
@@ -56,7 +58,7 @@ impl DiagnosticFailureFact {
     /// Returns the stable machine-readable name of this fact.
     pub const fn key(&self) -> &'static str {
         match self {
-            Self::HostReport(_) => "report",
+            Self::HostReport(_) | Self::BackendReport(_) => "report",
             Self::ActualValue(_) => "actual",
             Self::SupportedLimit(_) => "maximum",
             Self::SourceBytes(_) => "source_byte_count",

@@ -73,6 +73,8 @@ const CODEGEN_ARTIFACT_CONSTRUCTION_FAILED: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::ArtifactKind),
     MessageTemplatePart::Text(" output for target "),
     MessageTemplatePart::Arg(DiagnosticArgName::TargetTriple),
+    MessageTemplatePart::Text(" and reported "),
+    MessageTemplatePart::Arg(DiagnosticArgName::CodegenBackendReport),
 ];
 const NATIVE_PRODUCT_PREPARATION_FAILED: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("cannot prepare native product "),

@@ -1252,8 +1252,18 @@ impl DiagnosticKind {
                 primary_components!(&[CodegenBackendIdentity, TargetTriple, ArtifactKind]),
             ),
             Self::CodegenArtifactConstructionFailed => Self::quality_artifact(
-                &[CodegenBackendIdentity, TargetTriple, ArtifactKind],
-                primary_components!(&[CodegenBackendIdentity, TargetTriple, ArtifactKind,]),
+                &[
+                    CodegenBackendIdentity,
+                    TargetTriple,
+                    ArtifactKind,
+                    CodegenBackendReport,
+                ],
+                primary_components!(&[
+                    CodegenBackendIdentity,
+                    TargetTriple,
+                    ArtifactKind,
+                    CodegenBackendReport
+                ]),
             ),
             Self::CodegenArtifactReadFailed => Self::quality_artifact(
                 &[

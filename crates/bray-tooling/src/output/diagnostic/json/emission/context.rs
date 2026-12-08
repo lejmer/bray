@@ -267,7 +267,9 @@ pub(in crate::output::diagnostic::json) fn diagnostic_failure_facts(
         .iter()
         .flat_map(|fact| {
             let value = match fact {
-                Fact::HostReport(report) => DiagnosticEmissionFieldValueJson::Foreign(report.into()),
+                Fact::HostReport(report) | Fact::BackendReport(report) => {
+                    DiagnosticEmissionFieldValueJson::Foreign(report.into())
+                }
                 Fact::ActualValue(value) | Fact::SupportedLimit(value) | Fact::SourceBytes(value) => {
                     DiagnosticEmissionFieldValueJson::Natural(value.to_string())
                 }
