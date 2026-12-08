@@ -75,7 +75,7 @@ fn push_invalid_compilation_cause(
             fields.push(key_field("runtime_requirements_cause", cause.as_str()));
 
             if let bray_runtime_interface::RuntimeRequirementsMergeError::FrameAbiMismatch(operation) = cause {
-                fields.push(key_field("frame_abi_operation", operation.as_str()));
+                facts.push(DiagnosticFailureFact::FrameOperation((*operation).into()));
             }
         }
         Cause::ExportRequestMismatch(mismatch) => {

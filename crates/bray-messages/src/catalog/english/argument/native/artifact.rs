@@ -136,6 +136,9 @@ pub(crate) fn format_english_native_product_failure(
         Kind::CodegenBackendInvalidConfigurationDetail(detail) => {
             return format_failure_detail("native-code configuration is internally inconsistent", detail.facts());
         }
+        Kind::CodegenBackendArtifactContentLimit(detail) => {
+            return format_failure_detail("native code generation cannot produce a requested artifact", detail.facts());
+        }
         Kind::CodegenBackendResourceLimit(detail) => {
             return format_failure_detail(
                 "native code generation exceeded an available resource budget",
@@ -367,6 +370,10 @@ pub(in crate::catalog::english::argument) fn format_failure_detail(
             Fact::ExpectedParameters(parameters) => ("expected parameter count", parameters.len().to_string()),
             Fact::ActualParameters(parameters) => ("actual parameter count", parameters.len().to_string()),
             Fact::RuntimeRole(role) => ("runtime role", format_english_runtime_role(*role).to_owned()),
+            Fact::FrameOperation(operation) => (
+                "task execution operation",
+                format_english_frame_operation(*operation).to_owned(),
+            ),
             Fact::RuntimeCapability(capability) => {
                 ("runtime capability", format_english_runtime_capability(*capability).to_owned())
             }
@@ -554,6 +561,18 @@ const fn format_english_runtime_selection_reason(
         Reason::FrameAbiMismatch => "the selected runtime uses a different task execution interface",
         Reason::MissingCapability => "the selected runtime lacks a required capability",
         Reason::MissingRole => "the selected runtime lacks a required role",
+    }
+}
+
+const fn format_english_frame_operation(operation: bray_diagnostics::DiagnosticFrameOperation) -> &'static str {
+    use bray_diagnostics::DiagnosticFrameOperation as Operation;
+
+    match operation {
+        Operation::Resume => "task resumption",
+        Operation::TaskBroadcast => "cancellation broadcast",
+        Operation::LifecycleResolution => "lifecycle resolution",
+        Operation::CompletionMove => "completion transfer",
+        Operation::Destruction => "task storage destruction",
     }
 }
 

@@ -412,6 +412,7 @@ impl DiagnosticNativeProductFailureJson {
             | NativeFailureKind::CodegenBackendArtifactRead(detail)
             | NativeFailureKind::CodegenBackendArtifactConstruction(detail)
             | NativeFailureKind::CodegenBackendResourceLimit(detail)
+            | NativeFailureKind::CodegenBackendArtifactContentLimit(detail)
             | NativeFailureKind::CodegenUnsupportedType(detail)
             | NativeFailureKind::CodegenLayoutOverflow(detail) => native_product_detail_context(detail),
             NativeFailureKind::CodegenExactIntegerCapacity { minimum_bits, maximum_bits } => {

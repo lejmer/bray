@@ -214,3 +214,45 @@ impl From<bray_runtime_model::RuntimeCapability> for DiagnosticRuntimeCapability
         }
     }
 }
+
+/// Protected-frame operation of the runtime task execution interface.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum DiagnosticFrameOperation {
+    /// Enter or resume one protected frame.
+    Resume,
+    /// Broadcast cancellation to owned unresolved tasks.
+    TaskBroadcast,
+    /// Resolve retained lifecycle state.
+    LifecycleResolution,
+    /// Move an initialized completion value out of the frame.
+    CompletionMove,
+    /// Destroy terminal frame storage.
+    Destruction,
+}
+
+impl DiagnosticFrameOperation {
+    /// Returns the stable machine key for this operation.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Resume => "resume",
+            Self::TaskBroadcast => "task_broadcast",
+            Self::LifecycleResolution => "lifecycle_resolution",
+            Self::CompletionMove => "completion_move",
+            Self::Destruction => "destruction",
+        }
+    }
+}
+
+impl From<bray_runtime_model::ProtectedFrameAbiOperation> for DiagnosticFrameOperation {
+    fn from(operation: bray_runtime_model::ProtectedFrameAbiOperation) -> Self {
+        use bray_runtime_model::ProtectedFrameAbiOperation as Operation;
+
+        match operation {
+            Operation::Resume => Self::Resume,
+            Operation::TaskBroadcast => Self::TaskBroadcast,
+            Operation::LifecycleResolution => Self::LifecycleResolution,
+            Operation::CompletionMove => Self::CompletionMove,
+            Operation::Destruction => Self::Destruction,
+        }
+    }
+}

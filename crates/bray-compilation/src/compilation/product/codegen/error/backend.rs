@@ -68,6 +68,6 @@ fn codegen_limit_kind(limit: bray_diagnostics::DiagnosticCodegenLimit) -> Diagno
     match limit {
         Limit::TargetValue { .. } => Kind::CodegenBackendTargetLimit(detail),
         Limit::Resource { .. } => Kind::CodegenBackendResourceLimit(detail),
-        Limit::ArtifactContent { .. } => Kind::CodegenBackendArtifactConstruction(detail),
+        Limit::ArtifactContent { .. } => Kind::CodegenBackendArtifactContentLimit(detail),
     }
 }

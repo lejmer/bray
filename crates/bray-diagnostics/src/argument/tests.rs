@@ -152,6 +152,7 @@ fn native_product_failure_keys_are_unique_and_domain_named() {
         Kind::CodegenBackendLibraryFailure(native_product_detail()),
         Kind::CodegenBackendToolFailure(native_product_detail()),
         Kind::CodegenBackendArtifactConstruction(native_product_detail()),
+        Kind::CodegenBackendArtifactContentLimit(native_product_detail()),
         Kind::CodegenBackendUnavailable,
         Kind::CodegenMirCapacityExceeded,
         Kind::CodegenInvalidAbiMapping(None),

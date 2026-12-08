@@ -17,9 +17,9 @@ mod target;
 mod text;
 
 pub use artifact::{
-    DiagnosticArtifactDigest, DiagnosticArtifactDigestAlgorithm, DiagnosticArtifactKind, DiagnosticOutputSink,
-    DiagnosticRuntimeArtifactProblem, DiagnosticRuntimeArtifactPurpose, DiagnosticRuntimeCapability,
-    DiagnosticRuntimeRole,
+    DiagnosticArtifactDigest, DiagnosticArtifactDigestAlgorithm, DiagnosticArtifactKind, DiagnosticFrameOperation,
+    DiagnosticOutputSink, DiagnosticRuntimeArtifactProblem, DiagnosticRuntimeArtifactPurpose,
+    DiagnosticRuntimeCapability, DiagnosticRuntimeRole,
 };
 pub use dependency::{DiagnosticDependencyRequirementKind, DiagnosticDependencySubjectKind};
 pub use document::DiagnosticDocumentParseKind;

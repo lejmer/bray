@@ -483,6 +483,25 @@ fn runtime_capabilities_and_selection_causes_render_as_phrases() {
             "the selected runtime targets another platform",
         ),
         (
+            Kind::RuntimeSelectionIncompatible(
+                DiagnosticNativeProductFailureDetail::new(Reason::FrameAbiMismatch, []).with_facts([
+                    DiagnosticFailureFact::FrameOperation(bray_diagnostics::DiagnosticFrameOperation::Resume),
+                ]),
+            ),
+            "the selected runtime uses a different task execution interface. task execution operation: task \
+             resumption",
+        ),
+        (
+            Kind::CodegenBackendArtifactContentLimit(DiagnosticNativeProductFailureDetail::new((), []).with_facts([
+                DiagnosticFailureFact::CodegenLimit(bray_diagnostics::DiagnosticCodegenLimit::ArtifactContent {
+                    artifact: bray_diagnostics::DiagnosticArtifactKind::RelocatableObject,
+                    problem: bray_diagnostics::DiagnosticArtifactContentProblem::LengthExceeded,
+                }),
+            ])),
+            "native code generation cannot produce a requested artifact. relocatable object content exceeds the \
+             supported artifact length",
+        ),
+        (
             Kind::RuntimeSelectionMissingRoleOwner(DiagnosticNativeProductFailureDetail::new((), []).with_facts([
                 DiagnosticFailureFact::RuntimeRole(DiagnosticRuntimeRole::SchedulerAdmission),
             ])),

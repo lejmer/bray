@@ -1,7 +1,7 @@
 use bray_diagnostics::{DiagnosticFailureFact, DiagnosticNativeProductFailureKind};
 use bray_runtime_interface::RuntimeArtifactSelectionError;
 
-use super::context::{failure_detail, key_failure_field, protected_frame_abi_operation};
+use super::context::failure_detail;
 
 pub(super) fn runtime_selection_failure_kind(
     error: &RuntimeArtifactSelectionError,
@@ -18,13 +18,8 @@ pub(super) fn runtime_selection_failure_kind(
                 Compatibility::RuntimeAbi => failure_detail(Reason::RuntimeAbiMismatch, []),
                 Compatibility::Target => failure_detail(Reason::TargetMismatch, []),
                 Compatibility::PanicAbi => failure_detail(Reason::PanicAbiMismatch, []),
-                Compatibility::FrameAbi(operation) => failure_detail(
-                    Reason::FrameAbiMismatch,
-                    [key_failure_field(
-                        "frame_operation",
-                        protected_frame_abi_operation(*operation),
-                    )],
-                ),
+                Compatibility::FrameAbi(operation) => failure_detail(Reason::FrameAbiMismatch, [])
+                    .with_facts([DiagnosticFailureFact::FrameOperation((*operation).into())]),
                 Compatibility::MissingCapability(capability) => failure_detail(Reason::MissingCapability, [])
                     .with_facts([DiagnosticFailureFact::RuntimeCapability(
                         (*capability).into(),

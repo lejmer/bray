@@ -27,17 +27,3 @@ pub(super) fn identity_failure_detail<Reason: Copy>(
         )],
     )
 }
-
-pub(super) const fn protected_frame_abi_operation(
-    operation: bray_runtime_interface::ProtectedFrameAbiOperation,
-) -> &'static str {
-    use bray_runtime_interface::ProtectedFrameAbiOperation as Operation;
-
-    match operation {
-        Operation::Resume => "resume",
-        Operation::TaskBroadcast => "task_broadcast",
-        Operation::LifecycleResolution => "lifecycle_resolution",
-        Operation::CompletionMove => "completion_move",
-        Operation::Destruction => "destruction",
-    }
-}

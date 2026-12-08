@@ -230,15 +230,14 @@ fn package_interface_invalid_compilation_cause(
                 MergeError::PanicAbiMismatch => Reason::RuntimePanicAbiMismatch,
             };
 
-            let context: Box<[DiagnosticFailureField]> = match cause {
-                MergeError::FrameAbiMismatch(operation) => Box::new([DiagnosticFailureField::new(
-                    "operation",
-                    DiagnosticFailureValue::Key(operation.as_str()),
-                )]),
+            let facts: Box<[DiagnosticFailureFact]> = match cause {
+                MergeError::FrameAbiMismatch(operation) => {
+                    Box::new([DiagnosticFailureFact::FrameOperation((*operation).into())])
+                }
                 _ => Box::new([]),
             };
 
-            (reason, context, Box::new([]))
+            (reason, Box::new([]), facts)
         }
         Cause::ExportRequestMismatch(mismatch) => (
             match mismatch {

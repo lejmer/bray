@@ -39,6 +39,8 @@ pub enum DiagnosticFailureFact {
     PlatformRole(crate::DiagnosticSnippet),
     /// Runtime capability that the failure concerns.
     RuntimeCapability(crate::DiagnosticRuntimeCapability),
+    /// Task execution operation whose interface differs.
+    FrameOperation(crate::DiagnosticFrameOperation),
     /// Native role that one declaration supplied first.
     FirstRole(DiagnosticSourceRole),
     /// Native role that the same declaration supplied again.
@@ -77,6 +79,7 @@ impl DiagnosticFailureFact {
             Self::RuntimeRole(_) => "runtime_role",
             Self::PlatformRole(_) => "platform_role",
             Self::RuntimeCapability(_) => "runtime_capability",
+            Self::FrameOperation(_) => "frame_operation",
             Self::FirstRole(_) => "first_role",
             Self::DuplicateRole(_) => "duplicate_role",
             Self::InterfaceValidation(_) => "interface_validation_cause",
