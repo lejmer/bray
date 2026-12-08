@@ -338,22 +338,9 @@ fn malformed_cause_fields(
             fields.push(problem_text("field", field.as_str()));
             fields.push(problem_text("defect", defect.as_str()));
         }
-        Cause::SemanticRule { rule, subject } => {
-            fields.push(problem_text("rule", rule.as_str()));
-
-            if let Some(subject) = subject {
-                fields.push(problem_text("subject", subject.as_str()));
-                fields.push(problem_count_u64("subject_slot", u64::from(subject.slot())));
-            }
-        }
-        Cause::DeclarationRule { rule, subject } => {
-            fields.push(problem_text("rule", rule.as_str()));
-
-            if let Some(subject) = subject {
-                fields.push(problem_text("subject", subject.as_str()));
-                fields.push(problem_count_u64("subject_slot", u64::from(subject.slot())));
-            }
-        }
+        Cause::SemanticRule { rule, subject } => push_rule(&mut fields, rule.as_str(), subject),
+        Cause::DeclarationRule { rule, subject } => push_rule(&mut fields, rule.as_str(), subject),
+        Cause::TemplateRule { rule, subject } => push_rule(&mut fields, rule.as_str(), subject),
         Cause::UnitRule { rule, site, subject } => {
             fields.push(problem_text("rule", rule.as_str()));
             fields.push(problem_text("site", site.as_str()));
@@ -380,6 +367,19 @@ fn malformed_cause_fields(
     }
 
     fields
+}
+
+fn push_rule(
+    fields: &mut Vec<DiagnosticProblemFieldJson>,
+    rule: &'static str,
+    subject: Option<bray_diagnostics::DiagnosticInterfaceSemanticSubject>,
+) {
+    fields.push(problem_text("rule", rule));
+
+    if let Some(subject) = subject {
+        fields.push(problem_text("subject", subject.as_str()));
+        fields.push(problem_count_u64("subject_slot", u64::from(subject.slot())));
+    }
 }
 
 fn compression_failure_fields(

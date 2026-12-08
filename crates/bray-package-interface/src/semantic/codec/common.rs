@@ -362,6 +362,13 @@ pub(in crate::semantic) const fn broken_rule(
     malformed(InterfaceMalformedCause::SemanticRule { rule, subject })
 }
 
+pub(in crate::semantic) const fn broken_template_rule(
+    rule: bray_diagnostics::DiagnosticInterfaceTemplateRule,
+    subject: Option<bray_diagnostics::DiagnosticInterfaceSemanticSubject>,
+) -> InterfaceValidationError {
+    malformed(InterfaceMalformedCause::TemplateRule { rule, subject })
+}
+
 pub(in crate::semantic) const fn broken_declaration_rule(
     rule: bray_diagnostics::DiagnosticInterfaceDeclarationRule,
     subject: Option<bray_diagnostics::DiagnosticInterfaceSemanticSubject>,

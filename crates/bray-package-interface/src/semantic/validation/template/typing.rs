@@ -2,11 +2,14 @@ use std::collections::BTreeSet;
 
 use bray_bound_tree::CheckedTemplateNodeId;
 
+use crate::semantic::codec::broken_template_rule;
 use crate::semantic::model::{
     InterfaceCheckedTemplate, InterfaceCheckedTemplateNode, InterfaceCheckedTemplateOperation, InterfaceSemantics,
     InterfaceType,
 };
 use crate::{InterfaceValidationError, InterfaceValidationField as Field};
+use bray_diagnostics::DiagnosticInterfaceSemanticSubject as Subject;
+use bray_diagnostics::DiagnosticInterfaceTemplateRule as Rule;
 
 use super::super::checked_index;
 
@@ -99,31 +102,7 @@ pub(super) fn validate_operation_type(
         | InterfaceCheckedTemplateOperation::MachineBinary { .. }
         | InterfaceCheckedTemplateOperation::VariantTest { .. } => true,
         InterfaceCheckedTemplateOperation::Borrow { kind, operand } => {
-            let Some(InterfaceType::Borrow { kind: ty_kind, target }) = type_at(semantics, node.ty()) else {
-                return Err(crate::semantic::codec::invalid_value(Field::Template));
-            };
-
-            let mut operand_type = node_type(template, *operand);
-            let mut reaches_target = false;
-
-            for _ in 0..=semantics.types.len() {
-                if operand_type == Some(*target) {
-                    reaches_target = true;
-                    break;
-                }
-
-                match operand_type.and_then(|ty| type_at(semantics, ty)) {
-                    Some(InterfaceType::Borrow { kind: source_kind, target: source_target })
-                        if *kind == bray_symbols::BorrowKind::Shared
-                            || *source_kind == bray_symbols::BorrowKind::Mutable =>
-                    {
-                        operand_type = Some(*source_target);
-                    }
-                    _ => break,
-                }
-            }
-
-            ty_kind == kind && reaches_target
+            borrow_fits(semantics, template, node, *kind, *operand)?
         }
         InterfaceCheckedTemplateOperation::Convert { target, .. } => *target == node.ty(),
         InterfaceCheckedTemplateOperation::Tuple(elements) => {
@@ -164,7 +143,10 @@ pub(super) fn validate_operation_type(
         }
         InterfaceCheckedTemplateOperation::Array(elements) => {
             let Some(InterfaceType::Array { element, .. }) = type_at(semantics, node.ty()) else {
-                return Err(crate::semantic::codec::invalid_value(Field::Template));
+                return Err(broken_template_rule(
+                    Rule::ArrayTypeNotArray,
+                    Some(Subject::Type(node.ty().raw())),
+                ));
             };
 
             elements.iter().all(|node| node_type(template, *node) == Some(*element))
@@ -255,10 +237,90 @@ pub(super) fn validate_operation_type(
     };
 
     if !valid {
-        return Err(crate::semantic::codec::invalid_value(Field::Template));
+        return Err(broken_template_rule(operation_type_rule(node.operation()), None));
     }
 
     Ok(())
+}
+
+/// Checks that a borrow node has the borrow kind of its type and that its operand reaches the borrowed target.
+fn borrow_fits(
+    semantics: &InterfaceSemantics,
+    template: &InterfaceCheckedTemplate,
+    node: &InterfaceCheckedTemplateNode,
+    kind: bray_symbols::BorrowKind,
+    operand: CheckedTemplateNodeId,
+) -> Result<bool, InterfaceValidationError> {
+    let Some(InterfaceType::Borrow { kind: ty_kind, target }) = type_at(semantics, node.ty()) else {
+        return Err(broken_template_rule(
+            Rule::BorrowTypeNotBorrow,
+            Some(Subject::Type(node.ty().raw())),
+        ));
+    };
+
+    let mut operand_type = node_type(template, operand);
+    let mut reaches_target = false;
+
+    for _ in 0..=semantics.types.len() {
+        if operand_type == Some(*target) {
+            reaches_target = true;
+            break;
+        }
+
+        match operand_type.and_then(|ty| type_at(semantics, ty)) {
+            Some(InterfaceType::Borrow { kind: source_kind, target: source_target })
+                if kind == bray_symbols::BorrowKind::Shared || *source_kind == bray_symbols::BorrowKind::Mutable =>
+            {
+                operand_type = Some(*source_target);
+            }
+            _ => break,
+        }
+    }
+
+    Ok(*ty_kind == kind && reaches_target)
+}
+
+/// Names the rule that a node breaks when its operation does not fit its type.
+fn operation_type_rule(operation: &InterfaceCheckedTemplateOperation) -> Rule {
+    match operation {
+        InterfaceCheckedTemplateOperation::LoopValue { .. } => Rule::LoopValueType,
+        InterfaceCheckedTemplateOperation::Loop { .. } => Rule::LoopShape,
+        InterfaceCheckedTemplateOperation::StateAfter { .. } => Rule::StateAfterType,
+        InterfaceCheckedTemplateOperation::Update { .. } => Rule::UpdateShape,
+        InterfaceCheckedTemplateOperation::Snapshot { .. } => Rule::SnapshotType,
+        InterfaceCheckedTemplateOperation::Sequence { .. } => Rule::SequenceType,
+        InterfaceCheckedTemplateOperation::Input(_) => Rule::InputType,
+        InterfaceCheckedTemplateOperation::Unary { .. } => Rule::UnaryType,
+        InterfaceCheckedTemplateOperation::MachineUnary { .. } => Rule::MachineUnaryType,
+        InterfaceCheckedTemplateOperation::Borrow { .. } => Rule::BorrowType,
+        InterfaceCheckedTemplateOperation::Convert { .. } => Rule::ConvertType,
+        InterfaceCheckedTemplateOperation::Tuple(_) => Rule::TupleType,
+        InterfaceCheckedTemplateOperation::ArrayElement { .. } => Rule::ArrayElementType,
+        InterfaceCheckedTemplateOperation::ArrayTransform { .. } => Rule::ArrayTransformShape,
+        InterfaceCheckedTemplateOperation::RepeatedArray { .. } => Rule::RepeatedArrayType,
+        InterfaceCheckedTemplateOperation::Array(_) => Rule::ArrayType,
+        InterfaceCheckedTemplateOperation::Construct { .. } => Rule::ConstructTypeNotNamed,
+        InterfaceCheckedTemplateOperation::Index { call: None, .. } => Rule::IndexType,
+        InterfaceCheckedTemplateOperation::Slice { call: None, .. } => Rule::SliceType,
+        InterfaceCheckedTemplateOperation::Conditional { .. } => Rule::ConditionalType,
+        InterfaceCheckedTemplateOperation::PostconditionCheck { .. } => Rule::PostconditionCheckType,
+        InterfaceCheckedTemplateOperation::ShortCircuit { .. } => Rule::ShortCircuitType,
+        InterfaceCheckedTemplateOperation::NullableValue { .. } => Rule::NullableValueType,
+        InterfaceCheckedTemplateOperation::TupleElement { .. } => Rule::TupleElementType,
+        InterfaceCheckedTemplateOperation::Temporary(_) => Rule::TemporaryType,
+        InterfaceCheckedTemplateOperation::Unreachable
+        | InterfaceCheckedTemplateOperation::Binary { .. }
+        | InterfaceCheckedTemplateOperation::MachineBinary { .. }
+        | InterfaceCheckedTemplateOperation::VariantTest { .. }
+        | InterfaceCheckedTemplateOperation::Index { call: Some(_), .. }
+        | InterfaceCheckedTemplateOperation::Slice { call: Some(_), .. }
+        | InterfaceCheckedTemplateOperation::Constant { .. }
+        | InterfaceCheckedTemplateOperation::Declaration { .. }
+        | InterfaceCheckedTemplateOperation::Call { .. }
+        | InterfaceCheckedTemplateOperation::Project { .. } => {
+            unreachable!("operations whose type check always passes break no type rule")
+        }
+    }
 }
 
 fn indexed_element_type(

@@ -5,6 +5,7 @@ mod problem;
 mod semantic_rule;
 mod semantic_value;
 mod source;
+mod template_rule;
 mod unit_rule;
 mod validation;
 

@@ -845,8 +845,9 @@ mod tests {
 
         assert_eq!(
             decoded,
-            Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Declaration
+            Err(crate::semantic::codec::broken_template_rule(
+                bray_diagnostics::DiagnosticInterfaceTemplateRule::PredicateTemplateCount,
+                Some(bray_diagnostics::DiagnosticInterfaceSemanticSubject::Declaration(owner.raw())),
             ))
         );
     }

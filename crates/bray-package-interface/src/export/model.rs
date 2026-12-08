@@ -484,8 +484,8 @@ mod tests {
     use crate::{
         InterfaceAbiDependency, InterfaceLanguageRevision, InterfaceMalformedCause, InterfaceSectionTag,
         InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceSymbolReference, InterfaceValidationContext,
-        InterfaceValidationError, InterfaceValidationField, PackageInterfaceExportBuildError,
-        PackageInterfaceExportBundle, encode_package_interface,
+        InterfaceValidationError, PackageInterfaceExportBuildError, PackageInterfaceExportBundle,
+        encode_package_interface,
     };
 
     #[test]
@@ -520,13 +520,6 @@ mod tests {
         }
     }
 
-    fn malformed_template_validation_error() -> PackageInterfaceExportBuildError {
-        PackageInterfaceExportBuildError::Validation(InterfaceValidationError::Malformed {
-            context: InterfaceValidationContext::Section(InterfaceSectionTag::SemanticRecordDirectory),
-            cause: InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::Template },
-        })
-    }
-
     #[test]
     fn overload_sets_are_fully_described_by_surface_relationships() {
         assert!(!super::requires_owned_semantic_record(SymbolKind::CallableOverload));
@@ -554,7 +547,15 @@ mod tests {
                 InterfaceLanguageRevision::new(0),
                 crate::test_support::implementation_configuration(),
             ),
-            Err(malformed_template_validation_error())
+            Err(PackageInterfaceExportBuildError::Validation(
+                InterfaceValidationError::Malformed {
+                    context: InterfaceValidationContext::Section(InterfaceSectionTag::SemanticRecordDirectory),
+                    cause: InterfaceMalformedCause::TemplateRule {
+                        rule: bray_diagnostics::DiagnosticInterfaceTemplateRule::ConstraintTemplatesMismatch,
+                        subject: None,
+                    },
+                }
+            ))
         );
     }
 

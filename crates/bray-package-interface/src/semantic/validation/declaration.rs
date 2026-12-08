@@ -3,11 +3,14 @@ use std::collections::BTreeMap;
 use bray_bound_tree::CheckedTemplateKind;
 use bray_symbols::{PredicateDefinitionState, SymbolKind, SymbolOrdinal};
 
+use super::lookup::declaration_subject;
 use super::surface::{local_symbol, validate_symbol_kind};
+use crate::semantic::codec::broken_template_rule;
 use crate::{
     InterfaceDeclarationTemplate, InterfacePredicateDefinition, InterfaceSemantics, InterfaceValidationError,
     PackageInterfaceSurface,
 };
+use bray_diagnostics::DiagnosticInterfaceTemplateRule as TemplateRule;
 
 pub(crate) fn validate_predicate_definition(
     definition: &InterfacePredicateDefinition,
@@ -70,8 +73,9 @@ pub(crate) fn validate_predicate_template(
     }
 
     if template.ordinal() != SymbolOrdinal::new(0) {
-        return Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Declaration,
+        return Err(broken_template_rule(
+            TemplateRule::PredicateTemplateOrdinal,
+            declaration_subject(template.owner()),
         ));
     }
 
@@ -85,8 +89,9 @@ pub(crate) fn validate_predicate_template_count(
     let expected = usize::from(matches!(definition.state(), PredicateDefinitionState::Defined(_)));
 
     if actual != expected {
-        return Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Declaration,
+        return Err(broken_template_rule(
+            TemplateRule::PredicateTemplateCount,
+            declaration_subject(&definition.signature().owner()),
         ));
     }
 
@@ -108,9 +113,10 @@ pub(super) fn validate_predicate_templates(semantics: &InterfaceSemantics) -> Re
         validate_predicate_template_count(definition, actual)?;
     }
 
-    if !template_counts.is_empty() {
-        return Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Declaration,
+    if let Some(owner) = template_counts.keys().next() {
+        return Err(broken_template_rule(
+            TemplateRule::TemplateWithoutPredicate,
+            declaration_subject(owner),
         ));
     }
 

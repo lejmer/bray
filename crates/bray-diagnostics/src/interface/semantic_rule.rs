@@ -360,6 +360,158 @@ define_interface_rules! {
     }
 }
 
+define_interface_rules! {
+    /// Rule of package-interface checked templates that structural decoding cannot check.
+    DiagnosticInterfaceTemplateRule {
+        /// A declaration template belongs to a declaration whose kind the template kind does not accept.
+        TemplateOwnerKind => "template_owner_kind";
+        /// Generic constraint templates differ from the declared generic constraints that have predicates.
+        ConstraintTemplatesMismatch => "constraint_templates_mismatch";
+        /// A declaration template is not in strictly increasing owner, kind and ordinal order after the previous template.
+        TemplateOrder => "template_order";
+        /// A template that may unwind promises totality.
+        UnwindingTotalTemplate => "unwinding_total_template";
+        /// A constant-eligible template has storage effects.
+        ConstantTemplateEffects => "constant_template_effects";
+        /// A constant-eligible template uses capabilities.
+        ConstantTemplateCapabilities => "constant_template_capabilities";
+        /// A constant-eligible template has trusted obligations.
+        ConstantTemplateTrustedObligations => "constant_template_trusted_obligations";
+        /// A constant-eligible template has execution requirements.
+        ConstantTemplateExecutionRequirements => "constant_template_execution_requirements";
+        /// A constant-eligible template enters current-run cancellation.
+        ConstantTemplateCancellation => "constant_template_cancellation";
+        /// A constant-eligible template has execution properties other than exactly pure and total.
+        ConstantTemplateProperties => "constant_template_properties";
+        /// A template has no nodes.
+        TemplateWithoutNodes => "template_without_nodes";
+        /// Template execution properties are not in strictly increasing order.
+        TemplatePropertyOrder => "template_property_order";
+        /// Template storage effects are not in strictly increasing order.
+        TemplateEffectOrder => "template_effect_order";
+        /// Template capabilities are not in strictly increasing order.
+        TemplateCapabilityOrder => "template_capability_order";
+        /// Template trusted obligations are not in strictly increasing order.
+        TemplateTrustedObligationOrder => "template_trusted_obligation_order";
+        /// Template execution requirements are not in strictly increasing order.
+        TemplateExecutionRequirementOrder => "template_execution_requirement_order";
+        /// Template lifecycle obligations are not in strictly increasing order.
+        TemplateLifecycleObligationOrder => "template_lifecycle_obligation_order";
+        /// The implementations that a template relies on are not in strictly increasing order.
+        TemplateImplementationEvidenceOrder => "template_implementation_evidence_order";
+        /// Two template inputs have the same kind.
+        InputKindDuplicate => "input_kind_duplicate";
+        /// A template input has a state output outside a constant callable body.
+        StateOutputOutsideConstantBody => "state_output_outside_constant_body";
+        /// A template input that is neither the receiver nor a parameter has a state output.
+        StateOutputInputKind => "state_output_input_kind";
+        /// A template input has a state output whose node type differs from the input type.
+        StateOutputType => "state_output_type";
+        /// A generic type input names a symbol that is not a generic type parameter.
+        GenericTypeInputKind => "generic_type_input_kind";
+        /// A generic constant input names a symbol that is not a generic constant parameter.
+        GenericConstantInputKind => "generic_constant_input_kind";
+        /// A template temporary has an initializer of another type.
+        TemporaryInitializerType => "temporary_initializer_type";
+        /// The template result depends on a binding node outside the construct that binds it.
+        ResultUnbound => "result_unbound";
+        /// A template state output depends on a binding node outside the construct that binds it.
+        StateOutputUnbound => "state_output_unbound";
+        /// A node with an unsigned value width has a type without an integer representation.
+        UnsignedWidthType => "unsigned_width_type";
+        /// A call has a different number of argument ordinals than arguments.
+        CallOrdinalCount => "call_ordinal_count";
+        /// The argument ordinals of a call are not consecutive from zero.
+        CallOrdinalGap => "call_ordinal_gap";
+        /// Call state inputs are not in strictly increasing order.
+        CallStateInputOrder => "call_state_input_order";
+        /// A call state input names an argument that is not a state argument of the call.
+        CallStateInputArgument => "call_state_input_argument";
+        /// A construct node has a type that is not a named type.
+        ConstructTypeNotNamed => "construct_type_not_named";
+        /// A construct node without a variant names a type that is not a struct.
+        ConstructTypeNotStruct => "construct_type_not_struct";
+        /// A constructed field names a symbol of another member kind.
+        ConstructFieldKind => "construct_field_kind";
+        /// A constructed field belongs to another aggregate than the constructed one.
+        ConstructFieldOwner => "construct_field_owner";
+        /// A construct node names the same field twice.
+        ConstructFieldDuplicate => "construct_field_duplicate";
+        /// A variant reference names a symbol that is not a union variant.
+        VariantReferenceKind => "variant_reference_kind";
+        /// A variant reference names a variant that the subject's union does not own.
+        VariantOwner => "variant_owner";
+        /// A constraint dispatch names an owner that cannot take generic arguments.
+        ConstraintDispatchOwner => "constraint_dispatch_owner";
+        /// A trait default dispatch uses a substitution whose owner is not a trait.
+        TraitDispatchNotTrait => "trait_dispatch_not_trait";
+        /// A call names a symbol that a template cannot call.
+        CallTargetKind => "call_target_kind";
+        /// An implementation reference names a symbol that is not an implementation.
+        ImplementationReferenceKind => "implementation_reference_kind";
+        /// A predicate definition template has an ordinal other than zero.
+        PredicateTemplateOrdinal => "predicate_template_ordinal";
+        /// A predicate has a number of definition templates other than its definition state requires.
+        PredicateTemplateCount => "predicate_template_count";
+        /// A predicate definition template belongs to a declaration without a predicate definition.
+        TemplateWithoutPredicate => "template_without_predicate";
+        /// A node refers to a node that does not come before it.
+        NodeNotPrior => "node_not_prior";
+        /// A loop value node has a type other than its initial value.
+        LoopValueType => "loop_value_type";
+        /// A loop node does not match its bindings, condition, body and result.
+        LoopShape => "loop_shape";
+        /// A state-after node has a type other than the state output it reads.
+        StateAfterType => "state_after_type";
+        /// An update node does not match its subject, base, component and value.
+        UpdateShape => "update_shape";
+        /// A snapshot node has a type other than its value.
+        SnapshotType => "snapshot_type";
+        /// A sequence node has a type other than its value.
+        SequenceType => "sequence_type";
+        /// An input node has a type other than its input.
+        InputType => "input_type";
+        /// A unary node has a type other than its operand.
+        UnaryType => "unary_type";
+        /// A machine unary node has a type other than its operand.
+        MachineUnaryType => "machine_unary_type";
+        /// A borrow node has a type that is not a borrow.
+        BorrowTypeNotBorrow => "borrow_type_not_borrow";
+        /// A borrow node has a borrow kind or target that its operand cannot produce.
+        BorrowType => "borrow_type";
+        /// A conversion node has a type other than its target.
+        ConvertType => "convert_type";
+        /// A tuple node has a type other than the tuple of its elements.
+        TupleType => "tuple_type";
+        /// An array element node has a type other than the element type of its subject.
+        ArrayElementType => "array_element_type";
+        /// An array transform node does not match its subject, element binding and value.
+        ArrayTransformShape => "array_transform_shape";
+        /// A repeated array node has an element type other than its value.
+        RepeatedArrayType => "repeated_array_type";
+        /// An array node has a type that is not an array.
+        ArrayTypeNotArray => "array_type_not_array";
+        /// An array node has an element type other than one of its elements.
+        ArrayType => "array_type";
+        /// An index node has a type other than the element type of its subject.
+        IndexType => "index_type";
+        /// A slice node has a type other than a slice of the element type of its subject.
+        SliceType => "slice_type";
+        /// A conditional node does not match its condition, branches and state outputs.
+        ConditionalType => "conditional_type";
+        /// A postcondition check node does not match its condition and value.
+        PostconditionCheckType => "postcondition_check_type";
+        /// A short-circuit node does not have a Boolean type shared by both operands.
+        ShortCircuitType => "short_circuit_type";
+        /// A nullable value node has a type other than the value type of its subject.
+        NullableValueType => "nullable_value_type";
+        /// A tuple element node has a type other than the selected element of its subject.
+        TupleElementType => "tuple_element_type";
+        /// A temporary node has a type other than its temporary.
+        TemporaryType => "temporary_type";
+    }
+}
+
 /// Local entity that a broken package-interface semantic rule concerns.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticInterfaceSemanticSubject {

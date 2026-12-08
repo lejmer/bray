@@ -368,6 +368,13 @@ pub enum DiagnosticInterfaceMalformedCause {
         /// Local entity that the violation concerns.
         subject: Option<super::DiagnosticInterfaceSemanticSubject>,
     },
+    /// Decoded package-interface checked templates broke a rule.
+    TemplateRule {
+        /// Broken rule.
+        rule: super::DiagnosticInterfaceTemplateRule,
+        /// Local entity that the violation concerns.
+        subject: Option<super::DiagnosticInterfaceSemanticSubject>,
+    },
     /// A decoded executable template body broke a structural rule.
     UnitRule {
         /// Broken rule.
@@ -406,6 +413,7 @@ impl DiagnosticInterfaceMalformedCause {
             Self::InvalidSemanticValue { .. } => "invalid_semantic_value",
             Self::SemanticRule { .. } => "semantic_rule",
             Self::DeclarationRule { .. } => "declaration_rule",
+            Self::TemplateRule { .. } => "template_rule",
             Self::UnitRule { .. } => "unit_rule",
         }
     }

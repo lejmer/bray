@@ -478,6 +478,9 @@ const fn diagnostic_malformed_cause(cause: InterfaceMalformedCause) -> Diagnosti
         InterfaceMalformedCause::DeclarationRule { rule, subject } => {
             DiagnosticInterfaceMalformedCause::DeclarationRule { rule, subject }
         }
+        InterfaceMalformedCause::TemplateRule { rule, subject } => {
+            DiagnosticInterfaceMalformedCause::TemplateRule { rule, subject }
+        }
         InterfaceMalformedCause::UnitRule(error) => DiagnosticInterfaceMalformedCause::UnitRule {
             rule: error.rule(),
             site: diagnostic_unit_site(error.site()),
