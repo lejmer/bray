@@ -103,7 +103,9 @@ pub(super) fn metadata(
     }
 
     Ok(RuntimeArtifactMetadata::try_new(contract, metadata_components, indexes)
-        .unwrap_or_else(|error| panic!("runtime artifact metadata built from its constants is valid: {error:?}")))
+        .unwrap_or_else(|error| {
+        panic!("runtime artifact metadata of the constant components and one published index per purpose is valid: {error:?}")
+    }))
 }
 
 fn component_metadata(
