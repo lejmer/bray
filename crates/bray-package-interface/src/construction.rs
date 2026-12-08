@@ -514,7 +514,7 @@ mod tests {
 
         let compiler_known_reference = InterfaceSymbolReference::CompilerKnown(
             crate::CompilerKnownSymbolReference::try_new(function_key.clone())
-                .unwrap_or_else(|| panic!("test compiler-known reference must be valid")),
+                .unwrap_or_else(|error| panic!("test compiler-known reference must be valid: {error:?}")),
         );
 
         assert_eq!(
@@ -535,7 +535,7 @@ mod tests {
                         bray_symbols::SymbolKey::compiler_known_declaration(key, SymbolKind::Struct,)
                             .unwrap_or_else(|| panic!("test compiler-known struct key must be valid")),
                     )
-                    .unwrap_or_else(|| panic!("test compiler-known reference must be valid")),
+                    .unwrap_or_else(|error| panic!("test compiler-known reference must be valid: {error:?}")),
                 ),
             ),
             None

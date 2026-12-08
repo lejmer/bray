@@ -7,7 +7,7 @@ mod reference;
 mod validation;
 
 pub use model::{
-    CompilerKnownSymbolReference, DependencyInterfaceId, ExportedLookupEdge, ExportedLookupKind, InterfaceDependency,
+    CompilerKnownReferenceError, CompilerKnownSymbolReference, DependencyInterfaceId, ExportedLookupEdge, ExportedLookupKind, InterfaceDependency,
     InterfaceProductIdentity, InterfaceProductKind, InterfacePublicSurface, InterfaceSymbolReference,
     PackageInterfaceIdentity, PackageInterfaceSurface, PackageInterfaceSurfaceBuildError, SymbolRelationship,
     SymbolRelationshipKind,

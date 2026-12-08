@@ -103,7 +103,7 @@ impl<'a> SemanticExporter<'a> {
                 let key = key.cloned().ok_or_else(|| incomplete(symbol))?;
 
                 let reference = bray_package_interface::CompilerKnownSymbolReference::try_new(key)
-                    .ok_or_else(|| incomplete(symbol))?;
+                    .map_err(|_| incomplete(symbol))?;
 
                 Ok(InterfaceSymbolReference::CompilerKnown(reference))
             }

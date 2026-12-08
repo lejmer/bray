@@ -55,8 +55,7 @@ pub(crate) fn read_symbol_reference(
         3 => {
             let key = read_compiler_known_key(reader, context)?;
 
-            let reference = crate::CompilerKnownSymbolReference::try_new(key)
-                .ok_or_else(|| invalid_value(InterfaceValidationField::CompilerKnownReference))?;
+            let reference = crate::CompilerKnownSymbolReference::try_new(key).map_err(|error| malformed(error.into()))?;
 
             Ok(InterfaceSymbolReference::CompilerKnown(reference))
         }

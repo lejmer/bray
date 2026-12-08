@@ -902,3 +902,18 @@ impl From<bray_symbols::SynthesizedOrdinalError> for InterfaceMalformedCause {
         Self::DeclarationRule { rule, subject: None }
     }
 }
+
+impl From<crate::CompilerKnownReferenceError> for InterfaceMalformedCause {
+    fn from(error: crate::CompilerKnownReferenceError) -> Self {
+        let rule = match error {
+            crate::CompilerKnownReferenceError::TooDeep => {
+                bray_diagnostics::DiagnosticInterfaceDeclarationRule::CompilerKnownReferenceDepth
+            }
+            crate::CompilerKnownReferenceError::NotCompilerKnown => {
+                bray_diagnostics::DiagnosticInterfaceDeclarationRule::CompilerKnownReferenceRoot
+            }
+        };
+
+        Self::DeclarationRule { rule, subject: None }
+    }
+}

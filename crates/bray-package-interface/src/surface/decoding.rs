@@ -377,7 +377,7 @@ pub(crate) fn decode_exports(
                 let key = super::reference::decode_compiler_known_key(&mut reader, strings, budget, record_context)?;
 
                 let reference = crate::CompilerKnownSymbolReference::try_new(key)
-                    .ok_or_else(|| invalid_value(record_context, InterfaceValidationField::CompilerKnownReference))?;
+                    .map_err(|error| malformed(record_context, error.into()))?;
 
                 InterfaceSymbolReference::CompilerKnown(reference)
             }

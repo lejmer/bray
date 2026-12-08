@@ -275,18 +275,25 @@ pub enum InterfaceSymbolReference {
     CompilerKnown(CompilerKnownSymbolReference),
 }
 
+/// Why a symbol key cannot be a compiler-known reference.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CompilerKnownReferenceError {
+    /// The key nests more synthesized symbols than a compiler-known reference may.
+    TooDeep,
+    /// The key does not lead to a compiler-known declaration.
+    NotCompilerKnown,
+}
+
 /// A validated stable reference into the compiler-known symbol surface.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct CompilerKnownSymbolReference(bray_symbols::SymbolKey);
 
 impl CompilerKnownSymbolReference {
     /// Creates a reference for a compiler-known declaration or one of its synthesized children.
-    pub fn try_new(key: bray_symbols::SymbolKey) -> Option<Self> {
-        if is_compiler_known_key(&key) {
-            Some(Self(key))
-        } else {
-            None
-        }
+    pub fn try_new(key: bray_symbols::SymbolKey) -> Result<Self, CompilerKnownReferenceError> {
+        check_compiler_known_key(&key)?;
+
+        Ok(Self(key))
     }
 
     /// Returns the stable symbol key expected from the compatible compiler catalog.
@@ -300,7 +307,7 @@ impl CompilerKnownSymbolReference {
     }
 }
 
-fn is_compiler_known_key(key: &bray_symbols::SymbolKey) -> bool {
+fn check_compiler_known_key(key: &bray_symbols::SymbolKey) -> Result<(), CompilerKnownReferenceError> {
     let mut current = key;
     let mut component_count = 0;
 
@@ -308,16 +315,16 @@ fn is_compiler_known_key(key: &bray_symbols::SymbolKey) -> bool {
         component_count += 1;
 
         if component_count > MAXIMUM_COMPILER_KNOWN_KEY_COMPONENTS {
-            return false;
+            return Err(CompilerKnownReferenceError::TooDeep);
         }
 
         match current.data() {
-            bray_symbols::SymbolKeyData::CompilerKnownDeclaration { .. } => return true,
+            bray_symbols::SymbolKeyData::CompilerKnownDeclaration { .. } => return Ok(()),
             bray_symbols::SymbolKeyData::Synthesized(key) => current = key.subject(),
             bray_symbols::SymbolKeyData::Root(_)
             | bray_symbols::SymbolKeyData::Module { .. }
             | bray_symbols::SymbolKeyData::SourceDeclaration { .. }
-            | bray_symbols::SymbolKeyData::External(_) => return false,
+            | bray_symbols::SymbolKeyData::External(_) => return Err(CompilerKnownReferenceError::NotCompilerKnown),
         }
     }
 }
@@ -569,10 +576,13 @@ mod tests {
             key = SymbolKey::synthesized(SynthesizedSymbolKey::receiver_parameter(key));
         }
 
-        assert!(CompilerKnownSymbolReference::try_new(key.clone()).is_some());
+        assert!(CompilerKnownSymbolReference::try_new(key.clone()).is_ok());
 
         let excessive = SymbolKey::synthesized(SynthesizedSymbolKey::receiver_parameter(key));
 
-        assert!(CompilerKnownSymbolReference::try_new(excessive).is_none());
+        assert_eq!(
+            CompilerKnownSymbolReference::try_new(excessive),
+            Err(super::CompilerKnownReferenceError::TooDeep)
+        );
     }
 }
