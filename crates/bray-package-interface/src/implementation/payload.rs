@@ -468,7 +468,7 @@ fn read_nonempty_string(
 
     let value = std::str::from_utf8(bytes).map_err(|cause| InterfaceValidationError::InvalidUtf8 {
         context: InterfaceValidationContext::Artifact,
-        field: field,
+        field,
         offset: offset as u64,
         length: length as u64,
         cause: cause
