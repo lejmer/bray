@@ -530,11 +530,17 @@ impl InlineAssemblyContract {
 
         for (operand, descriptor) in self.operands().enumerate() {
             // Construction checked that runtime input and output ordinals are dense, so each one indexes its slice.
-            if descriptor.runtime_input().is_some_and(|ordinal| inputs[usize::from(ordinal)] != descriptor.ty()) {
+            if descriptor
+                .runtime_input()
+                .is_some_and(|ordinal| inputs[usize::from(ordinal)] != descriptor.ty())
+            {
                 return Err(InlineAssemblyTypeMismatch::Input { operand });
             }
 
-            if descriptor.output().is_some_and(|ordinal| outputs[usize::from(ordinal)] != descriptor.ty()) {
+            if descriptor
+                .output()
+                .is_some_and(|ordinal| outputs[usize::from(ordinal)] != descriptor.ty())
+            {
                 return Err(InlineAssemblyTypeMismatch::Output { operand });
             }
         }
@@ -621,7 +627,12 @@ fn check_operand_parts(operand: InlineAssemblyOperand, index: usize) -> Result<(
         operand.constant().is_some(),
     ];
 
-    let parts = [Part::Input, Part::RuntimeInput, Part::Output, Part::Constant];
+    let parts = [
+        Part::Input,
+        Part::RuntimeInput,
+        Part::Output,
+        Part::Constant,
+    ];
 
     for ((part, required), present) in parts.into_iter().zip(required).zip(present) {
         match (required, present) {
@@ -804,7 +815,10 @@ mod tests {
 
         assert_eq!(
             check_operand_parts(operand(InlineAssemblyOperandKind::Input, Some(0), None, None), 2),
-            Err(InlineAssemblyContractError::OperandPartMissing { operand: 2, part: InlineAssemblyOperandPart::RuntimeInput })
+            Err(InlineAssemblyContractError::OperandPartMissing {
+                operand: 2,
+                part: InlineAssemblyOperandPart::RuntimeInput
+            })
         );
 
         assert_eq!(
@@ -814,7 +828,10 @@ mod tests {
 
         assert_eq!(
             check_operand_parts(operand(InlineAssemblyOperandKind::Label, None, None, Some(0)), 1),
-            Err(InlineAssemblyContractError::OperandPartUnexpected { operand: 1, part: InlineAssemblyOperandPart::Output })
+            Err(InlineAssemblyContractError::OperandPartUnexpected {
+                operand: 1,
+                part: InlineAssemblyOperandPart::Output
+            })
         );
 
         let outputs = [
@@ -831,7 +848,12 @@ mod tests {
             })
         );
 
-        let far = [operand(InlineAssemblyOperandKind::Output, None, None, Some(u16::MAX))];
+        let far = [operand(
+            InlineAssemblyOperandKind::Output,
+            None,
+            None,
+            Some(u16::MAX),
+        )];
 
         assert_eq!(
             check_dense_ordinals(InlineAssemblyOrdinalSequence::Output, &far, InlineAssemblyOperand::output),

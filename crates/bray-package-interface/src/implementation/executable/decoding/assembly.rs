@@ -219,9 +219,18 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
         expected: usize,
     ) -> Result<Vec<bray_symbols::TypeId>, ExecutableTemplateDecodeError> {
         let (field, rule) = match group {
-            AssemblyGroup::Inputs => (ExecutableTemplateField::InlineAssemblyInputs, Rule::InlineAssemblyInputGroupType),
-            AssemblyGroup::Output => (ExecutableTemplateField::InlineAssemblyOutput, Rule::InlineAssemblyOutputGroupType),
-            AssemblyGroup::Labels => (ExecutableTemplateField::InlineAssemblyLabels, Rule::InlineAssemblyLabelGroupType),
+            AssemblyGroup::Inputs => (
+                ExecutableTemplateField::InlineAssemblyInputs,
+                Rule::InlineAssemblyInputGroupType,
+            ),
+            AssemblyGroup::Output => (
+                ExecutableTemplateField::InlineAssemblyOutput,
+                Rule::InlineAssemblyOutputGroupType,
+            ),
+            AssemblyGroup::Labels => (
+                ExecutableTemplateField::InlineAssemblyLabels,
+                Rule::InlineAssemblyLabelGroupType,
+            ),
         };
 
         let elements = match ty {
@@ -247,7 +256,11 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     fn optional_u16(&mut self, field: ExecutableTemplateField) -> Result<Option<u16>, ExecutableTemplateDecodeError> {
         match read_u32(&mut self.reader, field)? {
             0 => Ok(None),
-            1 => self.reader.read_u16().map(Some).map_err(|error| wire_error(field.into(), error).into()),
+            1 => self
+                .reader
+                .read_u16()
+                .map(Some)
+                .map_err(|error| wire_error(field.into(), error).into()),
             other => Err(unknown_tag(field, other)),
         }
     }
@@ -348,7 +361,9 @@ fn decoded_inline_assembly_contract(
                     InlineAssemblyOperandPart::RuntimeInput => Rule::InlineAssemblyRuntimeInputMissing,
                     InlineAssemblyOperandPart::Output => Rule::InlineAssemblyOutputMissing,
                     InlineAssemblyOperandPart::Constant => Rule::InlineAssemblyConstantMissing,
-                    InlineAssemblyOperandPart::Symbol => unreachable!("no inline assembly operand kind requires a symbol"),
+                    InlineAssemblyOperandPart::Symbol => {
+                        unreachable!("no inline assembly operand kind requires a symbol")
+                    }
                 };
 
                 broken_rule(rule, operand(index))
@@ -487,20 +502,14 @@ mod tests {
             subject: None,
         };
 
-        assert_eq!(
-            assembly_constant_payload(AssemblyConstantRole::Text, &integer),
-            Err(text_kind)
-        );
+        assert_eq!(assembly_constant_payload(AssemblyConstantRole::Text, &integer), Err(text_kind));
 
         assert_eq!(
             assembly_constant_payload(AssemblyConstantRole::Integer, &text),
             Err(integer_kind)
         );
 
-        assert_eq!(
-            assembly_constant_payload(AssemblyConstantRole::Text, &boolean),
-            Err(text_kind)
-        );
+        assert_eq!(assembly_constant_payload(AssemblyConstantRole::Text, &boolean), Err(text_kind));
     }
 
     #[test]

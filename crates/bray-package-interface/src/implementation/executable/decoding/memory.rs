@@ -313,6 +313,7 @@ fn check_protected_memory_types(
     match (kind, operands) {
         (&Kind::UninitFrom { element }, &[value]) => {
             operand(0, value == element)?;
+
             result(&mut |ty| wrapper_argument(ty, ProtectedMemoryWrapper::Uninit) == Some(element))
         }
         (&Kind::UninitNew { element }, []) => {
@@ -337,10 +338,12 @@ fn check_protected_memory_types(
             )?;
 
             operand(1, value == element)?;
+
             result(&mut |ty| borrow_target(ty, BorrowKind::Mutable) == Some(element))
         }
         (&Kind::UninitAssumeInitialized { element }, &[storage]) => {
             operand(0, wrapper_argument(storage, ProtectedMemoryWrapper::Uninit) == Some(element))?;
+
             result(&mut |ty| ty == element)
         }
         (&Kind::UninitMove { element }, &[storage]) => {
@@ -357,7 +360,12 @@ fn check_protected_memory_types(
             let borrow = address_borrow_kind(kind);
 
             operand(0, borrow_target(authority, borrow).is_some())?;
-            operand(1, wrapper_argument(pointer, ProtectedMemoryWrapper::DataPointer) == Some(pointee))?;
+
+            operand(
+                1,
+                wrapper_argument(pointer, ProtectedMemoryWrapper::DataPointer) == Some(pointee),
+            )?;
+
             result(&mut |ty| borrow_target(ty, borrow) == Some(pointee))
         }
         _ => Ok(()),
@@ -585,7 +593,12 @@ mod tests {
         let operand = |position| broken_rule(Rule::ProtectedMemoryOperandType, Some(Subject::Operand(position)));
         let result_type = || broken_rule(Rule::ProtectedMemoryResultType, None);
 
-        let malformed: [(CheckedMemoryOperationKind, Vec<TypeId>, Option<TypeId>, ExecutableTemplateDecodeError); 11] = [
+        let malformed: [(
+            CheckedMemoryOperationKind,
+            Vec<TypeId>,
+            Option<TypeId>,
+            ExecutableTemplateDecodeError,
+        ); 11] = [
             (valid[0].0.clone(), Vec::new(), Some(fixture.other), result_type()),
             (valid[1].0.clone(), vec![fixture.mutable_storage], valid[1].2, operand(0)),
             (valid[2].0.clone(), vec![fixture.shared_storage], valid[2].2, operand(0)),
@@ -615,7 +628,9 @@ mod tests {
                 valid[8].0.clone(),
                 vec![element],
                 None,
-                malformed(InterfaceMalformedCause::Missing { field: ExecutableTemplateField::MemoryResultType.into() }),
+                malformed(InterfaceMalformedCause::Missing {
+                    field: ExecutableTemplateField::MemoryResultType.into(),
+                }),
             ),
         ];
 
