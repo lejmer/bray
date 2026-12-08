@@ -39,7 +39,7 @@ impl LlvmTargetMachine {
         let llvm_target = Target::from_triple(&triple).map_err(CodegenFailure::unsupported_target_report)?;
 
         let relocation = relocation_model(target.relocation_model());
-        let code_model = code_model(target.code_model())?;
+        let code_model = code_model(target.code_model(), target.triple());
 
         let Some(machine) = llvm_target.create_target_machine(
             &triple,
@@ -234,14 +234,16 @@ const fn relocation_model(model: RelocationModel) -> RelocMode {
     }
 }
 
-const fn code_model(model: BrayCodeModel) -> Result<CodeModel, CodegenFailure> {
+fn code_model(model: BrayCodeModel, triple: &str) -> CodeModel {
     match model {
-        BrayCodeModel::Default => Ok(CodeModel::Default),
-        BrayCodeModel::Small => Ok(CodeModel::Small),
-        BrayCodeModel::Medium => Ok(CodeModel::Medium),
-        BrayCodeModel::Large => Ok(CodeModel::Large),
-        BrayCodeModel::Kernel => Ok(CodeModel::Kernel),
-        BrayCodeModel::Tiny => Err(CodegenFailure::UnsupportedTarget),
+        BrayCodeModel::Default => CodeModel::Default,
+        BrayCodeModel::Small => CodeModel::Small,
+        BrayCodeModel::Medium => CodeModel::Medium,
+        BrayCodeModel::Large => CodeModel::Large,
+        BrayCodeModel::Kernel => CodeModel::Kernel,
+        BrayCodeModel::Tiny => {
+            panic!("native target {triple:?} must not select the tiny code model, which LLVM code generation lacks")
+        }
     }
 }
 

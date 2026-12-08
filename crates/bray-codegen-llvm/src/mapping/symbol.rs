@@ -234,7 +234,11 @@ fn apply_linkage(
         (CodegenLinkage::External | CodegenLinkage::Import | CodegenLinkage::Export, _) => Linkage::External,
         (CodegenLinkage::Weak | CodegenLinkage::Fallback, true) => Linkage::WeakAny,
         (CodegenLinkage::LinkOnce, true) => Linkage::WeakODR,
-        (CodegenLinkage::Common, _) => return Err(CodegenFailure::UnsupportedTarget),
+        (CodegenLinkage::Common, _) => panic!(
+            "function linkage mapping receives no common linkage, which no realization produces: symbol {} on target {:?}",
+            mapping.name().as_str(),
+            target.triple()
+        ),
     };
 
     function.set_linkage(linkage);
@@ -515,14 +519,22 @@ pub(crate) fn call_convention(
     target: &CodegenTarget,
 ) -> Result<u32, CodegenFailure> {
     let Some(convention) = target.abi().convention(signature.abi()) else {
-        return Err(CodegenFailure::UnsupportedTarget);
+        panic!(
+            "native target {:?} must map callable ABI {:?} to a calling convention",
+            target.triple(),
+            signature.abi()
+        );
     };
 
     match convention.as_str() {
         "bray-x86_64" | "c" | "ccc" => Ok(0),
         "sysv64" => Ok(78),
         "win64" => Ok(79),
-        _ => Err(CodegenFailure::UnsupportedTarget),
+        name => panic!(
+            "native target {:?} must name an LLVM calling convention for callable ABI {:?}, found {name:?}",
+            target.triple(),
+            signature.abi()
+        ),
     }
 }
 

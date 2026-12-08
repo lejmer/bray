@@ -331,11 +331,12 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
         &self,
         kind: bray_codegen::TargetAddressSpaceKind,
     ) -> Result<BasicTypeEnum<'context>, CodegenFailure> {
-        let number = self
-            .target
-            .data_layout()
-            .address_space(kind)
-            .ok_or(CodegenFailure::UnsupportedTarget)?;
+        let number = self.target.data_layout().address_space(kind).unwrap_or_else(|| {
+            panic!(
+                "native target {:?} must map the {kind:?} address space that a mapped type requires",
+                self.target.triple()
+            )
+        });
 
         let address_space = crate::conversion::address_space(number)?;
 
