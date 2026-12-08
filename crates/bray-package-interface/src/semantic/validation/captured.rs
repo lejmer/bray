@@ -1,15 +1,13 @@
+use bray_diagnostics::{DiagnosticInterfaceSemanticRule as Rule, DiagnosticInterfaceSemanticSubject as Subject};
 use bray_symbols::{CapturedValueOperation as Op, CapturedValueTemplate as Value};
 use bray_symbols::{DependencyProjection, DependencySubject, DependencySubjectRoot};
 
+use super::lookup::declaration_subject;
+use crate::semantic::codec::broken_rule;
 use crate::{
-    InterfaceConstantTerm, InterfaceConstantTermId, InterfaceConstantValueKind, InterfaceDependencyContract,
-    InterfaceLimit, InterfaceSemantics, InterfaceValidationError, InterfaceValidationField, InterfaceValidationLimits,
-    PackageInterfaceSurface,
+    InterfaceConstantTerm, InterfaceConstantValueKind, InterfaceDependencyContract, InterfaceLimit, InterfaceSemantics,
+    InterfaceValidationError, InterfaceValidationLimits, PackageInterfaceSurface,
 };
-
-fn invalid() -> InterfaceValidationError {
-    crate::semantic::codec::invalid_value(InterfaceValidationField::Dependency)
-}
 
 impl InterfaceSemantics {
     pub(super) fn validate_captured_value_graph(
@@ -18,23 +16,30 @@ impl InterfaceSemantics {
         limits: InterfaceValidationLimits,
     ) -> Result<(), InterfaceValidationError> {
         if !contract.normal_completion() && !contract.captured_values().is_empty() {
-            return Err(invalid());
+            return Err(broken_rule(Rule::CapturedValuesWithoutNormalCompletion, None));
         }
 
         let mut count = 0u64;
 
         for outcome in contract.captured_values() {
-            if !outcome.bindings.windows(2).all(|pair| pair[0].0 < pair[1].0)
-                || !outcome
-                    .report_payloads
-                    .windows(2)
-                    .all(|pair| pair[0].destination < pair[1].destination)
-                || outcome
-                    .report_payloads
-                    .iter()
-                    .any(|payload| payload.destination.subject_root() != DependencySubjectRoot::Result)
+            if !outcome.bindings.windows(2).all(|pair| pair[0].0 < pair[1].0) {
+                return Err(broken_rule(Rule::CapturedBindingOrder, None));
+            }
+
+            if !outcome
+                .report_payloads
+                .windows(2)
+                .all(|pair| pair[0].destination < pair[1].destination)
             {
-                return Err(invalid());
+                return Err(broken_rule(Rule::ReportPayloadOrder, None));
+            }
+
+            if outcome
+                .report_payloads
+                .iter()
+                .any(|payload| payload.destination.subject_root() != DependencySubjectRoot::Result)
+            {
+                return Err(broken_rule(Rule::ReportPayloadDestination, None));
             }
 
             for carrier in &*outcome.carriers {
@@ -45,15 +50,17 @@ impl InterfaceSemantics {
         let failures = contract.failure_outcomes().into_iter().flatten();
 
         for row in failures.clone() {
-            if !row.writes.windows(2).all(|pair| pair[0].0 < pair[1].0)
-                || row.writes.iter().any(|(destination, _)| {
-                    !matches!(
-                        destination.subject_root(),
-                        DependencySubjectRoot::Receiver | DependencySubjectRoot::Parameter(_)
-                    )
-                })
-            {
-                return Err(invalid());
+            if !row.writes.windows(2).all(|pair| pair[0].0 < pair[1].0) {
+                return Err(broken_rule(Rule::FailureWriteOrder, None));
+            }
+
+            if row.writes.iter().any(|(destination, _)| {
+                !matches!(
+                    destination.subject_root(),
+                    DependencySubjectRoot::Receiver | DependencySubjectRoot::Parameter(_)
+                )
+            }) {
+                return Err(broken_rule(Rule::FailureWriteDestination, None));
             }
         }
 
@@ -79,23 +86,29 @@ impl InterfaceSemantics {
                     Value::Input(_) | Value::Data(_) | Value::Static(_) | Value::Unknown => {}
                     Value::Deferred { alternatives, unknown } => {
                         if alternatives.is_empty() && !unknown {
-                            return Err(invalid());
+                            return Err(broken_rule(Rule::DeferredValueWithoutAlternatives, None));
                         }
 
                         for alternative in alternatives.iter() {
-                            if !alternative.owned_inputs.windows(2).all(|pair| pair[0] < pair[1])
-                                || alternative.owned_inputs.iter().any(|ordinal| {
-                                    ordinal.to_index().is_none_or(|index| index >= alternative.captures.len())
-                                })
-                            {
-                                return Err(invalid());
+                            if !alternative.owned_inputs.windows(2).all(|pair| pair[0] < pair[1]) {
+                                return Err(broken_rule(Rule::OwnedInputOrder, None));
+                            }
+
+                            if let Some(ordinal) = alternative.owned_inputs.iter().find(|ordinal| {
+                                ordinal.to_index().is_none_or(|index| index >= alternative.captures.len())
+                            }) {
+                                return Err(broken_rule(
+                                    Rule::OwnedInputOutOfRange,
+                                    Some(Subject::Parameter(ordinal.raw())),
+                                ));
                             }
 
                             if let Some(call) = &alternative.call {
-                                let Some(crate::InterfaceType::Callable(callable)) =
-                                    call.signature.to_index().and_then(|index| self.types.get(index))
-                                else {
-                                    return Err(invalid());
+                                let crate::InterfaceType::Callable(callable) = self.type_at(call.signature)? else {
+                                    return Err(broken_rule(
+                                        Rule::DeferredCallSignatureNotCallable,
+                                        Some(Subject::Type(call.signature.raw())),
+                                    ));
                                 };
 
                                 let required = callable.parameters().len() + usize::from(call.receiver.is_some());
@@ -103,7 +116,10 @@ impl InterfaceSemantics {
                                 if alternative.captures.len() != required
                                     && (!callable.is_variadic() || alternative.captures.len() < required)
                                 {
-                                    return Err(invalid());
+                                    return Err(broken_rule(
+                                        Rule::DeferredCallCaptureCount,
+                                        Some(Subject::Type(call.signature.raw())),
+                                    ));
                                 }
                             }
 
@@ -113,7 +129,7 @@ impl InterfaceSemantics {
                     Value::Tagged(_, payload) => pending.push((payload, depth + 1)),
                     Value::Operation(operation, values) => {
                         if operation.operand_count() != values.len() {
-                            return Err(invalid());
+                            return Err(broken_rule(Rule::CapturedOperationOperandCount, None));
                         }
 
                         if let Op::Select(projection) | Op::OwningStorage(projection) = operation {
@@ -127,7 +143,7 @@ impl InterfaceSemantics {
 
                         for (field, value) in fields.iter() {
                             if !selected.insert(field) {
-                                return Err(invalid());
+                                return Err(broken_rule(Rule::AggregateFieldDuplicate, None));
                             }
 
                             validate_captured_projection(field)?;
@@ -147,7 +163,7 @@ impl InterfaceSemantics {
         &self,
         carrier: &bray_symbols::DependencyWitnessCarrier<
             DependencyProjection<crate::InterfaceIds>,
-            InterfaceConstantTermId,
+            crate::InterfaceConstantTermId,
             DependencySubject<crate::InterfaceIds>,
         >,
     ) -> Result<(), InterfaceValidationError> {
@@ -162,30 +178,25 @@ impl InterfaceSemantics {
                 )
             })
         }) {
-            return Err(invalid());
+            return Err(broken_rule(Rule::CarrierOwnerRoot, None));
         }
 
         for projection in carrier.path() {
             if let DependencyProjection::Element(term) = projection {
-                let ordinal = term
-                    .to_index()
-                    .and_then(|index| self.constant_terms.get(index))
-                    .and_then(|term| match term {
-                        InterfaceConstantTerm::Value(value) => {
-                            value.to_index().and_then(|index| self.constant_values.get(index))
-                        }
-                        _ => None,
-                    })
-                    .and_then(|value| match value.kind() {
+                let ordinal = match self.constant_term_at(*term)? {
+                    InterfaceConstantTerm::Value(value) => match self.constant_value_at(*value)?.kind() {
                         InterfaceConstantValueKind::Integer(index) => {
                             index.to_u64().and_then(|index| u32::try_from(index).ok())
                         }
                         _ => None,
-                    });
+                    },
+                    _ => None,
+                };
 
                 if ordinal.is_none() {
-                    return Err(crate::semantic::codec::invalid_value(
-                        crate::InterfaceValidationField::Reference,
+                    return Err(broken_rule(
+                        Rule::CarrierElementOrdinal,
+                        Some(Subject::ConstantTerm(term.raw())),
                     ));
                 }
             }
@@ -220,10 +231,13 @@ impl InterfaceSemantics {
                 .filter_map(bray_symbols::DependencyWitnessCarrier::support)
             {
                 for owner in support.owner_subjects() {
-                    if matches!(owner.subject_root(), DependencySubjectRoot::Parameter(ordinal)
-                        if ordinal.to_index().is_none_or(|index| index >= inputs))
+                    if let DependencySubjectRoot::Parameter(ordinal) = owner.subject_root()
+                        && ordinal.to_index().is_none_or(|index| index >= inputs)
                     {
-                        return Err(invalid());
+                        return Err(broken_rule(
+                            Rule::SupportOwnerParameterOutOfRange,
+                            Some(Subject::Parameter(ordinal.raw())),
+                        ));
                     }
                 }
 
@@ -242,10 +256,13 @@ impl InterfaceSemantics {
         );
 
         for (destination, value) in bindings {
-            if matches!(destination.subject_root(), DependencySubjectRoot::Parameter(ordinal)
-                if ordinal.to_index().is_none_or(|index| index >= inputs))
+            if let DependencySubjectRoot::Parameter(ordinal) = destination.subject_root()
+                && ordinal.to_index().is_none_or(|index| index >= inputs)
             {
-                return Err(invalid());
+                return Err(broken_rule(
+                    Rule::BindingParameterOutOfRange,
+                    Some(Subject::Parameter(ordinal.raw())),
+                ));
             }
 
             for input in value.inputs() {
@@ -265,40 +282,54 @@ impl InterfaceSemantics {
                                 continue;
                             };
 
-                            let instance = call
-                                .instance
-                                .to_index()
-                                .and_then(|index| self.callable_instances.get(index))
-                                .ok_or_else(invalid)?;
-
-                            let substitution = instance
-                                .substitution()
-                                .to_index()
-                                .and_then(|index| self.substitutions.get(index))
-                                .ok_or_else(invalid)?;
-
-                            if !super::surface::validate_symbol_kind(&instance.definition(), surface)?.is_callable()
-                                || substitution.owner() != instance.definition()
-                            {
-                                return Err(invalid());
-                            }
+                            self.validate_callable_instance(call.instance, surface)?;
                         }
                     }
                     Value::Tagged(variant, _)
                         if super::surface::validate_symbol_kind(variant, surface)?
                             != bray_symbols::SymbolKind::UnionVariant =>
                     {
-                        return Err(invalid());
+                        return Err(broken_rule(Rule::TaggedValueVariantKind, declaration_subject(variant)));
                     }
                     Value::Static(root)
                         if super::surface::validate_symbol_kind(root.instance().declaration(), surface)?
                             != bray_symbols::SymbolKind::Static =>
                     {
-                        return Err(invalid());
+                        return Err(broken_rule(
+                            Rule::StaticValueKind,
+                            declaration_subject(root.instance().declaration()),
+                        ));
                     }
                     _ => {}
                 }
             }
+        }
+
+        Ok(())
+    }
+
+    /// Checks that a callable instance names a callable definition with its own substitution.
+    pub(in crate::semantic::validation) fn validate_callable_instance(
+        &self,
+        instance: crate::InterfaceCallableInstanceId,
+        surface: &PackageInterfaceSurface,
+    ) -> Result<(), InterfaceValidationError> {
+        let instance = self.callable_instance_at(instance)?;
+
+        let substitution = self.substitution_at(instance.substitution())?;
+
+        if !super::surface::validate_symbol_kind(&instance.definition(), surface)?.is_callable() {
+            return Err(broken_rule(
+                Rule::CallTargetNotCallable,
+                declaration_subject(&instance.definition()),
+            ));
+        }
+
+        if substitution.owner() != instance.definition() {
+            return Err(broken_rule(
+                Rule::SubstitutionOwner,
+                declaration_subject(&instance.definition()),
+            ));
         }
 
         Ok(())
@@ -312,7 +343,7 @@ fn validate_captured_projection(
         projection,
         DependencyProjection::AnyElement | DependencyProjection::AddressTarget
     ) {
-        return Err(invalid());
+        return Err(broken_rule(Rule::CapturedProjectionKind, None));
     }
 
     Ok(())

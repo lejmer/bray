@@ -5,8 +5,12 @@ use bray_symbols::{
     SemanticReference, SemanticValue, SymbolOrdinal, check_execution_proof_dependencies,
 };
 
+use bray_diagnostics::{DiagnosticInterfaceSemanticRule as Rule, DiagnosticInterfaceSemanticSubject as Subject};
+
 use super::evidence::validate_promise_domains;
 use super::reference::{local_symbol, validate_symbol_kind};
+use crate::semantic::codec::broken_rule;
+use crate::semantic::validation::lookup::declaration_subject;
 use crate::{
     InterfaceCallableContract, InterfaceCallableSignature, InterfaceConstantTerm, InterfaceConstantTermId,
     InterfaceSemantics, InterfaceSymbolReference, InterfaceType, InterfaceValidationError, InterfaceValidationField,
@@ -81,13 +85,14 @@ impl InterfaceSemantics {
         }
 
         let owner = local_symbol(&contract.owner)?.raw();
+        let subject = Some(Subject::Declaration(owner));
 
         let signature = self
             .callable_signatures
             .binary_search_by(|signature| signature.owner.cmp(&contract.owner))
             .ok()
             .map(|index| &self.callable_signatures[index])
-            .ok_or_else(invalid)?;
+            .ok_or_else(|| broken_rule(Rule::ExecutionContractWithoutSignature, subject))?;
 
         let input_count = signature.input_count();
 
@@ -101,7 +106,7 @@ impl InterfaceSemantics {
             .windows(2)
             .all(|pair| pair[0].obligation < pair[1].obligation)
         {
-            return Err(invalid());
+            return Err(broken_rule(Rule::EvidenceOrder, subject));
         }
 
         let mut supplied = BTreeSet::new();
@@ -113,8 +118,12 @@ impl InterfaceSemantics {
                     CallableExecutionOrigin::CheckedBody | CallableExecutionOrigin::CompilerIntrinsic
                 );
 
-            if (!internal && !declared.contains(&proof.obligation)) || !supplied.insert(proof.obligation) {
-                return Err(invalid());
+            if !internal && !declared.contains(&proof.obligation) {
+                return Err(broken_rule(Rule::EvidenceUndeclared, subject));
+            }
+
+            if !supplied.insert(proof.obligation) {
+                return Err(broken_rule(Rule::EvidenceDuplicate, subject));
             }
 
             let dependencies = self.validate_evidence_dependencies(proof, internal, surface)?;
@@ -126,12 +135,12 @@ impl InterfaceSemantics {
             }
         }
 
-        validate_promise_domains(contract, execution)?;
+        validate_promise_domains(contract, execution, subject)?;
 
         let public = supplied.into_iter().filter(|obligation| !obligation.is_internal()).collect();
 
         if declared != public {
-            return Err(invalid());
+            return Err(broken_rule(Rule::EvidenceMissing, subject));
         }
 
         Ok(())
@@ -149,7 +158,7 @@ impl InterfaceSemantics {
 
         for (index, domain) in execution.domains.iter().enumerate() {
             if usize::try_from(domain.ordinal.raw()).ok() != Some(index) {
-                return Err(invalid());
+                return Err(broken_rule(Rule::DomainOrdinalOrder, None));
             }
 
             for term in &*domain.entry {
@@ -161,8 +170,9 @@ impl InterfaceSemantics {
             }
 
             for (ordinal, term) in &*domain.postconditions {
+                // A consecutive ordinal is also a new one.
                 if usize::try_from(ordinal.raw()).ok() != Some(posts.len()) || !posts.insert(*ordinal) {
-                    return Err(invalid());
+                    return Err(broken_rule(Rule::PostconditionOrdinalOrder, None));
                 }
 
                 self.validate_execution_term(*term, input_count, true, surface)?;
@@ -185,26 +195,9 @@ impl InterfaceSemantics {
         for (target, required) in &*proof.dependencies {
             match target {
                 CallableExecutionTarget::Callable(instance) => {
-                    let instance = instance
-                        .to_index()
-                        .and_then(|index| self.callable_instances.get(index))
-                        .ok_or_else(invalid)?;
+                    self.validate_callable_instance(*instance, surface)?;
 
-                    if !validate_symbol_kind(&instance.definition(), surface)?.is_callable() {
-                        return Err(invalid());
-                    }
-
-                    let substitution = instance
-                        .substitution()
-                        .to_index()
-                        .and_then(|index| self.substitutions.get(index))
-                        .ok_or_else(invalid)?;
-
-                    if substitution.owner() != instance.definition() {
-                        return Err(invalid());
-                    }
-
-                    match instance.definition() {
+                    match self.callable_instance_at(*instance)?.definition() {
                         InterfaceSymbolReference::Local(target) => {
                             dependencies.insert((target.raw(), *required));
                         }
@@ -214,62 +207,52 @@ impl InterfaceSemantics {
                     }
                 }
                 CallableExecutionTarget::Requirement { callable, requirement: (subject, application) } => {
-                    if proof.origin != CallableExecutionOrigin::CheckedBody
-                        || !(internal && required.is_internal() || matches!(required, Obligation::Property(_, None)))
-                        || subject.to_index().is_none_or(|index| index >= self.types.len())
-                    {
-                        return Err(invalid());
+                    if proof.origin != CallableExecutionOrigin::CheckedBody {
+                        return Err(broken_rule(Rule::RequirementEvidenceOrigin, None));
                     }
 
-                    let instance = callable
-                        .to_index()
-                        .and_then(|index| self.callable_instances.get(index))
-                        .ok_or_else(invalid)?;
-
-                    let application = application
-                        .to_index()
-                        .and_then(|index| self.trait_applications.get(index))
-                        .ok_or_else(invalid)?;
-
-                    if !validate_symbol_kind(&instance.definition(), surface)?.is_callable()
-                        || !super::reference::reference_is_owned_by(
-                            &instance.definition(),
-                            &application.definition(),
-                            surface,
-                        )?
-                    {
-                        return Err(invalid());
+                    if !(internal && required.is_internal() || matches!(required, Obligation::Property(_, None))) {
+                        return Err(broken_rule(Rule::RequirementEvidenceObligation, None));
                     }
 
-                    let substitution = instance
-                        .substitution()
-                        .to_index()
-                        .and_then(|index| self.substitutions.get(index))
-                        .ok_or_else(invalid)?;
+                    self.type_at(*subject)?;
 
-                    if substitution.owner() != instance.definition() {
-                        return Err(invalid());
+                    let application = self.trait_application_at(*application)?;
+
+                    self.validate_callable_instance(*callable, surface)?;
+
+                    let definition = self.callable_instance_at(*callable)?.definition();
+
+                    if !super::reference::reference_is_owned_by(&definition, &application.definition(), surface)? {
+                        return Err(broken_rule(
+                            Rule::RequirementNotOwnedByApplication,
+                            declaration_subject(&definition),
+                        ));
                     }
 
                     // This is a premise, not evidence for the abstract member. Its exact selected
                     // implementation is discharged when the checked provider is instantiated.
                 }
                 CallableExecutionTarget::Indirect(ty) => {
-                    let Some(InterfaceType::Callable(callable)) = ty.to_index().and_then(|index| self.types.get(index))
-                    else {
-                        return Err(invalid());
+                    let subject = Some(Subject::Type(ty.raw()));
+
+                    let InterfaceType::Callable(callable) = self.type_at(*ty)? else {
+                        return Err(broken_rule(Rule::IndirectEvidenceNotCallable, subject));
                     };
+
+                    if *required != Obligation::Property(ExecutionProperty::Pure, None) {
+                        return Err(broken_rule(Rule::IndirectEvidenceObligation, subject));
+                    }
 
                     let invocation = callable.phase_behaviors().invocation();
 
-                    if *required != Obligation::Property(ExecutionProperty::Pure, None)
-                        || !(invocation.execution_properties().contains(&ExecutionProperty::Pure)
-                            || invocation
-                                .execution_promises()
-                                .iter()
-                                .any(|promise| promise.properties().contains(&ExecutionProperty::Pure)))
+                    if !(invocation.execution_properties().contains(&ExecutionProperty::Pure)
+                        || invocation
+                            .execution_promises()
+                            .iter()
+                            .any(|promise| promise.properties().contains(&ExecutionProperty::Pure)))
                     {
-                        return Err(invalid());
+                        return Err(broken_rule(Rule::IndirectCallableNotPure, subject));
                     }
                 }
             }
@@ -282,13 +265,14 @@ impl InterfaceSemantics {
         &self,
         signature: &InterfaceCallableSignature,
     ) -> Result<(), InterfaceValidationError> {
-        let Some(InterfaceType::Callable(callable)) = signature
-            .signature()
-            .callable_type()
-            .to_index()
-            .and_then(|index| self.types.get(index))
-        else {
-            return Err(invalid());
+        let subject = declaration_subject(&signature.owner);
+        let callable_type = *signature.signature().callable_type();
+
+        let InterfaceType::Callable(callable) = self.type_at(callable_type)? else {
+            return Err(broken_rule(
+                Rule::PhaseSignatureNotCallable,
+                Some(Subject::Type(callable_type.raw())),
+            ));
         };
 
         let phase_behaviors = callable.phase_behaviors();
@@ -300,7 +284,7 @@ impl InterfaceSemantics {
             .map(|index| &self.callable_contracts[index])
         else {
             return if phase_behaviors.promises_execution() {
-                Err(invalid())
+                Err(broken_rule(Rule::PromisesWithoutContract, subject))
             } else {
                 Ok(())
             };
@@ -313,7 +297,7 @@ impl InterfaceSemantics {
             .map(|behavior| behavior.execution_properties())
             .eq(declared.phases().map(|behavior| behavior.execution_properties()))
         {
-            return Err(invalid());
+            return Err(broken_rule(Rule::PhasePropertiesMismatch, subject));
         }
 
         for (signature_phase, contract_phase) in phase_behaviors.phases().zip(declared.phases()) {
@@ -322,7 +306,7 @@ impl InterfaceSemantics {
                 .iter()
                 .any(|promise| !contract_phase.execution_promises().contains(promise))
             {
-                return Err(invalid());
+                return Err(broken_rule(Rule::PhasePromiseUndeclared, subject));
             }
         }
 
@@ -337,7 +321,7 @@ impl InterfaceSemantics {
                 .iter()
                 .any(|domain| domain.properties.contains(property) && domain.requires_only(&requirements))
             {
-                return Err(invalid());
+                return Err(broken_rule(Rule::PropertyWithoutDomain, subject));
             }
         }
 
@@ -353,7 +337,7 @@ impl InterfaceSemantics {
         self.validate_returned_input(transfer.input(), inputs, surface)?;
 
         if transfer.output().len() > bray_symbols::EXECUTION_CONDITION_WORK_LIMIT {
-            return Err(invalid());
+            return Err(broken_rule(Rule::ExecutionConditionWorkExceeded, None));
         }
 
         for projection in transfer.output() {
@@ -370,27 +354,28 @@ impl InterfaceSemantics {
         surface: &PackageInterfaceSurface,
     ) -> Result<(), InterfaceValidationError> {
         for _ in 0..bray_symbols::EXECUTION_CONDITION_WORK_LIMIT {
-            match term
-                .to_index()
-                .and_then(|index| self.constant_terms.get(index))
-                .ok_or_else(invalid)?
-            {
+            match self.constant_term_at(term)? {
                 InterfaceConstantTerm::CallableArgument(ordinal) => {
                     return if usize::try_from(ordinal.raw()).is_ok_and(|index| index < inputs) {
                         Ok(())
                     } else {
-                        Err(invalid())
+                        Err(broken_rule(
+                            Rule::ReturnedInputOutOfRange,
+                            Some(Subject::Parameter(ordinal.raw())),
+                        ))
                     };
                 }
                 InterfaceConstantTerm::Projection(projection) => {
                     validate_projection(&projection.kind(), surface)?;
                     term = projection.subject();
                 }
-                _ => return Err(invalid()),
+                _ => {
+                    return Err(broken_rule(Rule::ReturnedInputShape, Some(Subject::ConstantTerm(term.raw()))));
+                }
             }
         }
 
-        Err(invalid())
+        Err(broken_rule(Rule::ExecutionConditionWorkExceeded, None))
     }
 
     pub(in crate::semantic::validation) fn validate_execution_term(
@@ -411,41 +396,29 @@ impl InterfaceSemantics {
                 | InterfaceConstantTerm::TraitConstant { .. } => {}
                 InterfaceConstantTerm::Parameter(parameter) => {
                     if validate_symbol_kind(parameter, surface)? != bray_symbols::SymbolKind::GenericConstParameter {
-                        return Err(invalid());
+                        return Err(broken_rule(Rule::TermParameterKind, declaration_subject(parameter)));
                     }
                 }
                 InterfaceConstantTerm::CallableArgument(ordinal) => {
-                    let index = usize::try_from(ordinal.raw()).map_err(|_| invalid())?;
+                    let in_range =
+                        usize::try_from(ordinal.raw()).is_ok_and(|index| index < inputs || (result && index == inputs));
 
-                    if index >= inputs && !(result && index == inputs) {
-                        return Err(invalid());
+                    if !in_range {
+                        return Err(broken_rule(
+                            Rule::TermArgumentOutOfRange,
+                            Some(Subject::Parameter(ordinal.raw())),
+                        ));
                     }
                 }
                 InterfaceConstantTerm::VariantTest { variant, .. } => {
                     if validate_symbol_kind(variant, surface)? != bray_symbols::SymbolKind::UnionVariant {
-                        return Err(invalid());
+                        return Err(broken_rule(Rule::TermVariantKind, declaration_subject(variant)));
                     }
                 }
-                InterfaceConstantTerm::Call { callable, .. } => {
-                    let instance = callable
-                        .to_index()
-                        .and_then(|index| self.callable_instances.get(index))
-                        .ok_or_else(invalid)?;
-
-                    let substitution = instance
-                        .substitution()
-                        .to_index()
-                        .and_then(|index| self.substitutions.get(index))
-                        .ok_or_else(invalid)?;
-
-                    if !validate_symbol_kind(&instance.definition(), surface)?.is_callable()
-                        || substitution.owner() != instance.definition()
-                    {
-                        return Err(invalid());
-                    }
-                }
+                InterfaceConstantTerm::Call { callable, .. } => self.validate_callable_instance(*callable, surface)?,
                 InterfaceConstantTerm::PredicateCall { predicate, .. } => {
                     let definition = predicate.definition();
+                    let subject = declaration_subject(&definition);
 
                     if !matches!(
                         validate_symbol_kind(&definition, surface)?,
@@ -453,21 +426,15 @@ impl InterfaceSemantics {
                             | bray_symbols::SymbolKind::TraitPredicateMember
                             | bray_symbols::SymbolKind::TraitPredicateFulfillment
                     ) {
-                        return Err(invalid());
+                        return Err(broken_rule(Rule::TermPredicateKind, subject));
                     }
 
-                    let substitution = predicate
-                        .substitution()
-                        .to_index()
-                        .and_then(|index| self.substitutions.get(index))
-                        .ok_or_else(invalid)?;
-
-                    if substitution.owner() != definition {
-                        return Err(invalid());
+                    if self.substitution_at(predicate.substitution())?.owner() != definition {
+                        return Err(broken_rule(Rule::SubstitutionOwner, subject));
                     }
                 }
                 InterfaceConstantTerm::Projection(projection) => validate_projection(&projection.kind(), surface)?,
-                _ => return Err(invalid()),
+                _ => return Err(broken_rule(Rule::TermKindUnsupported, None)),
             }
 
             Ok(())
@@ -500,13 +467,10 @@ impl InterfaceSemantics {
             }
 
             if !active.insert(id) {
-                return Err(invalid());
+                return Err(broken_rule(Rule::TermCycle, Some(Subject::ConstantTerm(id.raw()))));
             }
 
-            let term = id
-                .to_index()
-                .and_then(|index| self.constant_terms.get(index))
-                .ok_or_else(invalid)?;
+            let term = self.constant_term_at(id)?;
 
             pending.push((id, true));
             visit(term, &mut |child| pending.push((child, false)))?;
@@ -532,10 +496,6 @@ pub(super) fn precondition_terms(contract: &InterfaceCallableContract) -> BTreeS
         .collect()
 }
 
-pub(super) fn invalid() -> InterfaceValidationError {
-    crate::semantic::codec::invalid_value(InterfaceValidationField::Reference)
-}
-
 pub(super) fn validate_projection(
     kind: &crate::InterfaceConstantProjection,
     surface: &PackageInterfaceSurface,
@@ -543,20 +503,22 @@ pub(super) fn validate_projection(
     match kind {
         crate::InterfaceConstantProjection::ProductField(field) => {
             if validate_symbol_kind(field, surface)? != bray_symbols::SymbolKind::StructField {
-                return Err(invalid());
+                return Err(broken_rule(Rule::ProjectionFieldKind, declaration_subject(field)));
             }
         }
         crate::InterfaceConstantProjection::UnionPayloadField { variant, field } => {
-            if validate_symbol_kind(field, surface)? != bray_symbols::SymbolKind::UnionPayloadField
-                || !super::reference_has_owner(field, variant, surface)?
-            {
-                return Err(invalid());
+            if validate_symbol_kind(field, surface)? != bray_symbols::SymbolKind::UnionPayloadField {
+                return Err(broken_rule(Rule::ProjectionPayloadFieldKind, declaration_subject(field)));
+            }
+
+            if !super::reference_has_owner(field, variant, surface)? {
+                return Err(broken_rule(Rule::ProjectionPayloadFieldOwner, declaration_subject(field)));
             }
         }
         crate::InterfaceConstantProjection::NullableValue
         | crate::InterfaceConstantProjection::TupleElement(_)
         | crate::InterfaceConstantProjection::ArrayElementOrdinal(_) => {}
-        _ => return Err(invalid()),
+        _ => return Err(broken_rule(Rule::ProjectionKindUnsupported, None)),
     }
 
     Ok(())
@@ -564,6 +526,7 @@ pub(super) fn validate_projection(
 
 #[cfg(test)]
 mod tests {
+    use super::{Rule, Subject, broken_rule, declaration_subject};
     use crate::{InterfaceConstantTerm, InterfaceConstantTermId, InterfaceSemantics};
     use bray_symbols::{ConstantBinaryOperation, ConstantProjection, SymbolOrdinal};
 
@@ -588,14 +551,21 @@ mod tests {
         let root = InterfaceConstantTermId::new(8);
         let accepted = InterfaceSemantics::new().with_values([], [], [], terms.clone());
 
-        assert!(accepted.validate_execution_term(root, 1, false, bundle.surface()).is_ok());
-        assert!(accepted.validate_execution_term(root, 0, false, bundle.surface()).is_err());
+        assert_eq!(accepted.validate_execution_term(root, 1, false, bundle.surface()), Ok(()));
+
+        assert_eq!(
+            accepted.validate_execution_term(root, 0, false, bundle.surface()),
+            Err(broken_rule(Rule::TermArgumentOutOfRange, Some(Subject::Parameter(0)))),
+        );
 
         terms[0] = InterfaceConstantTerm::NullablePresent(root);
 
         let cyclic = InterfaceSemantics::new().with_values([], [], [], terms);
 
-        assert!(cyclic.validate_execution_term(root, 1, false, bundle.surface()).is_err());
+        assert_eq!(
+            cyclic.validate_execution_term(root, 1, false, bundle.surface()),
+            Err(broken_rule(Rule::TermCycle, Some(Subject::ConstantTerm(8)))),
+        );
     }
 
     #[test]
@@ -605,22 +575,25 @@ mod tests {
         let second = InterfaceConstantTermId::new(1);
         let input = InterfaceConstantTerm::CallableArgument(SymbolOrdinal::new(0));
 
-        for (term, valid) in [
-            (input.clone(), true),
-            (InterfaceConstantTerm::CallableArgument(SymbolOrdinal::new(1)), false),
+        for (term, expected) in [
+            (input.clone(), Ok(())),
+            (
+                InterfaceConstantTerm::CallableArgument(SymbolOrdinal::new(1)),
+                Err(broken_rule(Rule::ReturnedInputOutOfRange, Some(Subject::Parameter(1)))),
+            ),
             (
                 InterfaceConstantTerm::Projection(ConstantProjection::new(
                     first,
                     crate::InterfaceConstantProjection::NullableValue,
                 )),
-                true,
+                Ok(()),
             ),
             (
                 InterfaceConstantTerm::Projection(ConstantProjection::new(
                     second,
                     crate::InterfaceConstantProjection::NullableValue,
                 )),
-                false,
+                Err(broken_rule(Rule::ExecutionConditionWorkExceeded, None)),
             ),
             (
                 InterfaceConstantTerm::Binary {
@@ -628,12 +601,12 @@ mod tests {
                     left: first,
                     right: first,
                 },
-                false,
+                Err(broken_rule(Rule::ReturnedInputShape, Some(Subject::ConstantTerm(1)))),
             ),
         ] {
             let semantics = InterfaceSemantics::new().with_values([], [], [], [input.clone(), term]);
 
-            assert_eq!(semantics.validate_returned_input(second, 1, bundle.surface()).is_ok(), valid);
+            assert_eq!(semantics.validate_returned_input(second, 1, bundle.surface()), expected);
         }
     }
     #[test]
@@ -660,13 +633,21 @@ mod tests {
             )
         };
 
-        for (variant, valid) in [(&text, true), (&empty, false)] {
+        let field = symbol(&body);
+
+        for (variant, expected) in [
+            (&text, Ok(())),
+            (
+                &empty,
+                Err(broken_rule(Rule::ProjectionPayloadFieldOwner, declaration_subject(&field))),
+            ),
+        ] {
             let projection = crate::InterfaceConstantProjection::UnionPayloadField {
                 variant: symbol(variant),
-                field: symbol(&body),
+                field: field.clone(),
             };
 
-            assert_eq!(super::validate_projection(&projection, &surface).is_ok(), valid);
+            assert_eq!(super::validate_projection(&projection, &surface), expected);
         }
     }
 }

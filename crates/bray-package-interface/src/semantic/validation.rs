@@ -1,5 +1,6 @@
 mod captured;
 mod declaration;
+mod lookup;
 mod root;
 mod surface;
 mod template;
