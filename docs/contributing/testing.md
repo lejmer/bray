@@ -54,7 +54,8 @@ workflow:
 | Job                      | Work                                                                                        |
 |--------------------------|---------------------------------------------------------------------------------------------|
 | `build`                  | Builds `xtask-compiler`, `brayc` and `bray`, then the host standard library and runtime bundles and the Rust host bootstrap |
-| `compiler-tests`         | Builds and runs the [compiler tests](#compiler-test-tiers), then runs clippy over the workspace except the runtime crates |
+| `compilation-tests`      | Builds and runs the [compiler tests](#compiler-test-tiers) of `bray-compilation`            |
+| `compiler-crate-tests`   | Builds and runs the compiler tests of every other compiler package, then runs clippy over the workspace except the runtime crates |
 | `runtime-tests`          | Builds and runs the `bray-runtime` and `bray-runtime-adapter` tests against the bootstrap from `build`, and runs clippy over both crates |
 | `runtime-artifact-smoke` | Runs the readiness audits and the runtime artifact smoke test                               |
 | `standard-library-api`   | Runs the standard library API and outcome tests                                             |
@@ -65,7 +66,8 @@ The `Compiler tests` workflow also runs two jobs of its own on each image. `styl
 check](coding-conventions.md). `tool-tests` runs the tests of `xtask`, including the [documentation
 tests](#documentation-tests), and of the packages under `tools/`. Neither needs LLVM or the compiler build.
 
-Every job except `compiler-tests` starts when `build` on the same image finishes, and they run in parallel.
+`compilation-tests` and `compiler-crate-tests` compile what they need themselves and start at once. Every other job
+starts when `build` on the same image finishes, and they run in parallel.
 
 The last four jobs in the table install the `xtask-compiler`, compiler tools and bundles of `build` instead of compiling
 the Rust workspace. They run `xtask-compiler` directly from the same path with the same environment as `build`, so the
@@ -96,16 +98,21 @@ formatting and focused parse or check coverage.
 
 ## Compiler test tiers
 
-The compiler tests are the tests of every compiler package. That is every workspace package except the runtime
-crates, which `runtime-tests` runs against the prebuilt bootstrap, and the task runner and tool packages, which
-`tool-tests` runs. `cargo xtask test compiler` builds them in one Cargo invocation, so they share one feature set and
-each crate compiles once. The default selection is the fast behavior tier. Its reference execution target is **120 seconds** on a
-development host with four available CPU workers and the pinned LLVM toolchain. Wall time is reported rather than used
-as a portable pass/fail threshold. Compilation is measured separately. The workspace uses an optimized compiler test
-profile and retains Cargo's incremental cache for local rebuilds. The profile turns off the thin local LTO that Rust
-otherwise runs in optimized profiles, because that pass dominates each incremental rebuild of `bray-compilation`. The
-`tooling` profile keeps it, because the compiler tools build the runtime and standard-library bundles more slowly
-without it. The task harness remains unoptimized in the test profile.
+The compiler tests are the tests of every compiler package. That is every workspace package except the runtime crates,
+which `runtime-tests` runs against the prebuilt bootstrap, and the task runner and tool packages, which `tool-tests`
+runs. `cargo xtask test compiler` builds the selected packages in one Cargo invocation, so they share one feature set
+and each crate compiles once. `--packages compilation` selects only `bray-compilation`, and `--packages others` selects
+every other compiler package. CI runs the two in separate jobs, because building the tests takes most of their time.
+Together they select the same tests as the default `--packages all`. A tier that holds no tests of the selected
+packages, such as `proof` for `--packages others`, reports an empty selection and succeeds. An empty selection from a
+tier that holds tests, because of a filter or the shard count, fails. The default selection is the fast behavior tier.
+Its reference execution target is **120 seconds** on a development host with four available CPU workers and the pinned
+LLVM toolchain. Wall time is reported rather than used as a portable pass/fail threshold. Compilation is measured
+separately. The workspace uses an optimized compiler test profile and retains Cargo's incremental cache for local
+rebuilds. The profile turns off the thin local LTO that Rust otherwise runs in optimized profiles, because that pass
+dominates each incremental rebuild of `bray-compilation`. The `tooling` profile keeps it, because the compiler tools
+build the runtime and standard-library bundles more slowly without it. The task harness remains unoptimized in the test
+profile.
 
 Run the measured suite with stable Cargo and Rust's standard test harness:
 
@@ -169,14 +176,15 @@ Superseded PR runs are cancelled. Nightly and manual full runs use a separate co
 build of the test binaries as preparation time, separate from test execution.
 
 Reports remain under `target/compiler-tests/<tier>/<index>-of-<count>/`, respecting `CARGO_TARGET_DIR`. They include the
-complete selection, raw log, JUnit report, and a JSON timing report with the slowest cases first. CI retains these
-artifacts on success and failure. Each shard splits its tests into argument batches. A batch holds tests of one test
-executable whose names fit on one command line. Up to four batches run concurrently, and workers take the next available
-batch. Each batch runs as many tests at a time as its equal share of the available CPUs. On a four-CPU host the fast
-tier runs one test at a time in each batch, while the smaller `proof` tier fits in one batch that runs four tests at a
-time. Test durations are the gaps between observed completions in a batch, including harness and process startup
-overhead for the first test. When a batch runs several tests at a time, a gap can include work of other tests. Durations
-are useful for identifying expensive cases, rather than precise microbenchmarks. Compiler worker-count and
+complete selection, raw log, JUnit report, and a JSON timing report with the slowest cases first. The timing report
+names the selected package set. CI retains these artifacts on success and failure, as `compilation-test-reports-<image>`
+and `compiler-crate-test-reports-<image>`. Each shard splits its tests into argument batches. A batch holds tests of one
+test executable whose names fit on one command line. Up to four batches run concurrently, and workers take the next
+available batch. Each batch runs as many tests at a time as its equal share of the available CPUs. On a four-CPU host
+the fast tier runs one test at a time in each batch, while the smaller `proof` tier fits in one batch that runs four
+tests at a time. Test durations are the gaps between observed completions in a batch, including harness and process
+startup overhead for the first test. When a batch runs several tests at a time, a gap can include work of other tests.
+Durations are useful for identifying expensive cases, rather than precise microbenchmarks. Compiler worker-count and
 parallel-demand tests still exercise their own requested worker budgets.
 
 Production host, synchronization, and standard-library fixtures share parsed and discovered source snapshots per target.
