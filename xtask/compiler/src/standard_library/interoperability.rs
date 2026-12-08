@@ -491,8 +491,8 @@ mod tests {
                 operations: Vec::new(),
                 queries: Vec::new(),
                 metrics: vec![CompilationProfileMetricDescriptor {
-                    id: 1,
-                    name: "compiler.optimization.cache_hits".to_owned(),
+                    id: bray_profile::ProfileMetricKind::OptimizationCacheHits.id(),
+                    name: bray_profile::ProfileMetricKind::OptimizationCacheHits.descriptor().0.to_owned(),
                     category: CompilationProfileCategory::Measurement,
                     unit: CompilationProfileUnit::Count,
                     aggregation: CompilationProfileAggregation::Sum,
@@ -501,7 +501,10 @@ mod tests {
             },
             operations: Vec::new(),
             queries: Vec::new(),
-            metrics: vec![CompilationProfileMetric { id: 1, value: 3 }],
+            metrics: vec![CompilationProfileMetric {
+                id: bray_profile::ProfileMetricKind::OptimizationCacheHits.id(),
+                value: 3,
+            }],
             runtime_artifacts: Vec::new(),
             runtime_roles: Vec::new(),
             native_callback_entries: Vec::new(),

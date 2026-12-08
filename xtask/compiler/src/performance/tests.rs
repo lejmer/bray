@@ -6,6 +6,7 @@ use bray_compilation::{
     CompilationProfileMode, CompilationProfileOperationDescriptor, CompilationProfileOperationStatistics,
     CompilationProfileReport, CompilationProfileTimeBreakdown, CompilationProfileUnit,
 };
+use bray_profile::{ProfileMetricKind, ProfileOperation};
 use sha2::{Digest as _, Sha256};
 
 use super::command::{parse_options_for_test, validate_output_parts};
@@ -768,17 +769,17 @@ fn comparison_attributes_compiler_artifact_retention_and_observation_changes() {
 
     assert_eq!(workload.compilation_process.delta, 20);
     assert_eq!(workload.compiler_work.delta, 20);
-    assert_eq!(workload.compiler_operations["compile"].delta, 20);
+    assert_eq!(workload.compiler_operations[ProfileOperation::CompilationLoad.name()].delta, 20);
 
     assert_eq!(
-        workload.compiler_operations["compile"].assessment,
+        workload.compiler_operations[ProfileOperation::CompilationLoad.name()].assessment,
         super::model::ChangeAssessment::Indeterminate
     );
 
-    assert_eq!(workload.compiler_metrics["source_units"].delta, 2);
+    assert_eq!(workload.compiler_metrics[ProfileMetricKind::SourceUnits.descriptor().0].delta, 2);
 
     assert_eq!(
-        workload.compiler_metrics["source_units"].assessment,
+        workload.compiler_metrics[ProfileMetricKind::SourceUnits.descriptor().0].assessment,
         super::model::ChangeAssessment::Indeterminate
     );
 
@@ -1291,8 +1292,8 @@ fn profile(elapsed_nanoseconds: u64) -> CompilationProfileReport {
         scheduler: bray_profile::CompilationProfileSchedulerStatistics::default(),
         descriptors: CompilationProfileDescriptorCatalog {
             operations: vec![CompilationProfileOperationDescriptor {
-                id: 1,
-                name: "compile".to_owned(),
+                id: ProfileOperation::CompilationLoad.id(),
+                name: ProfileOperation::CompilationLoad.name().to_owned(),
                 category: CompilationProfileCategory::Work,
                 unit: CompilationProfileUnit::Nanoseconds,
                 aggregation: CompilationProfileAggregation::SumAndMaximum,
@@ -1300,8 +1301,8 @@ fn profile(elapsed_nanoseconds: u64) -> CompilationProfileReport {
             }],
             queries: Vec::new(),
             metrics: vec![CompilationProfileMetricDescriptor {
-                id: 2,
-                name: "source_units".to_owned(),
+                id: ProfileMetricKind::SourceUnits.id(),
+                name: ProfileMetricKind::SourceUnits.descriptor().0.to_owned(),
                 unit: CompilationProfileUnit::Count,
                 category: CompilationProfileCategory::Measurement,
                 aggregation: CompilationProfileAggregation::Sum,
@@ -1309,7 +1310,7 @@ fn profile(elapsed_nanoseconds: u64) -> CompilationProfileReport {
             }],
         },
         operations: vec![CompilationProfileOperationStatistics {
-            id: 1,
+            id: ProfileOperation::CompilationLoad.id(),
             executions: 1,
             completed: 1,
             failed: 0,
@@ -1321,7 +1322,7 @@ fn profile(elapsed_nanoseconds: u64) -> CompilationProfileReport {
             maximum_active_workers: 1,
         }],
         queries: Vec::new(),
-        metrics: vec![CompilationProfileMetric { id: 2, value: 3 }],
+        metrics: vec![CompilationProfileMetric { id: ProfileMetricKind::SourceUnits.id(), value: 3 }],
         runtime_artifacts: Vec::new(),
         runtime_roles: Vec::new(),
         native_callback_entries: Vec::new(),
