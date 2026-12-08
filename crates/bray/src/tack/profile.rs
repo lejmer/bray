@@ -408,4 +408,32 @@ mod tests {
                 )
         );
     }
+
+    #[test]
+    fn stored_profiles_reject_descriptors_whose_identity_disagrees_with_their_name() {
+        let mut mismatched = report(1_000_000);
+
+        mismatched.descriptors.metrics[0].id = 2_001;
+        mismatched.metrics[0].id = 2_001;
+
+        let file = report_file(&mismatched);
+
+        let result = run_profile_command(file.path().to_path_buf(), None, bray_tooling::OutputFormat::Text);
+
+        let diagnostic = result
+            .diagnostics()
+            .by_kind(bray_diagnostics::DiagnosticKind::ProjectCommandFailed)
+            .next()
+            .expect("profile validation must reject the mismatched descriptor identity");
+
+        let rendered = bray_messages::DiagnosticRenderer::english().render(diagnostic);
+
+        // The temporary path differs between runs and platforms, so the text around it is exact.
+        assert!(rendered.message().starts_with("project command failed: profile report "));
+
+        assert!(rendered.message().ends_with(
+            "profile.json names metric descriptor 2001 'compiler.source.units', which this toolchain identifies as \
+             metric descriptor 2000"
+        ));
+    }
 }
