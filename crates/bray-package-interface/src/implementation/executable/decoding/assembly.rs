@@ -434,7 +434,7 @@ mod tests {
 
         assert_eq!(
             assembly_constant_payload(AssemblyConstantRole::Text, &integer),
-            Err(text_unsupported.clone())
+            Err(text_unsupported)
         );
 
         assert_eq!(
