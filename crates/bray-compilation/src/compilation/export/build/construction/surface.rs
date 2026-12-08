@@ -323,7 +323,7 @@ fn external_key(
     let key = match graph.symbol_key(symbol).map(|key| key.data()) {
         Some(SymbolKeyData::Module { path, .. }) => ExternalSymbolKey::module(owner_key.clone(), path.clone()),
         Some(SymbolKeyData::Synthesized(synthesized)) => {
-            ExternalSymbolKey::synthesized(owner_key, synthesized.role(), external_synthesized_ordinal(synthesized))
+            ExternalSymbolKey::synthesized(owner_key, synthesized.role(), external_synthesized_ordinal(synthesized)).ok()
         }
         Some(SymbolKeyData::SourceDeclaration { .. }) => external_declaration_key(graph, owner, owner_key, symbol),
         _ => None,

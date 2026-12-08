@@ -176,7 +176,7 @@ mod tests {
 
     fn entry(product: ProductIdentity, name: &str, start: u32) -> TestEntryMetadata {
         let module =
-            ModulePathKey::try_new(["app", "tests"]).unwrap_or_else(|| panic!("test module path must be valid"));
+            ModulePathKey::try_new(["app", "tests"]).unwrap_or_else(|_| panic!("test module path must be valid"));
 
         let name = SymbolName::try_new(name).unwrap_or_else(|| panic!("test function name must be valid"));
 

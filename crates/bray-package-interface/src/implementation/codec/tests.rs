@@ -118,7 +118,7 @@ fn nested_external_key() -> ExternalSymbolKey {
 
     let module = ExternalSymbolKey::module(
         ExternalSymbolKey::package(package),
-        ModulePathKey::try_new(["text", "format"]).unwrap_or_else(|| panic!("module path must be valid")),
+        ModulePathKey::try_new(["text", "format"]).unwrap_or_else(|_| panic!("module path must be valid")),
     )
     .unwrap_or_else(|| panic!("module key must be valid"));
 
@@ -130,7 +130,7 @@ fn nested_external_key() -> ExternalSymbolKey {
         SynthesizedSymbolRole::DeclaredGenericTypeParameter,
         Some(SymbolOrdinal::new(0)),
     )
-    .unwrap_or_else(|| panic!("synthesized key must be valid"))
+    .unwrap_or_else(|_| panic!("synthesized key must be valid"))
 }
 
 fn symbol_name(value: &str) -> SymbolName {

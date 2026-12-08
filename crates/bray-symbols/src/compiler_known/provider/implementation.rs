@@ -447,7 +447,7 @@ fn build_scopes(
                 let segments = path.segments().collect::<Vec<_>>();
 
                 for length in 1..=segments.len() {
-                    let Some(path) = ModulePathKey::try_new(segments[..length].iter().copied()) else {
+                    let Ok(path) = ModulePathKey::try_new(segments[..length].iter().copied()) else {
                         return Err(CompilerKnownSymbolBuildError::InvalidModulePath { scope: scope.id() });
                     };
 
@@ -495,7 +495,7 @@ fn build_scopes(
         let owner = match segments.split_last() {
             Some((_, [])) => AnySymbolId::from(environment),
             Some((_, parent)) => {
-                let Some(parent) = ModulePathKey::try_new(parent.iter().copied()) else {
+                let Ok(parent) = ModulePathKey::try_new(parent.iter().copied()) else {
                     return Err(CompilerKnownSymbolBuildError::InvalidModuleHierarchy);
                 };
 
@@ -521,7 +521,7 @@ fn build_scopes(
             continue;
         };
 
-        let Some(path) = ModulePathKey::try_new(path.segments()) else {
+        let Ok(path) = ModulePathKey::try_new(path.segments()) else {
             return Err(CompilerKnownSymbolBuildError::InvalidModulePath { scope: scope.id() });
         };
 

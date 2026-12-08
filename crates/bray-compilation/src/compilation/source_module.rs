@@ -36,9 +36,9 @@ impl Compilation {
 
         let segments = path.segments().to_vec();
 
-        let path = ModulePathKey::try_new(segments.iter().map(String::as_str)).unwrap_or_else(|| {
+        let path = ModulePathKey::try_new(segments.iter().map(String::as_str)).unwrap_or_else(|error| {
             panic!(
-                "product InvalidModulePath construction failed: declaration={:?}, segments={:?}",
+                "product InvalidModulePath construction failed: {error:?}, declaration={:?}, segments={:?}",
                 declaration.id(),
                 segments
             )

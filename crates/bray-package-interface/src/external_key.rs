@@ -304,10 +304,8 @@ fn read_external_synthesized_key(
         }
     };
 
-    let key = ExternalSymbolKey::synthesized(owner, role, ordinal).ok_or(InterfaceValidationError::Malformed {
-        context,
-        cause: InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::Identity },
-    })?;
+    let key = ExternalSymbolKey::synthesized(owner, role, ordinal)
+        .map_err(|error| InterfaceValidationError::Malformed { context, cause: error.into() })?;
 
     if key.kind() != kind {
         return Err(InterfaceValidationError::Malformed {

@@ -418,7 +418,7 @@ fn module_declared_child_spans(
         return Vec::new();
     }
 
-    let Some(path) = ModulePathKey::try_new(module.path().segments().chain([name])) else {
+    let Ok(path) = ModulePathKey::try_new(module.path().segments().chain([name])) else {
         return Vec::new();
     };
 
@@ -853,7 +853,7 @@ export b.run;
             .copied()
             .unwrap_or_else(|| panic!("test compilation must have a package"));
 
-        let path = ModulePathKey::try_new([path]).unwrap_or_else(|| panic!("test module path must be valid"));
+        let path = ModulePathKey::try_new([path]).unwrap_or_else(|_| panic!("test module path must be valid"));
 
         symbols
             .module_by_path(package.into(), &path)

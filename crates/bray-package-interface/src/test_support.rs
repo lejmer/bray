@@ -143,7 +143,7 @@ fn package_interface_export_bundle_for(
         SynthesizedSymbolRole::CallableParameterDefaultProvider,
         None,
     )
-    .unwrap_or_else(|| panic!("test callable default provider key must be valid"));
+    .unwrap_or_else(|error| panic!("test callable default provider key must be valid: {error:?}"));
 
     let surface = identity_surface(
         package.clone(),
@@ -685,7 +685,8 @@ pub(crate) fn insert_key_and_owners(keys: &mut BTreeSet<ExternalSymbolKey>, key:
 }
 
 pub(crate) fn module_key(package: PackageIdentity, segment: &str) -> ExternalSymbolKey {
-    let path = ModulePathKey::try_new([segment]).unwrap_or_else(|| panic!("test module path must be valid"));
+    let path =
+        ModulePathKey::try_new([segment]).unwrap_or_else(|error| panic!("test module path must be valid: {error:?}"));
 
     ExternalSymbolKey::module(ExternalSymbolKey::package(package), path)
         .unwrap_or_else(|| panic!("test module key must be valid"))

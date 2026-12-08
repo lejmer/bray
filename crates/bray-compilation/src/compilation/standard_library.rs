@@ -369,7 +369,7 @@ pub(super) fn source_standard_library_scope_owner(
     scope: RecognizedStandardLibraryScopeId,
 ) -> Option<AnySymbolId> {
     let scope = COMPILER_KNOWN_CATALOG.recognized_standard_library_scope(scope)?;
-    let path = ModulePathKey::try_new(scope.path().segments())?;
+    let path = ModulePathKey::try_new(scope.path().segments()).ok()?;
     let module = symbols.module_by_path(ModuleOwnerId::from(package), &path)?;
 
     Some(module.id().into())

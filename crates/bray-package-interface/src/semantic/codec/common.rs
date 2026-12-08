@@ -148,8 +148,8 @@ fn read_compiler_known_key(
 
                 let ordinal = read_optional_u32(reader, InterfaceValidationField::Ordinal)?.map(SymbolOrdinal::new);
 
-                let synthesized = SynthesizedSymbolKey::try_new(role, subject, ordinal)
-                    .ok_or_else(|| invalid_value(InterfaceValidationField::Identity))?;
+                let synthesized =
+                    SynthesizedSymbolKey::try_new(role, subject, ordinal).map_err(|error| malformed(error.into()))?;
 
                 SymbolKey::synthesized(synthesized)
             }

@@ -188,7 +188,7 @@ fn resolve_recognized_external_key(
         let owner = match descriptor.owner() {
             RecognizedStandardLibraryDeclarationOwner::Scope(scope) => {
                 let scope = catalog.recognized_standard_library_scope(scope)?;
-                let module_path = ModulePathKey::try_new(scope.path().segments())?;
+                let module_path = ModulePathKey::try_new(scope.path().segments()).ok()?;
 
                 // External keys own their complete semantic ancestry, so these small immutable
                 // keys must be copied into the next construction layer.

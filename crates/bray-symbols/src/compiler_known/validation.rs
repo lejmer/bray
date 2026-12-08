@@ -111,7 +111,7 @@ fn audit_stable_identities(graph: &SymbolGraph) -> Result<(), CompilerKnownCatal
         let (expected_key, expected_owner) = match scope.location() {
             CatalogScopeLocation::Ambient => (SymbolKey::compiler_known_environment(), None),
             CatalogScopeLocation::Module(path) => {
-                let Some(path) = ModulePathKey::try_new(path.segments()) else {
+                let Ok(path) = ModulePathKey::try_new(path.segments()) else {
                     return Err(CompilerKnownCatalogAuditError::InvalidScope(scope.id()));
                 };
 

@@ -1411,7 +1411,7 @@ mod tests {
             SynthesizedSymbolRole::CallableParameterDefaultProvider,
             None,
         )
-        .unwrap_or_else(|| panic!("test runtime default provider key must be valid"));
+        .unwrap_or_else(|_| panic!("test runtime default provider key must be valid"));
 
         let generic_type =
             ExternalSymbolKey::ordinal(structure.clone(), SymbolKind::GenericTypeParameter, SymbolOrdinal::new(0))

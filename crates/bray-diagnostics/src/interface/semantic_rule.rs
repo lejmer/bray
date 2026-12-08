@@ -375,6 +375,10 @@ define_interface_rules! {
         CompilerKnownDeclarationKind => "compiler_known_declaration_kind";
         /// A compiler-known declaration key is not a catalog identifier.
         CompilerKnownKeyNotIdentifier => "compiler_known_key_not_identifier";
+        /// A synthesized symbol key has no ordinal although its role numbers its symbols.
+        SynthesizedOrdinalRequired => "synthesized_ordinal_required";
+        /// A synthesized symbol key has an ordinal although its role names a single symbol.
+        SynthesizedOrdinalForbidden => "synthesized_ordinal_forbidden";
         /// A directory lists more than one record of one kind for an owner.
         DirectoryRecordDuplicate => "directory_record_duplicate";
     }

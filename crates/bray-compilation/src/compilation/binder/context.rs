@@ -583,7 +583,7 @@ mod tests {
             .package_by_identity(&fixture.package)
             .unwrap_or_else(|| panic!("test dependency package must be present"));
 
-        let path = ModulePathKey::try_new(["templates"]).unwrap_or_else(|| panic!("test module path must be valid"));
+        let path = ModulePathKey::try_new(["templates"]).unwrap_or_else(|_| panic!("test module path must be valid"));
 
         let module = symbols
             .module_by_path(package.id(), &path)
@@ -1063,7 +1063,7 @@ mod tests {
             .package_by_identity(package_identity)
             .unwrap_or_else(|| panic!("test dependency package must be present"));
 
-        let path = ModulePathKey::try_new(["templates"]).unwrap_or_else(|| panic!("test module path must be valid"));
+        let path = ModulePathKey::try_new(["templates"]).unwrap_or_else(|_| panic!("test module path must be valid"));
 
         let module = symbols
             .module_by_path(package.id(), &path)

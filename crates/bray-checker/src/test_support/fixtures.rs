@@ -146,7 +146,7 @@ pub(crate) fn callable_key() -> BoundUnitKey {
         panic!("test package identity must be non-empty");
     };
 
-    let Some(path) = ModulePathKey::try_new(["example"]) else {
+    let Ok(path) = ModulePathKey::try_new(["example"]) else {
         panic!("test module path must be non-empty");
     };
 

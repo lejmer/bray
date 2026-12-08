@@ -56,7 +56,7 @@ pub(super) fn imported_path_prefix(
 
     if !remaining.is_empty()
         && let Some(package) = root.symbols().package(root.package())
-        && let Some(path) = ModulePathKey::try_new(package.identity().as_str().split('.'))
+        && let Ok(path) = ModulePathKey::try_new(package.identity().as_str().split('.'))
         && let Some(module) = root.symbols().module_by_path(root.package(), &path)
     {
         return (
@@ -86,7 +86,7 @@ pub(super) fn next_module_prefix(
     for length in 1..=references.len() {
         let parent_segments = parent.into_iter().flat_map(ModulePathKey::segments);
         let child_segments = references[..length].iter().map(NameReference::text);
-        let path = ModulePathKey::try_new(parent_segments.chain(child_segments))?;
+        let path = ModulePathKey::try_new(parent_segments.chain(child_segments)).ok()?;
 
         let Some(module) = symbols.module_by_path(owner, &path) else {
             continue;
@@ -135,7 +135,7 @@ pub(super) fn next_imported_module_prefix(
     for length in 1..=references.len() {
         let parent_segments = parent.into_iter().flat_map(ModulePathKey::segments);
         let child_segments = references[..length].iter().map(NameReference::text);
-        let path = ModulePathKey::try_new(parent_segments.chain(child_segments))?;
+        let path = ModulePathKey::try_new(parent_segments.chain(child_segments)).ok()?;
 
         let module = symbols.module_by_path(package, &path).or_else(|| {
             if parent.is_some() {

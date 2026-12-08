@@ -868,3 +868,29 @@ mod tests {
         );
     }
 }
+
+impl From<bray_symbols::ModulePathKeyError> for InterfaceMalformedCause {
+    fn from(error: bray_symbols::ModulePathKeyError) -> Self {
+        let field = InterfaceValidationField::ModulePath;
+
+        match error {
+            bray_symbols::ModulePathKeyError::NoSegments => Self::Missing { field },
+            bray_symbols::ModulePathKeyError::EmptySegment { index } => Self::MissingAt { field, index: index as u64 },
+        }
+    }
+}
+
+impl From<bray_symbols::SynthesizedOrdinalError> for InterfaceMalformedCause {
+    fn from(error: bray_symbols::SynthesizedOrdinalError) -> Self {
+        let rule = match error {
+            bray_symbols::SynthesizedOrdinalError::Required => {
+                bray_diagnostics::DiagnosticInterfaceDeclarationRule::SynthesizedOrdinalRequired
+            }
+            bray_symbols::SynthesizedOrdinalError::Forbidden => {
+                bray_diagnostics::DiagnosticInterfaceDeclarationRule::SynthesizedOrdinalForbidden
+            }
+        };
+
+        Self::DeclarationRule { rule, subject: None }
+    }
+}

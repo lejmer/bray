@@ -155,7 +155,7 @@ pub(super) fn decode_compiler_known_key(
                     .map(SymbolOrdinal::new);
 
                 let synthesized = SynthesizedSymbolKey::try_new(role, subject, ordinal)
-                    .ok_or_else(|| invalid_value(component_context, InterfaceValidationField::Identity))?;
+                    .map_err(|error| malformed(component_context, error.into()))?;
 
                 SymbolKey::synthesized(synthesized)
             }
@@ -266,8 +266,7 @@ fn decode_synthesized_key(
 
     let ordinal = read_optional_u32(reader, context, InterfaceValidationField::Ordinal)?.map(SymbolOrdinal::new);
 
-    let key = ExternalSymbolKey::synthesized(owner, role, ordinal)
-        .ok_or_else(|| invalid_value(context, InterfaceValidationField::Identity))?;
+    let key = ExternalSymbolKey::synthesized(owner, role, ordinal).map_err(|error| malformed(context, error.into()))?;
 
     if key.kind() != kind {
         return Err(invalid_value(context, InterfaceValidationField::SymbolKind));
@@ -294,7 +293,7 @@ fn decode_module_path(
         segments.push(Arc::clone(read_string(reader, strings, context)?));
     }
 
-    ModulePathKey::try_new(segments).ok_or_else(|| invalid_value(context, InterfaceValidationField::Identity))
+    ModulePathKey::try_new(segments).map_err(|error| malformed(context, error.into()))
 }
 
 fn decode_declaration_identity(

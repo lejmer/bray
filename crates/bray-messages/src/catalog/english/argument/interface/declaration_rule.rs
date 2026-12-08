@@ -127,6 +127,10 @@ pub(super) const fn format_english_interface_declaration_rule(rule: Rule) -> &'s
         Rule::CompilerKnownKeyNotIdentifier => {
             "names a compiler-known declaration by a key that is not a catalog identifier"
         }
+        Rule::SynthesizedOrdinalRequired => "omits the ordinal of a synthesized symbol whose role numbers its symbols",
+        Rule::SynthesizedOrdinalForbidden => {
+            "gives an ordinal to a synthesized symbol whose role names a single symbol"
+        }
         Rule::DirectoryRecordDuplicate => "lists more than one record of one kind for an owner",
     }
 }

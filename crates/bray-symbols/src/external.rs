@@ -95,12 +95,10 @@ impl ExternalSymbolKey {
         owner: ExternalSymbolKey,
         role: SynthesizedSymbolRole,
         ordinal: Option<SymbolOrdinal>,
-    ) -> Option<Self> {
-        if role_requires_ordinal(role) != ordinal.is_some() {
-            return None;
-        }
+    ) -> Result<Self, crate::SynthesizedOrdinalError> {
+        role.check_ordinal(ordinal)?;
 
-        Some(Self::from_data(ExternalSymbolKeyData::Synthesized { owner, role, ordinal }))
+        Ok(Self::from_data(ExternalSymbolKeyData::Synthesized { owner, role, ordinal }))
     }
 
     /// Returns the structured data forming this key.
@@ -164,16 +162,6 @@ const fn can_be_external_declaration(kind: SymbolKind) -> bool {
         )
 }
 
-const fn role_requires_ordinal(role: SynthesizedSymbolRole) -> bool {
-    !matches!(
-        role,
-        SynthesizedSymbolRole::ReceiverParameter
-            | SynthesizedSymbolRole::CallableParameterDefaultProvider
-            | SynthesizedSymbolRole::StructFieldDefaultProvider
-            | SynthesizedSymbolRole::UnionPayloadDefaultProvider
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::{ExternalDeclarationIdentity, ExternalSymbolKey, ExternalSymbolKeyData};
@@ -198,7 +186,7 @@ mod tests {
     }
 
     fn module_key() -> ExternalSymbolKey {
-        let Some(path) = ModulePathKey::try_new(["example", "module"]) else {
+        let Ok(path) = ModulePathKey::try_new(["example", "module"]) else {
             panic!("test module path must be valid");
         };
 
@@ -252,7 +240,7 @@ mod tests {
             None
         );
 
-        let Some(path) = ModulePathKey::try_new(["nested"]) else {
+        let Ok(path) = ModulePathKey::try_new(["nested"]) else {
             panic!("test module path must be valid");
         };
 
@@ -264,7 +252,7 @@ mod tests {
                 SynthesizedSymbolRole::ReceiverParameter,
                 Some(SymbolOrdinal::new(0))
             ),
-            None
+            Err(crate::SynthesizedOrdinalError::Forbidden)
         );
     }
 
@@ -283,7 +271,7 @@ mod tests {
             Some(SymbolOrdinal::new(1)),
         );
 
-        let Some(inferred) = inferred else {
+        let Ok(inferred) = inferred else {
             panic!("inferred parameter role requires an ordinal");
         };
 

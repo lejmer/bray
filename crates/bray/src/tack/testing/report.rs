@@ -913,7 +913,7 @@ mod tests {
 
     fn result(product: ProductIdentity, name: &str, outcome: TestOutcome, output: &[u8]) -> TestInvocationResult {
         let module =
-            ModulePathKey::try_new(["example", "tests"]).unwrap_or_else(|| panic!("test module path must be valid"));
+            ModulePathKey::try_new(["example", "tests"]).unwrap_or_else(|error| panic!("test module path must be valid: {error:?}"));
 
         let name = SymbolName::try_new(name).unwrap_or_else(|| panic!("test name must be valid"));
 

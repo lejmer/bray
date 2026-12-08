@@ -692,7 +692,7 @@ mod tests {
     fn module_key(package_name: &str) -> ExternalSymbolKey {
         let package = ExternalSymbolKey::package(package(package_name));
 
-        let Some(path) = ModulePathKey::try_new(["api"]) else {
+        let Ok(path) = ModulePathKey::try_new(["api"]) else {
             panic!("test module path must be valid");
         };
 

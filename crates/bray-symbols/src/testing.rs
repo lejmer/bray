@@ -145,7 +145,7 @@ pub fn source_function_key() -> SymbolKey {
         panic!("test package identity must be valid");
     };
 
-    let Some(path) = ModulePathKey::try_new(["example"]) else {
+    let Ok(path) = ModulePathKey::try_new(["example"]) else {
         panic!("test module path must be valid");
     };
 
