@@ -208,6 +208,8 @@ pub enum DiagnosticInterfaceMalformedCause {
         /// Missing field.
         field: DiagnosticInterfaceValidationField,
     },
+    /// A required section is absent from the artifact. The context names the section.
+    SectionMissing,
     /// A required value was absent for one indexed entry.
     MissingAt {
         /// Missing field.
@@ -383,6 +385,13 @@ pub enum DiagnosticInterfaceMalformedCause {
         /// Local entity that the violation concerns.
         subject: Option<super::DiagnosticInterfaceSemanticSubject>,
     },
+    /// A decoded executable template payload broke a rule.
+    ExecutableTemplateRule {
+        /// Broken rule.
+        rule: super::DiagnosticExecutableTemplateRule,
+        /// Entity that the violation concerns.
+        subject: Option<super::DiagnosticInterfaceSemanticSubject>,
+    },
     /// A decoded executable template body broke a structural rule.
     UnitRule {
         /// Broken rule.
@@ -399,6 +408,7 @@ impl DiagnosticInterfaceMalformedCause {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Missing { .. } => "missing",
+            Self::SectionMissing => "section_missing",
             Self::MissingAt { .. } => "missing_at",
             Self::InvalidValue { .. } => "invalid_value",
             Self::InvalidValueAt { .. } => "invalid_value_at",
@@ -422,6 +432,7 @@ impl DiagnosticInterfaceMalformedCause {
             Self::SemanticRule { .. } => "semantic_rule",
             Self::DeclarationRule { .. } => "declaration_rule",
             Self::TemplateRule { .. } => "template_rule",
+            Self::ExecutableTemplateRule { .. } => "executable_template_rule",
             Self::UnitRule { .. } => "unit_rule",
         }
     }

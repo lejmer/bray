@@ -562,6 +562,86 @@ define_interface_rules! {
     }
 }
 
+define_interface_rules! {
+    /// Rule of executable template payloads that structural decoding cannot check.
+    DiagnosticExecutableTemplateRule {
+        /// A frame descriptor describes another protected frame than its unit.
+        FrameDescriptorOtherFrame => "frame_descriptor_other_frame";
+        /// A protected memory operation has an operand whose type its kind does not accept.
+        ProtectedMemoryOperandType => "protected_memory_operand_type";
+        /// A protected memory operation has a result whose type its kind does not produce.
+        ProtectedMemoryResultType => "protected_memory_result_type";
+        /// A compare-exchange has a result type that is not a tuple.
+        CompareExchangeResultNotTuple => "compare_exchange_result_not_tuple";
+        /// A compare-exchange has a result tuple without exactly two elements.
+        CompareExchangeResultArity => "compare_exchange_result_arity";
+        /// A compare-exchange result's first element is not the exchanged value type.
+        CompareExchangeResultValue => "compare_exchange_result_value";
+        /// A compare-exchange result's second element is not Boolean.
+        CompareExchangeResultFlag => "compare_exchange_result_flag";
+        /// A nullable query queries a type that is not nullable.
+        NullableQueryTypeNotNullable => "nullable_query_type_not_nullable";
+        /// A nullable query has a result type that is not Boolean.
+        NullableQueryResultNotBoolean => "nullable_query_result_not_boolean";
+        /// A nullable query operand is neither the queried value nor a shared borrow of it.
+        NullableQueryOperandType => "nullable_query_operand_type";
+        /// Inline assembly has more than 32 operands.
+        InlineAssemblyOperandLimit => "inline_assembly_operand_limit";
+        /// The inline assembly input group has a type that is neither a tuple nor the unit type.
+        InlineAssemblyInputGroupType => "inline_assembly_input_group_type";
+        /// The inline assembly output group has a type that is neither a tuple nor the unit type.
+        InlineAssemblyOutputGroupType => "inline_assembly_output_group_type";
+        /// The inline assembly label group has a type that is neither a tuple nor the unit type.
+        InlineAssemblyLabelGroupType => "inline_assembly_label_group_type";
+        /// An inline assembly text constant is not a string.
+        InlineAssemblyTextConstantKind => "inline_assembly_text_constant_kind";
+        /// An inline assembly integer constant is not an integer.
+        InlineAssemblyIntegerConstantKind => "inline_assembly_integer_constant_kind";
+        /// An inline assembly integer constant does not fit 64 unsigned bits.
+        InlineAssemblyIntegerRange => "inline_assembly_integer_range";
+        /// An inline assembly operand has a runtime input type other than its element of the input group.
+        InlineAssemblyInputType => "inline_assembly_input_type";
+        /// An inline assembly operand has an output type other than its element of the output group.
+        InlineAssemblyOutputType => "inline_assembly_output_type";
+        /// An inline assembly label has a type other than its element of the label group.
+        InlineAssemblyLabelType => "inline_assembly_label_type";
+        /// An inline assembly constraint list has an empty part.
+        InlineAssemblyConstraintEmpty => "inline_assembly_constraint_empty";
+        /// An inline assembly constraint lies past the offsets an operand can record.
+        InlineAssemblyConstraintLength => "inline_assembly_constraint_length";
+        /// An inline assembly operand lacks the input position that its kind requires.
+        InlineAssemblyInputMissing => "inline_assembly_input_missing";
+        /// An inline assembly operand has an input position that its kind does not take.
+        InlineAssemblyInputUnexpected => "inline_assembly_input_unexpected";
+        /// An inline assembly operand lacks the runtime input position that its kind requires.
+        InlineAssemblyRuntimeInputMissing => "inline_assembly_runtime_input_missing";
+        /// An inline assembly operand has a runtime input position that its kind does not take.
+        InlineAssemblyRuntimeInputUnexpected => "inline_assembly_runtime_input_unexpected";
+        /// An inline assembly operand lacks the output position that its kind requires.
+        InlineAssemblyOutputMissing => "inline_assembly_output_missing";
+        /// An inline assembly operand has an output position that its kind does not take.
+        InlineAssemblyOutputUnexpected => "inline_assembly_output_unexpected";
+        /// An inline assembly operand lacks the constant that its kind requires.
+        InlineAssemblyConstantMissing => "inline_assembly_constant_missing";
+        /// An inline assembly operand has a constant that its kind does not take.
+        InlineAssemblyConstantUnexpected => "inline_assembly_constant_unexpected";
+        /// An inline assembly operand records a constraint span other than its part of the constraint list.
+        InlineAssemblyConstraintSpan => "inline_assembly_constraint_span";
+        /// An inline assembly operand has a constraint that is not a known constraint.
+        InlineAssemblyConstraintUnknown => "inline_assembly_constraint_unknown";
+        /// An inline assembly operand has a constraint of another kind than the operand.
+        InlineAssemblyConstraintKind => "inline_assembly_constraint_kind";
+        /// An inline assembly template contains a NUL character.
+        InlineAssemblyTemplateNul => "inline_assembly_template_nul";
+        /// An inline assembly template has a placeholder without an operand number.
+        InlineAssemblyTemplatePlaceholderNumber => "inline_assembly_template_placeholder_number";
+        /// An inline assembly template opens a braced placeholder without closing it.
+        InlineAssemblyTemplatePlaceholderUnclosed => "inline_assembly_template_placeholder_unclosed";
+        /// An inline assembly template names an operand past the last one.
+        InlineAssemblyTemplateOperand => "inline_assembly_template_operand";
+    }
+}
+
 /// Local entity that a broken package-interface semantic rule concerns.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticInterfaceSemanticSubject {
@@ -577,6 +657,8 @@ pub enum DiagnosticInterfaceSemanticSubject {
     ConstantValue(u32),
     /// Captured value of a deferred alternative, by zero-based position.
     Capture(u32),
+    /// Inline assembly operand, by zero-based position.
+    Operand(u32),
 }
 
 impl DiagnosticInterfaceSemanticSubject {
@@ -589,6 +671,7 @@ impl DiagnosticInterfaceSemanticSubject {
             Self::Parameter(_) => "parameter",
             Self::ConstantValue(_) => "constant_value",
             Self::Capture(_) => "capture",
+            Self::Operand(_) => "operand",
         }
     }
 
@@ -600,7 +683,8 @@ impl DiagnosticInterfaceSemanticSubject {
             | Self::Type(slot)
             | Self::Parameter(slot)
             | Self::ConstantValue(slot)
-            | Self::Capture(slot) => slot,
+            | Self::Capture(slot)
+            | Self::Operand(slot) => slot,
         }
     }
 }

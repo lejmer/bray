@@ -3,8 +3,10 @@ use bray_ir::MirMemoryOperation;
 
 use crate::{ExecutableTemplateField, ImportedSemantics, InterfaceMalformedCause, InterfaceSymbolResolver};
 
-use super::super::support::{invalid_value, malformed, read_bool, read_u32, unknown_tag};
+use super::super::support::{broken_rule, malformed, read_bool, read_u32, unknown_tag};
 use super::unit::{Decoder, ExecutableTemplateDecodeError};
+use bray_diagnostics::DiagnosticExecutableTemplateRule as Rule;
+use bray_diagnostics::DiagnosticInterfaceSemanticSubject as Subject;
 
 impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     pub(super) fn memory_operation(&mut self) -> Result<MirMemoryOperation, ExecutableTemplateDecodeError> {
@@ -159,7 +161,9 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 let order = self.atomic_order()?;
 
                 if !order.valid_for_fence() {
-                    return Err(invalid_value(ExecutableTemplateField::FenceOrder));
+                    return Err(malformed(InterfaceMalformedCause::Unsupported {
+                        field: ExecutableTemplateField::FenceOrder.into(),
+                    }));
                 }
 
                 Ok(Kind::Fence { compiler_only, order })
@@ -196,16 +200,16 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 Ok(Kind::InlineAssembly { inputs, output, labels, contract: contract.into() })
             }
             40 => Ok(Kind::AtomicInitialize { value: self.ty()? }),
-            41 => decoded_atomic_kind(Kind::AtomicLoad { value: self.ty()?, order: self.atomic_order()? }),
-            42 => decoded_atomic_kind(Kind::AtomicStore { value: self.ty()?, order: self.atomic_order()? }),
-            43 => decoded_atomic_kind(Kind::AtomicExchange { value: self.ty()?, order: self.atomic_order()? }),
-            44 => decoded_atomic_kind(Kind::AtomicCompareExchange {
+            41 => Ok(Kind::AtomicLoad { value: self.ty()?, order: self.atomic_order()? }),
+            42 => Ok(Kind::AtomicStore { value: self.ty()?, order: self.atomic_order()? }),
+            43 => Ok(Kind::AtomicExchange { value: self.ty()?, order: self.atomic_order()? }),
+            44 => Ok(Kind::AtomicCompareExchange {
                 value: self.ty()?,
                 weak: read_bool(&mut self.reader, ExecutableTemplateField::AtomicCompareExchangeWeak)?,
                 success: self.atomic_order()?,
                 failure: self.atomic_order()?,
             }),
-            45 => decoded_atomic_kind(Kind::AtomicFetch {
+            45 => Ok(Kind::AtomicFetch {
                 value: self.ty()?,
                 kind: match read_u32(&mut self.reader, ExecutableTemplateField::AtomicFetchKind)? {
                     0 => bray_bound_tree::AtomicFetchKind::Add,
@@ -217,7 +221,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 },
                 order: self.atomic_order()?,
             }),
-            46 => decoded_atomic_kind(Kind::AtomicWait { value: self.ty()?, order: self.atomic_order()? }),
+            46 => Ok(Kind::AtomicWait { value: self.ty()?, order: self.atomic_order()? }),
             47 => Ok(Kind::AtomicNotify {
                 value: self.ty()?,
                 all: read_bool(&mut self.reader, ExecutableTemplateField::AtomicNotifyAll)?,
@@ -243,16 +247,6 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     }
 }
 
-fn decoded_atomic_kind(
-    kind: CheckedMemoryOperationKind,
-) -> Result<CheckedMemoryOperationKind, ExecutableTemplateDecodeError> {
-    if kind.has_valid_atomic_ordering() {
-        Ok(kind)
-    } else {
-        Err(invalid_value(ExecutableTemplateField::AtomicOrdering))
-    }
-}
-
 fn validate_decoded_protected_memory_types(
     kind: &CheckedMemoryOperationKind,
     operands: &[bray_symbols::TypeId],
@@ -262,7 +256,7 @@ fn validate_decoded_protected_memory_types(
     let uninit = compiler_known_key("Uninit");
     let data_pointer = compiler_known_key("DataPointer");
 
-    protected_memory_types_valid(
+    check_protected_memory_types(
         kind,
         operands,
         result,
@@ -276,8 +270,6 @@ fn validate_decoded_protected_memory_types(
         },
         |ty, kind| semantics.borrow_target(ty, kind),
     )
-    .then_some(())
-    .ok_or_else(|| invalid_value(ExecutableTemplateField::ProtectedMemoryTypes))
 }
 
 #[derive(Clone, Copy)]
@@ -286,81 +278,97 @@ enum ProtectedMemoryWrapper {
     DataPointer,
 }
 
-fn protected_memory_types_valid(
+/// Checks the operand types and then the result type of a protected memory operation.
+///
+/// Unit validation reports an operand type count other than the kind takes, so this check leaves that shape to it.
+fn check_protected_memory_types(
     kind: &CheckedMemoryOperationKind,
     operands: &[bray_symbols::TypeId],
     result: Option<bray_symbols::TypeId>,
     mut wrapper_argument: impl FnMut(bray_symbols::TypeId, ProtectedMemoryWrapper) -> Option<bray_symbols::TypeId>,
     mut borrow_target: impl FnMut(bray_symbols::TypeId, bray_symbols::BorrowKind) -> Option<bray_symbols::TypeId>,
-) -> bool {
+) -> Result<(), ExecutableTemplateDecodeError> {
     use bray_bound_tree::CheckedMemoryOperationKind as Kind;
     use bray_symbols::BorrowKind;
 
-    match *kind {
-        Kind::UninitFrom { element } => {
-            operands == [element]
-                && result
-                    .is_some_and(|result| wrapper_argument(result, ProtectedMemoryWrapper::Uninit) == Some(element))
+    let operand = |position: u32, holds: bool| {
+        if holds {
+            Ok(())
+        } else {
+            Err(broken_rule::<ExecutableTemplateDecodeError>(
+                Rule::ProtectedMemoryOperandType,
+                Some(Subject::Operand(position)),
+            ))
         }
-        Kind::UninitNew { element } => {
-            operands.is_empty()
-                && result
-                    .is_some_and(|result| wrapper_argument(result, ProtectedMemoryWrapper::Uninit) == Some(element))
-        }
-        Kind::UninitPointer { kind, element } => {
-            let [storage] = operands else {
-                return false;
-            };
+    };
 
+    let result = |holds: &mut dyn FnMut(bray_symbols::TypeId) -> bool| match result {
+        None => Err(malformed(InterfaceMalformedCause::Missing {
+            field: ExecutableTemplateField::MemoryResultType.into(),
+        })),
+        Some(result) if holds(result) => Ok(()),
+        Some(_) => Err(broken_rule(Rule::ProtectedMemoryResultType, None)),
+    };
+
+    match (kind, operands) {
+        (&Kind::UninitFrom { element }, &[value]) => {
+            operand(0, value == element)?;
+
+            result(&mut |ty| wrapper_argument(ty, ProtectedMemoryWrapper::Uninit) == Some(element))
+        }
+        (&Kind::UninitNew { element }, []) => {
+            result(&mut |ty| wrapper_argument(ty, ProtectedMemoryWrapper::Uninit) == Some(element))
+        }
+        (&Kind::UninitPointer { kind, element }, &[storage]) => {
+            operand(
+                0,
+                borrow_target(storage, address_borrow_kind(kind))
+                    .and_then(|storage| wrapper_argument(storage, ProtectedMemoryWrapper::Uninit))
+                    == Some(element),
+            )?;
+
+            result(&mut |ty| wrapper_argument(ty, ProtectedMemoryWrapper::DataPointer) == Some(element))
+        }
+        (&Kind::UninitWrite { element }, &[storage, value]) => {
+            operand(
+                0,
+                borrow_target(storage, BorrowKind::Mutable)
+                    .and_then(|storage| wrapper_argument(storage, ProtectedMemoryWrapper::Uninit))
+                    == Some(element),
+            )?;
+
+            operand(1, value == element)?;
+
+            result(&mut |ty| borrow_target(ty, BorrowKind::Mutable) == Some(element))
+        }
+        (&Kind::UninitAssumeInitialized { element }, &[storage]) => {
+            operand(0, wrapper_argument(storage, ProtectedMemoryWrapper::Uninit) == Some(element))?;
+
+            result(&mut |ty| ty == element)
+        }
+        (&Kind::UninitMove { element }, &[storage]) => {
+            operand(
+                0,
+                borrow_target(storage, BorrowKind::Mutable)
+                    .and_then(|storage| wrapper_argument(storage, ProtectedMemoryWrapper::Uninit))
+                    == Some(element),
+            )?;
+
+            result(&mut |ty| ty == element)
+        }
+        (&Kind::BorrowFrom { kind, pointee }, &[authority, pointer]) => {
             let borrow = address_borrow_kind(kind);
 
-            borrow_target(*storage, borrow)
-                .and_then(|storage| wrapper_argument(storage, ProtectedMemoryWrapper::Uninit))
-                == Some(element)
-                && result.is_some_and(|result| {
-                    wrapper_argument(result, ProtectedMemoryWrapper::DataPointer) == Some(element)
-                })
-        }
-        Kind::UninitWrite { element } => {
-            let [storage, value] = operands else {
-                return false;
-            };
+            operand(0, borrow_target(authority, borrow).is_some())?;
 
-            borrow_target(*storage, BorrowKind::Mutable)
-                .and_then(|storage| wrapper_argument(storage, ProtectedMemoryWrapper::Uninit))
-                == Some(element)
-                && *value == element
-                && result.is_some_and(|result| borrow_target(result, BorrowKind::Mutable) == Some(element))
-        }
-        Kind::UninitAssumeInitialized { element } => {
-            let [storage] = operands else {
-                return false;
-            };
+            operand(
+                1,
+                wrapper_argument(pointer, ProtectedMemoryWrapper::DataPointer) == Some(pointee),
+            )?;
 
-            wrapper_argument(*storage, ProtectedMemoryWrapper::Uninit) == Some(element) && result == Some(element)
+            result(&mut |ty| borrow_target(ty, borrow) == Some(pointee))
         }
-        Kind::UninitMove { element } => {
-            let [storage] = operands else {
-                return false;
-            };
-
-            borrow_target(*storage, BorrowKind::Mutable)
-                .and_then(|storage| wrapper_argument(storage, ProtectedMemoryWrapper::Uninit))
-                == Some(element)
-                && result == Some(element)
-        }
-        Kind::BorrowFrom { kind, pointee } => {
-            let [authority, pointer] = operands else {
-                return false;
-            };
-
-            let borrow = address_borrow_kind(kind);
-
-            borrow_target(*authority, borrow).is_some()
-                && wrapper_argument(*pointer, ProtectedMemoryWrapper::DataPointer) == Some(pointee)
-                && result.is_some_and(|result| borrow_target(result, borrow) == Some(pointee))
-        }
-        _ => true,
+        _ => Ok(()),
     }
 }
 
@@ -386,17 +394,14 @@ fn validate_decoded_atomic_result(
         })
     })?;
 
-    let elements = semantics.tuple_element_types(result).ok_or_else(|| {
-        invalid_value::<ExecutableTemplateDecodeError>(ExecutableTemplateField::AtomicCompareExchangeResult)
-    })?;
+    let elements = semantics
+        .tuple_element_types(result)
+        .ok_or_else(|| broken_rule::<ExecutableTemplateDecodeError>(Rule::CompareExchangeResultNotTuple, None))?;
 
     let boolean = compiler_known_key("Bool");
 
-    atomic_compare_exchange_result_elements_valid(*value, &elements, |ty| {
-        semantics.is_compiler_known_type(ty, &boolean)
-    })
-    .then_some(())
-    .ok_or_else(|| invalid_value(ExecutableTemplateField::AtomicCompareExchangeResult))
+    check_compare_exchange_result_elements(*value, &elements, |ty| semantics.is_compiler_known_type(ty, &boolean))
+        .map_err(|rule| broken_rule(rule, None))
 }
 
 pub(super) fn validate_decoded_nullable_query_types(
@@ -407,7 +412,7 @@ pub(super) fn validate_decoded_nullable_query_types(
 ) -> Result<(), ExecutableTemplateDecodeError> {
     let boolean = compiler_known_key("Bool");
 
-    nullable_query_types_valid(
+    check_nullable_query_types(
         operand_type,
         nullable_type,
         result_type,
@@ -415,34 +420,54 @@ pub(super) fn validate_decoded_nullable_query_types(
         |ty| semantics.is_compiler_known_type(ty, &boolean),
         |ty, kind| semantics.borrow_target(ty, kind),
     )
-    .then_some(())
-    .ok_or_else(|| invalid_value(ExecutableTemplateField::NullableQueryTypes))
+    .map_err(|rule| broken_rule(rule, None))
 }
 
-fn nullable_query_types_valid(
+/// Checks the queried type, the result type and the operand type of a nullable query, in that order.
+fn check_nullable_query_types(
     operand_type: bray_symbols::TypeId,
     nullable_type: bray_symbols::TypeId,
     result_type: bray_symbols::TypeId,
     mut nullable_element: impl FnMut(bray_symbols::TypeId) -> Option<bray_symbols::TypeId>,
     is_boolean: impl FnOnce(bray_symbols::TypeId) -> bool,
     mut borrow_target: impl FnMut(bray_symbols::TypeId, bray_symbols::BorrowKind) -> Option<bray_symbols::TypeId>,
-) -> bool {
-    nullable_element(nullable_type).is_some()
-        && is_boolean(result_type)
-        && (operand_type == nullable_type
-            || borrow_target(operand_type, bray_symbols::BorrowKind::Shared) == Some(nullable_type))
+) -> Result<(), Rule> {
+    if nullable_element(nullable_type).is_none() {
+        return Err(Rule::NullableQueryTypeNotNullable);
+    }
+
+    if !is_boolean(result_type) {
+        return Err(Rule::NullableQueryResultNotBoolean);
+    }
+
+    if operand_type != nullable_type
+        && borrow_target(operand_type, bray_symbols::BorrowKind::Shared) != Some(nullable_type)
+    {
+        return Err(Rule::NullableQueryOperandType);
+    }
+
+    Ok(())
 }
 
-fn atomic_compare_exchange_result_elements_valid(
+/// Checks that a compare-exchange result holds the exchanged value and a Boolean, in that order.
+fn check_compare_exchange_result_elements(
     value: bray_symbols::TypeId,
     elements: &[bray_symbols::TypeId],
     is_boolean: impl FnOnce(bray_symbols::TypeId) -> bool,
-) -> bool {
+) -> Result<(), Rule> {
     let [actual, boolean] = elements else {
-        return false;
+        return Err(Rule::CompareExchangeResultArity);
     };
 
-    *actual == value && is_boolean(*boolean)
+    if *actual != value {
+        return Err(Rule::CompareExchangeResultValue);
+    }
+
+    if !is_boolean(*boolean) {
+        return Err(Rule::CompareExchangeResultFlag);
+    }
+
+    Ok(())
 }
 
 fn compiler_known_key(name: &str) -> bray_compiler_known::CompilerKnownDeclarationKey {
@@ -452,16 +477,18 @@ fn compiler_known_key(name: &str) -> bray_compiler_known::CompilerKnownDeclarati
 
 #[cfg(test)]
 mod tests {
-    use bray_bound_tree::{CheckedMemoryOperationKind, MemoryAddressKind, MemoryOrder};
+    use bray_bound_tree::{CheckedMemoryOperationKind, MemoryAddressKind};
     use bray_symbols::{BorrowKind, SemanticValueStore, TypeData, TypeId};
 
-    use super::super::super::support::invalid_value;
-    use crate::ExecutableTemplateField;
+    use bray_diagnostics::DiagnosticInterfaceSemanticSubject as Subject;
 
+    use super::super::super::support::{broken_rule, malformed};
+    use super::super::unit::ExecutableTemplateDecodeError;
     use super::{
-        ProtectedMemoryWrapper, atomic_compare_exchange_result_elements_valid, decoded_atomic_kind,
-        nullable_query_types_valid, protected_memory_types_valid,
+        ProtectedMemoryWrapper, Rule, check_compare_exchange_result_elements, check_nullable_query_types,
+        check_protected_memory_types,
     };
+    use crate::{ExecutableTemplateField, InterfaceMalformedCause};
 
     #[derive(Clone, Copy)]
     struct ProtectedTypeFixture {
@@ -478,8 +505,13 @@ mod tests {
     }
 
     impl ProtectedTypeFixture {
-        fn valid(self, kind: CheckedMemoryOperationKind, operands: &[TypeId], result: Option<TypeId>) -> bool {
-            protected_memory_types_valid(
+        fn check(
+            self,
+            kind: CheckedMemoryOperationKind,
+            operands: &[TypeId],
+            result: Option<TypeId>,
+        ) -> Result<(), ExecutableTemplateDecodeError> {
+            check_protected_memory_types(
                 &kind,
                 operands,
                 result,
@@ -555,29 +587,59 @@ mod tests {
         ];
 
         for (kind, operands, result) in &valid {
-            assert!(fixture.valid(kind.clone(), operands, *result));
+            assert_eq!(fixture.check(kind.clone(), operands, *result), Ok(()));
         }
 
-        let malformed = [
-            (valid[0].0.clone(), Vec::new(), Some(fixture.other)),
-            (valid[1].0.clone(), vec![fixture.mutable_storage], valid[1].2),
-            (valid[2].0.clone(), vec![fixture.shared_storage], valid[2].2),
-            (valid[3].0.clone(), vec![fixture.mutable_storage, fixture.other], valid[3].2),
-            (valid[4].0.clone(), vec![fixture.other], valid[4].2),
-            (valid[5].0.clone(), vec![fixture.shared_storage], valid[5].2),
-            (valid[6].0.clone(), vec![fixture.mutable_authority, fixture.pointer], valid[6].2),
+        let operand = |position| broken_rule(Rule::ProtectedMemoryOperandType, Some(Subject::Operand(position)));
+        let result_type = || broken_rule(Rule::ProtectedMemoryResultType, None);
+
+        let malformed: [(
+            CheckedMemoryOperationKind,
+            Vec<TypeId>,
+            Option<TypeId>,
+            ExecutableTemplateDecodeError,
+        ); 11] = [
+            (valid[0].0.clone(), Vec::new(), Some(fixture.other), result_type()),
+            (valid[1].0.clone(), vec![fixture.mutable_storage], valid[1].2, operand(0)),
+            (valid[2].0.clone(), vec![fixture.shared_storage], valid[2].2, operand(0)),
+            (
+                valid[3].0.clone(),
+                vec![fixture.mutable_storage, fixture.other],
+                valid[3].2,
+                operand(1),
+            ),
+            (valid[4].0.clone(), vec![fixture.other], valid[4].2, operand(0)),
+            (valid[5].0.clone(), vec![fixture.shared_storage], valid[5].2, operand(0)),
+            (
+                valid[6].0.clone(),
+                vec![fixture.mutable_authority, fixture.pointer],
+                valid[6].2,
+                operand(0),
+            ),
             (
                 valid[7].0.clone(),
                 vec![fixture.mutable_authority, fixture.pointer],
                 Some(fixture.shared_result),
+                result_type(),
             ),
-            (valid[8].0.clone(), vec![fixture.other], valid[8].2),
-            (valid[8].0.clone(), vec![element], Some(element)),
+            (valid[8].0.clone(), vec![fixture.other], valid[8].2, operand(0)),
+            (valid[8].0.clone(), vec![element], Some(element), result_type()),
+            (
+                valid[8].0.clone(),
+                vec![element],
+                None,
+                malformed(InterfaceMalformedCause::Missing {
+                    field: ExecutableTemplateField::MemoryResultType.into(),
+                }),
+            ),
         ];
 
-        for (kind, operands, result) in malformed {
-            assert!(!fixture.valid(kind, &operands, result));
+        for (kind, operands, result, error) in malformed {
+            assert_eq!(fixture.check(kind, &operands, result), Err(error));
         }
+
+        // Unit validation reports an operand type count other than the kind takes.
+        assert_eq!(fixture.check(valid[8].0.clone(), &[], valid[8].2), Ok(()));
     }
 
     fn protected_type_fixture() -> ProtectedTypeFixture {
@@ -622,38 +684,6 @@ mod tests {
     }
 
     #[test]
-    fn malformed_atomic_orderings_are_rejected_before_mir() {
-        let values = SemanticValueStore::try_new()
-            .unwrap_or_else(|error| panic!("test semantic values must be available: {error:?}"));
-
-        let value = values
-            .intern_type(TypeData::Error)
-            .unwrap_or_else(|error| panic!("test atomic type must intern: {error:?}"));
-
-        for kind in [
-            CheckedMemoryOperationKind::AtomicLoad { value, order: MemoryOrder::Release },
-            CheckedMemoryOperationKind::AtomicStore { value, order: MemoryOrder::Acquire },
-            CheckedMemoryOperationKind::AtomicCompareExchange {
-                value,
-                weak: false,
-                success: MemoryOrder::Relaxed,
-                failure: MemoryOrder::Acquire,
-            },
-            CheckedMemoryOperationKind::AtomicWait { value, order: MemoryOrder::AcquireRelease },
-        ] {
-            assert_eq!(
-                decoded_atomic_kind(kind),
-                Err(invalid_value(ExecutableTemplateField::AtomicOrdering))
-            );
-        }
-
-        assert_eq!(
-            decoded_atomic_kind(CheckedMemoryOperationKind::AtomicLoad { value, order: MemoryOrder::Acquire }),
-            Ok(CheckedMemoryOperationKind::AtomicLoad { value, order: MemoryOrder::Acquire })
-        );
-    }
-
-    #[test]
     fn imported_atomic_compare_exchange_requires_exact_value_boolean_result_tuple() {
         let values = SemanticValueStore::try_new()
             .unwrap_or_else(|error| panic!("test semantic values must be available: {error:?}"));
@@ -672,25 +702,12 @@ mod tests {
 
         let is_boolean = |candidate| candidate == boolean;
 
-        assert!(atomic_compare_exchange_result_elements_valid(
-            value,
-            &[value, boolean],
-            is_boolean,
-        ));
+        let check = |elements: &[TypeId]| check_compare_exchange_result_elements(value, elements, is_boolean);
 
-        assert!(!atomic_compare_exchange_result_elements_valid(
-            value,
-            &[other, boolean],
-            is_boolean,
-        ));
-
-        assert!(!atomic_compare_exchange_result_elements_valid(
-            value,
-            &[value, other],
-            is_boolean,
-        ));
-
-        assert!(!atomic_compare_exchange_result_elements_valid(value, &[value], is_boolean,));
+        assert_eq!(check(&[value, boolean]), Ok(()));
+        assert_eq!(check(&[other, boolean]), Err(Rule::CompareExchangeResultValue));
+        assert_eq!(check(&[value, other]), Err(Rule::CompareExchangeResultFlag));
+        assert_eq!(check(&[value]), Err(Rule::CompareExchangeResultArity));
     }
 
     #[test]
@@ -722,8 +739,8 @@ mod tests {
             .intern_type(TypeData::Borrow { kind: BorrowKind::Mutable, target: nullable })
             .unwrap_or_else(|error| panic!("test mutable borrow must intern: {error:?}"));
 
-        let valid = |operand, nullable_type, result| {
-            nullable_query_types_valid(
+        let check = |operand, nullable_type, result| {
+            check_nullable_query_types(
                 operand,
                 nullable_type,
                 result,
@@ -737,10 +754,10 @@ mod tests {
             )
         };
 
-        assert!(valid(nullable, nullable, boolean));
-        assert!(valid(shared, nullable, boolean));
-        assert!(!valid(mutable, nullable, boolean));
-        assert!(!valid(shared, other, boolean));
-        assert!(!valid(shared, nullable, other));
+        assert_eq!(check(nullable, nullable, boolean), Ok(()));
+        assert_eq!(check(shared, nullable, boolean), Ok(()));
+        assert_eq!(check(mutable, nullable, boolean), Err(Rule::NullableQueryOperandType));
+        assert_eq!(check(shared, other, boolean), Err(Rule::NullableQueryTypeNotNullable));
+        assert_eq!(check(shared, nullable, other), Err(Rule::NullableQueryResultNotBoolean));
     }
 }

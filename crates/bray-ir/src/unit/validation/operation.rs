@@ -678,7 +678,7 @@ mod tests {
             "",
             "",
         )
-        .unwrap_or_else(|| panic!("test assembly contract must validate"));
+        .unwrap_or_else(|error| panic!("test assembly contract must validate: {error:?}"));
 
         let cases = [
             (CheckedMemoryOperationKind::UninitNew { element: ty }, 0, true),

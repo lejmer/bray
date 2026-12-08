@@ -419,6 +419,7 @@ const fn diagnostic_field(field: InterfaceValidationField) -> DiagnosticInterfac
 
 const fn diagnostic_malformed_cause(cause: InterfaceMalformedCause) -> DiagnosticInterfaceMalformedCause {
     match cause {
+        InterfaceMalformedCause::SectionMissing => DiagnosticInterfaceMalformedCause::SectionMissing,
         InterfaceMalformedCause::Missing { field } => {
             DiagnosticInterfaceMalformedCause::Missing { field: diagnostic_field(field) }
         }
@@ -499,6 +500,9 @@ const fn diagnostic_malformed_cause(cause: InterfaceMalformedCause) -> Diagnosti
         }
         InterfaceMalformedCause::DeclarationRule { rule, subject } => {
             DiagnosticInterfaceMalformedCause::DeclarationRule { rule, subject }
+        }
+        InterfaceMalformedCause::ExecutableTemplateRule { rule, subject } => {
+            DiagnosticInterfaceMalformedCause::ExecutableTemplateRule { rule, subject }
         }
         InterfaceMalformedCause::TemplateRule { rule, subject } => {
             DiagnosticInterfaceMalformedCause::TemplateRule { rule, subject }

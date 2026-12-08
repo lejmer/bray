@@ -1230,7 +1230,7 @@ mod tests {
             "",
             "",
         )
-        .unwrap_or_else(|| panic!("test target-control contract must validate"));
+        .unwrap_or_else(|error| panic!("test target-control contract must validate: {error:?}"));
 
         let fence = CheckedMemoryOperationKind::Fence {
             compiler_only: false,

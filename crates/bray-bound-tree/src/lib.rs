@@ -59,8 +59,9 @@ pub use lifecycle::{CompletedFinalizer, LifecycleAction, LifecycleCallable, Life
 pub use literal::{CheckedLiteralValueEntry, CheckedLiteralValueTableBuildError, CheckedLiteralValues};
 pub use memory::{
     AtomicFetchKind, CheckedMemoryOperation, CheckedMemoryOperationKind, CheckedMemoryOperations,
-    CheckedMemoryOperationsBuildError, InlineAssemblyConstraint, InlineAssemblyContract, InlineAssemblyOperand,
-    InlineAssemblyOperandKind, InlineAssemblySymbol, MAX_INLINE_ASSEMBLY_OPERANDS, MemoryAddressKind, MemoryCopyKind,
+    CheckedMemoryOperationsBuildError, InlineAssemblyConstraint, InlineAssemblyContract, InlineAssemblyContractError,
+    InlineAssemblyOperand, InlineAssemblyOperandKind, InlineAssemblyOperandPart, InlineAssemblyOrdinalSequence,
+    InlineAssemblySymbol, InlineAssemblyTypeMismatch, MAX_INLINE_ASSEMBLY_OPERANDS, MemoryAddressKind, MemoryCopyKind,
     MemoryLayoutQueryKind, MemoryOffsetUnit, MemoryOperationDecision, MemoryOperationStatus, MemoryOrder,
     MemoryReadKind, PointerAddressComparison, VolatileAddressSpace,
 };

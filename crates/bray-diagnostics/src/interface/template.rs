@@ -83,7 +83,6 @@ define_executable_template_fields! {
     PanicSourceRange => "panic_source_range";
     PanicSourceVersion => "panic_source_version";
     NullableQueryKind => "nullable_query_kind";
-    NullableQueryTypes => "nullable_query_types";
     TraitViewEntry => "trait_view_entry";
     TraitViewEntryPresence => "trait_view_entry_presence";
     TraitViewEntryCount => "trait_view_entry_count";
@@ -114,7 +113,6 @@ define_executable_template_fields! {
     WitnessCount => "witness_count";
     RuntimeRole => "runtime_role";
     FrameDescriptor => "frame_descriptor";
-    FrameDescriptorFrame => "frame_descriptor_frame";
     FrameDescriptorRuntimeMajorVersion => "frame_descriptor_runtime_major_version";
     FrameDescriptorRuntimeMinorVersion => "frame_descriptor_runtime_minor_version";
     FrameState => "frame_state";
@@ -156,13 +154,10 @@ define_executable_template_fields! {
     MemoryOrder => "memory_order";
     FenceOrder => "fence_order";
     FenceCompilerOnly => "fence_compiler_only";
-    AtomicOrdering => "atomic_ordering";
     AtomicFetchKind => "atomic_fetch_kind";
     AtomicCompareExchangeWeak => "atomic_compare_exchange_weak";
     AtomicCompareExchangeResult => "atomic_compare_exchange_result";
     AtomicNotifyAll => "atomic_notify_all";
-    ProtectedMemoryTypes => "protected_memory_types";
-    InlineAssemblyContract => "inline_assembly_contract";
     InlineAssemblyOptions => "inline_assembly_options";
     InlineAssemblyUnwindOption => "inline_assembly_unwind_option";
     InlineAssemblyInputs => "inline_assembly_inputs";
@@ -170,10 +165,10 @@ define_executable_template_fields! {
     InlineAssemblyLabels => "inline_assembly_labels";
     InlineAssemblyOperandCount => "inline_assembly_operand_count";
     InlineAssemblyOperandKind => "inline_assembly_operand_kind";
-    InlineAssemblyOperandPosition => "inline_assembly_operand_position";
+    InlineAssemblyInputPosition => "inline_assembly_input_position";
+    InlineAssemblyRuntimeInputPosition => "inline_assembly_runtime_input_position";
+    InlineAssemblyOutputPosition => "inline_assembly_output_position";
+    InlineAssemblyConstraintPartCount => "inline_assembly_constraint_part_count";
     InlineAssemblyOperandConstant => "inline_assembly_operand_constant";
     InlineAssemblyOperandSpan => "inline_assembly_operand_span";
-    InlineAssemblyOperandTypes => "inline_assembly_operand_types";
-    InlineAssemblyTextConstant => "inline_assembly_text_constant";
-    InlineAssemblyIntegerConstant => "inline_assembly_integer_constant";
 }

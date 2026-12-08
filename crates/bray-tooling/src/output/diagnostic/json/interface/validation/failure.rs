@@ -288,6 +288,7 @@ fn malformed_cause_fields(
     let mut fields = vec![problem_text("cause", cause.as_str())];
 
     match cause {
+        Cause::SectionMissing => {}
         Cause::Missing { field } | Cause::InvalidValue { field } | Cause::Unsupported { field } => {
             fields.push(problem_text("field", field.as_str()));
         }
@@ -349,6 +350,7 @@ fn malformed_cause_fields(
         Cause::SemanticRule { rule, subject } => push_rule(&mut fields, rule.as_str(), subject),
         Cause::DeclarationRule { rule, subject } => push_rule(&mut fields, rule.as_str(), subject),
         Cause::TemplateRule { rule, subject } => push_rule(&mut fields, rule.as_str(), subject),
+        Cause::ExecutableTemplateRule { rule, subject } => push_rule(&mut fields, rule.as_str(), subject),
         Cause::UnitRule { rule, site, subject } => {
             fields.push(problem_text("rule", rule.as_str()));
             fields.push(problem_text("site", site.as_str()));

@@ -1,12 +1,23 @@
 use bray_bound_tree::{
-    InlineAssemblyContract, InlineAssemblyOperand, InlineAssemblyOperandKind, MAX_INLINE_ASSEMBLY_OPERANDS,
+    InlineAssemblyContract, InlineAssemblyContractError, InlineAssemblyOperand, InlineAssemblyOperandKind,
+    InlineAssemblyOperandPart, InlineAssemblyOrdinalSequence, InlineAssemblyTypeMismatch, MAX_INLINE_ASSEMBLY_OPERANDS,
 };
 
 use crate::{ExecutableTemplateField, InterfaceConstantValueKind, InterfaceMalformedCause, InterfaceSymbolResolver};
 use bray_target::InlineAssemblyOptions;
 
-use super::super::support::{TemplateTable, invalid_value, malformed, read_u32, unknown_tag, wire_error};
+use super::super::support::{TemplateTable, broken_rule, malformed, read_u32, unknown_tag, wire_error};
 use super::unit::{Decoder, ExecutableTemplateDecodeError};
+use bray_diagnostics::DiagnosticExecutableTemplateRule as Rule;
+use bray_diagnostics::DiagnosticInterfaceSemanticSubject as Subject;
+
+/// One structural type group of an inline assembly operation.
+#[derive(Clone, Copy)]
+enum AssemblyGroup {
+    Inputs,
+    Output,
+    Labels,
+}
 
 #[derive(Clone, Copy)]
 enum AssemblyConstantRole {
@@ -23,25 +34,41 @@ enum AssemblyConstantPayload {
 fn assembly_constant_payload(
     role: AssemblyConstantRole,
     kind: &InterfaceConstantValueKind,
-) -> Option<AssemblyConstantPayload> {
+) -> Result<AssemblyConstantPayload, InterfaceMalformedCause> {
     match (role, kind) {
         (AssemblyConstantRole::Text, InterfaceConstantValueKind::String(text)) => {
-            Some(AssemblyConstantPayload::Text(text.clone()))
+            Ok(AssemblyConstantPayload::Text(text.clone()))
         }
-        (AssemblyConstantRole::Integer, InterfaceConstantValueKind::Integer(integer)) => {
-            integer.to_u64().map(AssemblyConstantPayload::Integer)
-        }
-        _ => None,
+        (AssemblyConstantRole::Integer, InterfaceConstantValueKind::Integer(integer)) => integer
+            .to_u64()
+            .map(AssemblyConstantPayload::Integer)
+            .ok_or(InterfaceMalformedCause::ExecutableTemplateRule {
+                rule: Rule::InlineAssemblyIntegerRange,
+                subject: None,
+            }),
+        (AssemblyConstantRole::Text, _) => Err(InterfaceMalformedCause::ExecutableTemplateRule {
+            rule: Rule::InlineAssemblyTextConstantKind,
+            subject: None,
+        }),
+        (AssemblyConstantRole::Integer, _) => Err(InterfaceMalformedCause::ExecutableTemplateRule {
+            rule: Rule::InlineAssemblyIntegerConstantKind,
+            subject: None,
+        }),
     }
 }
 
 fn validate_assembly_options(bits: u64, has_normal_output: bool) -> Result<(), ExecutableTemplateDecodeError> {
     let options = InlineAssemblyOptions::try_new(bits).ok_or_else(|| {
-        invalid_value::<ExecutableTemplateDecodeError>(ExecutableTemplateField::InlineAssemblyOptions)
+        malformed::<ExecutableTemplateDecodeError>(InterfaceMalformedCause::InvalidDiscriminant {
+            field: ExecutableTemplateField::InlineAssemblyOptions.into(),
+            actual: bits,
+        })
     })?;
 
     if options.may_unwind() {
-        return Err(invalid_value(ExecutableTemplateField::InlineAssemblyUnwindOption));
+        return Err(malformed(InterfaceMalformedCause::Unsupported {
+            field: ExecutableTemplateField::InlineAssemblyUnwindOption.into(),
+        }));
     }
 
     if options.pure() && !has_normal_output {
@@ -87,7 +114,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
         let count = self.count(ExecutableTemplateField::InlineAssemblyOperandCount)?;
 
         if count > MAX_INLINE_ASSEMBLY_OPERANDS {
-            return Err(invalid_value(ExecutableTemplateField::InlineAssemblyOperandCount));
+            return Err(broken_rule(Rule::InlineAssemblyOperandLimit, None));
         }
 
         let mut operands = [None; MAX_INLINE_ASSEMBLY_OPERANDS];
@@ -109,9 +136,9 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             };
 
             let ty = self.ty()?;
-            let input = self.optional_u16()?;
-            let runtime_input = self.optional_u16()?;
-            let output = self.optional_u16()?;
+            let input = self.optional_u16(ExecutableTemplateField::InlineAssemblyInputPosition)?;
+            let runtime_input = self.optional_u16(ExecutableTemplateField::InlineAssemblyRuntimeInputPosition)?;
+            let output = self.optional_u16(ExecutableTemplateField::InlineAssemblyOutputPosition)?;
 
             let field = ExecutableTemplateField::InlineAssemblyOperandConstant;
 
@@ -164,14 +191,9 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     ) -> Result<(), ExecutableTemplateDecodeError> {
         let (input_count, output_count, label_count) = assembly_type_counts(contract);
 
-        let inputs =
-            self.assembly_tuple_elements(ExecutableTemplateField::InlineAssemblyInputs, Some(inputs), input_count)?;
-
-        let outputs =
-            self.assembly_tuple_elements(ExecutableTemplateField::InlineAssemblyOutput, output, output_count)?;
-
-        let labels =
-            self.assembly_tuple_elements(ExecutableTemplateField::InlineAssemblyLabels, labels, label_count)?;
+        let inputs = self.assembly_tuple_elements(AssemblyGroup::Inputs, Some(inputs), input_count)?;
+        let outputs = self.assembly_tuple_elements(AssemblyGroup::Output, output, output_count)?;
+        let labels = self.assembly_tuple_elements(AssemblyGroup::Labels, labels, label_count)?;
 
         decoded_inline_assembly_types(contract, &inputs, &outputs, &labels)
     }
@@ -184,26 +206,38 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     ) -> Result<(), ExecutableTemplateDecodeError> {
         let (input_count, output_count, _) = assembly_type_counts(contract);
 
-        let inputs =
-            self.assembly_tuple_elements(ExecutableTemplateField::InlineAssemblyInputs, Some(inputs), input_count)?;
-
-        let outputs =
-            self.assembly_tuple_elements(ExecutableTemplateField::InlineAssemblyOutput, output, output_count)?;
+        let inputs = self.assembly_tuple_elements(AssemblyGroup::Inputs, Some(inputs), input_count)?;
+        let outputs = self.assembly_tuple_elements(AssemblyGroup::Output, output, output_count)?;
 
         decoded_inline_assembly_value_types(contract, &inputs, &outputs)
     }
 
     fn assembly_tuple_elements(
         &self,
-        field: ExecutableTemplateField,
+        group: AssemblyGroup,
         ty: Option<bray_symbols::TypeId>,
         expected: usize,
     ) -> Result<Vec<bray_symbols::TypeId>, ExecutableTemplateDecodeError> {
+        let (field, rule) = match group {
+            AssemblyGroup::Inputs => (
+                ExecutableTemplateField::InlineAssemblyInputs,
+                Rule::InlineAssemblyInputGroupType,
+            ),
+            AssemblyGroup::Output => (
+                ExecutableTemplateField::InlineAssemblyOutput,
+                Rule::InlineAssemblyOutputGroupType,
+            ),
+            AssemblyGroup::Labels => (
+                ExecutableTemplateField::InlineAssemblyLabels,
+                Rule::InlineAssemblyLabelGroupType,
+            ),
+        };
+
         let elements = match ty {
             Some(ty) => self
                 .semantics
                 .assembly_value_element_types(ty)
-                .ok_or_else(|| invalid_value::<ExecutableTemplateDecodeError>(field))?,
+                .ok_or_else(|| broken_rule::<ExecutableTemplateDecodeError>(rule, None))?,
             None if expected == 0 => Vec::new(),
             None => return Err(malformed(InterfaceMalformedCause::Missing { field: field.into() })),
         };
@@ -219,14 +253,14 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
         Ok(elements)
     }
 
-    fn optional_u16(&mut self) -> Result<Option<u16>, ExecutableTemplateDecodeError> {
-        let field = ExecutableTemplateField::InlineAssemblyOperandPosition;
-
+    fn optional_u16(&mut self, field: ExecutableTemplateField) -> Result<Option<u16>, ExecutableTemplateDecodeError> {
         match read_u32(&mut self.reader, field)? {
             0 => Ok(None),
-            1 => self.reader.read_u16().map(Some).map_err(|error| {
-                wire_error(ExecutableTemplateField::InlineAssemblyOperandPosition.into(), error).into()
-            }),
+            1 => self
+                .reader
+                .read_u16()
+                .map(Some)
+                .map_err(|error| wire_error(field.into(), error).into()),
             other => Err(unknown_tag(field, other)),
         }
     }
@@ -274,14 +308,9 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 })
             })?;
 
-        let field = match role {
-            AssemblyConstantRole::Text => ExecutableTemplateField::InlineAssemblyTextConstant,
-            AssemblyConstantRole::Integer => ExecutableTemplateField::InlineAssemblyIntegerConstant,
-        };
-
         assembly_constant_payload(role, interface_value.kind())
             .map(|payload| (value, payload))
-            .ok_or_else(|| invalid_value(field))
+            .map_err(malformed)
     }
 }
 
@@ -308,7 +337,110 @@ fn decoded_inline_assembly_contract(
         template_text,
         constraint_text,
     )
-    .ok_or_else(|| invalid_value(ExecutableTemplateField::InlineAssemblyContract))
+    .map_err(|error| {
+        let operand = |operand: usize| Some(operand_subject(operand));
+
+        match error {
+            InlineAssemblyContractError::OperandSlots => {
+                unreachable!("the decoder fills exactly the checked operand count of slots, in order")
+            }
+            InlineAssemblyContractError::ConstraintEmpty => broken_rule(Rule::InlineAssemblyConstraintEmpty, None),
+            InlineAssemblyContractError::ConstraintCount { constraints } => {
+                malformed(InterfaceMalformedCause::CountMismatch {
+                    field: ExecutableTemplateField::InlineAssemblyConstraintPartCount.into(),
+                    expected: u64::from(count),
+                    actual: constraints as u64,
+                })
+            }
+            InlineAssemblyContractError::ConstraintLength { operand: index } => {
+                broken_rule(Rule::InlineAssemblyConstraintLength, operand(index))
+            }
+            InlineAssemblyContractError::OperandPartMissing { operand: index, part } => {
+                let rule = match part {
+                    InlineAssemblyOperandPart::Input => Rule::InlineAssemblyInputMissing,
+                    InlineAssemblyOperandPart::RuntimeInput => Rule::InlineAssemblyRuntimeInputMissing,
+                    InlineAssemblyOperandPart::Output => Rule::InlineAssemblyOutputMissing,
+                    InlineAssemblyOperandPart::Constant => Rule::InlineAssemblyConstantMissing,
+                    InlineAssemblyOperandPart::Symbol => {
+                        unreachable!("no inline assembly operand kind requires a symbol")
+                    }
+                };
+
+                broken_rule(rule, operand(index))
+            }
+            InlineAssemblyContractError::OperandPartUnexpected { operand: index, part } => {
+                let rule = match part {
+                    InlineAssemblyOperandPart::Input => Rule::InlineAssemblyInputUnexpected,
+                    InlineAssemblyOperandPart::RuntimeInput => Rule::InlineAssemblyRuntimeInputUnexpected,
+                    InlineAssemblyOperandPart::Output => Rule::InlineAssemblyOutputUnexpected,
+                    InlineAssemblyOperandPart::Constant => Rule::InlineAssemblyConstantUnexpected,
+                    InlineAssemblyOperandPart::Symbol => {
+                        unreachable!("the decoder resolves inline assembly symbols outside the operands")
+                    }
+                };
+
+                broken_rule(rule, operand(index))
+            }
+            InlineAssemblyContractError::ConstraintSpan { operand: index } => {
+                broken_rule(Rule::InlineAssemblyConstraintSpan, operand(index))
+            }
+            InlineAssemblyContractError::ConstraintUnknown { operand: index } => {
+                broken_rule(Rule::InlineAssemblyConstraintUnknown, operand(index))
+            }
+            InlineAssemblyContractError::ConstraintKind { operand: index } => {
+                broken_rule(Rule::InlineAssemblyConstraintKind, operand(index))
+            }
+            InlineAssemblyContractError::DuplicateOrdinal { sequence, ordinal } => {
+                malformed(InterfaceMalformedCause::Duplicate {
+                    field: position_field(sequence).into(),
+                    index: u64::from(ordinal),
+                })
+            }
+            InlineAssemblyContractError::OrdinalRange { sequence, ordinal, count } => {
+                malformed(InterfaceMalformedCause::InvalidReference {
+                    field: position_field(sequence).into(),
+                    index: u64::from(ordinal),
+                    available: count as u64,
+                })
+            }
+            InlineAssemblyContractError::OutputAfterInput { operand: index } => {
+                malformed(InterfaceMalformedCause::OrderingViolationAt {
+                    field: ExecutableTemplateField::InlineAssemblyOutputPosition.into(),
+                    index: index as u64,
+                })
+            }
+            InlineAssemblyContractError::TemplateNul => broken_rule(Rule::InlineAssemblyTemplateNul, None),
+            InlineAssemblyContractError::TemplatePlaceholderNumber => {
+                broken_rule(Rule::InlineAssemblyTemplatePlaceholderNumber, None)
+            }
+            InlineAssemblyContractError::TemplatePlaceholderUnclosed => {
+                broken_rule(Rule::InlineAssemblyTemplatePlaceholderUnclosed, None)
+            }
+            InlineAssemblyContractError::TemplateOperand => broken_rule(Rule::InlineAssemblyTemplateOperand, None),
+        }
+    })
+}
+
+const fn position_field(sequence: InlineAssemblyOrdinalSequence) -> ExecutableTemplateField {
+    match sequence {
+        InlineAssemblyOrdinalSequence::Input => ExecutableTemplateField::InlineAssemblyInputPosition,
+        InlineAssemblyOrdinalSequence::RuntimeInput => ExecutableTemplateField::InlineAssemblyRuntimeInputPosition,
+        InlineAssemblyOrdinalSequence::Output => ExecutableTemplateField::InlineAssemblyOutputPosition,
+    }
+}
+
+fn operand_subject(operand: usize) -> Subject {
+    Subject::Operand(u32::try_from(operand).expect("an inline assembly operand position is below the operand maximum"))
+}
+
+fn type_mismatch(mismatch: InlineAssemblyTypeMismatch) -> ExecutableTemplateDecodeError {
+    let (rule, operand) = match mismatch {
+        InlineAssemblyTypeMismatch::Input { operand } => (Rule::InlineAssemblyInputType, operand),
+        InlineAssemblyTypeMismatch::Output { operand } => (Rule::InlineAssemblyOutputType, operand),
+        InlineAssemblyTypeMismatch::Label { operand } => (Rule::InlineAssemblyLabelType, operand),
+    };
+
+    broken_rule(rule, Some(operand_subject(operand)))
 }
 
 fn decoded_inline_assembly_types(
@@ -317,10 +449,7 @@ fn decoded_inline_assembly_types(
     outputs: &[bray_symbols::TypeId],
     labels: &[bray_symbols::TypeId],
 ) -> Result<(), ExecutableTemplateDecodeError> {
-    contract
-        .operand_types_valid(inputs, outputs, labels)
-        .then_some(())
-        .ok_or_else(|| invalid_value(ExecutableTemplateField::InlineAssemblyOperandTypes))
+    contract.check_operand_types(inputs, outputs, labels).map_err(type_mismatch)
 }
 
 fn decoded_inline_assembly_value_types(
@@ -328,10 +457,7 @@ fn decoded_inline_assembly_value_types(
     inputs: &[bray_symbols::TypeId],
     outputs: &[bray_symbols::TypeId],
 ) -> Result<(), ExecutableTemplateDecodeError> {
-    contract
-        .value_types_valid(inputs, outputs)
-        .then_some(())
-        .ok_or_else(|| invalid_value(ExecutableTemplateField::InlineAssemblyOperandTypes))
+    contract.check_value_types(inputs, outputs).map_err(type_mismatch)
 }
 
 #[cfg(test)]
@@ -341,7 +467,9 @@ mod tests {
 
     use crate::{ExecutableTemplateField, InterfaceConstantValueKind, InterfaceMalformedCause};
 
-    use super::super::super::support::{invalid_value, malformed};
+    use bray_diagnostics::{DiagnosticExecutableTemplateRule as Rule, DiagnosticInterfaceSemanticSubject as Subject};
+
+    use super::super::super::support::{broken_rule, malformed};
 
     use super::{
         AssemblyConstantPayload, AssemblyConstantRole, assembly_constant_payload, decoded_inline_assembly_contract,
@@ -356,19 +484,32 @@ mod tests {
 
         assert_eq!(
             assembly_constant_payload(AssemblyConstantRole::Text, &text),
-            Some(AssemblyConstantPayload::Text("reg".into()))
+            Ok(AssemblyConstantPayload::Text("reg".into()))
         );
 
         assert_eq!(
             assembly_constant_payload(AssemblyConstantRole::Integer, &integer),
-            Some(AssemblyConstantPayload::Integer(0))
+            Ok(AssemblyConstantPayload::Integer(0))
         );
 
-        assert_eq!(assembly_constant_payload(AssemblyConstantRole::Text, &integer), None);
+        let text_kind = InterfaceMalformedCause::ExecutableTemplateRule {
+            rule: Rule::InlineAssemblyTextConstantKind,
+            subject: None,
+        };
 
-        assert_eq!(assembly_constant_payload(AssemblyConstantRole::Integer, &text), None);
+        let integer_kind = InterfaceMalformedCause::ExecutableTemplateRule {
+            rule: Rule::InlineAssemblyIntegerConstantKind,
+            subject: None,
+        };
 
-        assert_eq!(assembly_constant_payload(AssemblyConstantRole::Text, &boolean), None);
+        assert_eq!(assembly_constant_payload(AssemblyConstantRole::Text, &integer), Err(text_kind));
+
+        assert_eq!(
+            assembly_constant_payload(AssemblyConstantRole::Integer, &text),
+            Err(integer_kind)
+        );
+
+        assert_eq!(assembly_constant_payload(AssemblyConstantRole::Text, &boolean), Err(text_kind));
     }
 
     #[test]
@@ -386,13 +527,18 @@ mod tests {
 
         assert_eq!(
             validate_assembly_options(1 << 3, true),
-            Err(invalid_value(ExecutableTemplateField::InlineAssemblyUnwindOption))
+            Err(malformed(InterfaceMalformedCause::Unsupported {
+                field: ExecutableTemplateField::InlineAssemblyUnwindOption.into(),
+            }))
         );
 
         // Bit 4 names no inline assembly option.
         assert_eq!(
             validate_assembly_options(1 << 4, true),
-            Err(invalid_value(ExecutableTemplateField::InlineAssemblyOptions))
+            Err(malformed(InterfaceMalformedCause::InvalidDiscriminant {
+                field: ExecutableTemplateField::InlineAssemblyOptions.into(),
+                actual: 1 << 4,
+            }))
         );
     }
 
@@ -434,7 +580,7 @@ mod tests {
 
         assert_eq!(
             decode(operands, 1, "use $1", "reg"),
-            Err(invalid_value(ExecutableTemplateField::InlineAssemblyContract))
+            Err(broken_rule(Rule::InlineAssemblyTemplateOperand, None))
         );
 
         let mut reserved_register = operands;
@@ -453,7 +599,7 @@ mod tests {
 
         assert_eq!(
             decode(reserved_register, 1, "", "m"),
-            Err(invalid_value(ExecutableTemplateField::InlineAssemblyContract))
+            Err(broken_rule(Rule::InlineAssemblyConstraintKind, Some(Subject::Operand(0))))
         );
 
         let contract = decode(operands, 1, "", "reg")
@@ -465,7 +611,7 @@ mod tests {
 
         assert_eq!(
             decoded_inline_assembly_types(contract, &[mismatched], &[], &[]),
-            Err(invalid_value(ExecutableTemplateField::InlineAssemblyOperandTypes))
+            Err(broken_rule(Rule::InlineAssemblyInputType, Some(Subject::Operand(0))))
         );
 
         let mut mixed = [None; MAX_INLINE_ASSEMBLY_OPERANDS];
@@ -543,17 +689,47 @@ mod tests {
 
         assert_eq!(
             decode(duplicate_runtime, 2, "", "reg,reg"),
-            Err(invalid_value(ExecutableTemplateField::InlineAssemblyContract))
+            Err(malformed(InterfaceMalformedCause::Duplicate {
+                field: ExecutableTemplateField::InlineAssemblyRuntimeInputPosition.into(),
+                index: 0,
+            }))
         );
 
-        let mut sparse = operands;
+        let mut runtime_gap = duplicate_runtime;
 
-        sparse[0] = None;
-        sparse[1] = Some(input);
+        runtime_gap[1] = Some(InlineAssemblyOperand::new(
+            InlineAssemblyOperandKind::Input,
+            ty,
+            Some(1),
+            Some(2),
+            None,
+            None,
+            None,
+            4,
+            3,
+        ));
 
         assert_eq!(
-            decode(sparse, 2, "", "reg,reg"),
-            Err(invalid_value(ExecutableTemplateField::InlineAssemblyContract))
+            decode(runtime_gap, 2, "", "reg,reg"),
+            Err(malformed(InterfaceMalformedCause::InvalidReference {
+                field: ExecutableTemplateField::InlineAssemblyRuntimeInputPosition.into(),
+                index: 2,
+                available: 2,
+            }))
+        );
+
+        assert_eq!(
+            decode(operands, 1, "", "reg,reg"),
+            Err(malformed(InterfaceMalformedCause::CountMismatch {
+                field: ExecutableTemplateField::InlineAssemblyConstraintPartCount.into(),
+                expected: 1,
+                actual: 2,
+            }))
+        );
+
+        assert_eq!(
+            decode(operands, 1, "use ${0", "reg"),
+            Err(broken_rule(Rule::InlineAssemblyTemplatePlaceholderUnclosed, None))
         );
     }
 }
