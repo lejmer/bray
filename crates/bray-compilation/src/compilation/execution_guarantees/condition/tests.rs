@@ -2271,6 +2271,31 @@ fn failed_lambda_postconditions_in_constant_callable_bodies_point_at_their_entry
 }
 
 #[test]
+fn constant_calls_evaluate_predicates_in_their_requirements() {
+    let unproven = Some(DiagnosticKind::CheckingConstantCallRequirementNotProven);
+
+    for (argument, error) in [("1", None), ("0", unproven)] {
+        let source = format!(
+            r#"
+                module app;
+
+                predicate positive(value: i32) = value > 0;
+
+                const func check(pos value: i32) -> i32
+                    requires(positive(value = value))
+                {{
+                    return value;
+                }}
+
+                const VALUE: i32 = check({argument});
+            "#
+        );
+
+        bray_testing::assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), error, &source);
+    }
+}
+
+#[test]
 fn failed_constant_requirements_without_a_message_name_their_condition() {
     let source = r#"
             module app;

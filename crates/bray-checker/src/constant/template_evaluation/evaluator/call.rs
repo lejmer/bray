@@ -135,6 +135,24 @@ where
 
         let requirement = self.instantiate_dispatch_requirement(dispatch)?;
 
+        if let Some(predicate) = bray_symbols::PredicateDefinitionSymbolId::try_from_any(symbol) {
+            assert!(
+                implementation.is_none() && requirement.is_none(),
+                "checked predicate invocation {predicate:?} has no dispatched implementation"
+            );
+
+            let request = ConstantCallRequest::new(
+                crate::ConstantCallTarget::Predicate(bray_symbols::PredicateInstanceData::new(predicate, substitution)),
+                None,
+                arguments,
+                result_type,
+                limits,
+            )
+            .with_implementation_witnesses(witnesses);
+
+            return self.resolve_call(&request, result_type);
+        }
+
         if let Some(provider) = bray_symbols::DefaultValueProvider::try_from_symbol(symbol) {
             let implementation = match (implementation, requirement) {
                 (Some(witness), _) => Some(witness),
