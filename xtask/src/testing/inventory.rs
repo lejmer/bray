@@ -33,9 +33,14 @@ pub(super) struct SelectedTest {
 pub(super) fn inventory(root: &Path, profile: &str) -> Result<Vec<SelectedTest>, String> {
     let mut build = std::process::Command::new("cargo");
 
-    build
-        .current_dir(root)
-        .args(["test", "--profile", profile, "--workspace", "--no-run", "--message-format=json"]);
+    build.current_dir(root).args([
+        "test",
+        "--profile",
+        profile,
+        "--workspace",
+        "--no-run",
+        "--message-format=json",
+    ]);
 
     for package in NON_COMPILER_PACKAGES {
         build.args(["--exclude", package]);
@@ -103,7 +108,9 @@ pub(super) fn inventory(root: &Path, profile: &str) -> Result<Vec<SelectedTest>,
 /// Cargo writes a path package's identifier as `path+file:///<directory>#<name>@<version>`, and omits the name
 /// when it matches the directory name.
 fn package_name(artifact: &serde_json::Value, directory: &Path) -> Result<String, String> {
-    let identifier = artifact["package_id"].as_str().ok_or("test artifact has no package identifier")?;
+    let identifier = artifact["package_id"]
+        .as_str()
+        .ok_or("test artifact has no package identifier")?;
 
     let (_, fragment) = identifier
         .rsplit_once('#')
@@ -122,9 +129,7 @@ fn package_name(artifact: &serde_json::Value, directory: &Path) -> Result<String
 fn list(directory: &Path, executable: &str, ignored: bool) -> Result<std::collections::BTreeSet<String>, String> {
     let mut command = std::process::Command::new(executable);
 
-    command
-        .current_dir(directory)
-        .args(["--list", "--format", "terse"]);
+    command.current_dir(directory).args(["--list", "--format", "terse"]);
 
     if ignored {
         command.arg("--ignored");

@@ -14,12 +14,7 @@ pub(super) struct Execution {
     pub(super) success: bool,
 }
 
-pub(super) fn run(
-    directory: &Path,
-    tests: &[SelectedTest],
-    started: Instant,
-    timeout: Duration,
-) -> Execution {
+pub(super) fn run(directory: &Path, tests: &[SelectedTest], started: Instant, timeout: Duration) -> Execution {
     let batches = batches(tests);
 
     let workers = std::thread::available_parallelism()
@@ -47,8 +42,7 @@ pub(super) fn run(
                         break;
                     };
 
-                    let result =
-                        execute_batch(directory, batch, threads, timeout.saturating_sub(started.elapsed()));
+                    let result = execute_batch(directory, batch, threads, timeout.saturating_sub(started.elapsed()));
 
                     let success = result.success;
 
@@ -72,12 +66,7 @@ pub(super) fn run(
     merge(results)
 }
 
-fn execute_batch(
-    directory: &Path,
-    batch: &[SelectedTest],
-    threads: usize,
-    remaining: Duration,
-) -> Execution {
+fn execute_batch(directory: &Path, batch: &[SelectedTest], threads: usize, remaining: Duration) -> Execution {
     let command = Exec::cmd(&batch[0].executable)
         .args([
             "--include-ignored",
