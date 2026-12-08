@@ -46,12 +46,19 @@ impl Compilation {
         &self,
         request: &crate::PackageInterfaceExportRequest,
     ) -> Result<Arc<PackageInterfaceExportBundle>, PackageInterfaceExportError> {
-        if self.product_kind() != ProductKind::Library
-            || request.identity().kind() != InterfaceProductKind::Library
-            || request.identity().package() != self.package_identity()
-        {
-            return Err(super::super::super::export_contract_error(
-                super::super::super::PackageInterfaceExportContract::RequestMismatch,
+        let mismatch = if self.product_kind() != ProductKind::Library {
+            Some(crate::PackageInterfaceRequestMismatch::CompilationNotLibrary)
+        } else if request.identity().kind() != InterfaceProductKind::Library {
+            Some(crate::PackageInterfaceRequestMismatch::RequestNotLibrary)
+        } else if request.identity().package() != self.package_identity() {
+            Some(crate::PackageInterfaceRequestMismatch::PackageMismatch)
+        } else {
+            None
+        };
+
+        if let Some(mismatch) = mismatch {
+            return Err(super::super::super::PackageInterfaceExportError::InvalidCompilationCause(
+                crate::PackageInterfaceInvalidCompilationCause::ExportRequestMismatch(mismatch),
             ));
         }
 

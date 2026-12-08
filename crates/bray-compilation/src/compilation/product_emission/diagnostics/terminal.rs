@@ -213,11 +213,11 @@ fn package_interface_invalid_compilation_cause(
     use bray_runtime_interface::RuntimeRequirementsMergeError as MergeError;
 
     let (reason, context, facts): (Reason, Box<[DiagnosticFailureField]>, Box<[DiagnosticFailureFact]>) = match cause {
-        Cause::Capacity { field, actual } => (
-            Reason::Capacity,
+        Cause::Capacity { capacity, actual } => (
+            Reason::Capacity(*capacity),
             Box::new([DiagnosticFailureField::new(
                 "field",
-                DiagnosticFailureValue::Key(field),
+                DiagnosticFailureValue::Key(capacity.as_str()),
             )]),
             Box::new([DiagnosticFailureFact::ActualValue(*actual)]),
         ),
@@ -240,12 +240,15 @@ fn package_interface_invalid_compilation_cause(
 
             (reason, context, Box::new([]))
         }
-        Cause::ExportRequestMismatch => (
-            Reason::ExportContract,
-            Box::new([DiagnosticFailureField::new(
-                "contract",
-                DiagnosticFailureValue::Key("request_mismatch"),
-            )]),
+        Cause::ExportRequestMismatch(mismatch) => (
+            match mismatch {
+                crate::compilation::PackageInterfaceRequestMismatch::CompilationNotLibrary => {
+                    Reason::CompilationNotLibrary
+                }
+                crate::compilation::PackageInterfaceRequestMismatch::RequestNotLibrary => Reason::RequestNotLibrary,
+                crate::compilation::PackageInterfaceRequestMismatch::PackageMismatch => Reason::PackageMismatch,
+            },
+            Box::new([]),
             Box::new([]),
         ),
     };

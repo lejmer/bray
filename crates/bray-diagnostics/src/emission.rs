@@ -10,7 +10,7 @@ pub use failure::{
     DiagnosticBindingFailure, DiagnosticEmissionArtifact, DiagnosticEmissionCodegenFailure,
     DiagnosticEmissionEvaluationFailure, DiagnosticEmissionFailure, DiagnosticEmissionLinkPlanFailure,
     DiagnosticEmissionPlanningFailure, DiagnosticEmissionStagingFailure, DiagnosticEvaluationFailureDetail,
-    DiagnosticInvalidCompilationReason, DiagnosticPackageInterfaceFailure, DiagnosticSemanticQueryFailure,
+    DiagnosticInterfaceCapacity, DiagnosticSemanticData, DiagnosticInterfaceSemanticTable, DiagnosticInvalidCompilationReason, DiagnosticPackageInterfaceFailure, DiagnosticSemanticQueryFailure,
     DiagnosticSemanticQueryReason, DiagnosticSemanticValueFailure,
 };
 pub use foreign_query::{DiagnosticForeignQueryFailure, DiagnosticForeignQueryReason};

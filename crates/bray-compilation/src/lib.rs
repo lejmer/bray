@@ -22,6 +22,7 @@ pub use compilation::{
     CompletionCandidate, DependencyContractsView, EmissionCodegenError, EmissionCodegenErrorKind, ExpressionTypesView,
     ForeignQueryError, LinkedProductEmissionError, LiteralValuesView, LivenessView, NativeProductPlan,
     NativeProductPlanningError, PackageInterfaceExportError, PackageInterfaceInvalidCompilationCause,
+    PackageInterfaceRequestMismatch,
     ProductEmissionError, ProductEmissionErrorKind, ProductEmissionInputs, ProductQueryError, ProductSourceGraph,
     RefinementsView, SemanticAvailability, SemanticQueryError, SemanticSelectionsView, StorageFlowView, TestDiscovery,
     diagnostic_native_artifact_cause,

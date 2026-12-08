@@ -122,13 +122,7 @@ fn inspection_detail_cause(detail: &bray_diagnostics::DiagnosticInspectionFailur
         Reason::ResourceLimit(Resource::StorageAlternativeCount) => {
             "exceeds the supported number of storage alternatives"
         }
-        Reason::SourceJson
-        | Reason::TokenJson
-        | Reason::SyntaxJson
-        | Reason::DeclarationJson
-        | Reason::SymbolJson
-        | Reason::BoundJson
-        | Reason::LoweredJson => "could not serialize its JSON report",
+        Reason::Json => "could not serialize its JSON report",
     };
 
     super::native::format_failure_detail(message, detail.facts())
@@ -154,7 +148,7 @@ mod tests {
         assert!(rendered.contains("type nesting depth"));
         assert!(rendered.contains("supported limit: 256"));
 
-        let report = DiagnosticInspectionFailureDetail::new(DiagnosticInspectionFailureReason::BoundJson, [])
+        let report = DiagnosticInspectionFailureDetail::new(DiagnosticInspectionFailureReason::Json, [])
             .with_facts([DiagnosticFailureFact::HostReport(
                 bray_diagnostics::DiagnosticForeignText::of(&std::io::Error::other("invalid map key")),
             )]);

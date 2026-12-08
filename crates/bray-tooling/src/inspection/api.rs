@@ -152,28 +152,28 @@ fn source_inspection_failure(error: SourceInspectionRenderError) -> DiagnosticIn
     match error {
         SourceInspectionRenderError::Capacity { resource, actual } => capacity_detail(resource, actual),
         SourceInspectionRenderError::SourceIndexOverflow(error) => source_overflow_detail(error),
-        SourceInspectionRenderError::Json(report) => report_detail(Reason::SourceJson, &report),
+        SourceInspectionRenderError::Json(report) => report_detail(Reason::Json, &report),
     }
 }
 
 fn token_inspection_failure(error: TokenInspectionRenderError) -> DiagnosticInspectionFailureDetail {
     match error {
         TokenInspectionRenderError::SourceIndexOverflow(error) => source_overflow_detail(error),
-        TokenInspectionRenderError::Json(report) => report_detail(Reason::TokenJson, &report),
+        TokenInspectionRenderError::Json(report) => report_detail(Reason::Json, &report),
     }
 }
 
 fn syntax_inspection_failure(error: SyntaxInspectionRenderError) -> DiagnosticInspectionFailureDetail {
     match error {
         SyntaxInspectionRenderError::SourceIndexOverflow(error) => source_overflow_detail(error),
-        SyntaxInspectionRenderError::Json(report) => report_detail(Reason::SyntaxJson, &report),
+        SyntaxInspectionRenderError::Json(report) => report_detail(Reason::Json, &report),
     }
 }
 
 fn declaration_inspection_failure(error: DeclarationInspectionRenderError) -> DiagnosticInspectionFailureDetail {
     match error {
         DeclarationInspectionRenderError::SourceIndexOverflow(error) => source_overflow_detail(error),
-        DeclarationInspectionRenderError::Json(report) => report_detail(Reason::DeclarationJson, &report),
+        DeclarationInspectionRenderError::Json(report) => report_detail(Reason::Json, &report),
     }
 }
 
@@ -183,7 +183,7 @@ fn symbol_inspection_failure(error: SymbolInspectionRenderError) -> DiagnosticSy
             DiagnosticSymbolInspectionFailure::Evaluation(error.diagnostic_evaluation_failure())
         }
         SymbolInspectionRenderError::Json(report) => {
-            DiagnosticSymbolInspectionFailure::Detail(report_detail(Reason::SymbolJson, &report))
+            DiagnosticSymbolInspectionFailure::Detail(report_detail(Reason::Json, &report))
         }
         SymbolInspectionRenderError::SourceIndexOverflow(error) => {
             DiagnosticSymbolInspectionFailure::Detail(source_overflow_detail(error))
@@ -198,7 +198,7 @@ fn bound_inspection_failure(error: BoundInspectionRenderError) -> DiagnosticBoun
             DiagnosticBoundInspectionFailure::Evaluation(error.diagnostic_evaluation_failure())
         }
         BoundInspectionRenderError::Json(report) => {
-            DiagnosticBoundInspectionFailure::Detail(report_detail(Reason::BoundJson, &report))
+            DiagnosticBoundInspectionFailure::Detail(report_detail(Reason::Json, &report))
         }
         BoundInspectionRenderError::Source => DiagnosticBoundInspectionFailure::Source,
         BoundInspectionRenderError::SourceIndexOverflow(error) => {
@@ -217,7 +217,7 @@ fn lowered_inspection_failure(error: LoweredInspectionRenderError) -> Diagnostic
             DiagnosticLoweredInspectionFailure::Evaluation(error.diagnostic_evaluation_failure())
         }
         LoweredInspectionRenderError::Json(report) => {
-            DiagnosticLoweredInspectionFailure::Detail(report_detail(Reason::LoweredJson, &report))
+            DiagnosticLoweredInspectionFailure::Detail(report_detail(Reason::Json, &report))
         }
         LoweredInspectionRenderError::Model(super::lowered::MirInspectionModelError::Type(error)) => {
             DiagnosticLoweredInspectionFailure::Detail(type_error_detail(error))

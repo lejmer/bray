@@ -81,7 +81,7 @@ pub use emission::{
     DiagnosticEmissionPlanningFailure, DiagnosticEmissionStagingFailure, DiagnosticEvaluationFailureDetail,
     DiagnosticFactRuntimeFailure, DiagnosticFailureFact, DiagnosticFailureField, DiagnosticFailureValue,
     DiagnosticForeignQueryFailure, DiagnosticForeignQueryReason, DiagnosticHostEnvironmentVariable,
-    DiagnosticInvalidCompilationReason, DiagnosticLlvmToolRole, DiagnosticPackageInterfaceFailure,
+    DiagnosticInterfaceCapacity, DiagnosticSemanticData, DiagnosticInterfaceSemanticTable, DiagnosticInvalidCompilationReason, DiagnosticLlvmToolRole, DiagnosticPackageInterfaceFailure,
     DiagnosticProductQueryFailure, DiagnosticProductQueryReason, DiagnosticSemanticQueryFailure,
     DiagnosticSemanticQueryReason, DiagnosticSemanticValueFailure, DiagnosticSourceRole,
     DiagnosticUnsupportedEmissionReason,

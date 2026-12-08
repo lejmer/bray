@@ -56,7 +56,15 @@ fn format_english_semantic_query_failure(failure: &bray_diagnostics::DiagnosticS
         Reason::ImportedInterfaceCapacityExceeded => {
             "the compiled dependency count exceeds the compiler's supported limit"
         }
-        Reason::CapacityExceeded => "this construct exceeds the compiler's declaration or expression limits",
+        Reason::CapacityExceeded(data) => {
+            return format_failure_detail(
+                &format!(
+                    "this construct exceeds the supported number of {}",
+                    format_english_semantic_data(data)
+                ),
+                failure.facts(),
+            );
+        }
     };
 
     format_failure_detail(message, failure.facts())
@@ -482,5 +490,45 @@ mod tests {
         assert!(!message.contains("symbol_capacity_exceeded"));
         assert!(!message.contains("07070707"));
         assert!(!message.contains("internal compiler error"));
+    }
+}
+
+const fn format_english_semantic_data(data: bray_diagnostics::DiagnosticSemanticData) -> &'static str {
+    use bray_diagnostics::DiagnosticSemanticData as Data;
+
+    match data {
+        Data::BoundExpression => "resolved expressions",
+        Data::BoundUnit => "resolved declaration bodies",
+        Data::CallableSignature => "callable signatures",
+        Data::ConstantDefinition => "constant definitions",
+        Data::ConstantTerm => "constant terms",
+        Data::DeclarationRecord => "declaration records",
+        Data::ExecutionEvidence => "execution evidence records",
+        Data::GenericConstraint => "generic constraints",
+        Data::GenericSubstitution => "generic substitutions",
+        Data::Implementation => "implementations",
+        Data::ImplementationCandidate => "implementation candidates",
+        Data::ImplementationComparison => "implementation comparisons",
+        Data::ImplementationUsing => "implementation using clauses",
+        Data::ImportedTemplate => "imported templates",
+        Data::IterationProtocol => "iteration protocols",
+        Data::IterationSource => "iteration sources",
+        Data::LiteralValue => "literal values",
+        Data::MemberName => "member names",
+        Data::OperationSelection => "operation selections",
+        Data::OverloadComparison => "overload comparisons",
+        Data::RuntimeDefault => "runtime defaults",
+        Data::SourceAnchor => "source anchors",
+        Data::SourceSnapshot => "source snapshots",
+        Data::Symbol => "symbols",
+        Data::SymbolKey => "symbol keys",
+        Data::SymbolQuery => "symbol lookups",
+        Data::Syntax => "syntax nodes",
+        Data::ContainingModule => "containing modules",
+        Data::TraitApplication => "trait applications",
+        Data::Type => "types",
+        Data::LifecycleMember => "lifecycle members",
+        Data::TypeSurface => "type surfaces",
+        Data::Diagnostic => "diagnostics",
     }
 }

@@ -101,7 +101,7 @@ fn export_executable_template_family(
     let family_size = u32::try_from(family.len()).map_err(|_| {
         PackageInterfaceExportError::InvalidCompilationCause(
             super::super::PackageInterfaceInvalidCompilationCause::Capacity {
-                field: "executable_template_family_size",
+                capacity: bray_diagnostics::DiagnosticInterfaceCapacity::ExecutableTemplateFamily,
                 actual: u128::try_from(family.len()).expect("template counts fit in u128"),
             },
         )
@@ -118,7 +118,7 @@ fn export_executable_template_family(
                 .map_err(|_| {
                     PackageInterfaceExportError::InvalidCompilationCause(
                         super::super::PackageInterfaceInvalidCompilationCause::Capacity {
-                            field: "executable_template_identity",
+                            capacity: bray_diagnostics::DiagnosticInterfaceCapacity::ExecutableTemplates,
                             actual: u128::try_from(index).expect("template indexes fit in u128"),
                         },
                     )

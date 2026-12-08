@@ -252,7 +252,7 @@ fn inspection_failures_keep_exact_leaf_context_in_json() {
     let failure = DiagnosticInspectionFailure::Source {
         format: DiagnosticInspectionOutputFormat::Json,
         cause: DiagnosticInspectionFailureDetail::new(
-            bray_diagnostics::DiagnosticInspectionFailureReason::SourceJson,
+            bray_diagnostics::DiagnosticInspectionFailureReason::Json,
             [],
         )
         .with_facts([bray_diagnostics::DiagnosticFailureFact::HostReport(
@@ -275,7 +275,7 @@ fn inspection_failures_keep_exact_leaf_context_in_json() {
         serde_json::json!({
             "domain": "source",
             "format": "json",
-            "cause": "source_inspection_json",
+            "cause": "inspection_json",
             "context": [{"name": "report", "value": {"kind": "foreign", "value": "invalid map key"}}],
         })
     );

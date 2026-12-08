@@ -380,6 +380,62 @@ fn target_causes_render_what_happened_in_terminal_and_native_product_text() {
 }
 
 #[test]
+fn invalid_library_interfaces_name_the_exact_cause() {
+    use bray_diagnostics::{
+        DiagnosticFailureFact, DiagnosticInterfaceCapacity, DiagnosticInterfaceSemanticTable,
+        DiagnosticInvalidCompilationReason as Reason, DiagnosticPackageInterfaceFailure,
+    };
+
+    for (reason, facts, expected) in [
+        (
+            Reason::Capacity(DiagnosticInterfaceCapacity::Declarations),
+            vec![DiagnosticFailureFact::ActualValue(4_294_967_296)],
+            "the library interface exceeds the supported number of exported declarations. actual value: 4294967296",
+        ),
+        (
+            Reason::Capacity(DiagnosticInterfaceCapacity::SemanticTable(
+                DiagnosticInterfaceSemanticTable::AbiDependency,
+            )),
+            Vec::new(),
+            "the library interface exceeds the supported number of ABI dependencies",
+        ),
+        (
+            Reason::CompilationNotLibrary,
+            Vec::new(),
+            "the selected compilation does not build a library",
+        ),
+        (
+            Reason::RequestNotLibrary,
+            Vec::new(),
+            "the request names a product that is not a library",
+        ),
+        (
+            Reason::PackageMismatch,
+            Vec::new(),
+            "the request names a package other than the compiled package",
+        ),
+    ] {
+        let diagnostic = Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::EmissionFailed, SeverityKind::Error)
+            .with_arg(DiagnosticArg::actual_product_identity(crate::test_support::name("example.math")))
+            .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
+                "x86_64-unknown-linux-gnu",
+            )))
+            .with_arg(DiagnosticArg::emission_failure(DiagnosticEmissionFailure::PackageInterface(
+                DiagnosticPackageInterfaceFailure::InvalidCompilationCause {
+                    reason,
+                    context: Box::new([]),
+                    facts: facts.into_boxed_slice(),
+                },
+            )));
+
+        assert_eq!(
+            DiagnosticRenderer::english().render(&diagnostic).message(),
+            format!("cannot emit product 'example.math' for target 'x86_64-unknown-linux-gnu': {expected}")
+        );
+    }
+}
+
+#[test]
 fn renderer_localizes_structured_emission_diagnostics() {
     let diagnostic = Diagnostic::new(
         DiagnosticId::new(0),
@@ -567,7 +623,9 @@ fn compiler_capacity_labels_identify_the_affected_source_construct() {
     .with_arg(DiagnosticArg::emission_failure(DiagnosticEmissionFailure::Evaluation(
         bray_diagnostics::DiagnosticEmissionEvaluationFailure::SemanticQuery(
             bray_diagnostics::DiagnosticSemanticQueryFailure::new(
-                bray_diagnostics::DiagnosticSemanticQueryReason::CapacityExceeded,
+                bray_diagnostics::DiagnosticSemanticQueryReason::CapacityExceeded(
+                    bray_diagnostics::DiagnosticSemanticData::GenericConstraint,
+                ),
                 [],
             ),
         ),
@@ -584,6 +642,11 @@ fn compiler_capacity_labels_identify_the_affected_source_construct() {
     assert_eq!(
         rendered.labels()[0].message(),
         "this construct exceeds the supported compiler limit"
+    );
+
+    assert_eq!(
+        rendered.message(),
+        "this construct exceeds the supported number of generic constraints"
     );
 
     assert_eq!(forbidden_ordinary_diagnostic_term(rendered.message()), None);
