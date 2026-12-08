@@ -486,31 +486,6 @@ const fn format_english_target_constraint(constraint: bray_diagnostics::Diagnost
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use bray_diagnostics::{DiagnosticFailureFact, DiagnosticFailureField, DiagnosticFailureValue};
-
-    #[test]
-    fn capacity_rendering_retains_the_count_without_internal_identities() {
-        let message = super::format_english_semantic_query_failure(
-            &bray_diagnostics::DiagnosticSemanticQueryFailure::new(
-                bray_diagnostics::DiagnosticSemanticQueryReason::SymbolCapacityExceeded,
-                [DiagnosticFailureField::new(
-                    "symbol",
-                    DiagnosticFailureValue::Identity([7; 32]),
-                )],
-            )
-            .with_facts([DiagnosticFailureFact::ActualValue(4294967296)]),
-        );
-
-        assert!(message.contains("declaration count"));
-        assert!(message.contains("4294967296"));
-        assert!(!message.contains("symbol_capacity_exceeded"));
-        assert!(!message.contains("07070707"));
-        assert!(!message.contains("internal compiler error"));
-    }
-}
-
 const fn format_english_semantic_data(data: bray_diagnostics::DiagnosticSemanticData) -> &'static str {
     use bray_diagnostics::DiagnosticSemanticData as Data;
 
@@ -579,5 +554,30 @@ const fn format_english_runtime_selection_reason(
         Reason::FrameAbiMismatch => "the selected runtime uses a different task execution interface",
         Reason::MissingCapability => "the selected runtime lacks a required capability",
         Reason::MissingRole => "the selected runtime lacks a required role",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bray_diagnostics::{DiagnosticFailureFact, DiagnosticFailureField, DiagnosticFailureValue};
+
+    #[test]
+    fn capacity_rendering_retains_the_count_without_internal_identities() {
+        let message = super::format_english_semantic_query_failure(
+            &bray_diagnostics::DiagnosticSemanticQueryFailure::new(
+                bray_diagnostics::DiagnosticSemanticQueryReason::SymbolCapacityExceeded,
+                [DiagnosticFailureField::new(
+                    "symbol",
+                    DiagnosticFailureValue::Identity([7; 32]),
+                )],
+            )
+            .with_facts([DiagnosticFailureFact::ActualValue(4294967296)]),
+        );
+
+        assert!(message.contains("declaration count"));
+        assert!(message.contains("4294967296"));
+        assert!(!message.contains("symbol_capacity_exceeded"));
+        assert!(!message.contains("07070707"));
+        assert!(!message.contains("internal compiler error"));
     }
 }

@@ -376,27 +376,6 @@ fn format_english_emission_link_plan_failure(failure: &bray_diagnostics::Diagnos
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use bray_diagnostics::{
-        DiagnosticEmissionEvaluationFailure, DiagnosticInterfaceSymbolIdentity, DiagnosticPackageInterfaceFailure,
-    };
-
-    #[test]
-    fn package_evaluation_reports_the_declaration_and_capacity_cause() {
-        let message = super::format_english_package_interface_failure(
-            &DiagnosticPackageInterfaceFailure::ExecutableTemplateEvaluation {
-                declaration: DiagnosticInterfaceSymbolIdentity::Package(crate::test_support::name("example.run")),
-                cause: DiagnosticEmissionEvaluationFailure::MirCapacity,
-            },
-        );
-
-        assert!(message.contains("example.run"));
-        assert!(message.contains("identity limit"));
-        assert!(!message.contains("internal compiler error"));
-    }
-}
-
 const fn format_english_interface_capacity(capacity: bray_diagnostics::DiagnosticInterfaceCapacity) -> &'static str {
     use bray_diagnostics::DiagnosticInterfaceCapacity as Capacity;
     use bray_diagnostics::DiagnosticInterfaceSemanticTable as Table;
@@ -425,5 +404,26 @@ const fn format_english_interface_capacity(capacity: bray_diagnostics::Diagnosti
             Table::RuntimeRequirement => "runtime requirements",
             Table::Provenance => "provenance records",
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bray_diagnostics::{
+        DiagnosticEmissionEvaluationFailure, DiagnosticInterfaceSymbolIdentity, DiagnosticPackageInterfaceFailure,
+    };
+
+    #[test]
+    fn package_evaluation_reports_the_declaration_and_capacity_cause() {
+        let message = super::format_english_package_interface_failure(
+            &DiagnosticPackageInterfaceFailure::ExecutableTemplateEvaluation {
+                declaration: DiagnosticInterfaceSymbolIdentity::Package(crate::test_support::name("example.run")),
+                cause: DiagnosticEmissionEvaluationFailure::MirCapacity,
+            },
+        );
+
+        assert!(message.contains("example.run"));
+        assert!(message.contains("identity limit"));
+        assert!(!message.contains("internal compiler error"));
     }
 }
