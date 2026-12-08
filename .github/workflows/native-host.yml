@@ -100,6 +100,11 @@ jobs:
       - name: Run the other compiler crate tests
         if: ${{ !cancelled() }}
         run: cargo test --profile ci --workspace --exclude bray-compilation --exclude bray-runtime --exclude bray-runtime-adapter --exclude xtask --exclude rust-style --exclude bray-llvm-toolchain --exclude bray-worktree-cache
+      # Reuses the build scripts and procedural macros of the test builds. `runtime-tests` lints the
+      # runtime crates, whose build script needs the bootstrap from `build`.
+      - name: Lint the workspace
+        if: ${{ !cancelled() }}
+        run: cargo clippy --profile ci --workspace --all-targets --exclude bray-runtime --exclude bray-runtime-adapter -- -D warnings
 
   # The runtime tests link the Bray runtime bootstrap built by the current compiler, so a compiler
   # change can break them. They link the bootstrap that the build job published, so this job
@@ -125,6 +130,18 @@ jobs:
         env:
           BRAY_RUNTIME_BOOTSTRAP: ${{ github.workspace }}/target/runtime-rust-host
         run: cargo test --profile ci -p bray-runtime-adapter --features test-host,bray-runtime/prebuilt-bootstrap
+      - name: Lint the runtime
+        if: ${{ !cancelled() }}
+        env:
+          BRAY_RUNTIME_BOOTSTRAP: ${{ github.workspace }}/target/runtime-rust-host
+        run: cargo clippy --profile ci -p bray-runtime --all-targets --no-default-features --features prebuilt-bootstrap -- -D warnings
+      # The test host enables every adapter feature and the runtime's test output, so this also lints
+      # the runtime with that feature.
+      - name: Lint the runtime adapter
+        if: ${{ !cancelled() }}
+        env:
+          BRAY_RUNTIME_BOOTSTRAP: ${{ github.workspace }}/target/runtime-rust-host
+        run: cargo clippy --profile ci -p bray-runtime-adapter --all-targets --features test-host,bray-runtime/prebuilt-bootstrap -- -D warnings
 
   runtime-artifact-smoke:
     needs: build

@@ -40,12 +40,12 @@ dispatched compiler test runs keep their full coverage.
 
 ## Local and CI verification
 
-Pull request CI runs the tests of every workspace package, the readiness audits, the runtime artifact smoke test, the
-standard library test suites and the native execution readiness checks on `ubuntu-24.04` and `windows-2025`. Of the
-`bray-compilation` tests it runs the fast and native tiers. The smoke test also checks the [release hello world
-size](runtime-artifacts.md#verify-packaging-and-native-linking). The [performance corpus](performance.md#run-in-ci) runs
-only in the nightly and manual workflow. No CI job runs on macOS, so name macOS targets as uncovered when a change
-affects them.
+Pull request CI runs the tests of every workspace package, clippy over every workspace package, the readiness audits,
+the runtime artifact smoke test, the standard library test suites and the native execution readiness checks on
+`ubuntu-24.04` and `windows-2025`. Of the `bray-compilation` tests it runs the fast and native tiers. The smoke test
+also checks the [release hello world size](runtime-artifacts.md#verify-packaging-and-native-linking). The [performance
+corpus](performance.md#run-in-ci) runs only in the nightly and manual workflow. No CI job runs on macOS, so name macOS
+targets as uncovered when a change affects them. Code under a macOS-only `cfg` is therefore not linted either.
 
 The `Compiler tests` workflow runs the same jobs on each runner image through the reusable `Native host checks`
 workflow:
@@ -53,8 +53,8 @@ workflow:
 | Job                      | Work                                                                                        |
 |--------------------------|---------------------------------------------------------------------------------------------|
 | `build`                  | Builds `xtask-compiler`, `brayc` and `bray`, then the host standard library and runtime bundles and the Rust host bootstrap |
-| `compiler-tests`         | Builds and runs the `bray-compilation` tests, then the tests of every other compiler crate and of `xtask-compiler` |
-| `runtime-tests`          | Builds and runs the `bray-runtime` and `bray-runtime-adapter` tests against the bootstrap from `build` |
+| `compiler-tests`         | Builds and runs the `bray-compilation` tests, then the tests of every other compiler crate and of `xtask-compiler`, then runs clippy over the workspace except the runtime crates |
+| `runtime-tests`          | Builds and runs the `bray-runtime` and `bray-runtime-adapter` tests against the bootstrap from `build`, and runs clippy over both crates |
 | `runtime-artifact-smoke` | Runs the readiness audits and the runtime artifact smoke test                               |
 | `standard-library-api`   | Runs the standard library API and outcome tests                                             |
 | `native-execution`       | Runs the standard library Unicode, provider and interoperability audits, then native readiness |
@@ -76,7 +76,15 @@ tasks use the `brayc` and `bray` beside `xtask-compiler` instead of building the
 `runtime-tests` still compiles the Rust runtime crate and its tests. It enables the `prebuilt-bootstrap` feature of
 `bray-runtime` instead of the default `bundled-bootstrap` feature, so its build script links the bootstrap from `build`
 rather than compiling the compiler as a build dependency and building the bootstrap again. Every `bray-runtime-adapter`
-test needs its `test-host` feature, which links the runtime, so the job runs them with the same bootstrap.
+test needs its `test-host` feature, which links the runtime, so the job runs them with the same bootstrap. Both crates
+are linted there for the same reason. Linting `bray-runtime-adapter` with `test-host` also lints `bray-runtime` with its
+`test-output` feature.
+
+Clippy runs with `-D warnings`, so any clippy finding or compiler warning fails the job. Lint levels come from the
+workspace `[workspace.lints]` table, and lint configuration from `clippy.toml`. A plain workspace run unifies the
+features of every other package, so it lints all of their code. On each image it lints the code for that host, so
+`cfg(windows)` code is linted on `windows-2025` and `cfg(unix)` code on `ubuntu-24.04`. The `bundled-bootstrap` build
+script of `bray-runtime` is not linted in CI, because linting it builds the compiler and the bootstrap.
 
 The input identities also cover the system C and C++ tools of the runner image. While GitHub rolls out a new image
 version, `build` and a later job can run on different versions. That job then rebuilds the bundles it needs. The
