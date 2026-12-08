@@ -306,12 +306,17 @@ fn apply_signature_attributes(
             }
         }
 
-        parameter_index = parameter_index
-            .checked_add(crate::conversion::resource_limit(
-                parameter.machine_value_count(),
+        let count: u32 = crate::conversion::resource_limit(
+            parameter.machine_value_count(),
+            bray_diagnostics::DiagnosticCodegenResource::AbiParameterCount,
+        )?;
+
+        parameter_index = parameter_index.checked_add(count).ok_or_else(|| {
+            CodegenFailure::resource_limit(
                 bray_diagnostics::DiagnosticCodegenResource::AbiParameterCount,
-            )?)
-            .ok_or(CodegenFailure::UnsupportedTarget)?;
+                u128::from(parameter_index) + u128::from(count),
+            )
+        })?;
     }
 
     if signature.has_panic_report_context() {
@@ -363,12 +368,17 @@ pub(crate) fn apply_signature_call_attributes(
             }
         }
 
-        parameter_index = parameter_index
-            .checked_add(crate::conversion::resource_limit(
-                parameter.machine_value_count(),
+        let count: u32 = crate::conversion::resource_limit(
+            parameter.machine_value_count(),
+            bray_diagnostics::DiagnosticCodegenResource::AbiParameterCount,
+        )?;
+
+        parameter_index = parameter_index.checked_add(count).ok_or_else(|| {
+            CodegenFailure::resource_limit(
                 bray_diagnostics::DiagnosticCodegenResource::AbiParameterCount,
-            )?)
-            .ok_or(CodegenFailure::UnsupportedTarget)?;
+                u128::from(parameter_index) + u128::from(count),
+            )
+        })?;
     }
 
     if signature.has_panic_report_context() {

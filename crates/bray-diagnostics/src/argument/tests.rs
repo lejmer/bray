@@ -146,7 +146,6 @@ fn native_product_failure_keys_are_unique_and_domain_named() {
         Kind::CodegenBackendUnsupportedTarget,
         Kind::CodegenBackendUnsupportedArtifact(native_product_detail("codegen_backend_unsupported_artifact")),
         Kind::CodegenBackendInvalidConfiguration,
-        Kind::CodegenBackendResourceExhausted,
         Kind::CodegenBackendLibraryFailure(native_product_detail("codegen_backend_library_failure")),
         Kind::CodegenBackendToolFailure(native_product_detail("codegen_backend_tool_failure")),
         Kind::CodegenBackendArtifactConstruction(native_product_detail("codegen_backend_artifact_construction")),

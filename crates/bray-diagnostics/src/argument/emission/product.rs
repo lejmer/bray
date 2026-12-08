@@ -248,7 +248,6 @@ pub enum DiagnosticNativeProductFailureKind {
     CodegenBackendUnsupportedArtifact(DiagnosticNativeProductFailureDetail),
     CodegenBackendInvalidConfiguration,
     CodegenBackendInvalidConfigurationDetail(DiagnosticNativeProductFailureDetail),
-    CodegenBackendResourceExhausted,
     CodegenBackendResourceLimit(DiagnosticNativeProductFailureDetail),
     CodegenBackendLibraryFailure(DiagnosticNativeProductFailureDetail),
     CodegenBackendToolFailure(DiagnosticNativeProductFailureDetail),
@@ -299,7 +298,6 @@ impl DiagnosticNativeProductFailureKind {
             | Self::CodegenBackendArtifactConstruction(detail)
             | Self::CodegenBackendArtifactRead(detail) => detail.reason(),
             Self::CodegenBackendInvalidConfiguration => "codegen_backend_invalid_configuration",
-            Self::CodegenBackendResourceExhausted => "codegen_backend_resource_exhausted",
             Self::CodegenBackendResourceLimit(detail) => detail.reason(),
             Self::CodegenBackendUnavailable => "codegen_backend_unavailable",
             Self::CodegenUnsupportedType(detail) | Self::CodegenLayoutOverflow(detail) => detail.reason(),

@@ -433,7 +433,6 @@ impl DiagnosticNativeProductFailureJson {
             | NativeFailureKind::CodegenTargetUnsupportedProfile
             | NativeFailureKind::CodegenBackendUnsupportedTarget
             | NativeFailureKind::CodegenBackendInvalidConfiguration
-            | NativeFailureKind::CodegenBackendResourceExhausted
             | NativeFailureKind::CodegenBackendUnavailable
             | NativeFailureKind::CodegenMirCapacityExceeded
             | NativeFailureKind::CodegenInvalidAbiMapping(None) => Vec::new(),

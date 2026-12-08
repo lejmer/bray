@@ -433,10 +433,12 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
     fn next_type_name(&mut self, prefix: &str) -> Result<String, CodegenFailure> {
         let ordinal = self.named_type_ordinal;
 
-        self.named_type_ordinal = self
-            .named_type_ordinal
-            .checked_add(1)
-            .ok_or(CodegenFailure::UnsupportedTarget)?;
+        self.named_type_ordinal = ordinal.checked_add(1).ok_or_else(|| {
+            CodegenFailure::resource_limit(
+                bray_diagnostics::DiagnosticCodegenResource::NamedTypeCount,
+                u128::from(ordinal) + 1,
+            )
+        })?;
 
         Ok(format!("{prefix}.{ordinal}"))
     }

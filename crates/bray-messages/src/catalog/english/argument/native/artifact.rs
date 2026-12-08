@@ -111,7 +111,6 @@ pub(crate) fn format_english_native_product_failure(
         Kind::CodegenBackendInvalidConfiguration | Kind::CodegenBackendInvalidConfigurationDetail(_) => {
             "native-code configuration is internally inconsistent"
         }
-        Kind::CodegenBackendResourceExhausted => "native code generation exceeded an available resource budget",
         Kind::CodegenBackendResourceLimit(detail) => {
             return format_failure_detail(
                 "native code generation exceeded an available resource budget",
@@ -417,6 +416,9 @@ const fn format_english_codegen_resource(resource: bray_diagnostics::DiagnosticC
         Resource::TextValueFieldIndex => "text value field index",
         Resource::CallBrIndirectDestinationCount => "inline assembly jump target count",
         Resource::CallBrArgumentCount => "inline assembly argument count",
+        Resource::FrameStorageFieldIndex => "suspension storage field index",
+        Resource::FieldEndOffset => "field end offset",
+        Resource::NamedTypeCount => "named type count",
     }
 }
 

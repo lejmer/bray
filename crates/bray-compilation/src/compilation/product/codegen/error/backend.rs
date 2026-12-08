@@ -22,7 +22,6 @@ pub(super) fn codegen_backend_failure_kind(error: &bray_codegen::CodegenFailure)
             "codegen_backend_invalid_configuration_report",
             [foreign_failure_field("report", report)],
         )),
-        Error::ResourceExhausted => Kind::CodegenBackendResourceExhausted,
         Error::BackendLibrary { report } => Kind::CodegenBackendLibraryFailure(failure_detail(
             "codegen_backend_library_failure",
             [foreign_failure_field("report", report)],

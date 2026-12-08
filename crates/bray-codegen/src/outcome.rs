@@ -26,8 +26,6 @@ pub enum CodegenFailure {
     InvalidConfigurationReport {
         report: BackendReport,
     },
-    /// Code generation exceeded an available resource or worker budget.
-    ResourceExhausted,
     /// The backend library failed while processing a valid request and retained its exact report.
     BackendLibrary {
         report: BackendReport,
@@ -238,7 +236,6 @@ fn failure_diagnostic(
         CodegenFailure::InvalidConfiguration | CodegenFailure::InvalidConfigurationReport { .. } => {
             (DiagnosticKind::CodegenInvalidConfiguration, None)
         }
-        CodegenFailure::ResourceExhausted => (DiagnosticKind::CodegenResourceExhausted, None),
         CodegenFailure::BackendLibrary { .. } => (DiagnosticKind::CodegenBackendLibraryFailed, None),
         CodegenFailure::BackendToolExited { .. } => (DiagnosticKind::CodegenBackendToolExited, None),
         CodegenFailure::ArtifactConstruction(artifact) | CodegenFailure::ArtifactSerialization { artifact, .. } => {
@@ -357,11 +354,6 @@ mod tests {
             invalid_configuration.diagnostics(),
             DiagnosticKind::CodegenInvalidConfiguration,
         );
-
-        let resource_exhausted =
-            CodegenOutcome::failed(fixture.request(), CodegenFailure::ResourceExhausted, DiagnosticBag::new());
-
-        assert_goal_state_diagnostic_kind(resource_exhausted.diagnostics(), DiagnosticKind::CodegenResourceExhausted);
 
         let backend_library = CodegenOutcome::failed(
             fixture.request(),

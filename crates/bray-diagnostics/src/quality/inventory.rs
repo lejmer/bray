@@ -1213,7 +1213,7 @@ impl DiagnosticKind {
                 &[CodegenBackendIdentity, TargetTriple],
                 primary_components!(&[CodegenBackendIdentity, TargetTriple]),
             ),
-            Self::CodegenInvalidConfiguration | Self::CodegenResourceExhausted => Self::quality_artifact(
+            Self::CodegenInvalidConfiguration => Self::quality_artifact(
                 &[CodegenBackendIdentity, TargetTriple],
                 primary_components!(&[CodegenBackendIdentity, TargetTriple]),
             ),
