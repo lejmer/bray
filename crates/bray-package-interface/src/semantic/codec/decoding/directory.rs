@@ -300,9 +300,13 @@ mod tests {
 
             match super::entry_mismatch(3, &actual, &expected) {
                 crate::InterfaceValidationError::Malformed {
-                    context: crate::InterfaceValidationContext::Record { section, index: 3 },
+                    context:
+                        crate::InterfaceValidationContext::Record {
+                            section: InterfaceSectionTag::SemanticRecordDirectory,
+                            index: 3,
+                        },
                     cause,
-                } if section == InterfaceSectionTag::SemanticRecordDirectory => cause,
+                } => cause,
                 error => panic!("a directory entry mismatch must name the directory record: {error:?}"),
             }
         };
