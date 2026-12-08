@@ -247,6 +247,58 @@ trusted func main()
     assert!(!operations.value().is_recovered());
 }
 
+// Each program's only error is in another declaration. Checking the assembly call must leave that error to its own
+// declaration without crashing.
+#[test]
+fn target_control_calls_naming_broken_declarations_report_without_crashing() {
+    let declarations = r#"func marker<T: Missing>() -> usize
+{
+    return 0;
+}
+
+func broken(pos value: Missing) -> never
+{
+    loop {}
+}
+
+struct Broken
+{
+    value: Missing;
+}
+
+type Alias = Missing;
+"#;
+
+    let statements = [
+        typed_operands("(func() -> usize,), (i32,)", "=reg,s", "(marker<i32>,)"),
+        typed_operands("(func(pos value: Missing) -> never,), (i32,)", "=reg,s", "(broken,)"),
+        label_row("(func(pos value: Missing) -> never,)", "(broken,)").replace("[[label]]", "label"),
+        typed_operands("(Broken,), (i32,)", "=reg,reg", "(Broken { value = 0 },)"),
+        typed_operands("(Alias,), (i32,)", "=reg,reg", "(number,)"),
+    ];
+
+    for statement in statements {
+        let source = format!("{TARGET_CONTROL_PRELUDE}{statement}\nreturn;\n}}\n\n{declarations}");
+
+        let compilation = compilation_with_options(
+            &source,
+            bray_compilation::CompilationOptions::new(
+                bray_compilation::WorkerBudget::serial(),
+                bray_symbols::ProductKind::Library,
+                bray_compilation::SelectedTarget::for_native(bray_target::NativeTarget::X86_64LinuxGnu),
+            ),
+        );
+
+        let operations = compilation
+            .memory_operations(source_function_body_key(&compilation, "main"))
+            .unwrap_or_else(|error| panic!("memory operations must publish: {error:?}"));
+
+        // The body's own bags name the broken declaration, so the call is never left unchecked silently.
+        assert!(operations.diagnostics().has_errors(), "{statement}");
+        assert!(operations.value().operations().is_empty(), "{statement}");
+    }
+}
+
 const TARGET_CONTROL_PRELUDE: &str = r#"trusted module app;
 
 using core.target;
