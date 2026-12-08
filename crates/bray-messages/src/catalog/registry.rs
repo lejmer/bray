@@ -181,7 +181,7 @@ impl MessageCatalog {
         self,
         identity: &str,
         failure: bray_test_protocol::TestInfrastructureFailure,
-    ) -> Option<String> {
+    ) -> String {
         match self.locale {
             DiagnosticLocale::English => super::english::test_report_infrastructure_failure(identity, failure),
         }

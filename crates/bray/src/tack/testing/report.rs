@@ -141,7 +141,7 @@ pub(super) fn render_details(report: &TestCommandReport, show_output: bool) -> S
 
         let admission = match result.outcome() {
             TestOutcome::Panicked(report) => renderer.worker_failure(&identity, report),
-            TestOutcome::InfrastructureFailed(failure) => renderer.infrastructure_failure(&identity, *failure),
+            TestOutcome::InfrastructureFailed(failure) => Some(renderer.infrastructure_failure(&identity, *failure)),
             _ => None,
         };
 
@@ -676,13 +676,19 @@ const fn cancellation_source(source: TestCancellationSource) -> &'static str {
 
 const fn infrastructure_failure(kind: TestInfrastructureFailureKind) -> &'static str {
     match kind {
-        TestInfrastructureFailureKind::Protocol => "protocol",
-        TestInfrastructureFailureKind::Host => "host",
-        TestInfrastructureFailureKind::Capture => "capture",
-        TestInfrastructureFailureKind::ResourceExhausted => "resource_exhausted",
-        TestInfrastructureFailureKind::MissingOutcome => "missing_outcome",
+        TestInfrastructureFailureKind::EntryErrorWithoutDeclaredType => "entry_error_without_declared_type",
+        TestInfrastructureFailureKind::RuntimeFailure => "runtime_failure",
+        TestInfrastructureFailureKind::HostOperation(_) => "host_operation",
+        TestInfrastructureFailureKind::HostExitedUnsuccessfully => "host_exited_unsuccessfully",
+        TestInfrastructureFailureKind::SuppressedOutcomeStorage => "suppressed_outcome_storage",
+        TestInfrastructureFailureKind::PanicMessageStorage => "panic_message_storage",
+        TestInfrastructureFailureKind::PanicMessageCopy => "panic_message_copy",
+        TestInfrastructureFailureKind::EntryWithoutOutcome => "entry_without_outcome",
+        TestInfrastructureFailureKind::ResultFileMissing => "result_file_missing",
+        TestInfrastructureFailureKind::ResultFileEmpty => "result_file_empty",
         TestInfrastructureFailureKind::Cleanup => "cleanup",
-        TestInfrastructureFailureKind::ForcedTermination => "forced_termination",
+        TestInfrastructureFailureKind::ForcedAfterTimeout => "forced_after_timeout",
+        TestInfrastructureFailureKind::ForcedAfterCancellation => "forced_after_cancellation",
         TestInfrastructureFailureKind::HostCommandUnreadable => "host_command_unreadable",
         TestInfrastructureFailureKind::HostCommandRejected => "host_command_rejected",
         TestInfrastructureFailureKind::HostControlRejected => "host_control_rejected",

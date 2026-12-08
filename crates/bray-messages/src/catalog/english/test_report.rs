@@ -104,118 +104,122 @@ pub(crate) fn worker_failure(identity: &str, report: &bray_test_protocol::TestPa
     ))
 }
 
-pub(crate) fn infrastructure_failure(
-    identity: &str,
-    failure: bray_test_protocol::TestInfrastructureFailure,
-) -> Option<String> {
-    use bray_test_protocol::{TestHostOperation, TestInfrastructureFailureKind};
+pub(crate) fn infrastructure_failure(identity: &str, failure: bray_test_protocol::TestInfrastructureFailure) -> String {
+    use bray_test_protocol::{TestHostOperation, TestInfrastructureFailureKind as Kind};
 
-    if let Some(host) = failure.failed_host_operation() {
-        let operation = match host.operation {
-            TestHostOperation::Start => "start the test host",
-            TestHostOperation::SendCommand => "send the test host its command",
-            TestHostOperation::CheckStatus => "check the test host's status",
-            TestHostOperation::Stop => "stop the test host",
-            TestHostOperation::Wait => "wait for the test host",
-            TestHostOperation::CreateResultFile => "create the result file",
-            TestHostOperation::ReadResultFile => "read the result file",
-        };
+    let detail = failure.detail_code();
 
-        return Some(format!(
-            "Test {identity}: could not {operation}: {}",
-            super::argument::format_english_process_failure_cause(host.failure)
-        ));
-    }
+    let cause = match failure.kind() {
+        Kind::EntryErrorWithoutDeclaredType => {
+            "the test returned an error, but its catalog entry declares no error type".to_owned()
+        }
+        Kind::RuntimeFailure => match detail {
+            Some(status) => format!("the test runtime failed with status {status}"),
+            None => "the test runtime failed without a status".to_owned(),
+        },
+        Kind::HostOperation(host) => {
+            let operation = match host.operation {
+                TestHostOperation::Start => "start the test host",
+                TestHostOperation::SendCommand => "send the test host its command",
+                TestHostOperation::CheckStatus => "check the test host's status",
+                TestHostOperation::Stop => "stop the test host",
+                TestHostOperation::Wait => "wait for the test host",
+                TestHostOperation::CreateResultFile => "create the result file",
+                TestHostOperation::ReadResultFile => "read the result file",
+            };
 
-    let description = match failure.kind() {
-        TestInfrastructureFailureKind::TimeoutRuntime => "execution services are unavailable",
-        TestInfrastructureFailureKind::TimeoutCallbackResources => "cancellation callback storage is unavailable",
-        TestInfrastructureFailureKind::TimeoutDeadlineOverflow => "deadline is outside the target clock range",
-        TestInfrastructureFailureKind::TimeoutCapacity => "pending timeout capacity is exhausted",
-        TestInfrastructureFailureKind::TimeoutStorage => "pending timeout storage is unavailable",
-        TestInfrastructureFailureKind::TimeoutIdentityExhausted => "pending timeout identities are exhausted",
-        TestInfrastructureFailureKind::TimeoutClosed => "timeout admission is closed",
-        TestInfrastructureFailureKind::HostCommandUnreadable => {
-            return Some(format!(
-                "Test {identity}: the test host exited with status {}, which means it could not read the command that \
-                 the runner sent",
-                bray_test_protocol::TEST_HOST_COMMAND_UNREADABLE_EXIT_CODE
-            ));
+            format!(
+                "could not {operation}: {}",
+                super::argument::format_english_process_failure_cause(host.failure)
+            )
         }
-        TestInfrastructureFailureKind::HostCommandRejected => {
-            return Some(format!(
-                "Test {identity}: the test host exited with status {}, which means it rejected the command that the \
-                 runner sent",
-                bray_test_protocol::TEST_HOST_COMMAND_REJECTED_EXIT_CODE
-            ));
+        Kind::HostExitedUnsuccessfully => "the test host exited unsuccessfully without writing a result".to_owned(),
+        Kind::SuppressedOutcomeStorage => {
+            "the test host could not reserve memory to keep a suppressed outcome".to_owned()
         }
-        TestInfrastructureFailureKind::HostControlRejected => {
-            return Some(format!(
-                "Test {identity}: the test host exited with status {}, which means it rejected a control message \
-                 that the runner sent",
-                bray_test_protocol::TEST_HOST_CONTROL_REJECTED_EXIT_CODE
-            ));
+        Kind::PanicMessageStorage => "the test host could not reserve memory to keep a panic message".to_owned(),
+        Kind::PanicMessageCopy => match detail {
+            Some(status) => format!("the test host could not copy a panic message (status {status})"),
+            None => "the test host could not copy a panic message".to_owned(),
+        },
+        Kind::EntryWithoutOutcome => "the test entry finished without recording an outcome".to_owned(),
+        Kind::ResultFileMissing => "the test host's result file no longer exists".to_owned(),
+        Kind::ResultFileEmpty => "the test host exited without writing its result file".to_owned(),
+        Kind::Cleanup => match detail {
+            Some(1) => "1 test cleanup failed".to_owned(),
+            Some(count) => format!("{count} test cleanups failed"),
+            None => "test cleanup failed".to_owned(),
+        },
+        Kind::ForcedAfterTimeout => match detail {
+            Some(grace) => {
+                format!("the test host did not stop within {grace} ms after its timeout, so the runner stopped it")
+            }
+            None => "the test host did not stop after its timeout, so the runner stopped it".to_owned(),
+        },
+        Kind::ForcedAfterCancellation => match detail {
+            Some(grace) => format!(
+                "the test host did not stop within {grace} ms after the run was cancelled, so the runner stopped it"
+            ),
+            None => "the test host did not stop after the run was cancelled, so the runner stopped it".to_owned(),
+        },
+        Kind::HostCommandUnreadable => format!(
+            "the test host exited with status {}, which means it could not read the command that the runner sent",
+            bray_test_protocol::TEST_HOST_COMMAND_UNREADABLE_EXIT_CODE
+        ),
+        Kind::HostCommandRejected => format!(
+            "the test host exited with status {}, which means it rejected the command that the runner sent",
+            bray_test_protocol::TEST_HOST_COMMAND_REJECTED_EXIT_CODE
+        ),
+        Kind::HostControlRejected => format!(
+            "the test host exited with status {}, which means it rejected a control message that the runner sent",
+            bray_test_protocol::TEST_HOST_CONTROL_REJECTED_EXIT_CODE
+        ),
+        Kind::ResultCommandMismatch => {
+            "the test host's result belongs to another command than the runner sent".to_owned()
         }
-        TestInfrastructureFailureKind::ResultCommandMismatch => {
-            return Some(format!(
-                "Test {identity}: the test host's result belongs to another command than the runner sent"
-            ));
+        Kind::ResultCatalogMismatch => {
+            "the test host's result belongs to another test catalog than the runner's command".to_owned()
         }
-        TestInfrastructureFailureKind::ResultCatalogMismatch => {
-            return Some(format!(
-                "Test {identity}: the test host's result belongs to another test catalog than the runner's command"
-            ));
+        Kind::HostResultUnwritable => format!(
+            "the test host exited with status {}, which means it could not write its result",
+            bray_test_protocol::TEST_HOST_RESULT_UNWRITABLE_EXIT_CODE
+        ),
+        Kind::ResultMalformed(malformed) => {
+            super::argument::format_english_test_protocol_malformed("the test host's result", malformed)
         }
-        TestInfrastructureFailureKind::HostResultUnwritable => {
-            return Some(format!(
-                "Test {identity}: the test host exited with status {}, which means it could not write its result",
-                bray_test_protocol::TEST_HOST_RESULT_UNWRITABLE_EXIT_CODE
-            ));
+        Kind::ResultUnsupportedVersion => match detail {
+            Some(version) => format!(
+                "the test host wrote its result in test protocol version {version}, which this runner does not support"
+            ),
+            None => {
+                "the test host wrote its result in a test protocol version that this runner does not support".to_owned()
+            }
+        },
+        Kind::ResultResourceLimit(limit) => {
+            super::argument::format_english_test_protocol_limit("the test host's result", limit)
         }
-        TestInfrastructureFailureKind::ResultMalformed(malformed) => {
-            return Some(format!(
-                "Test {identity}: {}",
-                super::argument::format_english_test_protocol_malformed("the test host's result", malformed)
-            ));
-        }
-        TestInfrastructureFailureKind::ResultUnsupportedVersion => {
-            return Some(match failure.detail_code() {
-                Some(version) => format!(
-                    "Test {identity}: the test host wrote its result in test protocol version {version}, which \
-                     this runner does not support"
-                ),
-                None => format!(
-                    "Test {identity}: the test host wrote its result in a test protocol version that this runner \
-                     does not support"
-                ),
-            });
-        }
-        TestInfrastructureFailureKind::ResultResourceLimit(limit) => {
-            return Some(format!(
-                "Test {identity}: {}",
-                super::argument::format_english_test_protocol_limit("the test host's result", limit)
-            ));
-        }
-        TestInfrastructureFailureKind::TimeoutClock(status) => {
-            return Some(format!(
-                "Test {identity}: timeout clock failed (category {}, native code {})",
-                status.category(),
-                status.native_code(),
-            ));
-        }
-        TestInfrastructureFailureKind::Protocol
-        | TestInfrastructureFailureKind::Host
-        | TestInfrastructureFailureKind::Capture
-        | TestInfrastructureFailureKind::ResourceExhausted
-        | TestInfrastructureFailureKind::MissingOutcome
-        | TestInfrastructureFailureKind::Cleanup
-        | TestInfrastructureFailureKind::ForcedTermination => return None,
+        Kind::TimeoutClock(status) => format!(
+            "timeout clock failed (category {}, native code {})",
+            status.category(),
+            status.native_code()
+        ),
+        Kind::TimeoutRuntime => with_status("execution services are unavailable", detail),
+        Kind::TimeoutCallbackResources => with_status("cancellation callback storage is unavailable", detail),
+        Kind::TimeoutDeadlineOverflow => with_status("deadline is outside the target clock range", detail),
+        Kind::TimeoutCapacity => with_status("pending timeout capacity is exhausted", detail),
+        Kind::TimeoutStorage => with_status("pending timeout storage is unavailable", detail),
+        Kind::TimeoutIdentityExhausted => with_status("pending timeout identities are exhausted", detail),
+        Kind::TimeoutClosed => with_status("timeout admission is closed", detail),
     };
 
-    Some(match failure.detail_code() {
-        Some(code) => format!("Test {identity}: {description} (status {code})"),
-        None => format!("Test {identity}: {description}"),
-    })
+    format!("Test {identity}: {cause}")
+}
+
+fn with_status(description: &str, detail: Option<u64>) -> String {
+    match detail {
+        Some(code) => format!("{description} (status {code})"),
+        None => description.to_owned(),
+    }
 }
 
 #[cfg(test)]
@@ -231,6 +235,77 @@ mod tests {
     #[test]
     fn host_protocol_failures_name_the_failed_step_and_its_detail() {
         let cases = [
+            (
+                TestInfrastructureFailureKind::EntryErrorWithoutDeclaredType,
+                None,
+                "Test app.example: the test returned an error, but its catalog entry declares no error type",
+            ),
+            (
+                TestInfrastructureFailureKind::RuntimeFailure,
+                Some(5),
+                "Test app.example: the test runtime failed with status 5",
+            ),
+            (
+                TestInfrastructureFailureKind::HostOperation(bray_test_protocol::TestHostOperationFailure {
+                    operation: bray_test_protocol::TestHostOperation::Wait,
+                    failure: bray_diagnostics::DiagnosticProjectProcessFailure::Io(
+                        bray_diagnostics::DiagnosticIoErrorKind::from(std::io::ErrorKind::NotFound),
+                    ),
+                }),
+                None,
+                "Test app.example: could not wait for the test host: not found",
+            ),
+            (
+                TestInfrastructureFailureKind::HostExitedUnsuccessfully,
+                None,
+                "Test app.example: the test host exited unsuccessfully without writing a result",
+            ),
+            (
+                TestInfrastructureFailureKind::SuppressedOutcomeStorage,
+                None,
+                "Test app.example: the test host could not reserve memory to keep a suppressed outcome",
+            ),
+            (
+                TestInfrastructureFailureKind::PanicMessageStorage,
+                None,
+                "Test app.example: the test host could not reserve memory to keep a panic message",
+            ),
+            (
+                TestInfrastructureFailureKind::PanicMessageCopy,
+                Some(3),
+                "Test app.example: the test host could not copy a panic message (status 3)",
+            ),
+            (
+                TestInfrastructureFailureKind::EntryWithoutOutcome,
+                None,
+                "Test app.example: the test entry finished without recording an outcome",
+            ),
+            (
+                TestInfrastructureFailureKind::ResultFileMissing,
+                None,
+                "Test app.example: the test host's result file no longer exists",
+            ),
+            (
+                TestInfrastructureFailureKind::ResultFileEmpty,
+                None,
+                "Test app.example: the test host exited without writing its result file",
+            ),
+            (
+                TestInfrastructureFailureKind::Cleanup,
+                Some(2),
+                "Test app.example: 2 test cleanups failed",
+            ),
+            (
+                TestInfrastructureFailureKind::ForcedAfterTimeout,
+                Some(1000),
+                "Test app.example: the test host did not stop within 1000 ms after its timeout, so the runner stopped it",
+            ),
+            (
+                TestInfrastructureFailureKind::ForcedAfterCancellation,
+                Some(1000),
+                "Test app.example: the test host did not stop within 1000 ms after the run was cancelled, so the \
+                 runner stopped it",
+            ),
             (
                 TestInfrastructureFailureKind::HostCommandUnreadable,
                 None,
@@ -296,8 +371,8 @@ mod tests {
 
         for (kind, detail, expected) in cases {
             assert_eq!(
-                infrastructure_failure("app.example", TestInfrastructureFailure::new(kind, detail)).as_deref(),
-                Some(expected)
+                infrastructure_failure("app.example", TestInfrastructureFailure::new(kind, detail)),
+                expected
             );
         }
     }

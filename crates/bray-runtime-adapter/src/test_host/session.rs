@@ -31,7 +31,8 @@ struct NativeTestSession {
     output: RunOutputContext,
     outcome: Option<Observation>,
     suppressed: Vec<Observation>,
-    capture_failed: bool,
+    /// First failure to retain an observation, which replaces the outcome.
+    capture_failure: Option<TestInfrastructureFailure>,
     cancellation: Option<RootCancellationHandle>,
     timer: Option<TimerRegistration>,
 }
@@ -240,7 +241,7 @@ pub(super) fn record_outcome(outcome: &NativeRunOutcome) {
                     if reserve_capture(&mut session.suppressed, 1) {
                         session.suppressed.insert(0, previous);
                     } else {
-                        session.capture_failed = true;
+                        session.record_capture_failure(TestInfrastructureFailureKind::SuppressedOutcomeStorage, None);
                     }
                 }
             }
@@ -248,7 +249,7 @@ pub(super) fn record_outcome(outcome: &NativeRunOutcome) {
             NativeRunState::RUNTIME_FAILURE => {
                 session.observe(Observation::Outcome(TestOutcome::InfrastructureFailed(
                     TestInfrastructureFailure::new(
-                        TestInfrastructureFailureKind::Host,
+                        TestInfrastructureFailureKind::RuntimeFailure,
                         u64::try_from(outcome.payload()).ok(),
                     ),
                 )));
@@ -273,7 +274,7 @@ pub(super) fn record_report(
 
         if !primary.message().is_empty() {
             if !reserve_capture(&mut bytes, primary.message().len()) {
-                return capture_failure(NativeRuntimeStatus::RUNTIME_FAILURE);
+                return capture_failure(TestInfrastructureFailureKind::PanicMessageStorage, None);
             }
 
             bytes.resize(primary.message().len(), 0);
@@ -281,7 +282,7 @@ pub(super) fn record_report(
             let status = primary.message().copy_to(0, &mut bytes);
 
             if !status.is_success() {
-                return capture_failure(status);
+                return capture_failure(TestInfrastructureFailureKind::PanicMessageCopy, Some(status));
             }
         }
 
@@ -301,12 +302,16 @@ pub(super) fn record_report(
     })
 }
 
-fn capture_failure(status: NativeRuntimeStatus) -> NativeRuntimeStatus {
+/// Records that the host could not retain a panic message, and returns the status for the runtime.
+fn capture_failure(kind: TestInfrastructureFailureKind, status: Option<NativeRuntimeStatus>) -> NativeRuntimeStatus {
     TEST_SESSION.with_borrow_mut(|session| {
-        session.as_mut().expect("selected capture retains its session").capture_failed = true;
+        session
+            .as_mut()
+            .expect("selected capture retains its session")
+            .record_capture_failure(kind, status.map(|status| u64::from(status.code())));
     });
 
-    status
+    status.unwrap_or(NativeRuntimeStatus::RUNTIME_FAILURE)
 }
 
 pub(super) fn record_returned_error() -> NativeRuntimeStatus {
@@ -320,7 +325,7 @@ pub(super) fn record_returned_error() -> NativeRuntimeStatus {
         session.observe(Observation::Outcome(match session.command.error_type().cloned() {
             Some(error_type) => TestOutcome::ReturnedError { error_type, source: None, formatted_value: None },
             None => TestOutcome::InfrastructureFailed(TestInfrastructureFailure::new(
-                TestInfrastructureFailureKind::Protocol,
+                TestInfrastructureFailureKind::EntryErrorWithoutDeclaredType,
                 None,
             )),
         }))
@@ -356,13 +361,17 @@ pub(super) fn finish() -> io::Result<()> {
 }
 
 impl NativeTestSession {
+    fn record_capture_failure(&mut self, kind: TestInfrastructureFailureKind, detail: Option<u64>) {
+        self.capture_failure.get_or_insert(TestInfrastructureFailure::new(kind, detail));
+    }
+
     fn observe(&mut self, outcome: Observation) -> NativeRuntimeStatus {
         if self.outcome.as_ref().is_none_or(Observation::is_passed) {
             self.outcome = Some(outcome);
         } else if reserve_capture(&mut self.suppressed, 1) {
             self.suppressed.push(outcome);
         } else {
-            self.capture_failed = true;
+            self.record_capture_failure(TestInfrastructureFailureKind::SuppressedOutcomeStorage, None);
 
             return NativeRuntimeStatus::RUNTIME_FAILURE;
         }
@@ -405,7 +414,7 @@ impl NativeTestSession {
             output,
             outcome: None,
             suppressed: Vec::new(),
-            capture_failed: false,
+            capture_failure: None,
             cancellation: None,
             timer: None,
         }
@@ -427,22 +436,19 @@ impl NativeTestSession {
     fn write_result(self) {
         let outcome = self.outcome.map(Observation::into_outcome).unwrap_or_else(|| {
             TestOutcome::InfrastructureFailed(TestInfrastructureFailure::new(
-                TestInfrastructureFailureKind::MissingOutcome,
+                TestInfrastructureFailureKind::EntryWithoutOutcome,
                 None,
             ))
         });
 
         let mut suppressed: Vec<_> = self.suppressed.into_iter().map(Observation::into_outcome).collect();
 
-        let outcome = if self.capture_failed {
+        let outcome = if let Some(failure) = self.capture_failure {
             if outcome != TestOutcome::Passed {
                 suppressed.insert(0, outcome);
             }
 
-            TestOutcome::InfrastructureFailed(TestInfrastructureFailure::new(
-                TestInfrastructureFailureKind::Capture,
-                None,
-            ))
+            TestOutcome::InfrastructureFailed(failure)
         } else {
             outcome
         };
@@ -612,7 +618,8 @@ mod tests {
     };
     use bray_test_protocol::{
         TestCancellationSource, TestCapturePolicy, TestCatalogDigest, TestCatalogEntryId, TestHostCommand,
-        TestHostCommandId, TestOutcome, TestPanicCause, TestPanicReport, TestTimeoutPolicy,
+        TestHostCommandId, TestInfrastructureFailure, TestInfrastructureFailureKind, TestOutcome, TestPanicCause,
+        TestPanicReport, TestTimeoutPolicy,
     };
     use std::sync::Arc;
 
@@ -638,7 +645,7 @@ mod tests {
             output: bray_platform::RunOutputContext::discarded(),
             outcome: None,
             suppressed: Vec::new(),
-            capture_failed: false,
+            capture_failure: None,
             cancellation: None,
             timer: None,
         }
@@ -751,7 +758,7 @@ mod tests {
 
         let session = TEST_SESSION.take().expect("the fixture retains its session");
 
-        assert!(!session.capture_failed);
+        assert_eq!(session.capture_failure, None);
 
         assert_eq!(
             session.outcome.map(super::Observation::into_outcome),
@@ -783,12 +790,16 @@ mod tests {
             bray_runtime_abi::NativeRuntimeStatus::RUNTIME_FAILURE
         );
 
-        assert!(TEST_SESSION.with_borrow(|session| {
-            session
-                .as_ref()
-                .expect("fixture test-host session must be active")
-                .capture_failed
-        }));
+        assert_eq!(
+            TEST_SESSION.with_borrow(|session| {
+                session
+                    .as_ref()
+                    .expect("fixture test-host session must be active")
+                    .capture_failure
+                    .map(TestInfrastructureFailure::kind)
+            }),
+            Some(TestInfrastructureFailureKind::PanicMessageStorage)
+        );
 
         // A typed primary needs no callback-time string or shared allocation.
         assert!(record_report(&primary, Some(bray_runtime_abi::NativeTypeIdentity::new([29; 32]))).is_success());
@@ -803,7 +814,11 @@ mod tests {
 
         let result = TEST_SESSION.take().expect("fixture owner must contain the value being taken");
 
-        assert!(result.capture_failed);
+        assert_eq!(
+            result.capture_failure.map(TestInfrastructureFailure::kind),
+            Some(TestInfrastructureFailureKind::PanicMessageStorage)
+        );
+
         assert!(result.suppressed.is_empty());
 
         assert_eq!(
@@ -846,11 +861,15 @@ mod tests {
 
         assert_eq!(RELEASES.get(), 2);
 
-        assert!(
+        assert_eq!(
             TEST_SESSION
                 .take()
                 .expect("fixture owner must contain the value being taken")
-                .capture_failed
+                .capture_failure,
+            Some(TestInfrastructureFailure::new(
+                TestInfrastructureFailureKind::PanicMessageCopy,
+                Some(u64::from(bray_runtime_abi::NativeRuntimeStatus::RUNTIME_FAILURE.code())),
+            ))
         );
     }
 

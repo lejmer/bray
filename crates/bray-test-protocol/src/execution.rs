@@ -189,20 +189,34 @@ pub const TEST_HOST_RESULT_UNWRITABLE_EXIT_CODE: i32 = 122;
 /// Stable category for a test-host or runner infrastructure failure.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum TestInfrastructureFailureKind {
-    /// Runner and host protocol state was malformed or incompatible.
-    Protocol,
-    /// The native host could not execute an admitted invocation.
-    Host,
-    /// Per-invocation stream capture could not preserve its contract.
-    Capture,
-    /// A configured process, invocation, protocol, or capture budget was exhausted.
-    ResourceExhausted,
-    /// An admitted invocation produced no terminal outcome.
-    MissingOutcome,
-    /// Test-local cleanup could not complete normally.
+    /// The test entry returned an error, but the command declares no error type for it.
+    EntryErrorWithoutDeclaredType,
+    /// The test runtime reported a failure. The detail code is the native status when the runtime supplied one.
+    RuntimeFailure,
+    /// A host-process operation that the runner performs failed. The runner reports this itself.
+    HostOperation(TestHostOperationFailure),
+    /// The host exited unsuccessfully without a readable result and without a status that names a protocol step.
+    HostExitedUnsuccessfully,
+    /// The host could not reserve storage to retain a suppressed outcome.
+    SuppressedOutcomeStorage,
+    /// The host could not reserve storage to retain a panic message.
+    PanicMessageStorage,
+    /// The host could not copy a panic message. The detail code is the native status.
+    PanicMessageCopy,
+    /// The test entry finished without recording an outcome.
+    EntryWithoutOutcome,
+    /// The host's result file does not exist after the host exited.
+    ResultFileMissing,
+    /// The host's result file is empty after the host exited.
+    ResultFileEmpty,
+    /// Test-local cleanup failed. The detail code is the number of failed cleanups.
     Cleanup,
-    /// The host process required forced termination.
-    ForcedTermination,
+    /// The host did not stop within the grace period after its timeout. The detail code is that period in
+    /// milliseconds.
+    ForcedAfterTimeout,
+    /// The host did not stop within the grace period after a cancellation request. The detail code is that period in
+    /// milliseconds.
+    ForcedAfterCancellation,
     /// The host could not read the runner's command from its input stream.
     HostCommandUnreadable,
     /// The host rejected the command that the runner sent.
@@ -290,35 +304,17 @@ pub struct TestInfrastructureFailure {
     kind: TestInfrastructureFailureKind,
     detail_code: Option<u64>,
     host_termination: Option<TestHostTermination>,
-    host_operation: Option<TestHostOperationFailure>,
 }
 
 impl TestInfrastructureFailure {
     /// Creates an infrastructure failure with an optional domain-specific code.
     pub const fn new(kind: TestInfrastructureFailureKind, detail_code: Option<u64>) -> Self {
-        Self {
-            kind,
-            detail_code,
-            host_termination: None,
-            host_operation: None,
-        }
+        Self { kind, detail_code, host_termination: None }
     }
 
     /// Creates the runner's failure for a host-process operation that failed.
-    ///
-    /// The runner creates this failure itself, so the host protocol never encodes it.
     pub const fn host_operation(failure: TestHostOperationFailure) -> Self {
-        Self {
-            kind: TestInfrastructureFailureKind::Host,
-            detail_code: None,
-            host_termination: None,
-            host_operation: Some(failure),
-        }
-    }
-
-    /// Returns the runner-side host operation that failed, when one caused this failure.
-    pub const fn failed_host_operation(self) -> Option<TestHostOperationFailure> {
-        self.host_operation
+        Self::new(TestInfrastructureFailureKind::HostOperation(failure), None)
     }
 
     /// Retains native termination alongside the failure that prevented a host result.
