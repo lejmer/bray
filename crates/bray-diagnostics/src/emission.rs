@@ -14,6 +14,6 @@ pub use failure::{
     DiagnosticSemanticQueryReason, DiagnosticSemanticValueFailure,
 };
 pub use foreign_query::{DiagnosticForeignQueryFailure, DiagnosticForeignQueryReason};
-pub use product_query::DiagnosticProductQueryFailure;
+pub use product_query::{DiagnosticProductQueryFailure, DiagnosticProductQueryReason};
 pub use runtime::{DiagnosticFactRuntimeFailure, DiagnosticFailureField, DiagnosticFailureValue};
 pub use unsupported::{DiagnosticHostEnvironmentVariable, DiagnosticLlvmToolRole, DiagnosticUnsupportedEmissionReason};

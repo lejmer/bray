@@ -304,7 +304,7 @@ fn emission_evaluation_failures_use_domain_named_json_categories() {
 #[test]
 fn product_query_failures_preserve_exact_context_in_emission_and_native_json() {
     let failure = DiagnosticProductQueryFailure::new(
-        "product_query_missing",
+        bray_diagnostics::DiagnosticProductQueryReason::UnsupportedConstantValue,
         [
             DiagnosticFailureField::new(
                 "product_context_kind",
@@ -337,7 +337,7 @@ fn product_query_failures_preserve_exact_context_in_emission_and_native_json() {
     let emission = &output["diagnostics"][0]["args"][0]["value"]["value"];
     let native = &output["diagnostics"][0]["args"][1]["value"]["value"];
 
-    assert_eq!(emission["reason"], "product_query_missing");
+    assert_eq!(emission["reason"], "product_query_unsupported_constant_value");
     assert_eq!(emission["context"][1]["name"], "product_context_kind");
     assert_eq!(emission["context"][1]["value"]["value"], "instance");
 
@@ -348,7 +348,7 @@ fn product_query_failures_preserve_exact_context_in_emission_and_native_json() {
 
     assert_eq!(emission["context"][3]["value"]["value"], "callable_signature");
 
-    assert_eq!(native["reason"], "product_query_missing");
+    assert_eq!(native["reason"], "product_query_unsupported_constant_value");
     assert_eq!(native["context"], emission["context"]);
 }
 

@@ -340,6 +340,12 @@ pub(in crate::catalog::english::argument) fn format_failure_detail(
             Fact::PlatformRole(role) => ("platform role", format_english_quoted_text(role.bounded())),
             Fact::FirstRole(role) => ("first role", format_english_source_role(role)),
             Fact::DuplicateRole(role) => ("duplicate role", format_english_source_role(role)),
+            Fact::InterfaceValidation(failure) => {
+                output.push_str(". ");
+                output.push_str(&super::super::interface::format_english_interface_validation_failure(failure));
+
+                continue;
+            }
             Fact::CodegenLimit(limit) => {
                 output.push_str(". ");
                 output.push_str(&format_english_codegen_limit(*limit));

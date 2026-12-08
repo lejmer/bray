@@ -82,8 +82,9 @@ pub use emission::{
     DiagnosticFactRuntimeFailure, DiagnosticFailureFact, DiagnosticFailureField, DiagnosticFailureValue,
     DiagnosticForeignQueryFailure, DiagnosticForeignQueryReason, DiagnosticHostEnvironmentVariable,
     DiagnosticInvalidCompilationReason, DiagnosticLlvmToolRole, DiagnosticPackageInterfaceFailure,
-    DiagnosticProductQueryFailure, DiagnosticSemanticQueryFailure, DiagnosticSemanticQueryReason,
-    DiagnosticSemanticValueFailure, DiagnosticSourceRole, DiagnosticUnsupportedEmissionReason,
+    DiagnosticProductQueryFailure, DiagnosticProductQueryReason, DiagnosticSemanticQueryFailure,
+    DiagnosticSemanticQueryReason, DiagnosticSemanticValueFailure, DiagnosticSourceRole,
+    DiagnosticUnsupportedEmissionReason,
 };
 pub use id::DiagnosticId;
 pub use inspection::{

@@ -39,6 +39,8 @@ pub enum DiagnosticFailureFact {
     FirstRole(DiagnosticSourceRole),
     /// Native role that the same declaration supplied again.
     DuplicateRole(DiagnosticSourceRole),
+    /// Exact validation failure of a package interface.
+    InterfaceValidation(Box<crate::DiagnosticInterfaceValidationFailure>),
 }
 
 /// Native role that a source declaration supplies.
@@ -72,6 +74,7 @@ impl DiagnosticFailureFact {
             Self::PlatformRole(_) => "platform_role",
             Self::FirstRole(_) => "first_role",
             Self::DuplicateRole(_) => "duplicate_role",
+            Self::InterfaceValidation(_) => "interface_validation_cause",
         }
     }
 }

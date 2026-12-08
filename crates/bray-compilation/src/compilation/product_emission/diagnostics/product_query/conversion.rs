@@ -9,12 +9,13 @@ pub(in crate::compilation::product_emission::diagnostics) fn diagnostic_product_
     error: &ProductQueryError,
 ) -> DiagnosticProductQueryFailure {
     use ProductQueryFailure as Failure;
+    use bray_diagnostics::DiagnosticProductQueryReason as Reason;
 
     let mut facts = Vec::new();
 
     let (reason, context) = match error.cause() {
         Failure::UnsupportedConstantValue { value, kind } => (
-            "product_query_unsupported_constant_value",
+            Reason::UnsupportedConstantValue,
             vec![
                 identity_field("constant_value", value),
                 key_field("constant_value_kind", constant_value_kind(kind)),
@@ -30,15 +31,12 @@ pub(in crate::compilation::product_emission::diagnostics) fn diagnostic_product_
 
             push_optional_identity(&mut fields, "substitution", substitution.as_ref());
 
-            ("product_query_generic_substitution", fields)
+            (Reason::GenericSubstitution, fields)
         }
         Failure::SourceIndex { source, cause } => {
             facts.push(DiagnosticFailureFact::SourceBytes(natural(cause.bytes())));
 
-            (
-                "product_query_source_index",
-                vec![count_field("source", u64::from(source.raw()))],
-            )
+            (Reason::SourceIndex, vec![count_field("source", u64::from(source.raw()))])
         }
         Failure::ExternalSymbolIdentity { symbol, cause } => {
             let mut fields = Vec::new();
@@ -46,7 +44,7 @@ pub(in crate::compilation::product_emission::diagnostics) fn diagnostic_product_
             push_symbol(&mut fields, "symbol_kind", "symbol", *symbol);
             super::export::push_package_interface_export_failure(&mut fields, &mut facts, cause);
 
-            ("product_query_external_symbol_identity", fields)
+            (Reason::ExternalSymbolIdentity, fields)
         }
         Failure::TestProductMismatch { requested, compilation_package, compilation_kind } => {
             facts.extend([
@@ -57,7 +55,7 @@ pub(in crate::compilation::product_emission::diagnostics) fn diagnostic_product_
                 )),
             ]);
 
-            ("product_query_test_product_mismatch", Vec::new())
+            (Reason::TestProductMismatch, Vec::new())
         }
         Failure::UnsupportedEntryResultType { ty, actual } => {
             let mut fields = vec![identity_field("semantic_type", ty)];
@@ -66,13 +64,13 @@ pub(in crate::compilation::product_emission::diagnostics) fn diagnostic_product_
                 fields.push(key_field("actual_representation", actual.as_str()));
             }
 
-            ("product_query_unsupported_entry_result_type", fields)
+            (Reason::UnsupportedEntryResultType, fields)
         }
         Failure::CodegenBackendSelection { unit, cause } => {
             let (reason, backend) = backend_selection_failure(cause);
 
             (
-                "product_query_codegen_backend_selection",
+                Reason::CodegenBackendSelection,
                 vec![
                     identity_field("codegen_unit", unit),
                     key_field("codegen_cause", reason),

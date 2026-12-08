@@ -290,6 +290,9 @@ pub(in crate::output::diagnostic::json) fn diagnostic_failure_facts(
                     )
                 }
                 Fact::CodegenLimit(limit) => return codegen_limit_fields(*limit),
+                Fact::InterfaceValidation(failure) => DiagnosticEmissionFieldValueJson::InterfaceValidationFailure(
+                    super::super::interface_validation_failure_json(failure),
+                ),
                 Fact::RuntimeRole(role) => DiagnosticEmissionFieldValueJson::Text(role.as_str().to_owned()),
                 Fact::PlatformRole(role) => {
                     DiagnosticEmissionFieldValueJson::Text(role.structured_output_source().to_owned())
