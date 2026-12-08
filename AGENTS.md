@@ -36,6 +36,8 @@ Write issue and PR descriptions and comments, and documentation, so they stand o
 
 For pull requests, follow the title and description format in [Work on Bray Issues](.agents/skills/work-on-bray-issues/SKILL.md#write-pull-requests).
 
+Before you create, update or merge a pull request whose branch is based on another unmerged branch, read [Stack pull requests](.agents/skills/stack-pull-requests/SKILL.md).
+
 ## Repository approvals
 
 Before requesting approval to push or write through repository-hosting tools, verify the exact destination, repository visibility and ownership, and authenticated account using read-only commands. Include those verified results in the approval request.
