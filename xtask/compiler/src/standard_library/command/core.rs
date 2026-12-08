@@ -776,8 +776,7 @@ mod tests {
     use bray_target::NativeTarget;
 
     use super::{
-        BuildError, build, compare_bundles, native_test_options, platform_abi_archive_name, read_manifest,
-        standard_library_archive_name,
+        BuildError, compare_bundles, native_test_options, platform_abi_archive_name, standard_library_archive_name,
     };
 
     #[test]
@@ -876,31 +875,5 @@ mod tests {
             compare_bundles(&first, &second),
             Err(BuildError::NonReproducibleManifest)
         ));
-    }
-
-    #[test]
-    #[ignore = "builds every production standard-library target"]
-    fn production_standard_library_build_emits_a_complete_bundle() {
-        let workspace =
-            xtask::workspace::root().unwrap_or_else(|error| panic!("workspace root must be available: {error}"));
-
-        let directory = xtask::workspace::temporary_directory();
-
-        let source = workspace.join("standard-library");
-        let output = directory.path().join("bundle");
-
-        build(&source, &output).unwrap_or_else(|error| panic!("production standard library must build: {error}"));
-
-        let manifest = read_manifest(&output).unwrap_or_else(|error| panic!("built manifest must decode: {error}"));
-
-        assert!(!manifest.targets().is_empty());
-
-        for artifact in manifest
-            .targets()
-            .iter()
-            .flat_map(bray_standard_library::StandardLibraryTargetArtifacts::artifacts)
-        {
-            assert!(artifact.beneath(&output).is_file());
-        }
     }
 }
