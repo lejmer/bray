@@ -14,8 +14,8 @@ pub(super) fn format_english_native_link_input_failure(
             provenance_identity,
         } => {
             let provider = provenance_identity.as_ref().map_or_else(
-                || english_link_provenance(provenance_kind).to_owned(),
-                |identity| format!("{} '{identity}'", english_link_provenance(provenance_kind)),
+                || english_link_provenance(*provenance_kind).to_owned(),
+                |identity| format!("{} '{identity}'", english_link_provenance(*provenance_kind)),
             );
 
             format!(
@@ -26,16 +26,17 @@ pub(super) fn format_english_native_link_input_failure(
     }
 }
 
-fn english_link_provenance(provenance: &str) -> &'static str {
+const fn english_link_provenance(provenance: bray_diagnostics::DiagnosticLinkInputProvenanceKind) -> &'static str {
+    use bray_diagnostics::DiagnosticLinkInputProvenanceKind as Provenance;
+
     match provenance {
-        "product" => "the product",
-        "package" => "package",
-        "platform_provider" => "platform provider",
-        "target_profile" => "the target profile",
-        "runtime" => "runtime",
-        "runtime_dependency" => "runtime dependency",
-        "host_configuration" => "the host configuration",
-        _ => "an unknown provider",
+        Provenance::Product => "the product",
+        Provenance::Package => "package",
+        Provenance::PlatformProvider => "platform provider",
+        Provenance::TargetProfile => "the target profile",
+        Provenance::Runtime => "runtime",
+        Provenance::RuntimeDependency => "runtime dependency",
+        Provenance::HostConfiguration => "the host configuration",
     }
 }
 
@@ -139,7 +140,7 @@ mod tests {
             format_english_native_link_input_failure(&DiagnosticNativeLinkInputFailure::InvalidRequirement {
                 name: crate::test_support::snippet("ssl"),
                 link_kind: bray_diagnostics::DiagnosticNativeLinkKind::Dynamic,
-                provenance_kind: "platform_provider",
+                provenance_kind: bray_diagnostics::DiagnosticLinkInputProvenanceKind::PlatformProvider,
                 provenance_identity: Some(crate::test_support::name("system")),
             });
 

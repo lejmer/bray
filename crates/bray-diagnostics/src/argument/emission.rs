@@ -9,7 +9,7 @@ pub use codegen::{
     DiagnosticArtifactContentProblem, DiagnosticCodegenLimit, DiagnosticCodegenResource, DiagnosticTargetConstraint,
 };
 pub use product::{
-    DiagnosticNativeLinkInputFailure, DiagnosticNativeProductFailureDetail, DiagnosticNativeProductFailureKind,
-    DiagnosticNativeProductFailureReason, DiagnosticNativeResolutionReason, DiagnosticProductKind,
-    DiagnosticRuntimeRoleSourceReason,
+    DiagnosticLinkInputProvenanceKind, DiagnosticNativeLinkInputFailure, DiagnosticNativeProductFailureDetail,
+    DiagnosticNativeProductFailureKind, DiagnosticNativeProductFailureReason, DiagnosticNativeResolutionReason,
+    DiagnosticProductKind, DiagnosticRuntimeRoleSourceReason,
 };

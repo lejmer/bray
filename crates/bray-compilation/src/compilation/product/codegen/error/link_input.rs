@@ -18,17 +18,20 @@ pub(super) fn diagnostic_native_link_input_failure(
     }
 }
 
-const fn link_input_provenance_kind(provenance: &bray_linker::LinkInputProvenance) -> &'static str {
+const fn link_input_provenance_kind(
+    provenance: &bray_linker::LinkInputProvenance,
+) -> bray_diagnostics::DiagnosticLinkInputProvenanceKind {
+    use bray_diagnostics::DiagnosticLinkInputProvenanceKind as Kind;
     use bray_linker::LinkInputProvenance as Provenance;
 
     match provenance {
-        Provenance::Product => "product",
-        Provenance::Package(_) => "package",
-        Provenance::PlatformProvider(_) => "platform_provider",
-        Provenance::TargetProfile => "target_profile",
-        Provenance::Runtime(_) => "runtime",
-        Provenance::RuntimeDependency(_) => "runtime_dependency",
-        Provenance::HostConfiguration => "host_configuration",
+        Provenance::Product => Kind::Product,
+        Provenance::Package(_) => Kind::Package,
+        Provenance::PlatformProvider(_) => Kind::PlatformProvider,
+        Provenance::TargetProfile => Kind::TargetProfile,
+        Provenance::Runtime(_) => Kind::Runtime,
+        Provenance::RuntimeDependency(_) => Kind::RuntimeDependency,
+        Provenance::HostConfiguration => Kind::HostConfiguration,
     }
 }
 

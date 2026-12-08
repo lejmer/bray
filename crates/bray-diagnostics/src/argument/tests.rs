@@ -133,7 +133,7 @@ fn native_product_failure_keys_are_unique_and_domain_named() {
         Kind::InvalidNativeLinkInput(DiagnosticNativeLinkInputFailure::InvalidRequirement {
             name: crate::DiagnosticSnippet::new("native"),
             link_kind: crate::DiagnosticNativeLinkKind::Dynamic,
-            provenance_kind: "package",
+            provenance_kind: crate::DiagnosticLinkInputProvenanceKind::Package,
             provenance_identity: Some(crate::DiagnosticName::new("test")),
         }),
         Kind::EvaluationCycle(crate::DiagnosticEvaluationFailureDetail::new("cycle", [])),

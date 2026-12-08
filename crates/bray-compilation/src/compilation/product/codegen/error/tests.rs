@@ -118,7 +118,7 @@ fn native_link_input_failures_use_stable_leaf_fields() {
         bray_diagnostics::DiagnosticNativeLinkInputFailure::InvalidRequirement {
             name: bray_testing::diagnostic_snippet("provider"),
             link_kind: bray_diagnostics::DiagnosticNativeLinkKind::Static,
-            provenance_kind: "package",
+            provenance_kind: bray_diagnostics::DiagnosticLinkInputProvenanceKind::Package,
             provenance_identity: Some(bray_testing::diagnostic_name("example.provider")),
         }
     );

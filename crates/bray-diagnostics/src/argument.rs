@@ -25,9 +25,10 @@ pub use document::DiagnosticDocumentParseKind;
 pub use emission::{
     DiagnosticArtifactContentProblem, DiagnosticArtifactRequirement, DiagnosticAssemblySyntaxKind,
     DiagnosticCodegenLimit, DiagnosticCodegenResource, DiagnosticDebugInformationMode, DiagnosticDebugOutputMode,
-    DiagnosticEmissionArtifactOperation, DiagnosticNativeLinkInputFailure, DiagnosticNativeProductFailureDetail,
-    DiagnosticNativeProductFailureKind, DiagnosticNativeProductFailureReason, DiagnosticNativeResolutionReason,
-    DiagnosticProductKind, DiagnosticRuntimeRoleSourceReason, DiagnosticTargetConstraint,
+    DiagnosticEmissionArtifactOperation, DiagnosticLinkInputProvenanceKind, DiagnosticNativeLinkInputFailure,
+    DiagnosticNativeProductFailureDetail, DiagnosticNativeProductFailureKind, DiagnosticNativeProductFailureReason,
+    DiagnosticNativeResolutionReason, DiagnosticProductKind, DiagnosticRuntimeRoleSourceReason,
+    DiagnosticTargetConstraint,
 };
 pub use external::{DiagnosticExternalToolFailureKind, DiagnosticExternalToolOperation, DiagnosticIoErrorKind};
 pub use linking::{

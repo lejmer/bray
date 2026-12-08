@@ -199,11 +199,45 @@ pub enum DiagnosticNativeLinkInputFailure {
         name: crate::DiagnosticSnippet,
         /// Requested native-link category.
         link_kind: crate::DiagnosticNativeLinkKind,
-        /// Exact retained provider identity.
-        provenance_kind: &'static str,
+        /// Kind of provider that requested the input.
+        provenance_kind: DiagnosticLinkInputProvenanceKind,
         /// Stable provider identity when the provenance names one.
         provenance_identity: Option<crate::DiagnosticName>,
     },
+}
+
+/// Kind of provider that requested one native link input.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum DiagnosticLinkInputProvenanceKind {
+    /// The product itself.
+    Product,
+    /// A package dependency.
+    Package,
+    /// A platform-service provider package.
+    PlatformProvider,
+    /// The selected target profile.
+    TargetProfile,
+    /// The selected runtime.
+    Runtime,
+    /// A dependency of the selected runtime.
+    RuntimeDependency,
+    /// The host configuration.
+    HostConfiguration,
+}
+
+impl DiagnosticLinkInputProvenanceKind {
+    /// Returns the stable machine key for this provider kind.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Product => "product",
+            Self::Package => "package",
+            Self::PlatformProvider => "platform_provider",
+            Self::TargetProfile => "target_profile",
+            Self::Runtime => "runtime",
+            Self::RuntimeDependency => "runtime_dependency",
+            Self::HostConfiguration => "host_configuration",
+        }
+    }
 }
 
 impl DiagnosticNativeLinkInputFailure {
