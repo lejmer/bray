@@ -94,6 +94,11 @@ define_interface_validation_fields! {
     PlatformService => "platform_service", "Platform service that an implementation payload provides.";
     ModulePath => "module_path", "Module path of an external symbol key.";
     SymbolReferenceShape => "symbol_reference_shape", "Shape tag of a symbol reference.";
+    ConstantTerm => "constant_term", "Constant term table slot.";
+    ConstantValue => "constant_value", "Constant value table slot.";
+    Substitution => "substitution", "Generic substitution table slot.";
+    CallableInstance => "callable_instance", "Callable instance table slot.";
+    TraitApplication => "trait_application", "Trait application table slot.";
     Value => "value", "Generic structural value.";
 }
 
@@ -292,6 +297,13 @@ pub enum DiagnosticInterfaceMalformedCause {
         /// Exact defect of the value.
         defect: crate::DiagnosticSemanticValueDefect,
     },
+    /// Decoded package-interface contracts broke a semantic rule.
+    SemanticRule {
+        /// Broken rule.
+        rule: super::DiagnosticInterfaceSemanticRule,
+        /// Local entity that the violation concerns.
+        subject: Option<super::DiagnosticInterfaceSemanticSubject>,
+    },
     /// A decoded executable template body broke a structural rule.
     UnitRule {
         /// Broken rule.
@@ -326,6 +338,7 @@ impl DiagnosticInterfaceMalformedCause {
             Self::InvalidAlignment { .. } => "invalid_alignment",
             Self::LengthMismatch { .. } => "length_mismatch",
             Self::InvalidSemanticValue { .. } => "invalid_semantic_value",
+            Self::SemanticRule { .. } => "semantic_rule",
             Self::UnitRule { .. } => "unit_rule",
         }
     }

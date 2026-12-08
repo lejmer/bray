@@ -180,6 +180,16 @@ pub enum InterfaceValidationField {
     ModulePath,
     /// Shape tag of a symbol reference.
     SymbolReferenceShape,
+    /// Constant term table slot.
+    ConstantTerm,
+    /// Constant value table slot.
+    ConstantValue,
+    /// Generic substitution table slot.
+    Substitution,
+    /// Callable instance table slot.
+    CallableInstance,
+    /// Trait application table slot.
+    TraitApplication,
     /// Generic structural value.
     Value,
     /// Field of an executable template payload.
@@ -314,6 +324,11 @@ pub enum InterfaceMalformedCause {
     InvalidSemanticValue {
         field: InterfaceValidationField,
         defect: bray_diagnostics::DiagnosticSemanticValueDefect,
+    },
+    /// Decoded package-interface contracts broke a semantic rule.
+    SemanticRule {
+        rule: bray_diagnostics::DiagnosticInterfaceSemanticRule,
+        subject: Option<bray_diagnostics::DiagnosticInterfaceSemanticSubject>,
     },
     /// A decoded executable template body broke a structural rule.
     UnitRule(bray_ir::MirValidationError),
