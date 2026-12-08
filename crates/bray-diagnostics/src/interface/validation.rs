@@ -138,6 +138,10 @@ define_interface_validation_fields! {
     IdentityPayload => "identity_payload", "Identity payload entry of an implementation artifact.";
     TargetIdentity => "target_identity", "Target identity of a runtime requirement.";
     PanicAbi => "panic_abi", "Panic calling convention of a runtime requirement.";
+    CoherenceIndex => "coherence_index", "Coherence record index listed by an implementation.";
+    ProtectedFrame => "protected_frame", "Protected asynchronous frame identity.";
+    RuntimeAbiVersion => "runtime_abi_version", "Runtime ABI version.";
+    ProvenanceRange => "provenance_range", "Source range of a provenance record.";
     Value => "value", "Generic structural value.";
 }
 
@@ -364,6 +368,13 @@ pub enum DiagnosticInterfaceMalformedCause {
         /// Local entity that the violation concerns.
         subject: Option<super::DiagnosticInterfaceSemanticSubject>,
     },
+    /// Decoded package-interface checked templates broke a rule.
+    TemplateRule {
+        /// Broken rule.
+        rule: super::DiagnosticInterfaceTemplateRule,
+        /// Local entity that the violation concerns.
+        subject: Option<super::DiagnosticInterfaceSemanticSubject>,
+    },
     /// A decoded executable template body broke a structural rule.
     UnitRule {
         /// Broken rule.
@@ -402,6 +413,7 @@ impl DiagnosticInterfaceMalformedCause {
             Self::InvalidSemanticValue { .. } => "invalid_semantic_value",
             Self::SemanticRule { .. } => "semantic_rule",
             Self::DeclarationRule { .. } => "declaration_rule",
+            Self::TemplateRule { .. } => "template_rule",
             Self::UnitRule { .. } => "unit_rule",
         }
     }

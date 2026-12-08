@@ -11,10 +11,16 @@ pub(super) fn decode_template_table<'bytes>(
     context: &mut SemanticDecodeContext,
 ) -> Result<RecordTable<'bytes>, InterfaceValidationError> {
     let mut reader = WireReader::new(section.bytes());
-    let format_version = read_u32(&mut reader)?;
+    let format_version = read_u32(&mut reader, crate::InterfaceValidationField::FormatRevision)?;
 
     if format_version != super::super::DECLARATION_TEMPLATE_FORMAT_VERSION {
-        return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template));
+        return Err(crate::semantic::codec::malformed(
+            crate::InterfaceMalformedCause::ValueMismatch {
+                field: crate::InterfaceValidationField::FormatRevision,
+                expected: u64::from(super::super::DECLARATION_TEMPLATE_FORMAT_VERSION),
+                actual: u64::from(format_version),
+            },
+        ));
     }
 
     let templates = RecordTable::read_from(&mut reader, context, section.tag())?;
@@ -66,6 +72,8 @@ mod tests {
         SymbolId, SymbolKind, SymbolOrdinal, SynthesizedSymbolRole,
     };
     use bray_symbols::{DependencyRequirement, DependencyRequirementKind, DependencySubject, DependencySubjectRoot};
+
+    use bray_diagnostics::{DiagnosticInterfaceSemanticSubject as Subject, DiagnosticInterfaceTemplateRule as Rule};
 
     use super::super::decode_semantics;
     use super::super::test_support::{
@@ -285,8 +293,9 @@ mod tests {
                 let template = first_template(&semantics);
                 let mut nodes = template.nodes().to_vec();
                 let node = &nodes[node_index];
+                let ty = node.ty();
 
-                nodes[node_index] = InterfaceCheckedTemplateNode::new(node.operation().clone(), node.ty())
+                nodes[node_index] = InterfaceCheckedTemplateNode::new(node.operation().clone(), ty)
                     .with_unsigned_integer_bits(std::num::NonZeroU8::new(bits));
 
                 let replacement = InterfaceCheckedTemplate::from_checked_parts(
@@ -302,7 +311,7 @@ mod tests {
 
                 assert_eq!(
                     encode_semantics(&malformed, &surface, limits),
-                    Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template,))
+                    Err(template_rule(Rule::UnsignedWidthType, Some(Subject::Type(ty.raw()))))
                 );
             }
         }
@@ -406,7 +415,7 @@ mod tests {
         );
 
         let invalid = InterfaceCheckedTemplate::from_checked_parts(
-            CheckedTemplateKind::RuntimeDefault,
+            first_template(&semantics).kind(),
             [],
             [InterfaceCheckedTemplateNode::new(
                 InterfaceCheckedTemplateOperation::tuple([CheckedTemplateNodeId::new(0)]),
@@ -421,7 +430,7 @@ mod tests {
 
         assert_eq!(
             encode_semantics(&forward_reference, &surface, InterfaceValidationLimits::default()),
-            Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template))
+            Err(template_rule(Rule::NodeNotPrior, None))
         );
     }
 
@@ -455,7 +464,7 @@ mod tests {
 
             assert_eq!(
                 encode_semantics(&semantics, &surface, InterfaceValidationLimits::default()),
-                Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template))
+                Err(template_rule(Rule::ProjectedValueType, None))
             );
         }
     }
@@ -490,11 +499,11 @@ mod tests {
 
         assert_eq!(
             encode_semantics(&missing, &surface, InterfaceValidationLimits::default()),
-            Err(crate::semantic::codec::missing_slot(
+            Err(in_first_template(crate::semantic::codec::missing_slot(
                 crate::InterfaceValidationField::TemplateTemporary,
                 1,
                 1
-            ))
+            )))
         );
 
         for node in [3, 4] {
@@ -505,7 +514,7 @@ mod tests {
 
             assert_eq!(
                 encode_semantics(&uninitialized, &surface, InterfaceValidationLimits::default()),
-                Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template))
+                Err(template_rule(Rule::NodeNotPrior, None))
             );
         }
     }
@@ -609,11 +618,9 @@ mod tests {
             .find(|declaration| declaration.kind() == CheckedTemplateKind::RuntimeDefault)
             .unwrap_or_else(|| panic!("runtime default template declaration must be present"));
 
-        *runtime = InterfaceDeclarationTemplate::new(
-            symbol_reference(&surface, SymbolKind::Module),
-            runtime.ordinal(),
-            runtime.template().clone(),
-        );
+        let module = symbol_reference(&surface, SymbolKind::Module);
+
+        *runtime = InterfaceDeclarationTemplate::new(module.clone(), runtime.ordinal(), runtime.template().clone());
 
         declarations.sort();
 
@@ -621,7 +628,7 @@ mod tests {
 
         assert_eq!(
             encode_semantics(&invalid_owner, &surface, limits),
-            Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template))
+            Err(template_rule(Rule::TemplateOwnerKind, declaration(&module)))
         );
 
         let template = first_template(&semantics).clone();
@@ -640,18 +647,16 @@ mod tests {
 
         assert_eq!(
             encode_semantics(&duplicate_input, &surface, limits),
-            Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template))
+            Err(template_rule(Rule::InputKindDuplicate, None))
         );
 
         let template = first_template(&semantics).clone();
+        let constant_parameter = symbol_reference(&surface, SymbolKind::GenericConstParameter);
 
         let replacement = InterfaceCheckedTemplate::from_checked_parts(
             template.kind(),
             [CheckedTemplateInput::new(
-                InterfaceCheckedTemplateInputKind::GenericType(symbol_reference(
-                    &surface,
-                    SymbolKind::GenericConstParameter,
-                )),
+                InterfaceCheckedTemplateInputKind::GenericType(constant_parameter.clone()),
                 template.inputs()[0].ty(),
             )],
             template.nodes().iter().cloned(),
@@ -664,7 +669,7 @@ mod tests {
 
         assert_eq!(
             encode_semantics(&wrong_generic_category, &surface, limits),
-            Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template))
+            Err(template_rule(Rule::GenericTypeInputKind, declaration(&constant_parameter)))
         );
     }
 
@@ -674,10 +679,11 @@ mod tests {
 
         let template = first_template(&semantics).clone();
         let mut nodes = template.nodes().to_vec();
+        let constant = symbol_reference(&surface, SymbolKind::Constant);
 
         nodes[3] = InterfaceCheckedTemplateNode::new(
             InterfaceCheckedTemplateOperation::call(
-                symbol_reference(&surface, SymbolKind::Constant),
+                constant.clone(),
                 crate::InterfaceGenericSubstitutionId::new(0),
                 [CheckedTemplateNodeId::new(0), CheckedTemplateNodeId::new(1)],
                 None,
@@ -698,7 +704,7 @@ mod tests {
 
         assert_eq!(
             encode_semantics(&invalid, &surface, InterfaceValidationLimits::default()),
-            Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template))
+            Err(template_rule(Rule::CallTargetKind, declaration(&constant)))
         );
     }
 
@@ -725,11 +731,11 @@ mod tests {
             with_first_template(&semantics, invalid_template)
         };
 
-        for (node_index, kind, operand, ty, valid) in [
-            (13, bray_symbols::BorrowKind::Shared, 0, 4, false),
-            (14, bray_symbols::BorrowKind::Mutable, 5, 4, false),
-            (14, bray_symbols::BorrowKind::Mutable, 13, 4, false),
-            (14, bray_symbols::BorrowKind::Shared, 13, 3, true),
+        for (node_index, kind, operand, ty, broken) in [
+            (13, bray_symbols::BorrowKind::Shared, 0, 4, Some(Rule::BorrowKind)),
+            (14, bray_symbols::BorrowKind::Mutable, 5, 4, Some(Rule::BorrowTarget)),
+            (14, bray_symbols::BorrowKind::Mutable, 13, 4, Some(Rule::BorrowTarget)),
+            (14, bray_symbols::BorrowKind::Shared, 13, 3, None),
         ] {
             let candidate = invalid_semantics(
                 node_index,
@@ -741,17 +747,17 @@ mod tests {
 
             let result = encode_semantics(&candidate, &surface, InterfaceValidationLimits::default());
 
-            if valid {
-                assert!(result.is_ok(), "shared reborrow must encode: {result:?}");
-            } else {
-                assert_eq!(
+            match broken {
+                None => assert!(result.is_ok(), "shared reborrow must encode: {result:?}"),
+                Some(rule) => assert_eq!(
                     result,
-                    Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template))
-                );
+                    Err(template_rule(rule, None)),
+                    "borrow of node {operand} at {node_index}"
+                ),
             }
         }
 
-        for (operation, ty) in [
+        for (operation, ty, rule) in [
             (
                 InterfaceCheckedTemplateOperation::Index {
                     call: None,
@@ -759,6 +765,7 @@ mod tests {
                     index: CheckedTemplateNodeId::new(1),
                 },
                 InterfaceTypeId::new(0),
+                Rule::ProjectedValueType,
             ),
             (
                 InterfaceCheckedTemplateOperation::Index {
@@ -767,6 +774,7 @@ mod tests {
                     index: CheckedTemplateNodeId::new(15),
                 },
                 InterfaceTypeId::new(0),
+                Rule::NodeNotPrior,
             ),
             (
                 InterfaceCheckedTemplateOperation::Index {
@@ -775,6 +783,7 @@ mod tests {
                     index: CheckedTemplateNodeId::new(1),
                 },
                 InterfaceTypeId::new(2),
+                Rule::ProjectedValueType,
             ),
             (
                 InterfaceCheckedTemplateOperation::Slice {
@@ -784,6 +793,7 @@ mod tests {
                     upper: None,
                 },
                 InterfaceTypeId::new(5),
+                Rule::NodeNotPrior,
             ),
             (
                 InterfaceCheckedTemplateOperation::Slice {
@@ -793,6 +803,7 @@ mod tests {
                     upper: Some(CheckedTemplateNodeId::new(u32::MAX)),
                 },
                 InterfaceTypeId::new(5),
+                Rule::NodeNotPrior,
             ),
             (
                 InterfaceCheckedTemplateOperation::Slice {
@@ -802,28 +813,42 @@ mod tests {
                     upper: None,
                 },
                 InterfaceTypeId::new(0),
+                Rule::SliceType,
             ),
         ] {
             let invalid = invalid_semantics(15, InterfaceCheckedTemplateNode::new(operation, ty));
 
             assert_eq!(
                 encode_semantics(&invalid, &surface, InterfaceValidationLimits::default()),
-                Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template))
+                Err(template_rule(rule, None))
             );
         }
 
-        for dispatch in [
-            CheckedTemplateDispatch::Constraint {
-                owner: symbol_reference(&surface, SymbolKind::Module),
-                ordinal: SymbolOrdinal::new(0),
-            },
-            CheckedTemplateDispatch::TraitDefault {
-                subject: InterfaceTypeId::new(0),
-                substitution: crate::InterfaceGenericSubstitutionId::new(0),
-            },
-            CheckedTemplateDispatch::Implementation(
-                symbol_reference(&surface, SymbolKind::Function),
-                crate::InterfaceGenericSubstitutionId::new(0),
+        let module = symbol_reference(&surface, SymbolKind::Module);
+        let function = symbol_reference(&surface, SymbolKind::Function);
+        let substitution_owner = semantics.substitutions[0].owner();
+
+        for (dispatch, expected) in [
+            (
+                CheckedTemplateDispatch::Constraint {
+                    owner: module.clone(),
+                    ordinal: SymbolOrdinal::new(0),
+                },
+                template_rule(Rule::ConstraintDispatchOwner, declaration(&module)),
+            ),
+            (
+                CheckedTemplateDispatch::TraitDefault {
+                    subject: InterfaceTypeId::new(0),
+                    substitution: crate::InterfaceGenericSubstitutionId::new(0),
+                },
+                template_rule(Rule::TraitDispatchNotTrait, declaration(&substitution_owner)),
+            ),
+            (
+                CheckedTemplateDispatch::Implementation(
+                    function.clone(),
+                    crate::InterfaceGenericSubstitutionId::new(0),
+                ),
+                template_rule(Rule::ImplementationReferenceKind, declaration(&function)),
             ),
         ] {
             let invalid = invalid_semantics(
@@ -843,7 +868,10 @@ mod tests {
                 ),
             );
 
-            assert!(encode_semantics(&invalid, &surface, InterfaceValidationLimits::default()).is_err());
+            assert_eq!(
+                encode_semantics(&invalid, &surface, InterfaceValidationLimits::default()),
+                Err(expected)
+            );
         }
     }
 
@@ -869,6 +897,33 @@ mod tests {
         let decoded = decode_semantics(&owned_section_views(&owned), &surface, limits);
 
         assert!(matches!(decoded, Err(InterfaceValidationError::Truncated { .. })));
+    }
+
+    /// Places a validation failure in the context of the first declaration template.
+    fn in_first_template(error: InterfaceValidationError) -> InterfaceValidationError {
+        let InterfaceValidationError::Malformed { cause, .. } = error else {
+            panic!("template validation failures are malformed causes: {error:?}");
+        };
+
+        InterfaceValidationError::Malformed {
+            context: crate::InterfaceValidationContext::SemanticRecord {
+                kind: crate::InterfaceSemanticRecordKind::DeclarationTemplate,
+                index: 0,
+            },
+            cause,
+        }
+    }
+
+    fn template_rule(rule: Rule, subject: Option<Subject>) -> InterfaceValidationError {
+        in_first_template(crate::semantic::codec::broken_template_rule(rule, subject))
+    }
+
+    fn declaration(reference: &crate::InterfaceSymbolReference) -> Option<Subject> {
+        let crate::InterfaceSymbolReference::Local(symbol) = reference else {
+            panic!("fixture subjects are local declarations: {reference:?}");
+        };
+
+        Some(Subject::Declaration(symbol.raw()))
     }
 
     fn first_template(semantics: &InterfaceSemantics) -> &InterfaceCheckedTemplate {
@@ -1021,7 +1076,7 @@ mod tests {
 
         assert_eq!(
             encode_semantics(&invalid, &surface, InterfaceValidationLimits::default()),
-            Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template)),
+            Err(template_rule(Rule::ResultUnbound, None)),
         );
     }
 

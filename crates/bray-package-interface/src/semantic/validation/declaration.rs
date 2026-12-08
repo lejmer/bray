@@ -3,11 +3,14 @@ use std::collections::BTreeMap;
 use bray_bound_tree::CheckedTemplateKind;
 use bray_symbols::{PredicateDefinitionState, SymbolKind, SymbolOrdinal};
 
+use super::lookup::declaration_subject;
 use super::surface::{local_symbol, validate_symbol_kind};
+use crate::semantic::codec::{broken_declaration_rule, broken_template_rule};
 use crate::{
     InterfaceDeclarationTemplate, InterfacePredicateDefinition, InterfaceSemantics, InterfaceValidationError,
     PackageInterfaceSurface,
 };
+use bray_diagnostics::{DiagnosticInterfaceDeclarationRule as Rule, DiagnosticInterfaceTemplateRule as TemplateRule};
 
 pub(crate) fn validate_predicate_definition(
     definition: &InterfacePredicateDefinition,
@@ -18,18 +21,46 @@ pub(crate) fn validate_predicate_definition(
     let owner_id = local_symbol(&owner)?;
     let owner_kind = validate_symbol_kind(&owner, surface)?;
 
-    let is_valid = match definition.state() {
-        PredicateDefinitionState::Defined(_) => {
-            !signature.is_trusted()
-                && matches!(
-                    owner_kind,
-                    SymbolKind::Predicate | SymbolKind::TraitPredicateMember | SymbolKind::TraitPredicateFulfillment
-                )
+    let (trusted, owner_admitted) = match definition.state() {
+        PredicateDefinitionState::Defined(_) => (
+            false,
+            matches!(
+                owner_kind,
+                SymbolKind::Predicate | SymbolKind::TraitPredicateMember | SymbolKind::TraitPredicateFulfillment
+            ),
+        ),
+        PredicateDefinitionState::Required => (signature.is_trusted(), owner_kind == SymbolKind::TraitPredicateMember),
+        PredicateDefinitionState::OpaqueTrusted => (true, owner_kind == SymbolKind::Predicate),
+        PredicateDefinitionState::Error => {
+            return Err(broken_declaration_rule(
+                Rule::PredicateDefinitionRecovered,
+                declaration_subject(&owner),
+            ));
         }
-        PredicateDefinitionState::Required => owner_kind == SymbolKind::TraitPredicateMember,
-        PredicateDefinitionState::OpaqueTrusted => signature.is_trusted() && owner_kind == SymbolKind::Predicate,
-        PredicateDefinitionState::Error => false,
     };
+
+    match (signature.is_trusted(), trusted) {
+        (true, false) => {
+            return Err(broken_declaration_rule(
+                Rule::PredicateDefinitionTrusted,
+                declaration_subject(&owner),
+            ));
+        }
+        (false, true) => {
+            return Err(broken_declaration_rule(
+                Rule::PredicateDefinitionUntrusted,
+                declaration_subject(&owner),
+            ));
+        }
+        (true, true) | (false, false) => {}
+    }
+
+    if !owner_admitted {
+        return Err(broken_declaration_rule(
+            Rule::PredicateDefinitionOwnerKind,
+            declaration_subject(&owner),
+        ));
+    }
 
     let expected = super::surface::relationship_members(
         surface,
@@ -38,15 +69,15 @@ pub(crate) fn validate_predicate_definition(
         SymbolKind::PredicateParameter,
     );
 
-    if !is_valid
-        || !signature
-            .parameters()
-            .iter()
-            .map(|parameter| parameter.parameter())
-            .eq(expected)
+    if !signature
+        .parameters()
+        .iter()
+        .map(|parameter| parameter.parameter())
+        .eq(expected)
     {
-        return Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Declaration,
+        return Err(broken_declaration_rule(
+            Rule::PredicateParametersMismatch,
+            declaration_subject(&owner),
         ));
     }
 
@@ -70,8 +101,9 @@ pub(crate) fn validate_predicate_template(
     }
 
     if template.ordinal() != SymbolOrdinal::new(0) {
-        return Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Declaration,
+        return Err(broken_template_rule(
+            TemplateRule::PredicateTemplateOrdinal,
+            declaration_subject(template.owner()),
         ));
     }
 
@@ -85,8 +117,9 @@ pub(crate) fn validate_predicate_template_count(
     let expected = usize::from(matches!(definition.state(), PredicateDefinitionState::Defined(_)));
 
     if actual != expected {
-        return Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Declaration,
+        return Err(broken_template_rule(
+            TemplateRule::PredicateTemplateCount,
+            declaration_subject(&definition.signature().owner()),
         ));
     }
 
@@ -108,9 +141,10 @@ pub(super) fn validate_predicate_templates(semantics: &InterfaceSemantics) -> Re
         validate_predicate_template_count(definition, actual)?;
     }
 
-    if !template_counts.is_empty() {
-        return Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Declaration,
+    if let Some(owner) = template_counts.keys().next() {
+        return Err(broken_template_rule(
+            TemplateRule::TemplateWithoutPredicate,
+            declaration_subject(owner),
         ));
     }
 

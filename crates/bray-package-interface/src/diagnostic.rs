@@ -273,6 +273,14 @@ pub enum InterfaceValidationField {
     TargetIdentity,
     /// Panic calling convention of a runtime requirement.
     PanicAbi,
+    /// Coherence record index listed by an implementation.
+    CoherenceIndex,
+    /// Protected asynchronous frame identity.
+    ProtectedFrame,
+    /// Runtime ABI version.
+    RuntimeAbiVersion,
+    /// Source range of a provenance record.
+    ProvenanceRange,
     /// Generic structural value.
     Value,
     /// Field of an executable template payload.
@@ -426,6 +434,11 @@ pub enum InterfaceMalformedCause {
     /// Decoded package-interface declaration records broke a rule.
     DeclarationRule {
         rule: bray_diagnostics::DiagnosticInterfaceDeclarationRule,
+        subject: Option<bray_diagnostics::DiagnosticInterfaceSemanticSubject>,
+    },
+    /// Decoded package-interface checked templates broke a rule.
+    TemplateRule {
+        rule: bray_diagnostics::DiagnosticInterfaceTemplateRule,
         subject: Option<bray_diagnostics::DiagnosticInterfaceSemanticSubject>,
     },
     /// A decoded executable template body broke a structural rule.

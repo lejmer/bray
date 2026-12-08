@@ -48,6 +48,7 @@ pub(super) fn decode_implementations(
     context: &mut SemanticDecodeContext,
     semantics: &mut InterfaceSemantics,
 ) -> Result<(), InterfaceValidationError> {
+    let section_tag = section.tag();
     let tables = decode_implementation_tables(section, context)?;
 
     let implementations = tables
@@ -56,16 +57,21 @@ pub(super) fn decode_implementations(
 
     let coherence = tables.coherence.decode_all(context, decode_value)?;
 
-    let coherence_by_implementation = coherence_record_indexes(&coherence)
-        .ok_or(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Type))?;
+    let coherence_by_implementation = coherence_record_indexes(&coherence);
 
-    for implementation in &implementations {
+    for (index, implementation) in implementations.iter().enumerate() {
         let expected = coherence_by_implementation
             .get(&implementation.implementation.implementation)
             .map_or(&[][..], Vec::as_slice);
 
         if implementation.coherence != expected {
-            return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Type));
+            return Err(InterfaceValidationError::Malformed {
+                context: crate::InterfaceValidationContext::Record { section: section_tag, index: index as u64 },
+                cause: crate::InterfaceMalformedCause::DeclarationRule {
+                    rule: bray_diagnostics::DiagnosticInterfaceDeclarationRule::ImplementationCoherenceMismatch,
+                    subject: None,
+                },
+            });
         }
     }
 
@@ -85,15 +91,28 @@ pub(super) fn decode_implementation_record(
     context: &mut SemanticDecodeContext,
 ) -> Result<DecodedImplementationRecord, InterfaceValidationError> {
     let implementation = decode_value(reader, context)?;
-    let count = read_count(reader, limits, InterfaceLimit::RecordCount)?;
+
+    let count = read_count(
+        reader,
+        limits,
+        InterfaceLimit::RecordCount,
+        crate::InterfaceValidationField::CoherenceIndex,
+    )?;
+
     let mut coherence = context.allocate_items(reader, count)?;
 
     for _ in 0..count {
-        coherence.push(read_u32(reader)?);
+        coherence.push(read_u32(reader, crate::InterfaceValidationField::CoherenceIndex)?);
     }
 
-    if !coherence.windows(2).all(|pair| pair[0] < pair[1]) {
-        return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Type));
+    if let Some(pair) = coherence.windows(2).find(|pair| pair[0] >= pair[1]) {
+        return Err(crate::semantic::codec::malformed(
+            crate::InterfaceMalformedCause::OrderingViolation {
+                field: crate::InterfaceValidationField::CoherenceIndex,
+                previous: u64::from(pair[0]),
+                actual: u64::from(pair[1]),
+            },
+        ));
     }
 
     Ok(DecodedImplementationRecord { implementation, coherence })
@@ -153,7 +172,7 @@ pub(super) fn decode_runtime_record(
 
     let abi_version = read_version(reader)?;
 
-    let frame_abi = match read_presence(reader)? {
+    let frame_abi = match read_presence(reader, crate::InterfaceValidationField::FrameAbi)? {
         true => Some(ProtectedFrameAbiVersions::new(
             read_version(reader)?,
             read_version(reader)?,
@@ -193,27 +212,48 @@ fn read_frames(
     limits: InterfaceValidationLimits,
     context: &mut SemanticDecodeContext,
 ) -> Result<Vec<ProtectedAsyncFrameId>, InterfaceValidationError> {
-    let count = read_count(reader, limits, InterfaceLimit::RecordCount)?;
-    let mut frames = context.allocate_items(reader, count)?;
+    let count = read_count(
+        reader,
+        limits,
+        InterfaceLimit::RecordCount,
+        crate::InterfaceValidationField::ProtectedFrame,
+    )?;
 
-    for _ in 0..count {
+    let mut frames: Vec<ProtectedAsyncFrameId> = context.allocate_items(reader, count)?;
+
+    for index in 0..count {
         let bytes = reader.read_bytes(32).map_err(map_wire_error)?;
+        let digest = <[u8; 32]>::try_from(bytes).expect("the reader returns exactly the requested 32 bytes");
+        let frame = ProtectedAsyncFrameId::new(digest);
 
-        let digest = <[u8; 32]>::try_from(bytes)
-            .map_err(|_| crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Type))?;
+        if let Some(previous) = frames.last() {
+            let field = crate::InterfaceValidationField::ProtectedFrame;
+            let index = index as u64;
 
-        frames.push(ProtectedAsyncFrameId::new(digest));
-    }
+            let cause = match previous.cmp(&frame) {
+                std::cmp::Ordering::Less => None,
+                std::cmp::Ordering::Equal => Some(crate::InterfaceMalformedCause::DuplicateAt { field, index }),
+                std::cmp::Ordering::Greater => {
+                    Some(crate::InterfaceMalformedCause::OrderingViolationAt { field, index })
+                }
+            };
 
-    if !frames.windows(2).all(|pair| pair[0] < pair[1]) {
-        return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Type));
+            if let Some(cause) = cause {
+                return Err(crate::semantic::codec::malformed(cause));
+            }
+        }
+
+        frames.push(frame);
     }
 
     Ok(frames)
 }
 
-fn read_presence(reader: &mut WireReader<'_>) -> Result<bool, InterfaceValidationError> {
-    let raw = read_u32(reader)?;
+fn read_presence(
+    reader: &mut WireReader<'_>,
+    field: crate::InterfaceValidationField,
+) -> Result<bool, InterfaceValidationError> {
+    let raw = read_u32(reader, field)?;
 
     match raw {
         0 => Ok(false),
@@ -226,13 +266,23 @@ fn read_presence(reader: &mut WireReader<'_>) -> Result<bool, InterfaceValidatio
 }
 
 fn read_version(reader: &mut WireReader<'_>) -> Result<RuntimeAbiVersion, InterfaceValidationError> {
-    let major = u16::try_from(read_u32(reader)?)
-        .map_err(|_| crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Type))?;
-
-    let minor = u16::try_from(read_u32(reader)?)
-        .map_err(|_| crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Type))?;
+    let major = read_version_part(reader)?;
+    let minor = read_version_part(reader)?;
 
     Ok(RuntimeAbiVersion::new(major, minor))
+}
+
+fn read_version_part(reader: &mut WireReader<'_>) -> Result<u16, InterfaceValidationError> {
+    let field = crate::InterfaceValidationField::RuntimeAbiVersion;
+    let raw = read_u32(reader, field)?;
+
+    u16::try_from(raw).map_err(|_| {
+        crate::semantic::codec::malformed(crate::InterfaceMalformedCause::NumericOverflow {
+            field,
+            value: u64::from(raw),
+            target: crate::InterfaceIntegerTarget::U16,
+        })
+    })
 }
 
 /// Reads a strictly increasing set of wire tags.
@@ -242,11 +292,11 @@ fn read_tags<T: WireTag + Ord>(
     limits: InterfaceValidationLimits,
     context: &mut SemanticDecodeContext,
 ) -> Result<Vec<T>, InterfaceValidationError> {
-    let count = read_count(reader, limits, InterfaceLimit::RecordCount)?;
+    let count = read_count(reader, limits, InterfaceLimit::RecordCount, field)?;
     let mut values: Vec<T> = context.allocate_items(reader, count)?;
 
     for index in 0..count {
-        let raw = read_u32(reader)?;
+        let raw = read_u32(reader, field)?;
         let value = decode_tag(field, raw)?;
 
         // The set is canonical in the order of the tag's meaning, which the encoder sorts by.
@@ -278,8 +328,13 @@ pub(super) fn decode_provenance(
     context: &mut SemanticDecodeContext,
     semantics: &mut InterfaceSemantics,
 ) -> Result<(), InterfaceValidationError> {
-    let count = usize::try_from(section.record_count())
-        .map_err(|_| crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Type))?;
+    let count = usize::try_from(section.record_count()).map_err(|_| {
+        crate::semantic::codec::malformed(crate::InterfaceMalformedCause::NumericOverflow {
+            field: crate::InterfaceValidationField::RecordCount,
+            value: section.record_count(),
+            target: crate::InterfaceIntegerTarget::Usize,
+        })
+    })?;
 
     limits.check(InterfaceLimit::RecordCount, section.record_count())?;
 
@@ -290,11 +345,11 @@ pub(super) fn decode_provenance(
         let symbol = read_symbol_reference(&mut reader, context)?;
         let document = read_string(&mut reader, context)?;
 
-        let start = read_u32(&mut reader)?;
-        let end = read_u32(&mut reader)?;
+        let start = read_u32(&mut reader, crate::InterfaceValidationField::ProvenanceRange)?;
+        let end = read_u32(&mut reader, crate::InterfaceValidationField::ProvenanceRange)?;
 
         let value = InterfaceSourceProvenance::try_new(symbol, document, start, end)
-            .ok_or(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Type))?;
+            .map_err(|rule| crate::semantic::codec::broken_declaration_rule(rule, None))?;
 
         values.push(value);
     }

@@ -282,7 +282,7 @@ mod tests {
             0,
             1,
         )
-        .unwrap_or_else(|| panic!("test provenance must be valid"));
+        .unwrap_or_else(|rule| panic!("test provenance must be valid: {rule:?}"));
 
         let fragment = InterfaceSemantics::new().with_provenance([provenance]);
 

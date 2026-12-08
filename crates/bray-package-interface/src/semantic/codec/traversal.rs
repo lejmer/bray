@@ -163,7 +163,7 @@ impl SemanticDecoder<Ids> for WireValueDecoder<'_, '_> {
     }
 
     fn word(&mut self) -> Result<u32, InterfaceValidationError> {
-        read_u32(self.reader)
+        read_u32(self.reader, family_field(self.family, InterfaceValidationField::Value))
     }
 
     fn text(&mut self) -> Result<Arc<str>, InterfaceValidationError> {
@@ -171,7 +171,13 @@ impl SemanticDecoder<Ids> for WireValueDecoder<'_, '_> {
     }
 
     fn bytes(&mut self) -> Result<Arc<[u8]>, InterfaceValidationError> {
-        let length = read_count(self.reader, self.limits, InterfaceLimit::BlobLength)?;
+        let length = read_count(
+            self.reader,
+            self.limits,
+            InterfaceLimit::BlobLength,
+            family_field(self.family, InterfaceValidationField::Value),
+        )?;
+
         let bytes = self.reader.read_bytes(length).map_err(map_wire_error)?;
 
         self.context.charge(length)?;
@@ -183,7 +189,13 @@ impl SemanticDecoder<Ids> for WireValueDecoder<'_, '_> {
         &mut self,
         mut item: impl FnMut(&mut Self) -> Result<T, InterfaceValidationError>,
     ) -> Result<Vec<T>, InterfaceValidationError> {
-        let count = read_count(self.reader, self.limits, InterfaceLimit::RecordCount)?;
+        let count = read_count(
+            self.reader,
+            self.limits,
+            InterfaceLimit::RecordCount,
+            InterfaceValidationField::RecordCount,
+        )?;
+
         let mut items = self.context.allocate_items(self.reader, count)?;
 
         for _ in 0..count {

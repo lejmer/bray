@@ -17,7 +17,12 @@ use crate::{
 
 use super::super::checked_index;
 use super::super::declaration::validate_predicate_templates;
+use super::super::lookup::declaration_subject;
+use super::super::surface::with_context;
 use super::typing::{compact_index, node_type, type_at, type_representation, unborrowed_type, validate_operation_type};
+use crate::semantic::codec::broken_template_rule as broken;
+use bray_diagnostics::DiagnosticInterfaceSemanticSubject as Subject;
+use bray_diagnostics::DiagnosticInterfaceTemplateRule as Rule;
 
 #[derive(Clone, Copy)]
 struct TemplateValidationContext<'semantics> {
@@ -36,21 +41,36 @@ impl InterfaceSemantics {
     ) -> Result<(), InterfaceValidationError> {
         validate_declaration_order(self)?;
 
-        for declaration in &*self.declaration_templates {
-            let symbol = declaration.owner();
+        for (index, declaration) in self.declaration_templates.iter().enumerate() {
+            let context = crate::InterfaceValidationContext::SemanticRecord {
+                kind: crate::InterfaceSemanticRecordKind::DeclarationTemplate,
+                index: index as u64,
+            };
 
-            validate_symbol(symbol, surface.symbols().symbols().len(), surface.dependencies().len())?;
-
-            if !declaration.kind().accepts_owner(validate_symbol_kind(symbol, surface)?) {
-                return Err(crate::semantic::codec::invalid_value(Field::Template));
-            }
-
-            self.validate_checked_template(surface, declaration.template(), limits)?;
+            self.validate_declaration_template(surface, declaration, limits)
+                .map_err(|error| with_context(error, context))?;
         }
 
         validate_predicate_templates(self)?;
 
         Ok(())
+    }
+
+    fn validate_declaration_template(
+        &self,
+        surface: &PackageInterfaceSurface,
+        declaration: &crate::semantic::model::InterfaceDeclarationTemplate,
+        limits: InterfaceValidationLimits,
+    ) -> Result<(), InterfaceValidationError> {
+        let symbol = declaration.owner();
+
+        validate_symbol(symbol, surface.symbols().symbols().len(), surface.dependencies().len())?;
+
+        if !declaration.kind().accepts_owner(validate_symbol_kind(symbol, surface)?) {
+            return Err(broken(Rule::TemplateOwnerKind, declaration_subject(symbol)));
+        }
+
+        self.validate_checked_template(surface, declaration.template(), limits)
     }
 
     pub(crate) fn validate_checked_template(
@@ -91,17 +111,23 @@ pub(crate) fn validate_constraint_templates(semantics: &InterfaceSemantics) -> R
         .map(|template| (template.owner(), template.ordinal()));
 
     if !constraints.eq(templates) {
-        return Err(crate::semantic::codec::invalid_value(Field::Template));
+        return Err(broken(Rule::ConstraintTemplatesMismatch, None));
     }
 
     Ok(())
 }
 
 fn validate_declaration_order(semantics: &InterfaceSemantics) -> Result<(), InterfaceValidationError> {
-    if !semantics.declaration_templates.windows(2).all(|pair| {
-        (pair[0].owner(), pair[0].kind(), pair[0].ordinal()) < (pair[1].owner(), pair[1].kind(), pair[1].ordinal())
+    if let Some(index) = semantics.declaration_templates.windows(2).position(|pair| {
+        (pair[0].owner(), pair[0].kind(), pair[0].ordinal()) >= (pair[1].owner(), pair[1].kind(), pair[1].ordinal())
     }) {
-        return Err(crate::semantic::codec::invalid_value(Field::Template));
+        return Err(with_context(
+            broken(Rule::TemplateOrder, None),
+            crate::InterfaceValidationContext::SemanticRecord {
+                kind: crate::InterfaceSemanticRecordKind::DeclarationTemplate,
+                index: index as u64 + 1,
+            },
+        ));
     }
 
     Ok(())
@@ -121,54 +147,47 @@ fn validate_template(
             .properties()
             .contains(&bray_symbols::ExecutionProperty::Total)
     {
-        return Err(crate::semantic::codec::invalid_value(Field::Template));
+        return Err(broken(Rule::UnwindingTotalTemplate, None));
     }
 
-    if template.behavior().execution().constant_eligible()
-        && (!template.behavior().effects().is_empty()
-            || !template.behavior().capabilities().is_empty()
-            || !template.behavior().trusted_obligations().is_empty()
-            || !template.behavior().execution_requirements().is_empty()
-            || template.behavior().current_run_cancellation() != bray_symbols::CurrentRunCancellation::NotEntered
-            || template.behavior().execution().properties()
-                != [
-                    bray_symbols::ExecutionProperty::Pure,
-                    bray_symbols::ExecutionProperty::Total,
-                ])
-    {
-        return Err(crate::semantic::codec::invalid_value(Field::Template));
+    if let Some(rule) = constant_template_rule(template.behavior()) {
+        return Err(broken(rule, None));
     }
 
-    if template.nodes().is_empty()
-        || !is_strictly_sorted(template.behavior().execution().properties())
-        || !is_strictly_sorted(template.behavior().effects())
-        || !is_strictly_sorted(template.behavior().capabilities())
-        || !is_strictly_sorted(template.behavior().trusted_obligations())
-        || !is_strictly_sorted(template.behavior().execution_requirements())
-        || !is_strictly_sorted(template.behavior().lifecycle_obligations())
-        || !is_strictly_sorted(template.behavior().witnesses())
-    {
-        return Err(crate::semantic::codec::invalid_value(Field::Template));
+    if template.nodes().is_empty() {
+        return Err(broken(Rule::TemplateWithoutNodes, None));
+    }
+
+    if let Some(rule) = behavior_order_rule(template.behavior()) {
+        return Err(broken(rule, None));
     }
 
     let mut input_kinds = BTreeSet::new();
 
     for input in template.inputs() {
         if !input_kinds.insert(input.kind()) {
-            return Err(crate::semantic::codec::invalid_value(Field::Template));
+            return Err(broken(Rule::InputKindDuplicate, None));
         }
 
         validate_index(Field::Type, input.ty().raw(), semantics.types.len())?;
 
-        if let Some(output) = input.state_output()
-            && (template.kind() != bray_bound_tree::CheckedTemplateKind::ConstantCallableBody
-                || !matches!(
-                    input.kind(),
-                    InterfaceCheckedTemplateInputKind::Receiver | InterfaceCheckedTemplateInputKind::Parameter(_)
-                )
-                || node_type(template, output) != Some(input.ty()))
-        {
-            return Err(crate::semantic::codec::invalid_value(Field::Template));
+        if let Some(output) = input.state_output() {
+            let rule = if template.kind() != bray_bound_tree::CheckedTemplateKind::ConstantCallableBody {
+                Some(Rule::StateOutputOutsideConstantBody)
+            } else if !matches!(
+                input.kind(),
+                InterfaceCheckedTemplateInputKind::Receiver | InterfaceCheckedTemplateInputKind::Parameter(_)
+            ) {
+                Some(Rule::StateOutputInputKind)
+            } else if node_type(template, output) != Some(input.ty()) {
+                Some(Rule::StateOutputType)
+            } else {
+                None
+            };
+
+            if let Some(rule) = rule {
+                return Err(broken(rule, None));
+            }
         }
 
         match input.kind() {
@@ -176,14 +195,14 @@ fn validate_template(
                 validate_symbol(parameter, symbol_count, dependency_count)?;
 
                 if validate_symbol_kind(parameter, surface)? != SymbolKind::GenericTypeParameter {
-                    return Err(crate::semantic::codec::invalid_value(Field::Template));
+                    return Err(broken(Rule::GenericTypeInputKind, declaration_subject(parameter)));
                 }
             }
             InterfaceCheckedTemplateInputKind::GenericConstant(parameter) => {
                 validate_symbol(parameter, symbol_count, dependency_count)?;
 
                 if validate_symbol_kind(parameter, surface)? != SymbolKind::GenericConstParameter {
-                    return Err(crate::semantic::codec::invalid_value(Field::Template));
+                    return Err(broken(Rule::GenericConstantInputKind, declaration_subject(parameter)));
                 }
             }
             InterfaceCheckedTemplateInputKind::Receiver
@@ -268,19 +287,25 @@ fn validate_template(
         validate_index(Field::Type, temporary.ty().raw(), semantics.types.len())?;
 
         if template.nodes()[initializer].ty() != temporary.ty() {
-            return Err(crate::semantic::codec::invalid_value(Field::Template));
+            return Err(broken(Rule::TemporaryInitializerType, None));
         }
     }
 
     let result = checked_index(Field::TemplateNode, template.result().raw(), template.nodes().len())?;
 
-    if unbound.is_some_and(|unbound| {
-        !unbound[result].is_empty()
-            || template.inputs().iter().filter_map(|input| input.state_output()).any(|output| {
-                !unbound[usize::try_from(output.raw()).expect("validated state output fits host")].is_empty()
-            })
-    }) {
-        return Err(crate::semantic::codec::invalid_value(Field::Template));
+    if let Some(unbound) = &unbound {
+        if !unbound[result].is_empty() {
+            return Err(broken(Rule::ResultUnbound, None));
+        }
+
+        if template
+            .inputs()
+            .iter()
+            .filter_map(|input| input.state_output())
+            .any(|output| !unbound[usize::try_from(output.raw()).expect("validated state output fits host")].is_empty())
+        {
+            return Err(broken(Rule::StateOutputUnbound, None));
+        }
     }
 
     validate_index(
@@ -366,7 +391,7 @@ fn validate_node_type(
             .and_then(bray_compiler_known::RepresentationRole::integer_representation)
             .is_none()
     {
-        return Err(crate::semantic::codec::invalid_value(Field::Template));
+        return Err(broken(Rule::UnsignedWidthType, Some(Subject::Type(node.ty().raw()))));
     }
 
     Ok(())
@@ -417,19 +442,26 @@ fn validate_operation_references(
 
             ordered.sort_unstable();
 
-            if ordered.len() != arguments.len()
-                || ordered
-                    .iter()
-                    .enumerate()
-                    .any(|(index, ordinal)| usize::try_from(*ordinal).ok() != Some(index))
-            {
-                return Err(crate::semantic::codec::invalid_value(Field::Template));
+            if ordered.len() != arguments.len() {
+                return Err(broken(Rule::CallOrdinalCount, None));
             }
 
-            if state_inputs.as_ref().is_some_and(|inputs| {
-                !is_strictly_sorted(inputs) || inputs.iter().any(|ordinal| operation.state_argument(*ordinal).is_none())
-            }) {
-                return Err(crate::semantic::codec::invalid_value(Field::Template));
+            if ordered
+                .iter()
+                .enumerate()
+                .any(|(index, ordinal)| usize::try_from(*ordinal).ok() != Some(index))
+            {
+                return Err(broken(Rule::CallOrdinalGap, None));
+            }
+
+            if let Some(inputs) = state_inputs {
+                if !is_strictly_sorted(inputs) {
+                    return Err(broken(Rule::CallStateInputOrder, None));
+                }
+
+                if inputs.iter().any(|ordinal| operation.state_argument(*ordinal).is_none()) {
+                    return Err(broken(Rule::CallStateInputArgument, None));
+                }
             }
 
             validate_call_references(context, callable, *substitution, dispatch.as_ref())?;
@@ -470,11 +502,11 @@ fn validate_operation_references(
                 (reference_key(variant, context.surface)?, SymbolKind::UnionPayloadField)
             } else {
                 let Some(InterfaceType::Named { definition, .. }) = type_at(context.semantics, ty) else {
-                    return Err(crate::semantic::codec::invalid_value(Field::Template));
+                    return Err(broken(Rule::ConstructTypeNotNamed, Some(Subject::Type(ty.raw()))));
                 };
 
                 if validate_symbol_kind(definition, context.surface)? != SymbolKind::Struct {
-                    return Err(crate::semantic::codec::invalid_value(Field::Template));
+                    return Err(broken(Rule::ConstructTypeNotStruct, declaration_subject(definition)));
                 }
 
                 (reference_key(definition, context.surface)?, SymbolKind::StructField)
@@ -483,11 +515,18 @@ fn validate_operation_references(
             let mut seen = std::collections::BTreeSet::new();
 
             for field in fields.iter() {
-                if validate_reference(context, &field.0)? != kind
-                    || reference_key(&field.0, context.surface)?.owner() != Some(owner)
-                    || !seen.insert(&field.0)
-                {
-                    return Err(crate::semantic::codec::invalid_value(Field::Template));
+                let rule = if validate_reference(context, &field.0)? != kind {
+                    Some(Rule::ConstructFieldKind)
+                } else if reference_key(&field.0, context.surface)?.owner() != Some(owner) {
+                    Some(Rule::ConstructFieldOwner)
+                } else if !seen.insert(&field.0) {
+                    Some(Rule::ConstructFieldDuplicate)
+                } else {
+                    None
+                };
+
+                if let Some(rule) = rule {
+                    return Err(broken(rule, declaration_subject(&field.0)));
                 }
             }
         }
@@ -531,7 +570,7 @@ fn validate_variant_owner(
     subject_type: crate::InterfaceTypeId,
 ) -> Result<(), InterfaceValidationError> {
     if validate_reference(context, variant)? != SymbolKind::UnionVariant {
-        return Err(crate::semantic::codec::invalid_value(Field::Template));
+        return Err(broken(Rule::VariantReferenceKind, declaration_subject(variant)));
     }
 
     let owner = match unborrowed_type(context.semantics, subject_type) {
@@ -539,13 +578,12 @@ fn validate_variant_owner(
         _ => None,
     };
 
-    let owned = match owner {
-        Some(owner) => super::super::surface::reference_has_owner(variant, owner, context.surface)?,
-        None => false,
+    let Some(owner) = owner else {
+        return Err(broken(Rule::VariantTypeNotNamed, Some(Subject::Type(subject_type.raw()))));
     };
 
-    if !owned {
-        return Err(crate::semantic::codec::invalid_value(Field::Template));
+    if !super::super::surface::reference_has_owner(variant, owner, context.surface)? {
+        return Err(broken(Rule::VariantOwner, declaration_subject(variant)));
     }
 
     Ok(())
@@ -563,7 +601,7 @@ fn validate_template_dispatch(
         }
         bray_bound_tree::CheckedTemplateDispatch::Constraint { owner, .. } => {
             if !validate_reference(context, owner)?.supports_generic_substitutions() {
-                return Err(crate::semantic::codec::invalid_value(Field::Template));
+                return Err(broken(Rule::ConstraintDispatchOwner, declaration_subject(owner)));
             }
         }
         bray_bound_tree::CheckedTemplateDispatch::TraitDefault { subject, substitution } => {
@@ -571,10 +609,10 @@ fn validate_template_dispatch(
 
             let index = checked_index(Field::Substitution, substitution.raw(), context.semantics.substitutions.len())?;
 
-            if validate_symbol_kind(&context.semantics.substitutions[index].owner(), context.surface)?
-                != SymbolKind::Trait
-            {
-                return Err(crate::semantic::codec::invalid_value(Field::Template));
+            let owner = context.semantics.substitutions[index].owner();
+
+            if validate_symbol_kind(&owner, context.surface)? != SymbolKind::Trait {
+                return Err(broken(Rule::TraitDispatchNotTrait, declaration_subject(&owner)));
             }
         }
     }
@@ -599,7 +637,7 @@ fn validate_call_references(
                 | SymbolKind::CallableParameterDefaultProvider
         )
     {
-        return Err(crate::semantic::codec::invalid_value(Field::Template));
+        return Err(broken(Rule::CallTargetKind, declaration_subject(callable)));
     }
 
     validate_index(Field::Substitution, substitution.raw(), context.semantics.substitutions.len())?;
@@ -625,7 +663,7 @@ fn validate_implementation_reference(
     reference: &InterfaceSymbolReference,
 ) -> Result<(), InterfaceValidationError> {
     if !validate_reference(context, reference)?.is_implementation() {
-        return Err(crate::semantic::codec::invalid_value(Field::Template));
+        return Err(broken(Rule::ImplementationReferenceKind, declaration_subject(reference)));
     }
 
     Ok(())
@@ -633,8 +671,55 @@ fn validate_implementation_reference(
 
 fn validate_prior_node(node: CheckedTemplateNodeId, current: usize) -> Result<(), InterfaceValidationError> {
     if compact_index(node.raw()).is_none_or(|index| index >= current) {
-        return Err(crate::semantic::codec::invalid_value(Field::Template));
+        return Err(broken(Rule::NodeNotPrior, None));
     }
 
     Ok(())
+}
+
+fn constant_template_rule(behavior: &crate::semantic::model::InterfaceCheckedTemplateBehavior) -> Option<Rule> {
+    if !behavior.execution().constant_eligible() {
+        return None;
+    }
+
+    if !behavior.effects().is_empty() {
+        Some(Rule::ConstantTemplateEffects)
+    } else if !behavior.capabilities().is_empty() {
+        Some(Rule::ConstantTemplateCapabilities)
+    } else if !behavior.trusted_obligations().is_empty() {
+        Some(Rule::ConstantTemplateTrustedObligations)
+    } else if !behavior.execution_requirements().is_empty() {
+        Some(Rule::ConstantTemplateExecutionRequirements)
+    } else if behavior.current_run_cancellation() != bray_symbols::CurrentRunCancellation::NotEntered {
+        Some(Rule::ConstantTemplateCancellation)
+    } else if behavior.execution().properties()
+        != [
+            bray_symbols::ExecutionProperty::Pure,
+            bray_symbols::ExecutionProperty::Total,
+        ]
+    {
+        Some(Rule::ConstantTemplateProperties)
+    } else {
+        None
+    }
+}
+
+fn behavior_order_rule(behavior: &crate::semantic::model::InterfaceCheckedTemplateBehavior) -> Option<Rule> {
+    if !is_strictly_sorted(behavior.execution().properties()) {
+        Some(Rule::TemplatePropertyOrder)
+    } else if !is_strictly_sorted(behavior.effects()) {
+        Some(Rule::TemplateEffectOrder)
+    } else if !is_strictly_sorted(behavior.capabilities()) {
+        Some(Rule::TemplateCapabilityOrder)
+    } else if !is_strictly_sorted(behavior.trusted_obligations()) {
+        Some(Rule::TemplateTrustedObligationOrder)
+    } else if !is_strictly_sorted(behavior.execution_requirements()) {
+        Some(Rule::TemplateExecutionRequirementOrder)
+    } else if !is_strictly_sorted(behavior.lifecycle_obligations()) {
+        Some(Rule::TemplateLifecycleObligationOrder)
+    } else if !is_strictly_sorted(behavior.witnesses()) {
+        Some(Rule::TemplateImplementationEvidenceOrder)
+    } else {
+        None
+    }
 }

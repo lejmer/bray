@@ -386,6 +386,10 @@ const fn diagnostic_field(field: InterfaceValidationField) -> DiagnosticInterfac
         Field::IdentityPayload => Diagnostic::IdentityPayload,
         Field::TargetIdentity => Diagnostic::TargetIdentity,
         Field::PanicAbi => Diagnostic::PanicAbi,
+        Field::CoherenceIndex => Diagnostic::CoherenceIndex,
+        Field::ProtectedFrame => Diagnostic::ProtectedFrame,
+        Field::RuntimeAbiVersion => Diagnostic::RuntimeAbiVersion,
+        Field::ProvenanceRange => Diagnostic::ProvenanceRange,
         Field::Value => Diagnostic::Value,
         Field::ExecutableTemplate(field) => Diagnostic::ExecutableTemplate(field.diagnostic()),
     }
@@ -473,6 +477,9 @@ const fn diagnostic_malformed_cause(cause: InterfaceMalformedCause) -> Diagnosti
         }
         InterfaceMalformedCause::DeclarationRule { rule, subject } => {
             DiagnosticInterfaceMalformedCause::DeclarationRule { rule, subject }
+        }
+        InterfaceMalformedCause::TemplateRule { rule, subject } => {
+            DiagnosticInterfaceMalformedCause::TemplateRule { rule, subject }
         }
         InterfaceMalformedCause::UnitRule(error) => DiagnosticInterfaceMalformedCause::UnitRule {
             rule: error.rule(),

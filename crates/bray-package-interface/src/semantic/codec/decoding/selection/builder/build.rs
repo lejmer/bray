@@ -537,7 +537,10 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
 }
 
 /// Reports a broken directory rule that concerns one owner.
-pub(super) fn directory_rule(rule: Rule, owner: &InterfaceSymbolReference) -> InterfaceValidationError {
+pub(in crate::semantic::codec::decoding::selection) fn directory_rule(
+    rule: Rule,
+    owner: &InterfaceSymbolReference,
+) -> InterfaceValidationError {
     let subject = match owner {
         InterfaceSymbolReference::Local(symbol) => Some(Subject::Declaration(symbol.raw())),
         InterfaceSymbolReference::Dependency { .. } | InterfaceSymbolReference::CompilerKnown(_) => None,

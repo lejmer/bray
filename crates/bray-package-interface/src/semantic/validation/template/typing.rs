@@ -2,11 +2,14 @@ use std::collections::BTreeSet;
 
 use bray_bound_tree::CheckedTemplateNodeId;
 
+use crate::semantic::codec::broken_template_rule;
 use crate::semantic::model::{
     InterfaceCheckedTemplate, InterfaceCheckedTemplateNode, InterfaceCheckedTemplateOperation, InterfaceSemantics,
     InterfaceType,
 };
 use crate::{InterfaceValidationError, InterfaceValidationField as Field};
+use bray_diagnostics::DiagnosticInterfaceSemanticSubject as Subject;
+use bray_diagnostics::DiagnosticInterfaceTemplateRule as Rule;
 
 use super::super::checked_index;
 
@@ -16,60 +19,69 @@ pub(super) fn validate_operation_type(
     node: &InterfaceCheckedTemplateNode,
     node_index: usize,
 ) -> Result<(), InterfaceValidationError> {
-    let valid = match node.operation() {
-        InterfaceCheckedTemplateOperation::Unreachable => true,
-        InterfaceCheckedTemplateOperation::LoopValue { initial } => node_type(template, *initial) == Some(node.ty()),
-        InterfaceCheckedTemplateOperation::Loop {
-            start,
-            bindings,
-            condition,
-            body,
-            next,
-            completed,
-            outputs,
-        } => {
-            start.raw() < u32::try_from(node_index).expect("validated node fits ID")
-                && bindings.len() == next.len()
-                && bindings.len() == outputs.len()
-                && bindings.iter().copied().collect::<BTreeSet<_>>().len() == bindings.len()
-                && node_type(template, *completed) == Some(node.ty())
-                && representation_type(
-                    semantics,
-                    node_type(template, *condition),
-                    bray_compiler_known::RepresentationRole::ScalarBool,
-                )
-                && (!matches!(body, bray_bound_tree::CheckedTemplateLoopBody::Return(_))
-                    || (node_type(template, body.node()) == Some(node.ty())
-                        && matches!(type_at(semantics, node.ty()), Some(InterfaceType::Nullable(_)))))
-                && bindings
-                    .iter()
-                    .zip(next.iter())
-                    .zip(outputs.iter())
-                    .all(|((binding, next), output)| {
-                        binding.raw() >= start.raw()
-                            && matches!(
-                                template.nodes()[usize::try_from(binding.raw()).expect("validated binder fits host")]
-                                    .operation(),
-                                InterfaceCheckedTemplateOperation::LoopValue { .. }
-                            )
-                            && node_type(template, *binding) == node_type(template, *next)
-                            && node_type(template, *binding) == node_type(template, *output)
-                    })
-        }
+    let ty = node.ty();
+
+    let passes_on =
+        |value: CheckedTemplateNodeId| ensure(node_type(template, value) == Some(ty), Rule::PassedValueType);
+
+    let boolean = |value: Option<crate::InterfaceTypeId>| {
+        representation_type(semantics, value, bray_compiler_known::RepresentationRole::ScalarBool)
+    };
+
+    match node.operation() {
+        InterfaceCheckedTemplateOperation::Unreachable
+        | InterfaceCheckedTemplateOperation::Binary { .. }
+        | InterfaceCheckedTemplateOperation::MachineBinary { .. }
+        | InterfaceCheckedTemplateOperation::VariantTest { .. }
+        | InterfaceCheckedTemplateOperation::Index { call: Some(_), .. }
+        | InterfaceCheckedTemplateOperation::Slice { call: Some(_), .. }
+        | InterfaceCheckedTemplateOperation::Constant { .. }
+        | InterfaceCheckedTemplateOperation::Declaration { .. }
+        | InterfaceCheckedTemplateOperation::Call { .. }
+        | InterfaceCheckedTemplateOperation::Project { .. } => Ok(()),
+        InterfaceCheckedTemplateOperation::LoopValue { initial: value }
+        | InterfaceCheckedTemplateOperation::Snapshot { value }
+        | InterfaceCheckedTemplateOperation::Sequence { value, .. }
+        | InterfaceCheckedTemplateOperation::Unary { operand: value, .. }
+        | InterfaceCheckedTemplateOperation::MachineUnary { operand: value, .. } => passes_on(*value),
+        InterfaceCheckedTemplateOperation::Loop { .. } => validate_loop(semantics, template, node, node_index),
         InterfaceCheckedTemplateOperation::StateAfter { operation, ordinal } => {
-            template
+            let source = template
                 .nodes()
                 .get(usize::try_from(operation.raw()).expect("validated operation fits host"))
-                .and_then(|operation| operation.operation().state_output_nodes(*ordinal))
-                .and_then(|(left, right)| left.or(right))
-                .and_then(|value| node_type(template, value))
-                == Some(node.ty())
+                .expect("a state-after node reads a prior node")
+                .operation();
+
+            ensure(
+                matches!(
+                    source,
+                    InterfaceCheckedTemplateOperation::Call { state_inputs: Some(_), .. }
+                        | InterfaceCheckedTemplateOperation::Conditional { .. }
+                        | InterfaceCheckedTemplateOperation::Loop { .. }
+                ),
+                Rule::StateAfterSource,
+            )?;
+
+            let Some((left, right)) = source.state_output_nodes(*ordinal) else {
+                return Err(broken_template_rule(Rule::StateAfterOrdinal, None));
+            };
+
+            // A prior conditional already proved that each of its state outputs has a source.
+            let value = left.or(right).expect("validated state outputs name a source");
+
+            ensure(node_type(template, value) == Some(ty), Rule::PassedValueType)
         }
         InterfaceCheckedTemplateOperation::Update { subject, base, component, value } => {
-            node_type(template, *subject) == Some(node.ty())
-                && node_type(template, *base) == Some(node.ty())
-                && node_type(template, *component) == node_type(template, *value)
-                && InterfaceCheckedTemplateOperation::is_inline_component(*base, *component, |id| {
+            passes_on(*subject)?;
+            passes_on(*base)?;
+
+            ensure(
+                node_type(template, *component) == node_type(template, *value),
+                Rule::UpdateComponentType,
+            )?;
+
+            ensure(
+                InterfaceCheckedTemplateOperation::is_inline_component(*base, *component, |id| {
                     let node = template.nodes().get(usize::try_from(id.raw()).ok()?)?;
                     let operation = node.operation();
                     let parent = operation.inline_projection_subject()?;
@@ -82,183 +94,301 @@ pub(super) fn validate_operation_type(
                     }
 
                     Some(operation)
-                })
+                }),
+                Rule::UpdateComponentPath,
+            )
         }
-        InterfaceCheckedTemplateOperation::Snapshot { value }
-        | InterfaceCheckedTemplateOperation::Sequence { value, .. } => node_type(template, *value) == Some(node.ty()),
         InterfaceCheckedTemplateOperation::Input(input) => {
             let input_index = checked_index(Field::TemplateInput, input.raw(), template.inputs().len())?;
 
-            template.inputs()[input_index].ty() == node.ty()
-        }
-        InterfaceCheckedTemplateOperation::Unary { operand, .. }
-        | InterfaceCheckedTemplateOperation::MachineUnary { operand, .. } => {
-            node_type(template, *operand) == Some(node.ty())
-        }
-        InterfaceCheckedTemplateOperation::Binary { .. }
-        | InterfaceCheckedTemplateOperation::MachineBinary { .. }
-        | InterfaceCheckedTemplateOperation::VariantTest { .. } => true,
-        InterfaceCheckedTemplateOperation::Borrow { kind, operand } => {
-            let Some(InterfaceType::Borrow { kind: ty_kind, target }) = type_at(semantics, node.ty()) else {
-                return Err(crate::semantic::codec::invalid_value(Field::Template));
-            };
-
-            let mut operand_type = node_type(template, *operand);
-            let mut reaches_target = false;
-
-            for _ in 0..=semantics.types.len() {
-                if operand_type == Some(*target) {
-                    reaches_target = true;
-                    break;
-                }
-
-                match operand_type.and_then(|ty| type_at(semantics, ty)) {
-                    Some(InterfaceType::Borrow { kind: source_kind, target: source_target })
-                        if *kind == bray_symbols::BorrowKind::Shared
-                            || *source_kind == bray_symbols::BorrowKind::Mutable =>
-                    {
-                        operand_type = Some(*source_target);
-                    }
-                    _ => break,
-                }
-            }
-
-            ty_kind == kind && reaches_target
-        }
-        InterfaceCheckedTemplateOperation::Convert { target, .. } => *target == node.ty(),
-        InterfaceCheckedTemplateOperation::Tuple(elements) => {
-            let types = tuple_elements(semantics, node.ty());
-
-            types.is_some_and(|types| {
-                elements.len() == types.len()
-                    && elements
-                        .iter()
-                        .zip(types.iter())
-                        .all(|(element, ty)| node_type(template, *element) == Some(*ty))
-            })
-        }
-        InterfaceCheckedTemplateOperation::ArrayElement { subject } => {
-            matches!(node_type(template, *subject).and_then(|ty| unborrowed_type(semantics, ty)),
-                Some(InterfaceType::Array { element, .. }) if *element == node.ty())
-        }
-        InterfaceCheckedTemplateOperation::ArrayTransform { subject, element, value } => {
-            let source = node_type(template, *subject).and_then(|ty| unborrowed_type(semantics, ty));
-
-            let target = type_at(semantics, node.ty());
-
-            let binding =
-                &template.nodes()[usize::try_from(element.raw()).expect("validated transform element fits host")];
-
-            matches!((source, target),
-                (Some(InterfaceType::Array { length: source, .. }),
-                 Some(InterfaceType::Array { element: target, length }))
-                    if source == length && node_type(template, *value) == Some(*target))
-                && matches!(binding.operation(), InterfaceCheckedTemplateOperation::ArrayElement { subject: input }
-                    if input == subject)
-                && element.raw() <= value.raw()
-        }
-        InterfaceCheckedTemplateOperation::RepeatedArray { value } => {
-            matches!(type_at(semantics, node.ty()),
-                Some(InterfaceType::Array { element, .. })
-                    if node_type(template, *value) == Some(*element))
-        }
-        InterfaceCheckedTemplateOperation::Array(elements) => {
-            let Some(InterfaceType::Array { element, .. }) = type_at(semantics, node.ty()) else {
-                return Err(crate::semantic::codec::invalid_value(Field::Template));
-            };
-
-            elements.iter().all(|node| node_type(template, *node) == Some(*element))
-        }
-        InterfaceCheckedTemplateOperation::Construct { .. } => {
-            matches!(type_at(semantics, node.ty()), Some(InterfaceType::Named { .. }))
-        }
-        InterfaceCheckedTemplateOperation::Index { subject, call: None, .. } => {
-            indexed_element_type(semantics, template, *subject) == Some(node.ty())
-        }
-        InterfaceCheckedTemplateOperation::Slice { subject, call: None, .. } => {
-            matches!(type_at(semantics, node.ty()), Some(InterfaceType::Slice(element))
-                if indexed_element_type(semantics, template, *subject) == Some(*element))
-        }
-        InterfaceCheckedTemplateOperation::Conditional { condition, when_true, when_false, state_outputs } => {
-            representation_type(
-                semantics,
-                node_type(template, *condition),
-                bray_compiler_known::RepresentationRole::ScalarBool,
-            ) && node_type(template, *when_true) == Some(node.ty())
-                && node_type(template, *when_false) == Some(node.ty())
-                && state_outputs.iter().all(|(left, right)| {
-                    let Some(source) = left.or(*right) else {
-                        return false;
-                    };
-
-                    let expected = node_type(template, source);
-
-                    expected.is_some()
-                        && [*left, *right]
-                            .into_iter()
-                            .flatten()
-                            .all(|source| node_type(template, source) == expected)
-                })
-        }
-        InterfaceCheckedTemplateOperation::PostconditionCheck { value, condition, .. } => {
-            representation_type(
-                semantics,
-                node_type(template, *condition),
-                bray_compiler_known::RepresentationRole::ScalarBool,
-            ) && node_type(template, *value) == Some(node.ty())
-        }
-        InterfaceCheckedTemplateOperation::ShortCircuit { left, right, .. } => {
-            representation_type(semantics, Some(node.ty()), bray_compiler_known::RepresentationRole::ScalarBool)
-                && node_type(template, *left) == Some(node.ty())
-                && node_type(template, *right) == Some(node.ty())
-        }
-        InterfaceCheckedTemplateOperation::NullableValue { subject } => {
-            matches!(node_type(template, *subject).and_then(|ty| unborrowed_type(semantics, ty)),
-                Some(InterfaceType::Nullable(value)) if *value == node.ty())
-        }
-        InterfaceCheckedTemplateOperation::TupleElement { subject, index } => {
-            let mut subject_type = node_type(template, *subject);
-
-            let mut matches_element = false;
-
-            for _ in 0..=semantics.types.len() {
-                match subject_type.and_then(|ty| unborrowed_type(semantics, ty)) {
-                    Some(InterfaceType::OwnedIndirection { target, .. }) => {
-                        subject_type = Some(*target);
-                    }
-                    _ => {
-                        matches_element =
-                            subject_type
-                                .and_then(|ty| tuple_elements(semantics, ty))
-                                .is_some_and(|elements| {
-                                    index.to_index().and_then(|index| elements.get(index)) == Some(&node.ty())
-                                });
-
-                        break;
-                    }
-                }
-            }
-
-            matches_element
+            ensure(template.inputs()[input_index].ty() == ty, Rule::PassedValueType)
         }
         InterfaceCheckedTemplateOperation::Temporary(temporary) => {
             let index = checked_index(Field::TemplateTemporary, temporary.raw(), template.temporaries().len())?;
 
-            template.temporaries()[index].ty() == node.ty()
+            ensure(template.temporaries()[index].ty() == ty, Rule::PassedValueType)
         }
-        InterfaceCheckedTemplateOperation::Index { call: Some(_), .. }
-        | InterfaceCheckedTemplateOperation::Slice { call: Some(_), .. }
-        | InterfaceCheckedTemplateOperation::Constant { .. }
-        | InterfaceCheckedTemplateOperation::Declaration { .. }
-        | InterfaceCheckedTemplateOperation::Call { .. }
-        | InterfaceCheckedTemplateOperation::Project { .. } => true,
+        InterfaceCheckedTemplateOperation::Borrow { kind, operand } => {
+            validate_borrow(semantics, template, node, *kind, *operand)
+        }
+        InterfaceCheckedTemplateOperation::Convert { target, .. } => ensure(*target == ty, Rule::ConvertType),
+        InterfaceCheckedTemplateOperation::Tuple(elements) => {
+            let Some(types) = tuple_elements(semantics, ty) else {
+                return Err(broken_template_rule(Rule::TupleTypeShape, Some(Subject::Type(ty.raw()))));
+            };
+
+            ensure(elements.len() == types.len(), Rule::TupleArity)?;
+
+            ensure(
+                elements
+                    .iter()
+                    .zip(types.iter())
+                    .all(|(element, ty)| node_type(template, *element) == Some(*ty)),
+                Rule::ElementType,
+            )
+        }
+        InterfaceCheckedTemplateOperation::RepeatedArray { value } => {
+            let element = array_element(semantics, ty)?;
+
+            ensure(node_type(template, *value) == Some(element), Rule::ElementType)
+        }
+        InterfaceCheckedTemplateOperation::Array(elements) => {
+            let element = array_element(semantics, ty)?;
+
+            ensure(
+                elements.iter().all(|node| node_type(template, *node) == Some(element)),
+                Rule::ElementType,
+            )
+        }
+        InterfaceCheckedTemplateOperation::ArrayElement { subject } => ensure(
+            matches!(node_type(template, *subject).and_then(|ty| unborrowed_type(semantics, ty)),
+                Some(InterfaceType::Array { element, .. }) if *element == ty),
+            Rule::ProjectedValueType,
+        ),
+        InterfaceCheckedTemplateOperation::ArrayTransform { subject, element, value } => {
+            validate_array_transform(semantics, template, ty, *subject, *element, *value)
+        }
+        InterfaceCheckedTemplateOperation::Construct { .. } => ensure(
+            matches!(type_at(semantics, ty), Some(InterfaceType::Named { .. })),
+            Rule::ConstructTypeNotNamed,
+        ),
+        InterfaceCheckedTemplateOperation::Index { subject, call: None, .. } => ensure(
+            indexed_element_type(semantics, template, *subject) == Some(ty),
+            Rule::ProjectedValueType,
+        ),
+        InterfaceCheckedTemplateOperation::Slice { subject, call: None, .. } => ensure(
+            matches!(type_at(semantics, ty), Some(InterfaceType::Slice(element))
+                if indexed_element_type(semantics, template, *subject) == Some(*element)),
+            Rule::SliceType,
+        ),
+        InterfaceCheckedTemplateOperation::Conditional { condition, when_true, when_false, state_outputs } => {
+            ensure(boolean(node_type(template, *condition)), Rule::ConditionNotBoolean)?;
+            passes_on(*when_true)?;
+            passes_on(*when_false)?;
+
+            ensure(
+                state_outputs.iter().all(|(left, right)| left.is_some() || right.is_some()),
+                Rule::ConditionalStateOutputEmpty,
+            )?;
+
+            // Node references were checked first, so every source has a type.
+            ensure(
+                state_outputs.iter().all(|(left, right)| {
+                    let types = [*left, *right].into_iter().flatten().map(|source| node_type(template, source));
+
+                    types.collect::<BTreeSet<_>>().len() == 1
+                }),
+                Rule::ConditionalStateOutputType,
+            )
+        }
+        InterfaceCheckedTemplateOperation::PostconditionCheck { value, condition, .. } => {
+            ensure(boolean(node_type(template, *condition)), Rule::ConditionNotBoolean)?;
+
+            passes_on(*value)
+        }
+        InterfaceCheckedTemplateOperation::ShortCircuit { left, right, .. } => {
+            ensure(boolean(Some(ty)), Rule::ShortCircuitNotBoolean)?;
+            passes_on(*left)?;
+
+            passes_on(*right)
+        }
+        InterfaceCheckedTemplateOperation::NullableValue { subject } => ensure(
+            matches!(node_type(template, *subject).and_then(|ty| unborrowed_type(semantics, ty)),
+                Some(InterfaceType::Nullable(value)) if *value == ty),
+            Rule::ProjectedValueType,
+        ),
+        InterfaceCheckedTemplateOperation::TupleElement { subject, index } => ensure(
+            tuple_element_type(semantics, template, *subject, *index) == Some(ty),
+            Rule::ProjectedValueType,
+        ),
+    }
+}
+
+/// Reports `rule` unless the checked condition holds.
+fn ensure(holds: bool, rule: Rule) -> Result<(), InterfaceValidationError> {
+    if holds {
+        Ok(())
+    } else {
+        Err(broken_template_rule(rule, None))
+    }
+}
+
+/// Returns the element type of an array node's type.
+fn array_element(
+    semantics: &InterfaceSemantics,
+    ty: crate::InterfaceTypeId,
+) -> Result<crate::InterfaceTypeId, InterfaceValidationError> {
+    match type_at(semantics, ty) {
+        Some(InterfaceType::Array { element, .. }) => Ok(*element),
+        _ => Err(broken_template_rule(Rule::ArrayTypeNotArray, Some(Subject::Type(ty.raw())))),
+    }
+}
+
+/// Checks a loop node against its bindings, condition, body and result, in a fixed order.
+fn validate_loop(
+    semantics: &InterfaceSemantics,
+    template: &InterfaceCheckedTemplate,
+    node: &InterfaceCheckedTemplateNode,
+    node_index: usize,
+) -> Result<(), InterfaceValidationError> {
+    let InterfaceCheckedTemplateOperation::Loop {
+        start,
+        bindings,
+        condition,
+        body,
+        next,
+        completed,
+        outputs,
+    } = node.operation()
+    else {
+        unreachable!("loop validation receives a loop node");
     };
 
-    if !valid {
-        return Err(crate::semantic::codec::invalid_value(Field::Template));
+    ensure(
+        start.raw() < u32::try_from(node_index).expect("validated node fits ID"),
+        Rule::LoopStartOrder,
+    )?;
+
+    ensure(
+        bindings.len() == next.len() && bindings.len() == outputs.len(),
+        Rule::LoopBindingCount,
+    )?;
+
+    ensure(
+        bindings.iter().copied().collect::<BTreeSet<_>>().len() == bindings.len(),
+        Rule::LoopBindingDuplicate,
+    )?;
+
+    ensure(node_type(template, *completed) == Some(node.ty()), Rule::LoopResultType)?;
+
+    ensure(
+        representation_type(
+            semantics,
+            node_type(template, *condition),
+            bray_compiler_known::RepresentationRole::ScalarBool,
+        ),
+        Rule::ConditionNotBoolean,
+    )?;
+
+    ensure(
+        !matches!(body, bray_bound_tree::CheckedTemplateLoopBody::Return(_))
+            || (node_type(template, body.node()) == Some(node.ty())
+                && matches!(type_at(semantics, node.ty()), Some(InterfaceType::Nullable(_)))),
+        Rule::LoopReturnType,
+    )?;
+
+    for ((binding, next), output) in bindings.iter().zip(next.iter()).zip(outputs.iter()) {
+        ensure(
+            binding.raw() >= start.raw()
+                && matches!(
+                    template.nodes()[usize::try_from(binding.raw()).expect("validated binder fits host")].operation(),
+                    InterfaceCheckedTemplateOperation::LoopValue { .. }
+                ),
+            Rule::LoopBinding,
+        )?;
+
+        ensure(
+            node_type(template, *binding) == node_type(template, *next)
+                && node_type(template, *binding) == node_type(template, *output),
+            Rule::LoopBindingType,
+        )?;
     }
 
     Ok(())
+}
+
+/// Checks that a borrow node has the borrow kind of its type and that its operand reaches the borrowed target.
+fn validate_borrow(
+    semantics: &InterfaceSemantics,
+    template: &InterfaceCheckedTemplate,
+    node: &InterfaceCheckedTemplateNode,
+    kind: bray_symbols::BorrowKind,
+    operand: CheckedTemplateNodeId,
+) -> Result<(), InterfaceValidationError> {
+    let Some(InterfaceType::Borrow { kind: ty_kind, target }) = type_at(semantics, node.ty()) else {
+        return Err(broken_template_rule(
+            Rule::BorrowTypeNotBorrow,
+            Some(Subject::Type(node.ty().raw())),
+        ));
+    };
+
+    ensure(*ty_kind == kind, Rule::BorrowKind)?;
+
+    let mut operand_type = node_type(template, operand);
+
+    for _ in 0..=semantics.types.len() {
+        if operand_type == Some(*target) {
+            return Ok(());
+        }
+
+        match operand_type.and_then(|ty| type_at(semantics, ty)) {
+            Some(InterfaceType::Borrow { kind: source_kind, target: source_target })
+                if kind == bray_symbols::BorrowKind::Shared || *source_kind == bray_symbols::BorrowKind::Mutable =>
+            {
+                operand_type = Some(*source_target);
+            }
+            _ => break,
+        }
+    }
+
+    Err(broken_template_rule(Rule::BorrowTarget, None))
+}
+
+/// Checks an array transform against its subject, element binding and value, in a fixed order.
+fn validate_array_transform(
+    semantics: &InterfaceSemantics,
+    template: &InterfaceCheckedTemplate,
+    ty: crate::InterfaceTypeId,
+    subject: CheckedTemplateNodeId,
+    element: CheckedTemplateNodeId,
+    value: CheckedTemplateNodeId,
+) -> Result<(), InterfaceValidationError> {
+    let Some(InterfaceType::Array { length: source, .. }) =
+        node_type(template, subject).and_then(|ty| unborrowed_type(semantics, ty))
+    else {
+        return Err(broken_template_rule(Rule::ArrayTransformSubjectNotArray, None));
+    };
+
+    ensure(
+        matches!(type_at(semantics, ty), Some(InterfaceType::Array { element: target, length })
+            if source == length && node_type(template, value) == Some(*target)),
+        Rule::ArrayTransformType,
+    )?;
+
+    let binding = &template.nodes()[usize::try_from(element.raw()).expect("validated transform element fits host")];
+
+    ensure(
+        matches!(binding.operation(), InterfaceCheckedTemplateOperation::ArrayElement { subject: input }
+            if *input == subject),
+        Rule::ArrayTransformBinding,
+    )?;
+
+    ensure(element.raw() <= value.raw(), Rule::ArrayTransformBindingOrder)
+}
+
+/// Returns the type of the tuple element a node selects, looking through owned indirections.
+fn tuple_element_type(
+    semantics: &InterfaceSemantics,
+    template: &InterfaceCheckedTemplate,
+    subject: CheckedTemplateNodeId,
+    index: bray_symbols::SymbolOrdinal,
+) -> Option<crate::InterfaceTypeId> {
+    let mut subject_type = node_type(template, subject);
+
+    for _ in 0..=semantics.types.len() {
+        match subject_type.and_then(|ty| unborrowed_type(semantics, ty)) {
+            Some(InterfaceType::OwnedIndirection { target, .. }) => {
+                subject_type = Some(*target);
+            }
+            _ => {
+                return subject_type
+                    .and_then(|ty| tuple_elements(semantics, ty))
+                    .and_then(|elements| index.to_index().and_then(|index| elements.get(index)).copied());
+            }
+        }
+    }
+
+    None
 }
 
 fn indexed_element_type(

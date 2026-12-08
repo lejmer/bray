@@ -102,10 +102,10 @@ pub use interface::{
     DiagnosticInterfaceRelationshipKind, DiagnosticInterfaceSection, DiagnosticInterfaceSemanticProblem,
     DiagnosticInterfaceSemanticRecordKind, DiagnosticInterfaceSemanticRule, DiagnosticInterfaceSemanticSubject,
     DiagnosticInterfaceSymbolGraphProblem, DiagnosticInterfaceSymbolIdentity, DiagnosticInterfaceSymbolKind,
-    DiagnosticInterfaceSymbolReference, DiagnosticInterfaceSynthesizedIdentity, DiagnosticInterfaceUtf8Failure,
-    DiagnosticInterfaceValidationContext, DiagnosticInterfaceValidationFailure, DiagnosticInterfaceValidationField,
-    DiagnosticNativeArtifactCause, DiagnosticPackageInterfaceIdentity, DiagnosticSemanticContentProblem,
-    DiagnosticSemanticValueKind,
+    DiagnosticInterfaceSymbolReference, DiagnosticInterfaceSynthesizedIdentity, DiagnosticInterfaceTemplateRule,
+    DiagnosticInterfaceUtf8Failure, DiagnosticInterfaceValidationContext, DiagnosticInterfaceValidationFailure,
+    DiagnosticInterfaceValidationField, DiagnosticNativeArtifactCause, DiagnosticPackageInterfaceIdentity,
+    DiagnosticSemanticContentProblem, DiagnosticSemanticValueKind,
 };
 pub use kind::DiagnosticKind;
 pub use label::{DiagnosticLabel, DiagnosticLabelKind, DiagnosticLabelStyle};

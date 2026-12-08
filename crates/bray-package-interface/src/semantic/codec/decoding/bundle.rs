@@ -713,6 +713,10 @@ mod tests {
 
             let is_trusted = definition.signature().is_trusted();
 
+            let InterfaceSymbolReference::Local(owner) = definition.signature().owner() else {
+                panic!("test predicates must be local");
+            };
+
             let mut definitions = base.predicate_definitions().to_vec();
 
             definitions[invalid_index] = InterfacePredicateDefinition::new(
@@ -734,7 +738,14 @@ mod tests {
                         kind: InterfaceSemanticRecordKind::PredicateDefinition,
                         index: invalid_index as u64,
                     },
-                    cause: InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::Declaration },
+                    cause: InterfaceMalformedCause::DeclarationRule {
+                        rule: if is_trusted {
+                            bray_diagnostics::DiagnosticInterfaceDeclarationRule::PredicateDefinitionUntrusted
+                        } else {
+                            bray_diagnostics::DiagnosticInterfaceDeclarationRule::PredicateDefinitionTrusted
+                        },
+                        subject: Some(bray_diagnostics::DiagnosticInterfaceSemanticSubject::Declaration(owner.raw())),
+                    },
                 })
             );
         }
@@ -845,8 +856,9 @@ mod tests {
 
         assert_eq!(
             decoded,
-            Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Declaration
+            Err(crate::semantic::codec::broken_template_rule(
+                bray_diagnostics::DiagnosticInterfaceTemplateRule::PredicateTemplateCount,
+                Some(bray_diagnostics::DiagnosticInterfaceSemanticSubject::Declaration(owner.raw())),
             ))
         );
     }
@@ -1086,15 +1098,23 @@ mod tests {
 
             section.2[..4].copy_from_slice(&u32::MAX.to_le_bytes());
 
-            let field = match tag {
-                InterfaceSectionTag::DeclarationSemantics => InterfaceValidationField::Declaration,
-                InterfaceSectionTag::DeclarationTemplates => InterfaceValidationField::Template,
+            let expected = match tag {
+                InterfaceSectionTag::DeclarationSemantics => {
+                    crate::semantic::codec::DECLARATION_SEMANTICS_FORMAT_VERSION
+                }
+                InterfaceSectionTag::DeclarationTemplates => {
+                    crate::semantic::codec::DECLARATION_TEMPLATE_FORMAT_VERSION
+                }
                 _ => unreachable!(),
             };
 
             assert_eq!(
                 decode_semantics(&owned_section_views(&sections), &surface, InterfaceValidationLimits::default(),),
-                Err(crate::semantic::codec::invalid_value(field)),
+                Err(crate::semantic::codec::malformed(InterfaceMalformedCause::ValueMismatch {
+                    field: InterfaceValidationField::FormatRevision,
+                    expected: u64::from(expected),
+                    actual: u64::from(u32::MAX),
+                })),
                 "{tag:?}"
             );
         }

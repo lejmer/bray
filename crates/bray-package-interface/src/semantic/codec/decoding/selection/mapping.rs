@@ -20,17 +20,17 @@ pub(super) struct RecordMaps {
 }
 
 impl RecordMaps {
-    pub(super) fn new(records: &SelectedRecords) -> Result<Self, InterfaceValidationError> {
-        Ok(Self {
-            substitutions: record_map(&records.substitutions)?,
-            trait_applications: record_map(&records.trait_applications)?,
-            callable_instances: record_map(&records.callable_instances)?,
-            implementation_instances: record_map(&records.implementation_instances)?,
-            types: record_map(&records.types)?,
-            constant_values: record_map(&records.constant_values)?,
-            constant_terms: record_map(&records.constant_terms)?,
-            dependency_contracts: record_map(&records.dependency_contracts)?,
-        })
+    pub(super) fn new(records: &SelectedRecords) -> Self {
+        Self {
+            substitutions: record_map(&records.substitutions),
+            trait_applications: record_map(&records.trait_applications),
+            callable_instances: record_map(&records.callable_instances),
+            implementation_instances: record_map(&records.implementation_instances),
+            types: record_map(&records.types),
+            constant_values: record_map(&records.constant_values),
+            constant_terms: record_map(&records.constant_terms),
+            dependency_contracts: record_map(&records.dependency_contracts),
+        }
     }
 }
 
@@ -108,24 +108,25 @@ impl RecordMaps {
     }
 }
 
-fn record_map<T>(records: &RecordSet<T>) -> Result<BTreeMap<u32, u32>, InterfaceValidationError> {
+fn record_map<T>(records: &RecordSet<T>) -> BTreeMap<u32, u32> {
     records
         .values()
         .keys()
         .copied()
         .enumerate()
         .map(|(new, old)| {
-            let new = u32::try_from(new)
-                .map_err(|_| crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Index))?;
+            let new = u32::try_from(new).expect("distinct u32 record keys renumber within u32");
 
-            Ok((old, new))
+            (old, new)
         })
         .collect()
 }
 
 fn remap_id<T>(map: &BTreeMap<u32, u32>, old: u32, constructor: fn(u32) -> T) -> Result<T, InterfaceValidationError> {
-    map.get(&old)
+    let new = map
+        .get(&old)
         .copied()
-        .map(constructor)
-        .ok_or(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Index))
+        .unwrap_or_else(|| panic!("selected record {old} must be scheduled before it is renumbered"));
+
+    Ok(constructor(new))
 }

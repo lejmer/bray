@@ -88,19 +88,19 @@ fn read_semantic_directory(
     for _ in 0..count {
         let owner = read_symbol_reference(&mut reader, context)?;
 
-        let kind_raw = read_u32(&mut reader)?;
+        let kind_raw = read_u32(&mut reader, crate::InterfaceValidationField::SemanticRecordKind)?;
 
         let kind = InterfaceSemanticRecordKind::from_wire(kind_raw).ok_or(
             crate::semantic::codec::invalid_discriminant(crate::InterfaceValidationField::SemanticRecordKind, kind_raw),
         )?;
 
-        let section_raw = read_u32(&mut reader)?;
+        let section_raw = read_u32(&mut reader, crate::InterfaceValidationField::SectionTag)?;
 
         let section = InterfaceSectionTag::from_wire_value(section_raw).ok_or(
             crate::semantic::codec::invalid_discriminant(crate::InterfaceValidationField::SectionTag, section_raw),
         )?;
 
-        let record = read_u32(&mut reader)?;
+        let record = read_u32(&mut reader, crate::InterfaceValidationField::Index)?;
 
         entries.push(InterfaceSemanticRecord { owner, kind, section, record });
     }

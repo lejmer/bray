@@ -20,11 +20,15 @@ pub(super) fn decode_declaration_tables<'bytes>(
     context: &mut SemanticDecodeContext,
 ) -> Result<DeclarationRecordTables<'bytes>, InterfaceValidationError> {
     let mut reader = WireReader::new(section.bytes());
-    let format_version = read_u32(&mut reader)?;
+    let format_version = read_u32(&mut reader, crate::InterfaceValidationField::FormatRevision)?;
 
     if format_version != super::super::DECLARATION_SEMANTICS_FORMAT_VERSION {
-        return Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Declaration,
+        return Err(crate::semantic::codec::malformed(
+            crate::InterfaceMalformedCause::ValueMismatch {
+                field: crate::InterfaceValidationField::FormatRevision,
+                expected: u64::from(super::super::DECLARATION_SEMANTICS_FORMAT_VERSION),
+                actual: u64::from(format_version),
+            },
         ));
     }
 
