@@ -264,7 +264,10 @@ mod tests {
 
             assert_eq!(
                 super::decode_template_payload(&bytes, InterfaceValidationLimits::default()),
-                Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template)),
+                Err(crate::semantic::codec::common::invalid_semantic_value(
+                    crate::InterfaceValidationField::Template,
+                    bray_diagnostics::DiagnosticSemanticValueDefect::TemplateIntegerWidth,
+                )),
             );
         }
     }

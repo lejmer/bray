@@ -347,6 +347,13 @@ pub(in crate::semantic) const fn invalid_value(field: InterfaceValidationField) 
     malformed(InterfaceMalformedCause::InvalidValue { field })
 }
 
+pub(in crate::semantic) const fn invalid_semantic_value(
+    field: InterfaceValidationField,
+    defect: bray_diagnostics::DiagnosticSemanticValueDefect,
+) -> InterfaceValidationError {
+    malformed(InterfaceMalformedCause::InvalidSemanticValue { field, defect })
+}
+
 pub(in crate::semantic) const fn invalid_discriminant(
     field: InterfaceValidationField,
     actual: u32,

@@ -310,6 +310,11 @@ pub enum InterfaceMalformedCause {
         expected: u64,
         actual: u64,
     },
+    /// Decoded plain data is not a valid semantic value.
+    InvalidSemanticValue {
+        field: InterfaceValidationField,
+        defect: bray_diagnostics::DiagnosticSemanticValueDefect,
+    },
     /// A decoded executable template body broke a structural rule.
     UnitRule(bray_ir::MirValidationError),
 }

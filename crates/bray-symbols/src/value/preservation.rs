@@ -40,13 +40,15 @@ impl<I: SemanticIds> SemanticValue<I> for SemanticPreservation<I> {
         let preserved = decoder.value()?;
         let children = decoder.sequence(|decoder| decoder.value::<(crate::ConstantProjectionKind<I>, Self)>())?;
 
-        let canonical = children.windows(2).all(|pair| pair[0].0 < pair[1].0)
-            && children
-                .iter()
-                .all(|(_, child)| child.preserved != preserved || !child.children.is_empty());
+        if !children.windows(2).all(|pair| pair[0].0 < pair[1].0) {
+            return Err(decoder.invalid(bray_diagnostics::DiagnosticSemanticValueDefect::PreservationSelectorOrder));
+        }
 
-        if !canonical {
-            return Err(decoder.invalid());
+        if !children
+            .iter()
+            .all(|(_, child)| child.preserved != preserved || !child.children.is_empty())
+        {
+            return Err(decoder.invalid(bray_diagnostics::DiagnosticSemanticValueDefect::PreservationRedundantEntry));
         }
 
         Ok(Self {

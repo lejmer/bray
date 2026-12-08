@@ -470,6 +470,13 @@ fn executable_template_failures_name_their_field_and_values() {
             "executable template has inline assembly operand count value 300, which does not fit a 16-bit unsigned integer",
         ),
         (
+            malformed(Cause::InvalidSemanticValue {
+                field: field(Field::SemanticValue),
+                defect: bray_diagnostics::DiagnosticSemanticValueDefect::EmptySymbolName,
+            }),
+            "executable template has semantic value with an empty symbol name",
+        ),
+        (
             malformed(Cause::UnitRule {
                 rule: bray_diagnostics::DiagnosticMirValidationRule::CleanupContinuationEmpty,
                 site: bray_diagnostics::DiagnosticMirValidationSite::Unit,

@@ -1,6 +1,7 @@
 mod field;
 mod inventory;
 mod problem;
+mod semantic_value;
 mod source;
 mod unit_rule;
 mod validation;

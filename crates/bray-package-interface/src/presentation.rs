@@ -412,6 +412,9 @@ const fn diagnostic_malformed_cause(cause: InterfaceMalformedCause) -> Diagnosti
         InterfaceMalformedCause::LengthMismatch { field, expected, actual } => {
             DiagnosticInterfaceMalformedCause::LengthMismatch { field: diagnostic_field(field), expected, actual }
         }
+        InterfaceMalformedCause::InvalidSemanticValue { field, defect } => {
+            DiagnosticInterfaceMalformedCause::InvalidSemanticValue { field: diagnostic_field(field), defect }
+        }
         InterfaceMalformedCause::UnitRule(error) => DiagnosticInterfaceMalformedCause::UnitRule {
             rule: error.rule(),
             site: diagnostic_unit_site(error.site()),

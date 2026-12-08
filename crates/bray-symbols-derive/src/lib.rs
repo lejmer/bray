@@ -15,8 +15,9 @@ mod expand;
 /// On the type, `#[semantic(family = Name)]` names the `SemanticFamily` whose field reports a
 /// decoding failure inside the value, and `#[semantic(recursive)]` marks a type that nests
 /// values of its own type, so a bounded decoder counts its nesting depth.
-/// `#[semantic(check = method)]` names a `fn(&self) -> bool` that every decoded value must
-/// satisfy. Decoding reports a failing value as invalid, so later stages can rely on it.
+/// `#[semantic(check = method)]` names a `fn(&self) -> Result<(), DiagnosticSemanticValueDefect>`
+/// that every decoded value must pass. Decoding reports the returned defect, so later stages can
+/// rely on the value.
 ///
 /// A type whose parameters are roles rather than one ID space, such as a type the checker also
 /// instantiates with its own storage types, names its semantic instantiation with

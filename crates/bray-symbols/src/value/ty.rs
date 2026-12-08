@@ -385,7 +385,7 @@ impl<I: SemanticIds> CallableTypeData<I> {
 
 /// The closed durable representation of one canonical semantic type.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
-#[semantic(family = Type, check = is_portable)]
+#[semantic(family = Type, check = validate)]
 pub enum TypeData<I: SemanticIds = SymbolIds> {
     /// The single canonical recovery type.
     #[semantic(tag = 1)]
@@ -477,10 +477,15 @@ impl<I: SemanticIds> TypeData<I> {
         Self::Tuple(shared_slice(elements))
     }
 
-    /// Whether a package interface can hold this type. Recovery types and exact integer
+    /// Checks that a package interface can hold this type. Recovery types and exact integer
     /// intermediates exist only inside one compilation.
-    const fn is_portable(&self) -> bool {
-        !matches!(self, Self::Error | Self::ExactInteger { .. })
+    const fn validate(&self) -> Result<(), bray_diagnostics::DiagnosticSemanticValueDefect> {
+        match self {
+            Self::Error | Self::ExactInteger { .. } => {
+                Err(bray_diagnostics::DiagnosticSemanticValueDefect::TypeNotPortable)
+            }
+            _ => Ok(()),
+        }
     }
 }
 

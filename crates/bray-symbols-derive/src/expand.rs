@@ -295,8 +295,8 @@ fn type_options(input: &DeriveInput) -> syn::Result<TypeOptions> {
                 let method: Ident = meta.value()?.parse()?;
 
                 options.check = quote! {
-                    if !value.#method() {
-                        return ::core::result::Result::Err(decoder.invalid());
+                    if let ::core::result::Result::Err(defect) = value.#method() {
+                        return ::core::result::Result::Err(decoder.invalid(defect));
                     }
                 };
             } else if meta.path.is_ident("finish") {
@@ -639,7 +639,7 @@ fn decode_expression(shape: &Shape) -> TokenStream {
             quote!(match decoder.word()? {
                 0 => ::core::option::Option::None,
                 1 => ::core::option::Option::Some(#inner),
-                _ => return ::core::result::Result::Err(decoder.invalid()),
+                tag => return ::core::result::Result::Err(decoder.unknown_variant(tag)),
             })
         }
         Shape::Tuple(elements) => {

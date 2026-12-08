@@ -285,6 +285,13 @@ pub enum DiagnosticInterfaceMalformedCause {
         /// Retained length.
         actual: u64,
     },
+    /// Decoded plain data is not a valid semantic value.
+    InvalidSemanticValue {
+        /// Field that holds the value.
+        field: DiagnosticInterfaceValidationField,
+        /// Exact defect of the value.
+        defect: crate::DiagnosticSemanticValueDefect,
+    },
     /// A decoded executable template body broke a structural rule.
     UnitRule {
         /// Broken rule.
@@ -318,6 +325,7 @@ impl DiagnosticInterfaceMalformedCause {
             Self::ValueMismatch { .. } => "value_mismatch",
             Self::InvalidAlignment { .. } => "invalid_alignment",
             Self::LengthMismatch { .. } => "length_mismatch",
+            Self::InvalidSemanticValue { .. } => "invalid_semantic_value",
             Self::UnitRule { .. } => "unit_rule",
         }
     }

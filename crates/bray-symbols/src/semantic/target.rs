@@ -33,7 +33,7 @@ impl<I: SemanticIds> TargetPropertyDependency<I> {
 
 /// The layout of one type on the target that checked a result.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
-#[semantic(family = Declaration, check = is_valid)]
+#[semantic(family = Declaration, check = validate)]
 pub struct TargetLayoutDependency<I: SemanticIds = SymbolIds> {
     ty: I::Ty,
     size: u64,
@@ -67,9 +67,17 @@ impl<I: SemanticIds> TargetLayoutDependency<I> {
         self.trailing
     }
 
-    /// Whether the numbers can describe a layout. A size is also the stride of an array element.
-    pub const fn is_valid(&self) -> bool {
-        self.alignment.is_power_of_two() && self.size.is_multiple_of(self.alignment)
+    /// Checks that the numbers can describe a layout. A size is also the stride of an array element.
+    const fn validate(&self) -> Result<(), bray_diagnostics::DiagnosticSemanticValueDefect> {
+        if !self.alignment.is_power_of_two() {
+            return Err(bray_diagnostics::DiagnosticSemanticValueDefect::LayoutAlignment);
+        }
+
+        if !self.size.is_multiple_of(self.alignment) {
+            return Err(bray_diagnostics::DiagnosticSemanticValueDefect::LayoutSize);
+        }
+
+        Ok(())
     }
 }
 

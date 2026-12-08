@@ -204,6 +204,7 @@ dependencies = [
  "bray-base",
  "bray-compiler-known",
  "bray-declarations",
+ "bray-diagnostics",
  "bray-source",
  "bray-symbols",
  "bray-syntax",

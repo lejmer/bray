@@ -4,7 +4,7 @@ use std::sync::Arc;
 use bray_symbols::{SemanticDecoder, SemanticFamily, SemanticValue, SemanticVisitor};
 
 use super::common::{
-    SemanticDecodeContext, invalid_discriminant, invalid_value, map_wire_error, read_count, read_string,
+    SemanticDecodeContext, invalid_discriminant, invalid_semantic_value, map_wire_error, read_count, read_string,
     read_symbol_reference, read_u32, write_count, write_symbol_reference,
 };
 use crate::validation::is_strictly_sorted;
@@ -197,8 +197,8 @@ impl SemanticDecoder<Ids> for WireValueDecoder<'_, '_> {
         self.context.charge(bytes)
     }
 
-    fn invalid(&mut self) -> InterfaceValidationError {
-        invalid_value(family_field(self.family, InterfaceValidationField::Value))
+    fn invalid(&mut self, defect: bray_diagnostics::DiagnosticSemanticValueDefect) -> InterfaceValidationError {
+        invalid_semantic_value(family_field(self.family, InterfaceValidationField::Value), defect)
     }
 
     fn ty(&mut self) -> Result<InterfaceTypeId, InterfaceValidationError> {
@@ -253,7 +253,7 @@ impl SemanticDecoder<Ids> for WireValueDecoder<'_, '_> {
         let items = self.sequence(|decoder| decoder.value())?;
 
         if !is_strictly_sorted(&items) {
-            return Err(self.invalid());
+            return Err(self.invalid(bray_diagnostics::DiagnosticSemanticValueDefect::SetOrder));
         }
 
         Ok(items.into())
@@ -279,6 +279,7 @@ impl SemanticDecoder<Ids> for WireValueDecoder<'_, '_> {
 
 #[cfg(test)]
 mod tests {
+    use bray_diagnostics::DiagnosticSemanticValueDefect as Defect;
     use bray_symbols::{
         BorrowKind, DependencyCallInput, DependencyCallOutput, DependencyGuard, DependencyProjection,
         DependencyRequirement, DependencyRequirementKind, DependencySubject, DependencySubjectRoot, InterfaceSymbolId,
@@ -732,7 +733,10 @@ mod tests {
     fn types_that_no_interface_can_hold_are_rejected() {
         use bray_symbols::CallableParameterName;
 
-        let malformed = Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Type));
+        let malformed = Err(crate::semantic::codec::common::invalid_semantic_value(
+            crate::InterfaceValidationField::Type,
+            Defect::TypeNotPortable,
+        ));
 
         for ty in [
             crate::InterfaceType::Error,
@@ -742,7 +746,13 @@ mod tests {
         }
 
         // The length of an empty name.
-        assert!(decode_words::<CallableParameterName>(&[0]).is_err());
+        assert_eq!(
+            decode_words::<CallableParameterName>(&[0]),
+            Err(crate::semantic::codec::common::invalid_semantic_value(
+                crate::InterfaceValidationField::Value,
+                Defect::EmptySymbolName
+            ))
+        );
     }
 
     /// The constant family's tags, pinned for the same reason.
@@ -911,7 +921,10 @@ mod tests {
         // A negative zero.
         assert_eq!(
             decode_words::<bray_symbols::IntegerConstant>(&[1, 0]),
-            Err(crate::semantic::codec::invalid_value(field)),
+            Err(crate::semantic::codec::common::invalid_semantic_value(
+                field,
+                Defect::IntegerNegativeZero
+            )),
         );
     }
 
@@ -926,20 +939,26 @@ mod tests {
             bray_target::TargetIdentity::try_new("x86_64-unknown-linux-gnu").expect("the fixture names a known target"),
         ));
 
-        for words in [
-            words(&Value::Error),
-            words(&Value::StaticAddress(static_reference)),
-            words(&Value::Borrowed(crate::InterfaceConstantValueId::new(5))),
+        for (words, defect) in [
+            (words(&Value::Error), Defect::ConstantValueNotPortable),
+            (words(&Value::StaticAddress(static_reference)), Defect::ConstantValueNotPortable),
+            (
+                words(&Value::Borrowed(crate::InterfaceConstantValueId::new(5))),
+                Defect::ConstantValueNotPortable,
+            ),
             // A negative zero.
-            vec![4, 1, 0],
+            (vec![4, 1, 0], Defect::IntegerNegativeZero),
             // An integer with a leading zero byte.
-            vec![4, 0, 4, 0x0101_0100],
+            (vec![4, 0, 4, 0x0101_0100], Defect::IntegerLeadingZero),
             // A real number whose length matches no format.
-            vec![5, 3, 0],
+            (vec![5, 3, 0], Defect::RealConstantWidth),
         ] {
             assert_eq!(
                 decode_words::<Value>(&words),
-                Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Constant)),
+                Err(crate::semantic::codec::common::invalid_semantic_value(
+                    crate::InterfaceValidationField::Constant,
+                    defect
+                )),
             );
         }
     }
@@ -1107,21 +1126,23 @@ mod tests {
         // No execution domains or evidence, then one clause of ordinal, kind, tag and predicate.
         assert_eq!(valid[..7], [0, 0, 1, 0, 1, 1, 4]);
 
-        let malformed = Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Dependency,
-        ));
-
-        for (word, value) in [
+        for (word, value, defect) in [
             // A postcondition among the preconditions.
-            (4, 2),
+            (4, 2, Defect::ContractClauseRole),
             // A clause whose predicate the invocation phase does not retain.
-            (6, 5),
+            (6, 5, Defect::ContractPhasePredicates),
         ] {
             let mut words = valid.clone();
 
             words[word] = value;
 
-            assert_eq!(decode_words::<CallableContractSet<InterfaceIds>>(&words), malformed);
+            assert_eq!(
+                decode_words::<CallableContractSet<InterfaceIds>>(&words),
+                Err(crate::semantic::codec::common::invalid_semantic_value(
+                    crate::InterfaceValidationField::Dependency,
+                    defect
+                ))
+            );
         }
     }
 
