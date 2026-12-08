@@ -32,9 +32,9 @@ pub(super) fn validate_record_count(
     Ok(())
 }
 
-pub(super) fn decode_tag<T: WireTag>(value: u32) -> Result<T, InterfaceValidationError> {
-    T::from_wire(value).ok_or(crate::semantic::codec::invalid_discriminant(
-        crate::InterfaceValidationField::Discriminant,
-        value,
-    ))
+pub(super) fn decode_tag<T: WireTag>(
+    field: crate::InterfaceValidationField,
+    value: u32,
+) -> Result<T, InterfaceValidationError> {
+    T::from_wire(value).ok_or(crate::semantic::codec::invalid_discriminant(field, value))
 }

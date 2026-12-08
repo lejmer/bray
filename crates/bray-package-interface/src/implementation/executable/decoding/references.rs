@@ -155,7 +155,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
         let slot = match self.slots {
             Some(slots) => slots.slot(table, slot).ok_or_else(|| {
                 malformed::<ExecutableTemplateDecodeError>(InterfaceMalformedCause::UndeclaredReference {
-                    field: table.field().into(),
+                    field: table.field(),
                     index: u64::from(slot),
                 })
             })?,
@@ -176,7 +176,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
 
         items.get(slot).copied().ok_or_else(|| {
             malformed(InterfaceMalformedCause::InvalidReference {
-                field: table.field().into(),
+                field: table.field(),
                 index: slot as u64,
                 available: items.len() as u64,
             })

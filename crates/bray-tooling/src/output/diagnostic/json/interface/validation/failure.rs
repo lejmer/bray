@@ -224,6 +224,7 @@ fn validation_context_fields(
             fields.push(problem_text("record_kind", kind.as_str()));
             fields.push(problem_count_u64("record", *index));
         }
+        Context::DependencyContract { index } => fields.push(problem_count_u64("dependency_contract", *index)),
         Context::ExternalSymbolKey { component } => {
             fields.push(problem_count_u64("component", *component));
         }
@@ -293,6 +294,8 @@ fn malformed_cause_fields(
         }
         Cause::MissingAt { field, index }
         | Cause::InvalidValueAt { field, index }
+        | Cause::OrderingViolationAt { field, index }
+        | Cause::DuplicateAt { field, index }
         | Cause::UndeclaredReference { field, index } => {
             fields.push(problem_text("field", field.as_str()));
             fields.push(problem_count_u64("index", index));
@@ -336,6 +339,14 @@ fn malformed_cause_fields(
             fields.push(problem_text("defect", defect.as_str()));
         }
         Cause::SemanticRule { rule, subject } => {
+            fields.push(problem_text("rule", rule.as_str()));
+
+            if let Some(subject) = subject {
+                fields.push(problem_text("subject", subject.as_str()));
+                fields.push(problem_count_u64("subject_slot", u64::from(subject.slot())));
+            }
+        }
+        Cause::DeclarationRule { rule, subject } => {
             fields.push(problem_text("rule", rule.as_str()));
 
             if let Some(subject) = subject {
@@ -475,6 +486,33 @@ mod tests {
                     {"name": "cause", "value": {"kind": "text", "value": "invalid_semantic_value"}},
                     {"name": "field", "value": {"kind": "text", "value": "constant"}},
                     {"name": "defect", "value": {"kind": "text", "value": "integer_negative_zero"}}
+                ]
+            })
+        );
+    }
+
+    #[test]
+    fn broken_declaration_rules_serialize_their_cause_kind_rule_key_and_subject() {
+        let value = interface_validation_failure_json(&DiagnosticInterfaceValidationFailure::Malformed {
+            context: DiagnosticInterfaceValidationContext::ExecutableTemplate,
+            cause: DiagnosticInterfaceMalformedCause::DeclarationRule {
+                rule: bray_diagnostics::DiagnosticInterfaceDeclarationRule::SignatureOwnerNotCallable,
+                subject: Some(bray_diagnostics::DiagnosticInterfaceSemanticSubject::Declaration(4)),
+            },
+        });
+
+        let value = serde_json::to_value(value).expect("fixture JSON must serialize");
+
+        assert_eq!(
+            value,
+            serde_json::json!({
+                "reason": "malformed",
+                "context": [
+                    {"name": "context", "value": {"kind": "text", "value": "executable_template"}},
+                    {"name": "cause", "value": {"kind": "text", "value": "declaration_rule"}},
+                    {"name": "rule", "value": {"kind": "text", "value": "signature_owner_not_callable"}},
+                    {"name": "subject", "value": {"kind": "text", "value": "declaration"}},
+                    {"name": "subject_slot", "value": {"kind": "count", "value": 4}}
                 ]
             })
         );

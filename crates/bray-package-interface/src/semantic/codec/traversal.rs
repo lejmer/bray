@@ -159,7 +159,7 @@ impl SemanticDecoder<Ids> for WireValueDecoder<'_, '_> {
     }
 
     fn unknown_variant(&mut self, tag: u32) -> InterfaceValidationError {
-        invalid_discriminant(family_field(self.family, InterfaceValidationField::Discriminant), tag)
+        invalid_discriminant(family_field(self.family, InterfaceValidationField::SemanticValueVariant), tag)
     }
 
     fn word(&mut self) -> Result<u32, InterfaceValidationError> {

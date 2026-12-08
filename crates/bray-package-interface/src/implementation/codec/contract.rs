@@ -73,7 +73,7 @@ pub(in crate::implementation) fn decode_identity(
         crate::implementation::invalid_value(crate::InterfaceValidationField::ProductName),
     )?;
 
-    let kind = product_kind_from_wire(reader.read_u32().map_err(wire_error(InterfaceValidationField::Discriminant))?)?;
+    let kind = product_kind_from_wire(reader.read_u32().map_err(wire_error(InterfaceValidationField::ProductKind))?)?;
 
     let public_surface = read_string(&mut reader, limits)?;
 

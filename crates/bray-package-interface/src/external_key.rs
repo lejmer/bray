@@ -107,7 +107,7 @@ pub(crate) fn read_external_key(
 
         let shape = reader
             .read_u32()
-            .map_err(wire_error(context, InterfaceValidationField::Discriminant))?;
+            .map_err(wire_error(context, InterfaceValidationField::SymbolKeyShape))?;
 
         key = Some(read_external_key_component(reader, budget, context, kind, shape, &mut key)?);
     }
@@ -146,7 +146,7 @@ fn read_external_key_component(
         actual => Err(InterfaceValidationError::Malformed {
             context,
             cause: InterfaceMalformedCause::InvalidDiscriminant {
-                field: InterfaceValidationField::Discriminant,
+                field: InterfaceValidationField::SymbolKeyShape,
                 actual: u64::from(actual),
             },
         }),

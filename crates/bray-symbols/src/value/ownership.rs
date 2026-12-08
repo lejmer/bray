@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use bray_base::{shared_slice, sorted_unique_shared_slice};
+use bray_diagnostics::DiagnosticSemanticValueDefect;
 
 use super::{ConstantTermId, DependencyValuePreservation};
 
@@ -149,6 +150,67 @@ impl<Projection: Clone + Ord, Input: Clone + Ord> DependencyOwnedResult<Projecti
             Self::Choice(values) => Self::choice(values.iter().map(Self::canonical)),
             Self::Case { condition, result } => Self::case(condition.clone(), result.canonical()),
         }
+    }
+
+    /// Checks that the layout is already in the form [`Self::canonical`] builds. Each node is
+    /// checked against its children's shapes only, so one walk names the first condition that
+    /// rebuilding would change.
+    pub fn check_canonical(&self) -> Result<(), DiagnosticSemanticValueDefect> {
+        let mut pending = vec![self];
+
+        while let Some(value) = pending.pop() {
+            match value {
+                Self::Transfer(_) => {}
+                Self::All(values) => {
+                    if values.iter().any(|value| matches!(value, Self::All(_))) {
+                        return Err(DiagnosticSemanticValueDefect::OwnershipAllNested);
+                    }
+
+                    if values.len() == 1 {
+                        return Err(DiagnosticSemanticValueDefect::OwnershipAllSingle);
+                    }
+
+                    if !values.is_sorted_by(|left, right| left < right) {
+                        return Err(DiagnosticSemanticValueDefect::SetOrder);
+                    }
+
+                    pending.extend(values.iter());
+                }
+                Self::Choice(values) => {
+                    if values.iter().any(|value| matches!(value, Self::Choice(_))) {
+                        return Err(DiagnosticSemanticValueDefect::OwnershipChoiceNested);
+                    }
+
+                    match values.len() {
+                        0 => return Err(DiagnosticSemanticValueDefect::OwnershipChoiceEmpty),
+                        1 => return Err(DiagnosticSemanticValueDefect::OwnershipChoiceSingle),
+                        _ => {}
+                    }
+
+                    if !values.is_sorted_by(|left, right| left < right) {
+                        return Err(DiagnosticSemanticValueDefect::SetOrder);
+                    }
+
+                    pending.extend(values.iter());
+                }
+                Self::Case { condition, result } => {
+                    match result.as_ref() {
+                        Self::Choice(_) => return Err(DiagnosticSemanticValueDefect::OwnershipCaseOverChoice),
+                        Self::Case { condition: inner, .. } if inner < condition => {
+                            return Err(DiagnosticSemanticValueDefect::OwnershipCaseOrder);
+                        }
+                        Self::Case { condition: inner, .. } if inner == condition => {
+                            return Err(DiagnosticSemanticValueDefect::OwnershipCaseRepeated);
+                        }
+                        _ => {}
+                    }
+
+                    pending.push(result);
+                }
+            }
+        }
+
+        Ok(())
     }
 
     /// Combines simultaneous mappings without retaining redundant nested conjunctions.
@@ -455,6 +517,56 @@ mod tests {
     use super::{DependencyOwnedResult, DependencyOwnedTransfer};
 
     type Layout = DependencyOwnedResult<u8, u8>;
+
+    #[test]
+    fn canonical_checks_name_the_condition_that_rebuilding_changes() {
+        use bray_diagnostics::DiagnosticSemanticValueDefect as Defect;
+        use std::sync::Arc;
+
+        let first = Layout::Transfer(DependencyOwnedTransfer::new(1, []));
+        let second = Layout::Transfer(DependencyOwnedTransfer::new(2, []));
+        let raw_all = |values: &[Layout]| Layout::All(Arc::from(values));
+        let raw_choice = |values: &[Layout]| Layout::Choice(Arc::from(values));
+        let raw_case = |condition, result: Layout| Layout::Case { condition, result: Arc::new(result) };
+
+        for (layout, expected) in [
+            (first.clone(), Ok(())),
+            (Layout::default(), Ok(())),
+            (Layout::all([first.clone(), second.clone()]), Ok(())),
+            (Layout::choice([first.clone(), second.clone()]), Ok(())),
+            (Layout::case(3, Layout::case(4, first.clone())), Ok(())),
+            (Layout::case(3, Layout::choice([first.clone(), second.clone()])), Ok(())),
+            (
+                raw_all(&[raw_all(&[first.clone(), second.clone()]), Layout::default()]),
+                Err(Defect::OwnershipAllNested),
+            ),
+            (raw_all(std::slice::from_ref(&first)), Err(Defect::OwnershipAllSingle)),
+            (raw_all(&[second.clone(), first.clone()]), Err(Defect::SetOrder)),
+            (raw_all(&[first.clone(), first.clone()]), Err(Defect::SetOrder)),
+            (
+                raw_choice(&[
+                    raw_choice(&[first.clone(), second.clone()]),
+                    Layout::default(),
+                ]),
+                Err(Defect::OwnershipChoiceNested),
+            ),
+            (raw_choice(&[]), Err(Defect::OwnershipChoiceEmpty)),
+            (raw_choice(std::slice::from_ref(&first)), Err(Defect::OwnershipChoiceSingle)),
+            (raw_choice(&[second.clone(), first.clone()]), Err(Defect::SetOrder)),
+            (
+                raw_case(3, raw_choice(&[first.clone(), second.clone()])),
+                Err(Defect::OwnershipCaseOverChoice),
+            ),
+            (raw_case(4, raw_case(3, first.clone())), Err(Defect::OwnershipCaseOrder)),
+            (raw_case(3, raw_case(3, first.clone())), Err(Defect::OwnershipCaseRepeated)),
+            (raw_all(&[first.clone(), raw_choice(&[])]), Err(Defect::OwnershipChoiceEmpty)),
+        ] {
+            let result = layout.check_canonical();
+
+            assert_eq!(result, expected, "{layout:?}");
+            assert_eq!(result.is_ok(), layout == layout.canonical(), "{layout:?}");
+        }
+    }
 
     #[test]
     fn root_layout_drops_discarded_child_guards_and_keeps_empty_choices() {

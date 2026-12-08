@@ -50,7 +50,7 @@ pub(super) fn write_count(encoder: &mut WireEncoder, count: usize) {
 pub(super) fn read_count(
     reader: &mut WireReader<'_>,
     limits: InterfaceValidationLimits,
-    field: ExecutableTemplateField,
+    field: impl Into<InterfaceValidationField>,
 ) -> Result<usize, InterfaceValidationError> {
     let count = read_u32(reader, field)?;
 
@@ -61,9 +61,11 @@ pub(super) fn read_count(
 
 pub(super) fn read_u32(
     reader: &mut WireReader<'_>,
-    field: ExecutableTemplateField,
+    field: impl Into<InterfaceValidationField>,
 ) -> Result<u32, InterfaceValidationError> {
-    reader.read_u32().map_err(|error| wire_error(field.into(), error))
+    let field = field.into();
+
+    reader.read_u32().map_err(|error| wire_error(field, error))
 }
 
 /// Maps a byte-reader failure to its exact position within the executable template payload.
@@ -123,16 +125,18 @@ impl TemplateTable {
         self as usize
     }
 
-    /// Returns the template field that references slots of this table.
-    pub(super) const fn field(self) -> ExecutableTemplateField {
+    /// Returns the interface field of this table's slots.
+    pub(super) const fn field(self) -> crate::InterfaceValidationField {
+        use crate::InterfaceValidationField as Field;
+
         match self {
-            Self::Type => ExecutableTemplateField::Type,
-            Self::ConstantValue => ExecutableTemplateField::ConstantValue,
-            Self::ConstantTerm => ExecutableTemplateField::ConstantTerm,
-            Self::Substitution => ExecutableTemplateField::Substitution,
-            Self::TraitApplication => ExecutableTemplateField::TraitApplication,
-            Self::ImplementationInstance => ExecutableTemplateField::ImplementationInstance,
-            Self::DependencyContract => ExecutableTemplateField::DependencyContract,
+            Self::Type => Field::Type,
+            Self::ConstantValue => Field::ConstantValue,
+            Self::ConstantTerm => Field::ConstantTerm,
+            Self::Substitution => Field::Substitution,
+            Self::TraitApplication => Field::TraitApplication,
+            Self::ImplementationInstance => Field::ImplementationInstance,
+            Self::DependencyContract => Field::DependencyContract,
         }
     }
 }
@@ -170,7 +174,7 @@ impl ExecutableTemplateReferences {
 
             if let Some(pair) = table.windows(2).find(|pair| pair[0] >= pair[1]) {
                 return Err(malformed(InterfaceMalformedCause::OrderingViolation {
-                    field: field.into(),
+                    field,
                     previous: u64::from(pair[0]),
                     actual: u64::from(pair[1]),
                 }));
@@ -287,7 +291,7 @@ mod tests {
             Err(InterfaceValidationError::Malformed {
                 context: InterfaceValidationContext::ExecutableTemplate,
                 cause: InterfaceMalformedCause::OrderingViolation {
-                    field: ExecutableTemplateField::Type.into(),
+                    field: crate::InterfaceValidationField::Type,
                     previous: 4,
                     actual: 4,
                 },

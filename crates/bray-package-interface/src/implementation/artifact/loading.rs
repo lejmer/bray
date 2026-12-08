@@ -131,17 +131,55 @@ impl PackageImplementationArtifact {
             });
         }
 
-        let directory_offset = usize::try_from(directory_offset)
-            .map_err(|_| crate::implementation::invalid_value(InterfaceValidationField::Value))?;
+        let header_error =
+            |cause| InterfaceValidationError::Malformed { context: InterfaceValidationContext::Header, cause };
 
-        let directory_length = usize::try_from(directory_length)
-            .map_err(|_| crate::implementation::invalid_value(InterfaceValidationField::Value))?;
+        let host_size = |field, value: u64| {
+            usize::try_from(value).map_err(|_| {
+                header_error(crate::InterfaceMalformedCause::NumericOverflow {
+                    field,
+                    value,
+                    target: crate::InterfaceIntegerTarget::Usize,
+                })
+            })
+        };
 
-        if directory_offset < HEADER_LENGTH
-            || directory_offset.checked_add(directory_length) != Some(storage.len())
-            || directory_length % DIRECTORY_ENTRY_LENGTH != 0
-        {
-            return Err(crate::implementation::invalid_value(InterfaceValidationField::Value));
+        let declared_offset = directory_offset;
+        let declared_length = directory_length;
+        let directory_offset = host_size(InterfaceValidationField::DirectoryOffset, declared_offset)?;
+        let directory_length = host_size(InterfaceValidationField::DirectoryLength, declared_length)?;
+
+        if directory_offset < HEADER_LENGTH {
+            return Err(header_error(crate::InterfaceMalformedCause::RangeOverlap {
+                offset: declared_offset,
+                length: declared_length,
+                conflicting_offset: 0,
+                conflicting_length: HEADER_LENGTH as u64,
+            }));
+        }
+
+        let Some(directory_end) = declared_offset.checked_add(declared_length) else {
+            return Err(header_error(crate::InterfaceMalformedCause::RangeOverflow {
+                offset: declared_offset,
+                length: declared_length,
+            }));
+        };
+
+        // The directory is the last region of the file.
+        if directory_end != actual_file_length {
+            return Err(header_error(crate::InterfaceMalformedCause::ValueMismatch {
+                field: InterfaceValidationField::DirectoryEnd,
+                expected: actual_file_length,
+                actual: directory_end,
+            }));
+        }
+
+        if directory_length % DIRECTORY_ENTRY_LENGTH != 0 {
+            return Err(header_error(crate::InterfaceMalformedCause::InvalidAlignment {
+                field: InterfaceValidationField::DirectoryLength,
+                value: declared_length,
+                alignment: DIRECTORY_ENTRY_LENGTH as u64,
+            }));
         }
 
         let count = directory_length / DIRECTORY_ENTRY_LENGTH;
@@ -184,11 +222,8 @@ impl PackageImplementationArtifact {
             let entry =
                 decode_directory_entry(&mut directory_reader, directory_offset, expected_offset, index as u64, limits)?;
 
-            if directory.last().is_some_and(|previous: &ImplementationDirectoryEntry| {
-                (previous.owner, previous.raw_kind, previous.discriminator)
-                    >= (entry.owner, entry.raw_kind, entry.discriminator)
-            }) {
-                return Err(crate::implementation::invalid_value(InterfaceValidationField::Value));
+            if let Some(previous) = directory.last() {
+                check_directory_order(previous, &entry)?;
             }
 
             expected_offset = entry.payload.end;
@@ -257,8 +292,23 @@ fn decode_implementation_identity(
         .filter(|entry| entry.kind == Some(ImplementationPayloadKind::Identity))
         .collect::<Vec<_>>();
 
-    let [identity_entry] = identity_entries.as_slice() else {
-        return Err(crate::implementation::invalid_value(InterfaceValidationField::Value));
+    let identity_entry = match identity_entries.as_slice() {
+        [entry] => *entry,
+        [] => {
+            return Err(InterfaceValidationError::Malformed {
+                context: InterfaceValidationContext::Directory,
+                cause: crate::InterfaceMalformedCause::Missing { field: InterfaceValidationField::IdentityPayload },
+            });
+        }
+        [_, repeated, ..] => {
+            return Err(InterfaceValidationError::Malformed {
+                context: InterfaceValidationContext::Directory,
+                cause: crate::InterfaceMalformedCause::DuplicateAt {
+                    field: InterfaceValidationField::IdentityPayload,
+                    index: repeated.index,
+                },
+            });
+        }
     };
 
     budget.charge(usize::try_from(identity_entry.decoded_length).unwrap_or(usize::MAX))?;
@@ -275,8 +325,19 @@ fn decode_implementation_identity(
 
     let identity = decode_identity(&identity_payload, limits)?;
 
+    // The header and the identity payload of one file must agree on the revision.
     if identity.language_revision() != language_revision {
-        return Err(crate::implementation::invalid_value(InterfaceValidationField::Value));
+        return Err(InterfaceValidationError::Malformed {
+            context: InterfaceValidationContext::ImplementationEntry {
+                index: identity_entry.index,
+                raw_kind: identity_entry.raw_kind,
+            },
+            cause: crate::InterfaceMalformedCause::ValueMismatch {
+                field: InterfaceValidationField::LanguageRevision,
+                expected: u64::from(language_revision.raw()),
+                actual: u64::from(identity.language_revision().raw()),
+            },
+        });
     }
 
     Ok(identity)
@@ -292,38 +353,109 @@ fn validate_encoded_executable_template_families(
 
     let mut platform_services = BTreeSet::new();
 
+    let directory_error = |cause| InterfaceValidationError::Malformed {
+        context: InterfaceValidationContext::Directory,
+        cause,
+    };
+
     while let Some(first) = entries.next() {
         let owner = first.owner;
         let family_size = first.family_size;
+
+        // A family has exactly `family_size` consecutive entries of one owner.
+        let members = 1 + entries.clone().take_while(|entry| entry.owner == owner).count() as u64;
+
+        if members != u64::from(family_size) {
+            return Err(directory_error(crate::InterfaceMalformedCause::CountMismatch {
+                field: InterfaceValidationField::FamilySize,
+                expected: u64::from(family_size),
+                actual: members,
+            }));
+        }
 
         for expected in 0..family_size {
             let entry = if expected == 0 {
                 first
             } else {
-                entries
-                    .next()
-                    .ok_or(crate::implementation::invalid_value(InterfaceValidationField::Value))?
+                entries.next().expect("the family has as many entries as its size")
             };
 
-            if entry.owner != owner
-                || entry.family_size != family_size
-                || entry.discriminator != executable_discriminator(expected)
-                || (expected != 0 && entry.platform_service.is_some())
-            {
-                return Err(crate::implementation::invalid_value(InterfaceValidationField::Value));
+            if entry.family_size != family_size {
+                return Err(directory_error(crate::InterfaceMalformedCause::ValueMismatch {
+                    field: InterfaceValidationField::FamilySize,
+                    expected: u64::from(family_size),
+                    actual: u64::from(entry.family_size),
+                }));
+            }
+
+            if entry.discriminator != executable_discriminator(expected) {
+                return Err(directory_error(crate::InterfaceMalformedCause::InvalidValueAt {
+                    field: InterfaceValidationField::PayloadDiscriminator,
+                    index: entry.index,
+                }));
+            }
+
+            if expected != 0 && entry.platform_service.is_some() {
+                return Err(directory_error(crate::InterfaceMalformedCause::InvalidValueAt {
+                    field: InterfaceValidationField::PlatformService,
+                    index: entry.index,
+                }));
             }
 
             if let Some(role) = entry.platform_service
                 && !platform_services.insert(role)
             {
-                return Err(crate::implementation::invalid_value(InterfaceValidationField::Value));
+                return Err(InterfaceValidationError::Malformed {
+                    context: InterfaceValidationContext::ImplementationEntry {
+                        index: entry.index,
+                        raw_kind: entry.raw_kind,
+                    },
+                    cause: crate::InterfaceMalformedCause::Duplicate {
+                        field: InterfaceValidationField::PlatformService,
+                        index: u64::from(role.id()),
+                    },
+                });
             }
-        }
-
-        if entries.peek().is_some_and(|entry| entry.owner == owner) {
-            return Err(crate::implementation::invalid_value(InterfaceValidationField::Value));
         }
     }
 
     Ok(())
+}
+
+/// Checks that a directory entry follows the previous one in owner, kind and discriminator order.
+fn check_directory_order(
+    previous: &ImplementationDirectoryEntry,
+    entry: &ImplementationDirectoryEntry,
+) -> Result<(), InterfaceValidationError> {
+    let cause = if previous.owner != entry.owner {
+        (previous.owner > entry.owner).then_some(crate::InterfaceMalformedCause::OrderingViolation {
+            field: InterfaceValidationField::Owner,
+            previous: u64::from(previous.owner.raw()),
+            actual: u64::from(entry.owner.raw()),
+        })
+    } else if previous.raw_kind != entry.raw_kind {
+        (previous.raw_kind > entry.raw_kind).then_some(crate::InterfaceMalformedCause::OrderingViolation {
+            field: InterfaceValidationField::EntryKind,
+            previous: u64::from(previous.raw_kind),
+            actual: u64::from(entry.raw_kind),
+        })
+    } else if previous.discriminator == entry.discriminator {
+        Some(crate::InterfaceMalformedCause::DuplicateAt {
+            field: InterfaceValidationField::PayloadDiscriminator,
+            index: entry.index,
+        })
+    } else {
+        (previous.discriminator > entry.discriminator).then_some(crate::InterfaceMalformedCause::OrderingViolationAt {
+            field: InterfaceValidationField::PayloadDiscriminator,
+            index: entry.index,
+        })
+    };
+
+    match cause {
+        Some(cause) => Err(InterfaceValidationError::Malformed {
+            context: InterfaceValidationContext::Directory,
+            cause,
+        }),
+        None => Ok(()),
+    }
 }

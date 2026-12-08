@@ -266,6 +266,9 @@ const fn diagnostic_context(context: InterfaceValidationContext) -> DiagnosticIn
         InterfaceValidationContext::SemanticRecord { kind, index } => {
             DiagnosticInterfaceValidationContext::SemanticRecord { kind: diagnostic_semantic_record_kind(kind), index }
         }
+        InterfaceValidationContext::DependencyContract { index } => {
+            DiagnosticInterfaceValidationContext::DependencyContract { index }
+        }
         InterfaceValidationContext::ExecutableTemplate => DiagnosticInterfaceValidationContext::ExecutableTemplate,
         InterfaceValidationContext::ExternalSymbolKey { component } => {
             DiagnosticInterfaceValidationContext::ExternalSymbolKey { component }
@@ -285,6 +288,7 @@ const fn diagnostic_field(field: InterfaceValidationField) -> DiagnosticInterfac
         Field::RequiredFlags => Diagnostic::RequiredFlags,
         Field::DeclaredFileLength => Diagnostic::DeclaredFileLength,
         Field::DirectoryOffset => Diagnostic::DirectoryOffset,
+        Field::DirectoryEnd => Diagnostic::DirectoryEnd,
         Field::DirectoryLength => Diagnostic::DirectoryLength,
         Field::ContentHash => Diagnostic::ContentHash,
         Field::ArtifactHash => Diagnostic::ArtifactHash,
@@ -299,7 +303,6 @@ const fn diagnostic_field(field: InterfaceValidationField) -> DiagnosticInterfac
         Field::RecordOffset => Diagnostic::RecordOffset,
         Field::RecordLength => Diagnostic::RecordLength,
         Field::RecordPayload => Diagnostic::RecordPayload,
-        Field::Discriminant => Diagnostic::Discriminant,
         Field::String => Diagnostic::String,
         Field::StringIndex => Diagnostic::StringIndex,
         Field::PackageName => Diagnostic::PackageName,
@@ -344,6 +347,45 @@ const fn diagnostic_field(field: InterfaceValidationField) -> DiagnosticInterfac
         Field::Substitution => Diagnostic::Substitution,
         Field::CallableInstance => Diagnostic::CallableInstance,
         Field::TraitApplication => Diagnostic::TraitApplication,
+        Field::DependencyContract => Diagnostic::DependencyContract,
+        Field::ImplementationInstance => Diagnostic::ImplementationInstance,
+        Field::TemplateInput => Diagnostic::TemplateInput,
+        Field::TemplateTemporary => Diagnostic::TemplateTemporary,
+        Field::TemplateNode => Diagnostic::TemplateNode,
+        Field::SymbolKeyShape => Diagnostic::SymbolKeyShape,
+        Field::DeclarationIdentityShape => Diagnostic::DeclarationIdentityShape,
+        Field::SemanticDirectoryEntry => Diagnostic::SemanticDirectoryEntry,
+        Field::SemanticRecordKind => Diagnostic::SemanticRecordKind,
+        Field::SemanticValueVariant => Diagnostic::SemanticValueVariant,
+        Field::RuntimeCapability => Diagnostic::RuntimeCapability,
+        Field::ExecutionLaneRequirement => Diagnostic::ExecutionLaneRequirement,
+        Field::RelationshipKind => Diagnostic::RelationshipKind,
+        Field::RelationshipMutation => Diagnostic::RelationshipMutation,
+        Field::ProductKind => Diagnostic::ProductKind,
+        Field::CompilerKnownReference => Diagnostic::CompilerKnownReference,
+        Field::RuntimeKind => Diagnostic::RuntimeKind,
+        Field::TargetPropertyValueKind => Diagnostic::TargetPropertyValueKind,
+        Field::TargetPropertyBoolean => Diagnostic::TargetPropertyBoolean,
+        Field::Architecture => Diagnostic::Architecture,
+        Field::ObjectFormat => Diagnostic::ObjectFormat,
+        Field::Endianness => Diagnostic::Endianness,
+        Field::FrameAbi => Diagnostic::FrameAbi,
+        Field::SpecializationArgumentKind => Diagnostic::SpecializationArgumentKind,
+        Field::OptimizationLevel => Diagnostic::OptimizationLevel,
+        Field::SizePreference => Diagnostic::SizePreference,
+        Field::DebugInformation => Diagnostic::DebugInformation,
+        Field::Reproducibility => Diagnostic::Reproducibility,
+        Field::RuntimeObservations => Diagnostic::RuntimeObservations,
+        Field::NativeDirection => Diagnostic::NativeDirection,
+        Field::NativeBoundaryKind => Diagnostic::NativeBoundaryKind,
+        Field::NativeSymbolIdentity => Diagnostic::NativeSymbolIdentity,
+        Field::NativeSymbolVersion => Diagnostic::NativeSymbolVersion,
+        Field::NativeSymbolBinding => Diagnostic::NativeSymbolBinding,
+        Field::NativeSymbolPresence => Diagnostic::NativeSymbolPresence,
+        Field::NativeLinkKind => Diagnostic::NativeLinkKind,
+        Field::IdentityPayload => Diagnostic::IdentityPayload,
+        Field::TargetIdentity => Diagnostic::TargetIdentity,
+        Field::PanicAbi => Diagnostic::PanicAbi,
         Field::Value => Diagnostic::Value,
         Field::ExecutableTemplate(field) => Diagnostic::ExecutableTemplate(field.diagnostic()),
     }
@@ -384,6 +426,12 @@ const fn diagnostic_malformed_cause(cause: InterfaceMalformedCause) -> Diagnosti
         InterfaceMalformedCause::OrderingViolation { field, previous, actual } => {
             DiagnosticInterfaceMalformedCause::OrderingViolation { field: diagnostic_field(field), previous, actual }
         }
+        InterfaceMalformedCause::OrderingViolationAt { field, index } => {
+            DiagnosticInterfaceMalformedCause::OrderingViolationAt { field: diagnostic_field(field), index }
+        }
+        InterfaceMalformedCause::DuplicateAt { field, index } => {
+            DiagnosticInterfaceMalformedCause::DuplicateAt { field: diagnostic_field(field), index }
+        }
         InterfaceMalformedCause::Duplicate { field, index } => {
             DiagnosticInterfaceMalformedCause::Duplicate { field: diagnostic_field(field), index }
         }
@@ -422,6 +470,9 @@ const fn diagnostic_malformed_cause(cause: InterfaceMalformedCause) -> Diagnosti
         }
         InterfaceMalformedCause::SemanticRule { rule, subject } => {
             DiagnosticInterfaceMalformedCause::SemanticRule { rule, subject }
+        }
+        InterfaceMalformedCause::DeclarationRule { rule, subject } => {
+            DiagnosticInterfaceMalformedCause::DeclarationRule { rule, subject }
         }
         InterfaceMalformedCause::UnitRule(error) => DiagnosticInterfaceMalformedCause::UnitRule {
             rule: error.rule(),

@@ -25,7 +25,7 @@ pub(super) fn decode_local_key_component(
     budget: &mut DecodeBudget,
     context: InterfaceValidationContext,
 ) -> Result<ExternalSymbolKey, InterfaceValidationError> {
-    let shape = read_u32(reader, context, InterfaceValidationField::Discriminant)?;
+    let shape = read_u32(reader, context, InterfaceValidationField::SymbolKeyShape)?;
 
     match shape {
         1 => decode_package_key(reader, strings, kind, container, context),
@@ -42,7 +42,7 @@ pub(super) fn decode_local_key_component(
         }
         3 => decode_declaration_key(reader, strings, local_owner(container, symbols, context)?, kind, context),
         4 => decode_synthesized_key(reader, local_owner(container, symbols, context)?, kind, context),
-        _ => Err(invalid_discriminant(context, InterfaceValidationField::Discriminant, shape)),
+        _ => Err(invalid_discriminant(context, InterfaceValidationField::SymbolKeyShape, shape)),
     }
 }
 
@@ -74,7 +74,7 @@ pub(super) fn decode_external_key(
 
         let kind: SymbolKind = read_tag(reader, component_context, InterfaceValidationField::SymbolKind)?;
 
-        let shape = read_u32(reader, component_context, InterfaceValidationField::Discriminant)?;
+        let shape = read_u32(reader, component_context, InterfaceValidationField::SymbolKeyShape)?;
 
         key = Some(decode_external_key_component(
             reader,
@@ -125,7 +125,7 @@ pub(super) fn decode_compiler_known_key(
     for index in 0..count {
         let component_context = InterfaceValidationContext::ExternalSymbolKey { component: index as u64 };
 
-        let shape = read_u32(reader, component_context, InterfaceValidationField::Discriminant)?;
+        let shape = read_u32(reader, component_context, InterfaceValidationField::SymbolKeyShape)?;
 
         key = Some(match shape {
             1 if index == 0 => {
@@ -162,7 +162,7 @@ pub(super) fn decode_compiler_known_key(
             _ => {
                 return Err(invalid_discriminant(
                     component_context,
-                    InterfaceValidationField::Discriminant,
+                    InterfaceValidationField::SymbolKeyShape,
                     shape,
                 ));
             }
@@ -221,7 +221,7 @@ fn decode_external_key_component(
             kind,
             context,
         ),
-        _ => Err(invalid_discriminant(context, InterfaceValidationField::Discriminant, shape)),
+        _ => Err(invalid_discriminant(context, InterfaceValidationField::SymbolKeyShape, shape)),
     }
 }
 
@@ -302,7 +302,7 @@ fn decode_declaration_identity(
     strings: &[Arc<str>],
     context: InterfaceValidationContext,
 ) -> Result<ExternalDeclarationIdentity, InterfaceValidationError> {
-    let shape = read_u32(reader, context, InterfaceValidationField::Discriminant)?;
+    let shape = read_u32(reader, context, InterfaceValidationField::DeclarationIdentityShape)?;
 
     match shape {
         1 => Ok(ExternalDeclarationIdentity::Name(symbol_name(
@@ -314,7 +314,11 @@ fn decode_declaration_identity(
             context,
             InterfaceValidationField::Ordinal,
         )?))),
-        _ => Err(invalid_discriminant(context, InterfaceValidationField::Discriminant, shape)),
+        _ => Err(invalid_discriminant(
+            context,
+            InterfaceValidationField::DeclarationIdentityShape,
+            shape,
+        )),
     }
 }
 

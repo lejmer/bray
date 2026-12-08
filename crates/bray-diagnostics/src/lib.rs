@@ -96,15 +96,16 @@ pub use inspection::{
 };
 pub use interface::{
     DiagnosticExecutableTemplateField, DiagnosticGenericArgumentKind, DiagnosticInterfaceCompressionFailure,
-    DiagnosticInterfaceDeclarationIdentity, DiagnosticInterfaceDependency, DiagnosticInterfaceIdentitySurfaceProblem,
-    DiagnosticInterfaceIntegerTarget, DiagnosticInterfaceLimit, DiagnosticInterfaceMalformedCause,
-    DiagnosticInterfaceProductKind, DiagnosticInterfaceRelationship, DiagnosticInterfaceRelationshipKind,
-    DiagnosticInterfaceSection, DiagnosticInterfaceSemanticProblem, DiagnosticInterfaceSemanticRecordKind,
-    DiagnosticInterfaceSemanticRule, DiagnosticInterfaceSemanticSubject, DiagnosticInterfaceSymbolGraphProblem,
-    DiagnosticInterfaceSymbolIdentity, DiagnosticInterfaceSymbolKind, DiagnosticInterfaceSymbolReference,
-    DiagnosticInterfaceSynthesizedIdentity, DiagnosticInterfaceUtf8Failure, DiagnosticInterfaceValidationContext,
-    DiagnosticInterfaceValidationFailure, DiagnosticInterfaceValidationField, DiagnosticNativeArtifactCause,
-    DiagnosticPackageInterfaceIdentity, DiagnosticSemanticContentProblem, DiagnosticSemanticValueKind,
+    DiagnosticInterfaceDeclarationIdentity, DiagnosticInterfaceDeclarationRule, DiagnosticInterfaceDependency,
+    DiagnosticInterfaceIdentitySurfaceProblem, DiagnosticInterfaceIntegerTarget, DiagnosticInterfaceLimit,
+    DiagnosticInterfaceMalformedCause, DiagnosticInterfaceProductKind, DiagnosticInterfaceRelationship,
+    DiagnosticInterfaceRelationshipKind, DiagnosticInterfaceSection, DiagnosticInterfaceSemanticProblem,
+    DiagnosticInterfaceSemanticRecordKind, DiagnosticInterfaceSemanticRule, DiagnosticInterfaceSemanticSubject,
+    DiagnosticInterfaceSymbolGraphProblem, DiagnosticInterfaceSymbolIdentity, DiagnosticInterfaceSymbolKind,
+    DiagnosticInterfaceSymbolReference, DiagnosticInterfaceSynthesizedIdentity, DiagnosticInterfaceUtf8Failure,
+    DiagnosticInterfaceValidationContext, DiagnosticInterfaceValidationFailure, DiagnosticInterfaceValidationField,
+    DiagnosticNativeArtifactCause, DiagnosticPackageInterfaceIdentity, DiagnosticSemanticContentProblem,
+    DiagnosticSemanticValueKind,
 };
 pub use kind::DiagnosticKind;
 pub use label::{DiagnosticLabel, DiagnosticLabelKind, DiagnosticLabelStyle};
