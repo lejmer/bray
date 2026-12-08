@@ -713,7 +713,7 @@ mod tests {
     use super::super::html::{BoundedHtml, MAX_HTML_BYTES, escape, finish};
     use super::super::model::PeerLanguage;
     use super::super::ranking::CandidateWinners;
-    use super::{MetricUnit, comparison_metric, render_candidate, render_comparison};
+    use super::{MetricUnit, comparison_metric, render_candidate, render_comparison, write_comparison};
 
     #[test]
     fn html_escaping_covers_text_and_attribute_delimiters() {
@@ -850,6 +850,33 @@ mod tests {
         ));
 
         assert!(first.contains(&comparison.candidate_identity.corpus_sha256));
+
+        let workload = &comparison.workloads[0];
+
+        assert!(first.contains(&format!("<section><h2>{}</h2>", escape(&workload.id))));
+
+        for (language, name) in [(PeerLanguage::Rust, "Rust"), (PeerLanguage::Cpp, "C++")] {
+            let peer = &workload.peers[&language];
+
+            assert!(first.contains(&format!(
+                "<tr><th>{}</th><td>{name}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td>",
+                escape(&workload.id),
+                comparison_metric(peer.compilation_process, MetricUnit::Duration),
+                comparison_metric(peer.compiler_work, MetricUnit::Duration),
+                comparison_metric(peer.controlled_execution, MetricUnit::PicosecondsDuration),
+                comparison_metric(peer.process_execution, MetricUnit::PicosecondsDuration),
+            )));
+        }
+
+        let directory = xtask::workspace::temporary_directory();
+        let path = directory.path().join("comparison.html");
+
+        write_comparison(&path, &comparison).unwrap_or_else(|error| panic!("comparison must write: {error}"));
+
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("written comparison must read: {error}")),
+            first
+        );
     }
 
     fn first_workload_logical_provenance(
