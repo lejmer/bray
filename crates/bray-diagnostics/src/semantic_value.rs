@@ -75,6 +75,8 @@ define_semantic_value_defects! {
     LayoutSize => "layout_size";
     /// A bit width is not a whole number of bytes.
     NotWholeBytes => "not_whole_bytes";
+    /// Target properties disagree with the target identity and machine.
+    TargetMachineMismatch => "target_machine_mismatch";
     /// An alignment is not a power of two.
     NotPowerOfTwo => "not_power_of_two";
     /// A checked template node proves an unsigned value width above 64 bits.

@@ -42,6 +42,7 @@ pub(super) const fn format_english_semantic_value_defect(defect: Defect) -> &'st
         Defect::ContractPhasePredicates => "with phase behaviors whose predicates differ from the declared clauses",
         Defect::LayoutAlignment => "with a layout alignment that is not a power of two",
         Defect::NotWholeBytes => "that is not a whole number of bytes",
+        Defect::TargetMachineMismatch => "that disagrees with the target identity and machine",
         Defect::NotPowerOfTwo => "that is not a power of two",
         Defect::TemplateIntegerWidth => "with an unsigned value width above 64 bits",
         Defect::SetOrder => "with set members that are not in strictly increasing order",

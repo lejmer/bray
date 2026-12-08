@@ -107,9 +107,13 @@ fn target_machine_properties_must_match_their_individual_target_properties() {
 
     assert_eq!(
         read_configuration(&mut reader, &mut budget),
-        Err(crate::implementation::invalid_value(
-            crate::InterfaceValidationField::TargetProperty
-        ))
+        Err(crate::InterfaceValidationError::Malformed {
+            context: crate::InterfaceValidationContext::Artifact,
+            cause: crate::InterfaceMalformedCause::InvalidSemanticValue {
+                field: crate::InterfaceValidationField::TargetProperty,
+                defect: bray_diagnostics::DiagnosticSemanticValueDefect::TargetMachineMismatch,
+            },
+        })
     );
 }
 

@@ -158,19 +158,26 @@ impl PackageImplementationTargetProperties {
         identity: TargetIdentity,
         machine: TargetMachineProperties,
         properties: impl IntoIterator<Item = PackageImplementationTargetProperty>,
-    ) -> Option<Self> {
+    ) -> Result<Self, TargetPropertiesError> {
         let properties = shared_slice(properties);
 
-        if properties.len() != TargetPropertyKind::ALL.len()
-            || properties.iter().zip(TargetPropertyKind::ALL).any(|(property, kind)| {
-                property.kind() != *kind || !target_property_value_matches_kind(*kind, property.value())
-            })
-            || !machine_properties_match(&identity, &machine, &properties)
+        assert!(
+            properties.iter().map(PackageImplementationTargetProperty::kind).eq(TargetPropertyKind::ALL.iter().copied()),
+            "the decoder reads exactly one target property of each kind in order"
+        );
+
+        if let Some(index) = properties
+            .iter()
+            .position(|property| !target_property_value_matches_kind(property.kind(), property.value()))
         {
-            return None;
+            return Err(TargetPropertiesError::ValueKind { index });
         }
 
-        Some(Self { identity, machine, properties })
+        if !machine_properties_match(&identity, &machine, &properties) {
+            return Err(TargetPropertiesError::MachineMismatch);
+        }
+
+        Ok(Self { identity, machine, properties })
     }
 
     /// Returns the exact compilation target identity.
@@ -187,6 +194,18 @@ impl PackageImplementationTargetProperties {
     pub fn properties(&self) -> &[PackageImplementationTargetProperty] {
         &self.properties
     }
+}
+
+/// Why decoded target properties cannot describe a target.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum TargetPropertiesError {
+    /// A property holds a value of another kind than its property kind requires.
+    ValueKind {
+        /// Zero-based position of the property.
+        index: usize,
+    },
+    /// The identity, architecture, pointer and endianness properties disagree with the target.
+    MachineMismatch,
 }
 
 fn target_property_value_matches_kind(

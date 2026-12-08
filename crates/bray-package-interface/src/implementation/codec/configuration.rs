@@ -16,7 +16,7 @@ use bray_diagnostics::DiagnosticSemanticValueDefect as Defect;
 
 use super::super::{
     PackageImplementationConfiguration, PackageImplementationTargetProperties, PackageImplementationTargetProperty,
-    PackageImplementationTargetPropertyValue,
+    PackageImplementationTargetPropertyValue, identity::TargetPropertiesError,
 };
 use super::wire::{checked_u32, invalid_discriminant, read_string, wire_error, write_string};
 
@@ -126,9 +126,11 @@ fn read_target_properties(
     let count = usize::from(reader.read_u16().map_err(wire_error(InterfaceValidationField::RecordCount))?);
 
     if count != TargetPropertyKind::ALL.len() {
-        return Err(crate::implementation::invalid_value(
-            crate::InterfaceValidationField::RecordCount,
-        ));
+        return Err(malformed(crate::InterfaceMalformedCause::CountMismatch {
+            field: InterfaceValidationField::TargetProperty,
+            expected: TargetPropertyKind::ALL.len() as u64,
+            actual: count as u64,
+        }));
     }
 
     let mut properties = budget.allocate_items_with_minimum(
@@ -139,16 +141,23 @@ fn read_target_properties(
         3,
     )?;
 
-    for expected in TargetPropertyKind::ALL {
+    for (position, expected) in TargetPropertyKind::ALL.iter().enumerate() {
         let ordinal = usize::from(reader.read_u16().map_err(wire_error(InterfaceValidationField::Ordinal))?);
 
-        let kind = TargetPropertyKind::ALL
-            .get(ordinal)
-            .copied()
-            .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::Ordinal))?;
+        let kind = TargetPropertyKind::ALL.get(ordinal).copied().ok_or(malformed(
+            crate::InterfaceMalformedCause::InvalidReference {
+                field: InterfaceValidationField::Ordinal,
+                index: ordinal as u64,
+                available: TargetPropertyKind::ALL.len() as u64,
+            },
+        ))?;
 
         if kind != *expected {
-            return Err(crate::implementation::invalid_value(crate::InterfaceValidationField::Ordering));
+            return Err(malformed(crate::InterfaceMalformedCause::ValueMismatch {
+                field: InterfaceValidationField::Ordinal,
+                expected: position as u64,
+                actual: ordinal as u64,
+            }));
         }
 
         let value = match reader
@@ -190,9 +199,15 @@ fn read_target_properties(
         properties.push(PackageImplementationTargetProperty::new(kind, value));
     }
 
-    PackageImplementationTargetProperties::try_from_parts(identity, machine, properties).ok_or(
-        crate::implementation::invalid_value(crate::InterfaceValidationField::TargetProperty),
-    )
+    PackageImplementationTargetProperties::try_from_parts(identity, machine, properties).map_err(|error| match error {
+        TargetPropertiesError::ValueKind { index } => malformed(crate::InterfaceMalformedCause::InvalidValueAt {
+            field: InterfaceValidationField::TargetPropertyValueKind,
+            index: index as u64,
+        }),
+        TargetPropertiesError::MachineMismatch => {
+            invalid_semantic_value(InterfaceValidationField::TargetProperty, Defect::TargetMachineMismatch)
+        }
+    })
 }
 
 fn write_machine(encoder: &mut WireEncoder, machine: &TargetMachineProperties) {
@@ -292,10 +307,11 @@ fn read_machine(reader: &mut WireReader<'_>) -> Result<TargetMachineProperties, 
 }
 
 const fn invalid_semantic_value(field: InterfaceValidationField, defect: Defect) -> InterfaceValidationError {
-    InterfaceValidationError::Malformed {
-        context: crate::InterfaceValidationContext::Artifact,
-        cause: crate::InterfaceMalformedCause::InvalidSemanticValue { field, defect },
-    }
+    malformed(crate::InterfaceMalformedCause::InvalidSemanticValue { field, defect })
+}
+
+const fn malformed(cause: crate::InterfaceMalformedCause) -> InterfaceValidationError {
+    InterfaceValidationError::Malformed { context: crate::InterfaceValidationContext::Artifact, cause }
 }
 
 pub(super) fn write_runtime_requirements(encoder: &mut WireEncoder, requirements: &RuntimeRequirements) {
