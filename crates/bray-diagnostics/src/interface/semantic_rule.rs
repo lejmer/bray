@@ -567,8 +567,6 @@ define_interface_rules! {
     DiagnosticExecutableTemplateRule {
         /// A frame descriptor describes another protected frame than its unit.
         FrameDescriptorOtherFrame => "frame_descriptor_other_frame";
-        /// A protected memory operation has a number of operands that its kind does not take.
-        ProtectedMemoryOperandCount => "protected_memory_operand_count";
         /// A protected memory operation has an operand whose type its kind does not accept.
         ProtectedMemoryOperandType => "protected_memory_operand_type";
         /// A protected memory operation has a result whose type its kind does not produce.
@@ -589,32 +587,56 @@ define_interface_rules! {
         NullableQueryOperandType => "nullable_query_operand_type";
         /// Inline assembly has more than 32 operands.
         InlineAssemblyOperandLimit => "inline_assembly_operand_limit";
-        /// An inline assembly operand group has a type that is neither a tuple nor the unit type.
-        InlineAssemblyValueGroupType => "inline_assembly_value_group_type";
+        /// The inline assembly input group has a type that is neither a tuple nor the unit type.
+        InlineAssemblyInputGroupType => "inline_assembly_input_group_type";
+        /// The inline assembly output group has a type that is neither a tuple nor the unit type.
+        InlineAssemblyOutputGroupType => "inline_assembly_output_group_type";
+        /// The inline assembly label group has a type that is neither a tuple nor the unit type.
+        InlineAssemblyLabelGroupType => "inline_assembly_label_group_type";
+        /// An inline assembly text constant is not a string.
+        InlineAssemblyTextConstantKind => "inline_assembly_text_constant_kind";
+        /// An inline assembly integer constant is not an integer.
+        InlineAssemblyIntegerConstantKind => "inline_assembly_integer_constant_kind";
         /// An inline assembly integer constant does not fit 64 unsigned bits.
         InlineAssemblyIntegerRange => "inline_assembly_integer_range";
-        /// An inline assembly operand has a type other than the matching element of its operand group.
-        InlineAssemblyOperandType => "inline_assembly_operand_type";
-        /// Inline assembly has an operand count that does not match its filled operand slots.
-        InlineAssemblyOperandSlots => "inline_assembly_operand_slots";
+        /// An inline assembly operand has a runtime input type other than its element of the input group.
+        InlineAssemblyInputType => "inline_assembly_input_type";
+        /// An inline assembly operand has an output type other than its element of the output group.
+        InlineAssemblyOutputType => "inline_assembly_output_type";
+        /// An inline assembly label has a type other than its element of the label group.
+        InlineAssemblyLabelType => "inline_assembly_label_type";
         /// An inline assembly constraint list has an empty part.
         InlineAssemblyConstraintEmpty => "inline_assembly_constraint_empty";
         /// An inline assembly constraint lies past the offsets an operand can record.
         InlineAssemblyConstraintLength => "inline_assembly_constraint_length";
-        /// An inline assembly operand has input, output, constant and symbol parts that its kind does not take.
-        InlineAssemblyOperandFields => "inline_assembly_operand_fields";
+        /// An inline assembly operand lacks the input position that its kind requires.
+        InlineAssemblyInputMissing => "inline_assembly_input_missing";
+        /// An inline assembly operand has an input position that its kind does not take.
+        InlineAssemblyInputUnexpected => "inline_assembly_input_unexpected";
+        /// An inline assembly operand lacks the runtime input position that its kind requires.
+        InlineAssemblyRuntimeInputMissing => "inline_assembly_runtime_input_missing";
+        /// An inline assembly operand has a runtime input position that its kind does not take.
+        InlineAssemblyRuntimeInputUnexpected => "inline_assembly_runtime_input_unexpected";
+        /// An inline assembly operand lacks the output position that its kind requires.
+        InlineAssemblyOutputMissing => "inline_assembly_output_missing";
+        /// An inline assembly operand has an output position that its kind does not take.
+        InlineAssemblyOutputUnexpected => "inline_assembly_output_unexpected";
+        /// An inline assembly operand lacks the constant that its kind requires.
+        InlineAssemblyConstantMissing => "inline_assembly_constant_missing";
+        /// An inline assembly operand has a constant that its kind does not take.
+        InlineAssemblyConstantUnexpected => "inline_assembly_constant_unexpected";
         /// An inline assembly operand records a constraint span other than its part of the constraint list.
         InlineAssemblyConstraintSpan => "inline_assembly_constraint_span";
         /// An inline assembly operand has a constraint that is not a known constraint.
         InlineAssemblyConstraintUnknown => "inline_assembly_constraint_unknown";
         /// An inline assembly operand has a constraint of another kind than the operand.
         InlineAssemblyConstraintKind => "inline_assembly_constraint_kind";
-        /// Inline assembly input, runtime input and output ordinals skip a number.
-        InlineAssemblyOrdinalGap => "inline_assembly_ordinal_gap";
         /// An inline assembly template contains a NUL character.
         InlineAssemblyTemplateNul => "inline_assembly_template_nul";
         /// An inline assembly template has a placeholder without an operand number.
-        InlineAssemblyTemplatePlaceholder => "inline_assembly_template_placeholder";
+        InlineAssemblyTemplatePlaceholderNumber => "inline_assembly_template_placeholder_number";
+        /// An inline assembly template opens a braced placeholder without closing it.
+        InlineAssemblyTemplatePlaceholderUnclosed => "inline_assembly_template_placeholder_unclosed";
         /// An inline assembly template names an operand past the last one.
         InlineAssemblyTemplateOperand => "inline_assembly_template_operand";
     }

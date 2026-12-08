@@ -9,9 +9,6 @@ pub(super) const fn format_english_executable_template_rule(rule: Rule) -> &'sta
         Rule::FrameDescriptorOtherFrame => {
             "attaches a protected frame layout that describes another protected frame than its own"
         }
-        Rule::ProtectedMemoryOperandCount => {
-            "gives a protected memory operation a number of operands that its kind does not take"
-        }
         Rule::ProtectedMemoryOperandType => {
             "gives a protected memory operation an operand whose type its kind does not accept"
         }
@@ -30,24 +27,56 @@ pub(super) const fn format_english_executable_template_rule(rule: Rule) -> &'sta
             "gives a nullable test an operand that is neither the tested value nor a shared borrow of it"
         }
         Rule::InlineAssemblyOperandLimit => "gives inline assembly more than 32 operands",
-        Rule::InlineAssemblyValueGroupType => {
-            "gives an inline assembly operand group a type that is neither a tuple nor the unit type"
+        Rule::InlineAssemblyInputGroupType => {
+            "gives the inline assembly input group a type that is neither a tuple nor the unit type"
         }
+        Rule::InlineAssemblyOutputGroupType => {
+            "gives the inline assembly output group a type that is neither a tuple nor the unit type"
+        }
+        Rule::InlineAssemblyLabelGroupType => {
+            "gives the inline assembly label group a type that is neither a tuple nor the unit type"
+        }
+        Rule::InlineAssemblyTextConstantKind => "gives inline assembly a text constant that is not a string",
+        Rule::InlineAssemblyIntegerConstantKind => "gives inline assembly an integer constant that is not an integer",
         Rule::InlineAssemblyIntegerRange => {
             "gives inline assembly an integer constant that does not fit 64 unsigned bits"
         }
-        Rule::InlineAssemblyOperandType => {
-            "gives an inline assembly operand a type other than the matching element of its operand group"
+        Rule::InlineAssemblyInputType => {
+            "gives an inline assembly operand a runtime input type other than its element of the input group"
         }
-        Rule::InlineAssemblyOperandSlots => {
-            "gives inline assembly an operand count that does not match its filled operand slots"
+        Rule::InlineAssemblyOutputType => {
+            "gives an inline assembly operand an output type other than its element of the output group"
+        }
+        Rule::InlineAssemblyLabelType => {
+            "gives an inline assembly label a type other than its element of the label group"
         }
         Rule::InlineAssemblyConstraintEmpty => "gives inline assembly a constraint list with an empty part",
         Rule::InlineAssemblyConstraintLength => {
             "places an inline assembly constraint past the offsets an operand can record"
         }
-        Rule::InlineAssemblyOperandFields => {
-            "gives an inline assembly operand input, output, constant and symbol parts that its kind does not take"
+        Rule::InlineAssemblyInputMissing => {
+            "leaves out the input position of an inline assembly operand whose kind requires one"
+        }
+        Rule::InlineAssemblyInputUnexpected => {
+            "gives an input position to an inline assembly operand whose kind takes none"
+        }
+        Rule::InlineAssemblyRuntimeInputMissing => {
+            "leaves out the runtime input position of an inline assembly operand whose kind requires one"
+        }
+        Rule::InlineAssemblyRuntimeInputUnexpected => {
+            "gives a runtime input position to an inline assembly operand whose kind takes none"
+        }
+        Rule::InlineAssemblyOutputMissing => {
+            "leaves out the output position of an inline assembly operand whose kind requires one"
+        }
+        Rule::InlineAssemblyOutputUnexpected => {
+            "gives an output position to an inline assembly operand whose kind takes none"
+        }
+        Rule::InlineAssemblyConstantMissing => {
+            "leaves out the constant of an inline assembly operand whose kind requires one"
+        }
+        Rule::InlineAssemblyConstantUnexpected => {
+            "gives a constant to an inline assembly operand whose kind takes none"
         }
         Rule::InlineAssemblyConstraintSpan => {
             "records an inline assembly constraint span other than the operand's part of the constraint list"
@@ -58,10 +87,12 @@ pub(super) const fn format_english_executable_template_rule(rule: Rule) -> &'sta
         Rule::InlineAssemblyConstraintKind => {
             "gives an inline assembly operand a constraint of another kind than the operand"
         }
-        Rule::InlineAssemblyOrdinalGap => "numbers inline assembly inputs, runtime inputs and outputs with a gap",
         Rule::InlineAssemblyTemplateNul => "puts a NUL character in an inline assembly template",
-        Rule::InlineAssemblyTemplatePlaceholder => {
+        Rule::InlineAssemblyTemplatePlaceholderNumber => {
             "writes an inline assembly template placeholder without an operand number"
+        }
+        Rule::InlineAssemblyTemplatePlaceholderUnclosed => {
+            "opens a braced inline assembly template placeholder without closing it"
         }
         Rule::InlineAssemblyTemplateOperand => "names an operand past the last one in an inline assembly template",
     }

@@ -276,10 +276,11 @@ const fn format_english_executable_template_field(field: DiagnosticExecutableTem
         Field::InlineAssemblyLabels => "inline assembly labels",
         Field::InlineAssemblyOperandCount => "inline assembly operand count",
         Field::InlineAssemblyOperandKind => "inline assembly operand kind",
-        Field::InlineAssemblyOperandPosition => "inline assembly operand position",
+        Field::InlineAssemblyInputPosition => "inline assembly input position",
+        Field::InlineAssemblyRuntimeInputPosition => "inline assembly runtime input position",
+        Field::InlineAssemblyOutputPosition => "inline assembly output position",
+        Field::InlineAssemblyConstraintPartCount => "inline assembly constraint part count",
         Field::InlineAssemblyOperandConstant => "inline assembly operand constant",
         Field::InlineAssemblyOperandSpan => "inline assembly operand template span",
-        Field::InlineAssemblyTextConstant => "inline assembly text constant",
-        Field::InlineAssemblyIntegerConstant => "inline assembly integer constant",
     }
 }

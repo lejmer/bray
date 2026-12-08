@@ -165,9 +165,10 @@ define_executable_template_fields! {
     InlineAssemblyLabels => "inline_assembly_labels";
     InlineAssemblyOperandCount => "inline_assembly_operand_count";
     InlineAssemblyOperandKind => "inline_assembly_operand_kind";
-    InlineAssemblyOperandPosition => "inline_assembly_operand_position";
+    InlineAssemblyInputPosition => "inline_assembly_input_position";
+    InlineAssemblyRuntimeInputPosition => "inline_assembly_runtime_input_position";
+    InlineAssemblyOutputPosition => "inline_assembly_output_position";
+    InlineAssemblyConstraintPartCount => "inline_assembly_constraint_part_count";
     InlineAssemblyOperandConstant => "inline_assembly_operand_constant";
     InlineAssemblyOperandSpan => "inline_assembly_operand_span";
-    InlineAssemblyTextConstant => "inline_assembly_text_constant";
-    InlineAssemblyIntegerConstant => "inline_assembly_integer_constant";
 }

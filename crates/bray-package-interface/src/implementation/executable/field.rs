@@ -163,11 +163,12 @@ define_executable_template_fields! {
     InlineAssemblyLabels => "Inline assembly label types.";
     InlineAssemblyOperandCount => "Inline assembly operand count.";
     InlineAssemblyOperandKind => "Inline assembly operand category.";
-    InlineAssemblyOperandPosition => "Inline assembly operand position presence.";
+    InlineAssemblyInputPosition => "Position of an inline assembly operand among the assembly inputs.";
+    InlineAssemblyRuntimeInputPosition => "Position of an inline assembly operand among the runtime input values.";
+    InlineAssemblyOutputPosition => "Position of an inline assembly operand among the assembly outputs.";
+    InlineAssemblyConstraintPartCount => "Number of parts in an inline assembly constraint list.";
     InlineAssemblyOperandConstant => "Inline assembly operand constant presence.";
     InlineAssemblyOperandSpan => "Inline assembly operand template span.";
-    InlineAssemblyTextConstant => "Inline assembly text constant.";
-    InlineAssemblyIntegerConstant => "Inline assembly integer constant.";
 }
 
 impl From<ExecutableTemplateField> for crate::InterfaceValidationField {

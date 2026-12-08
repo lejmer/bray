@@ -258,10 +258,19 @@ pub enum InlineAssemblyContractError {
         /// Zero-based operand position.
         operand: usize,
     },
-    /// An operand holds input, output, constant or symbol parts its kind does not take.
-    OperandFields {
+    /// An operand lacks a part that its kind requires.
+    OperandPartMissing {
         /// Zero-based operand position.
         operand: usize,
+        /// The missing part.
+        part: InlineAssemblyOperandPart,
+    },
+    /// An operand holds a part that its kind does not take.
+    OperandPartUnexpected {
+        /// Zero-based operand position.
+        operand: usize,
+        /// The unexpected part.
+        part: InlineAssemblyOperandPart,
     },
     /// An operand records a constraint span other than its part of the constraint list.
     ConstraintSpan {
@@ -278,13 +287,22 @@ pub enum InlineAssemblyContractError {
         /// Zero-based operand position.
         operand: usize,
     },
-    /// Two operands share an input, runtime input or output ordinal.
+    /// Two operands share an ordinal of one sequence.
     DuplicateOrdinal {
+        /// Sequence that repeats the ordinal.
+        sequence: InlineAssemblyOrdinalSequence,
         /// The repeated ordinal.
         ordinal: u16,
     },
-    /// Input, runtime input or output ordinals skip a number.
-    OrdinalGap,
+    /// An ordinal is not below the number of ordinals in its sequence, so the sequence has a gap.
+    OrdinalRange {
+        /// Sequence that holds the ordinal.
+        sequence: InlineAssemblyOrdinalSequence,
+        /// The ordinal past the sequence.
+        ordinal: u16,
+        /// Number of ordinals in the sequence.
+        count: usize,
+    },
     /// An operand with an output comes after an operand without one.
     OutputAfterInput {
         /// Zero-based operand position.
@@ -293,9 +311,57 @@ pub enum InlineAssemblyContractError {
     /// The template contains a NUL character.
     TemplateNul,
     /// The template contains a `$` placeholder without an operand number.
-    TemplatePlaceholder,
+    TemplatePlaceholderNumber,
+    /// The template opens a `${` placeholder without closing it.
+    TemplatePlaceholderUnclosed,
     /// The template names an operand past the last one.
     TemplateOperand,
+}
+
+/// One optional part of an inline assembly operand.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum InlineAssemblyOperandPart {
+    /// Position among the assembly inputs.
+    Input,
+    /// Position among the runtime input values.
+    RuntimeInput,
+    /// Position among the assembly outputs.
+    Output,
+    /// Immediate constant.
+    Constant,
+    /// Referenced symbol.
+    Symbol,
+}
+
+/// One ordinal sequence that inline assembly operands number densely from zero.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum InlineAssemblyOrdinalSequence {
+    /// Assembly input positions.
+    Input,
+    /// Runtime input value positions.
+    RuntimeInput,
+    /// Assembly output positions.
+    Output,
+}
+
+/// The first operand whose type differs from its selected structural type.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum InlineAssemblyTypeMismatch {
+    /// The runtime input type differs.
+    Input {
+        /// Zero-based operand position.
+        operand: usize,
+    },
+    /// The output type differs.
+    Output {
+        /// Zero-based operand position.
+        operand: usize,
+    },
+    /// The label type differs.
+    Label {
+        /// Zero-based operand position.
+        operand: usize,
+    },
 }
 
 impl InlineAssemblyContract {
@@ -418,43 +484,62 @@ impl InlineAssemblyContract {
         values.into_iter().take(count).flatten()
     }
 
-    /// Validates descriptor types against their selected structural operand types.
-    pub fn operand_types_valid(self, inputs: &[TypeId], outputs: &[TypeId], labels: &[TypeId]) -> bool {
-        if !self.value_types_valid(inputs, outputs) {
-            return false;
+    /// Checks descriptor types against their selected structural operand types and names the first mismatch.
+    ///
+    /// The slices hold one type per runtime input, output and label of this contract.
+    pub fn check_operand_types(
+        self,
+        inputs: &[TypeId],
+        outputs: &[TypeId],
+        labels: &[TypeId],
+    ) -> Result<(), InlineAssemblyTypeMismatch> {
+        self.check_value_types(inputs, outputs)?;
+
+        let mut label_types = labels.iter();
+
+        for (operand, descriptor) in self.operands().enumerate() {
+            if descriptor.kind() == InlineAssemblyOperandKind::Label {
+                let ty = label_types.next().expect("the caller passes one type per label");
+
+                if *ty != descriptor.ty() {
+                    return Err(InlineAssemblyTypeMismatch::Label { operand });
+                }
+            }
         }
 
-        let mut label_index = 0_usize;
+        assert!(label_types.next().is_none(), "the caller passes one type per label");
 
-        let valid = self.operands().all(|operand| {
-            if operand.kind() == InlineAssemblyOperandKind::Label {
-                let valid = labels.get(label_index).copied() == Some(operand.ty());
-
-                label_index += 1;
-
-                valid
-            } else {
-                true
-            }
-        });
-
-        valid && label_index == labels.len()
+        Ok(())
     }
 
-    /// Validates input and output descriptor types against selected structural value types.
-    pub fn value_types_valid(self, inputs: &[TypeId], outputs: &[TypeId]) -> bool {
-        self.operands().all(|operand| {
-            let input_valid = operand
-                .runtime_input()
-                .is_none_or(|ordinal| inputs.get(usize::from(ordinal)).copied() == Some(operand.ty()));
+    /// Checks input and output descriptor types against selected structural value types and names the first mismatch.
+    ///
+    /// The slices hold one type per runtime input and output of this contract.
+    pub fn check_value_types(self, inputs: &[TypeId], outputs: &[TypeId]) -> Result<(), InlineAssemblyTypeMismatch> {
+        assert_eq!(
+            self.operands().filter_map(InlineAssemblyOperand::runtime_input).count(),
+            inputs.len(),
+            "the caller passes one type per runtime input"
+        );
 
-            let output_valid = operand
-                .output()
-                .is_none_or(|ordinal| outputs.get(usize::from(ordinal)).copied() == Some(operand.ty()));
+        assert_eq!(
+            self.operands().filter_map(InlineAssemblyOperand::output).count(),
+            outputs.len(),
+            "the caller passes one type per output"
+        );
 
-            input_valid && output_valid
-        }) && self.operands().filter_map(InlineAssemblyOperand::runtime_input).count() == inputs.len()
-            && self.operands().filter_map(InlineAssemblyOperand::output).count() == outputs.len()
+        for (operand, descriptor) in self.operands().enumerate() {
+            // Construction checked that runtime input and output ordinals are dense, so each one indexes its slice.
+            if descriptor.runtime_input().is_some_and(|ordinal| inputs[usize::from(ordinal)] != descriptor.ty()) {
+                return Err(InlineAssemblyTypeMismatch::Input { operand });
+            }
+
+            if descriptor.output().is_some_and(|ordinal| outputs[usize::from(ordinal)] != descriptor.ty()) {
+                return Err(InlineAssemblyTypeMismatch::Output { operand });
+            }
+        }
+
+        Ok(())
     }
 
     /// Checks the contract structure in a fixed order and names the first condition it breaks.
@@ -481,9 +566,7 @@ impl InlineAssemblyContract {
                 return Err(InlineAssemblyContractError::ConstraintLength { operand: index });
             };
 
-            if !operand_fields_valid(*operand) {
-                return Err(InlineAssemblyContractError::OperandFields { operand: index });
-            }
+            check_operand_parts(*operand, index)?;
 
             if operand.constraint_range() != (start, length) {
                 return Err(InlineAssemblyContractError::ConstraintSpan { operand: index });
@@ -498,9 +581,15 @@ impl InlineAssemblyContract {
             }
         }
 
-        check_dense_ordinals(operands.iter().filter_map(|operand| operand.input()))?;
-        check_dense_ordinals(operands.iter().filter_map(|operand| operand.runtime_input()))?;
-        check_dense_ordinals(operands.iter().filter_map(|operand| operand.output()))?;
+        check_dense_ordinals(InlineAssemblyOrdinalSequence::Input, &operands, InlineAssemblyOperand::input)?;
+
+        check_dense_ordinals(
+            InlineAssemblyOrdinalSequence::RuntimeInput,
+            &operands,
+            InlineAssemblyOperand::runtime_input,
+        )?;
+
+        check_dense_ordinals(InlineAssemblyOrdinalSequence::Output, &operands, InlineAssemblyOperand::output)?;
 
         if let Some(operand) = output_after_input(&operands) {
             return Err(InlineAssemblyContractError::OutputAfterInput { operand });
@@ -510,51 +599,74 @@ impl InlineAssemblyContract {
     }
 }
 
-fn operand_fields_valid(operand: InlineAssemblyOperand) -> bool {
-    let input = operand.input().is_some();
-    let runtime = operand.runtime_input().is_some();
-    let output = operand.output().is_some();
-    let constant = operand.constant().is_some();
+/// Checks each optional part of an operand against its kind, in part order, and names the first difference.
+fn check_operand_parts(operand: InlineAssemblyOperand, index: usize) -> Result<(), InlineAssemblyContractError> {
+    use InlineAssemblyOperandKind as Kind;
+    use InlineAssemblyOperandPart as Part;
 
-    match operand.kind() {
-        InlineAssemblyOperandKind::Input | InlineAssemblyOperandKind::Memory => {
-            input && runtime && !output && !constant && operand.symbol().is_none()
+    // Which of input, runtime input, output and constant the kind requires. No kind requires a symbol.
+    let required = match operand.kind() {
+        Kind::Input | Kind::Memory => [true, true, false, false],
+        Kind::LateOutput | Kind::Output => [false, false, true, false],
+        Kind::InOut | Kind::EarlyInOut => [true, true, true, false],
+        Kind::Immediate => [true, false, false, true],
+        Kind::Symbol => [true, false, false, false],
+        Kind::Label => [false, false, false, false],
+    };
+
+    let present = [
+        operand.input().is_some(),
+        operand.runtime_input().is_some(),
+        operand.output().is_some(),
+        operand.constant().is_some(),
+    ];
+
+    let parts = [Part::Input, Part::RuntimeInput, Part::Output, Part::Constant];
+
+    for ((part, required), present) in parts.into_iter().zip(required).zip(present) {
+        match (required, present) {
+            (true, false) => return Err(InlineAssemblyContractError::OperandPartMissing { operand: index, part }),
+            (false, true) => return Err(InlineAssemblyContractError::OperandPartUnexpected { operand: index, part }),
+            _ => {}
         }
-        InlineAssemblyOperandKind::LateOutput | InlineAssemblyOperandKind::Output => {
-            !input && !runtime && output && !constant && operand.symbol().is_none()
-        }
-        InlineAssemblyOperandKind::InOut | InlineAssemblyOperandKind::EarlyInOut => {
-            input && runtime && output && !constant && operand.symbol().is_none()
-        }
-        InlineAssemblyOperandKind::Immediate => input && !runtime && !output && constant && operand.symbol().is_none(),
-        InlineAssemblyOperandKind::Symbol => input && !runtime && !output && !constant,
-        InlineAssemblyOperandKind::Label => !input && !runtime && !output && !constant && operand.symbol().is_none(),
     }
+
+    // A symbol operand names its symbol through its constraint, so only other kinds reject one.
+    if operand.kind() != Kind::Symbol && operand.symbol().is_some() {
+        return Err(InlineAssemblyContractError::OperandPartUnexpected { operand: index, part: Part::Symbol });
+    }
+
+    Ok(())
 }
 
-/// Checks that ordinals name each of 0..n exactly once, where n is their count.
-fn check_dense_ordinals(ordinals: impl Iterator<Item = u16>) -> Result<(), InlineAssemblyContractError> {
+/// Checks that one sequence of ordinals names each of 0..n exactly once, where n is their count.
+///
+/// Without a repeat, n ordinals below n are exactly 0..n, so the first ordinal at or past n marks the gap.
+fn check_dense_ordinals(
+    sequence: InlineAssemblyOrdinalSequence,
+    operands: &[InlineAssemblyOperand],
+    ordinal: impl Fn(InlineAssemblyOperand) -> Option<u16>,
+) -> Result<(), InlineAssemblyContractError> {
+    let ordinals = || operands.iter().filter_map(|operand| ordinal(*operand));
+    let count = ordinals().count();
     let mut seen = 0_u64;
-    let mut count = 0_u32;
 
-    for ordinal in ordinals {
-        let Some(bit) = 1_u64.checked_shl(u32::from(ordinal)) else {
-            return Err(InlineAssemblyContractError::OrdinalGap);
-        };
+    for ordinal in ordinals() {
+        if usize::from(ordinal) >= count {
+            return Err(InlineAssemblyContractError::OrdinalRange { sequence, ordinal, count });
+        }
+
+        // The ordinal is below the operand count, which the maximum keeps below the mask width.
+        let bit = 1_u64 << ordinal;
 
         if seen & bit != 0 {
-            return Err(InlineAssemblyContractError::DuplicateOrdinal { ordinal });
+            return Err(InlineAssemblyContractError::DuplicateOrdinal { sequence, ordinal });
         }
 
         seen |= bit;
-        count += 1;
     }
 
-    if seen == 1_u64.checked_shl(count).unwrap_or(0).wrapping_sub(1) {
-        Ok(())
-    } else {
-        Err(InlineAssemblyContractError::OrdinalGap)
-    }
+    Ok(())
 }
 
 /// Returns the first operand with an output that comes after an operand without one.
@@ -618,7 +730,7 @@ fn check_template(template: &str, operand_count: usize) -> Result<(), InlineAsse
         }
 
         if start == index {
-            return Err(InlineAssemblyContractError::TemplatePlaceholder);
+            return Err(InlineAssemblyContractError::TemplatePlaceholderNumber);
         }
 
         // A saturated ordinal is out of range like any other ordinal past the operands.
@@ -632,7 +744,7 @@ fn check_template(template: &str, operand_count: usize) -> Result<(), InlineAsse
 
         if braced {
             if index >= bytes.len() || bytes[index] != b'}' {
-                return Err(InlineAssemblyContractError::TemplatePlaceholder);
+                return Err(InlineAssemblyContractError::TemplatePlaceholderUnclosed);
             }
 
             index += 1;
@@ -646,7 +758,9 @@ fn check_template(template: &str, operand_count: usize) -> Result<(), InlineAsse
 mod tests {
     use super::{
         InlineAssemblyConstraint, InlineAssemblyContract, InlineAssemblyContractError, InlineAssemblyOperand,
-        InlineAssemblyOperandKind, MAX_INLINE_ASSEMBLY_OPERANDS, check_template,
+        InlineAssemblyOperandKind, InlineAssemblyOperandPart, InlineAssemblyOrdinalSequence,
+        InlineAssemblyTypeMismatch, MAX_INLINE_ASSEMBLY_OPERANDS, check_dense_ordinals, check_operand_parts,
+        check_template,
     };
     use crate::CheckedMemoryOperationKind;
     use bray_symbols::{ConstantValueData, ConstantValueKind, SemanticValueStore, TypeData};
@@ -659,6 +773,73 @@ mod tests {
         assert_eq!(
             check_template("mov ${99999999999999999999999}", 2),
             Err(InlineAssemblyContractError::TemplateOperand)
+        );
+    }
+
+    #[test]
+    fn template_placeholders_must_be_numbered_and_closed() {
+        assert_eq!(
+            check_template("mov $x", 2),
+            Err(InlineAssemblyContractError::TemplatePlaceholderNumber)
+        );
+
+        assert_eq!(
+            check_template("mov ${0", 2),
+            Err(InlineAssemblyContractError::TemplatePlaceholderUnclosed)
+        );
+    }
+
+    #[test]
+    fn operand_parts_and_ordinals_name_the_first_broken_part() {
+        let values = SemanticValueStore::try_new()
+            .unwrap_or_else(|error| panic!("test semantic values must be available: {error:?}"));
+
+        let ty = values
+            .intern_type(TypeData::Error)
+            .unwrap_or_else(|error| panic!("test assembly type must intern: {error:?}"));
+
+        let operand = |kind, input, runtime_input, output| {
+            InlineAssemblyOperand::new(kind, ty, input, runtime_input, output, None, None, 0, 1)
+        };
+
+        assert_eq!(
+            check_operand_parts(operand(InlineAssemblyOperandKind::Input, Some(0), None, None), 2),
+            Err(InlineAssemblyContractError::OperandPartMissing { operand: 2, part: InlineAssemblyOperandPart::RuntimeInput })
+        );
+
+        assert_eq!(
+            check_operand_parts(operand(InlineAssemblyOperandKind::Output, None, None, Some(0)), 0),
+            Ok(())
+        );
+
+        assert_eq!(
+            check_operand_parts(operand(InlineAssemblyOperandKind::Label, None, None, Some(0)), 1),
+            Err(InlineAssemblyContractError::OperandPartUnexpected { operand: 1, part: InlineAssemblyOperandPart::Output })
+        );
+
+        let outputs = [
+            operand(InlineAssemblyOperandKind::Output, None, None, Some(0)),
+            operand(InlineAssemblyOperandKind::Output, None, None, Some(2)),
+        ];
+
+        assert_eq!(
+            check_dense_ordinals(InlineAssemblyOrdinalSequence::Output, &outputs, InlineAssemblyOperand::output),
+            Err(InlineAssemblyContractError::OrdinalRange {
+                sequence: InlineAssemblyOrdinalSequence::Output,
+                ordinal: 2,
+                count: 2,
+            })
+        );
+
+        let far = [operand(InlineAssemblyOperandKind::Output, None, None, Some(u16::MAX))];
+
+        assert_eq!(
+            check_dense_ordinals(InlineAssemblyOrdinalSequence::Output, &far, InlineAssemblyOperand::output),
+            Err(InlineAssemblyContractError::OrdinalRange {
+                sequence: InlineAssemblyOrdinalSequence::Output,
+                ordinal: u16::MAX,
+                count: 1,
+            })
         );
     }
 
@@ -812,8 +993,12 @@ mod tests {
             .intern_type(TypeData::tuple([]))
             .unwrap_or_else(|error| panic!("different assembly type must intern: {error:?}"));
 
-        assert!(contract.operand_types_valid(&[ty], &[], &[]));
-        assert!(!contract.operand_types_valid(&[other], &[], &[]));
+        assert_eq!(contract.check_operand_types(&[ty], &[], &[]), Ok(()));
+
+        assert_eq!(
+            contract.check_operand_types(&[other], &[], &[]),
+            Err(InlineAssemblyTypeMismatch::Input { operand: 0 })
+        );
 
         let mut sparse = operands;
 
@@ -829,7 +1014,10 @@ mod tests {
 
         assert_eq!(
             valid(duplicate_runtime, 2, "", "reg,reg"),
-            Err(InlineAssemblyContractError::DuplicateOrdinal { ordinal: 0 })
+            Err(InlineAssemblyContractError::DuplicateOrdinal {
+                sequence: InlineAssemblyOrdinalSequence::RuntimeInput,
+                ordinal: 0,
+            })
         );
     }
 }

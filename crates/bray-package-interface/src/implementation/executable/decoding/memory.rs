@@ -6,6 +6,7 @@ use crate::{ExecutableTemplateField, ImportedSemantics, InterfaceMalformedCause,
 use super::super::support::{broken_rule, malformed, read_bool, read_u32, unknown_tag};
 use super::unit::{Decoder, ExecutableTemplateDecodeError};
 use bray_diagnostics::DiagnosticExecutableTemplateRule as Rule;
+use bray_diagnostics::DiagnosticInterfaceSemanticSubject as Subject;
 
 impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     pub(super) fn memory_operation(&mut self) -> Result<MirMemoryOperation, ExecutableTemplateDecodeError> {
@@ -269,7 +270,6 @@ fn validate_decoded_protected_memory_types(
         },
         |ty, kind| semantics.borrow_target(ty, kind),
     )
-    .map_err(|rule| broken_rule(rule, None))
 }
 
 #[derive(Clone, Copy)]
@@ -278,115 +278,87 @@ enum ProtectedMemoryWrapper {
     DataPointer,
 }
 
-/// Checks operand count, operand types and result type of a protected memory operation, in that order.
+/// Checks the operand types and then the result type of a protected memory operation.
+///
+/// Unit validation reports an operand type count other than the kind takes, so this check leaves that shape to it.
 fn check_protected_memory_types(
     kind: &CheckedMemoryOperationKind,
     operands: &[bray_symbols::TypeId],
     result: Option<bray_symbols::TypeId>,
     mut wrapper_argument: impl FnMut(bray_symbols::TypeId, ProtectedMemoryWrapper) -> Option<bray_symbols::TypeId>,
     mut borrow_target: impl FnMut(bray_symbols::TypeId, bray_symbols::BorrowKind) -> Option<bray_symbols::TypeId>,
-) -> Result<(), Rule> {
+) -> Result<(), ExecutableTemplateDecodeError> {
     use bray_bound_tree::CheckedMemoryOperationKind as Kind;
     use bray_symbols::BorrowKind;
 
-    let check = |holds: bool, rule: Rule| {
+    let operand = |position: u32, holds: bool| {
         if holds {
             Ok(())
         } else {
-            Err(rule)
+            Err(broken_rule::<ExecutableTemplateDecodeError>(
+                Rule::ProtectedMemoryOperandType,
+                Some(Subject::Operand(position)),
+            ))
         }
     };
 
-    let count = |expected: usize| check(operands.len() == expected, Rule::ProtectedMemoryOperandCount);
+    let result = |holds: &mut dyn FnMut(bray_symbols::TypeId) -> bool| match result {
+        None => Err(malformed(InterfaceMalformedCause::Missing {
+            field: ExecutableTemplateField::MemoryResultType.into(),
+        })),
+        Some(result) if holds(result) => Ok(()),
+        Some(_) => Err(broken_rule(Rule::ProtectedMemoryResultType, None)),
+    };
 
-    match *kind {
-        Kind::UninitFrom { element } => {
-            count(1)?;
-            check(operands[0] == element, Rule::ProtectedMemoryOperandType)?;
-
-            check(
-                result.is_some_and(|result| wrapper_argument(result, ProtectedMemoryWrapper::Uninit) == Some(element)),
-                Rule::ProtectedMemoryResultType,
-            )
+    match (kind, operands) {
+        (&Kind::UninitFrom { element }, &[value]) => {
+            operand(0, value == element)?;
+            result(&mut |ty| wrapper_argument(ty, ProtectedMemoryWrapper::Uninit) == Some(element))
         }
-        Kind::UninitNew { element } => {
-            count(0)?;
-
-            check(
-                result.is_some_and(|result| wrapper_argument(result, ProtectedMemoryWrapper::Uninit) == Some(element)),
-                Rule::ProtectedMemoryResultType,
-            )
+        (&Kind::UninitNew { element }, []) => {
+            result(&mut |ty| wrapper_argument(ty, ProtectedMemoryWrapper::Uninit) == Some(element))
         }
-        Kind::UninitPointer { kind, element } => {
-            count(1)?;
-
-            check(
-                borrow_target(operands[0], address_borrow_kind(kind))
+        (&Kind::UninitPointer { kind, element }, &[storage]) => {
+            operand(
+                0,
+                borrow_target(storage, address_borrow_kind(kind))
                     .and_then(|storage| wrapper_argument(storage, ProtectedMemoryWrapper::Uninit))
                     == Some(element),
-                Rule::ProtectedMemoryOperandType,
             )?;
 
-            check(
-                result.is_some_and(|result| {
-                    wrapper_argument(result, ProtectedMemoryWrapper::DataPointer) == Some(element)
-                }),
-                Rule::ProtectedMemoryResultType,
-            )
+            result(&mut |ty| wrapper_argument(ty, ProtectedMemoryWrapper::DataPointer) == Some(element))
         }
-        Kind::UninitWrite { element } => {
-            count(2)?;
-
-            check(
-                borrow_target(operands[0], BorrowKind::Mutable)
-                    .and_then(|storage| wrapper_argument(storage, ProtectedMemoryWrapper::Uninit))
-                    == Some(element)
-                    && operands[1] == element,
-                Rule::ProtectedMemoryOperandType,
-            )?;
-
-            check(
-                result.is_some_and(|result| borrow_target(result, BorrowKind::Mutable) == Some(element)),
-                Rule::ProtectedMemoryResultType,
-            )
-        }
-        Kind::UninitAssumeInitialized { element } => {
-            count(1)?;
-
-            check(
-                wrapper_argument(operands[0], ProtectedMemoryWrapper::Uninit) == Some(element),
-                Rule::ProtectedMemoryOperandType,
-            )?;
-
-            check(result == Some(element), Rule::ProtectedMemoryResultType)
-        }
-        Kind::UninitMove { element } => {
-            count(1)?;
-
-            check(
-                borrow_target(operands[0], BorrowKind::Mutable)
+        (&Kind::UninitWrite { element }, &[storage, value]) => {
+            operand(
+                0,
+                borrow_target(storage, BorrowKind::Mutable)
                     .and_then(|storage| wrapper_argument(storage, ProtectedMemoryWrapper::Uninit))
                     == Some(element),
-                Rule::ProtectedMemoryOperandType,
             )?;
 
-            check(result == Some(element), Rule::ProtectedMemoryResultType)
+            operand(1, value == element)?;
+            result(&mut |ty| borrow_target(ty, BorrowKind::Mutable) == Some(element))
         }
-        Kind::BorrowFrom { kind, pointee } => {
-            count(2)?;
+        (&Kind::UninitAssumeInitialized { element }, &[storage]) => {
+            operand(0, wrapper_argument(storage, ProtectedMemoryWrapper::Uninit) == Some(element))?;
+            result(&mut |ty| ty == element)
+        }
+        (&Kind::UninitMove { element }, &[storage]) => {
+            operand(
+                0,
+                borrow_target(storage, BorrowKind::Mutable)
+                    .and_then(|storage| wrapper_argument(storage, ProtectedMemoryWrapper::Uninit))
+                    == Some(element),
+            )?;
 
+            result(&mut |ty| ty == element)
+        }
+        (&Kind::BorrowFrom { kind, pointee }, &[authority, pointer]) => {
             let borrow = address_borrow_kind(kind);
 
-            check(
-                borrow_target(operands[0], borrow).is_some()
-                    && wrapper_argument(operands[1], ProtectedMemoryWrapper::DataPointer) == Some(pointee),
-                Rule::ProtectedMemoryOperandType,
-            )?;
-
-            check(
-                result.is_some_and(|result| borrow_target(result, borrow) == Some(pointee)),
-                Rule::ProtectedMemoryResultType,
-            )
+            operand(0, borrow_target(authority, borrow).is_some())?;
+            operand(1, wrapper_argument(pointer, ProtectedMemoryWrapper::DataPointer) == Some(pointee))?;
+            result(&mut |ty| borrow_target(ty, borrow) == Some(pointee))
         }
         _ => Ok(()),
     }
@@ -500,10 +472,15 @@ mod tests {
     use bray_bound_tree::{CheckedMemoryOperationKind, MemoryAddressKind};
     use bray_symbols::{BorrowKind, SemanticValueStore, TypeData, TypeId};
 
+    use bray_diagnostics::DiagnosticInterfaceSemanticSubject as Subject;
+
+    use super::super::super::support::{broken_rule, malformed};
+    use super::super::unit::ExecutableTemplateDecodeError;
     use super::{
         ProtectedMemoryWrapper, Rule, check_compare_exchange_result_elements, check_nullable_query_types,
         check_protected_memory_types,
     };
+    use crate::{ExecutableTemplateField, InterfaceMalformedCause};
 
     #[derive(Clone, Copy)]
     struct ProtectedTypeFixture {
@@ -525,7 +502,7 @@ mod tests {
             kind: CheckedMemoryOperationKind,
             operands: &[TypeId],
             result: Option<TypeId>,
-        ) -> Result<(), Rule> {
+        ) -> Result<(), ExecutableTemplateDecodeError> {
             check_protected_memory_types(
                 &kind,
                 operands,
@@ -605,41 +582,49 @@ mod tests {
             assert_eq!(fixture.check(kind.clone(), operands, *result), Ok(()));
         }
 
-        let operand_type = Rule::ProtectedMemoryOperandType;
-        let result_type = Rule::ProtectedMemoryResultType;
+        let operand = |position| broken_rule(Rule::ProtectedMemoryOperandType, Some(Subject::Operand(position)));
+        let result_type = || broken_rule(Rule::ProtectedMemoryResultType, None);
 
-        let malformed = [
-            (valid[0].0.clone(), Vec::new(), Some(fixture.other), result_type),
-            (valid[1].0.clone(), vec![fixture.mutable_storage], valid[1].2, operand_type),
-            (valid[2].0.clone(), vec![fixture.shared_storage], valid[2].2, operand_type),
+        let malformed: [(CheckedMemoryOperationKind, Vec<TypeId>, Option<TypeId>, ExecutableTemplateDecodeError); 11] = [
+            (valid[0].0.clone(), Vec::new(), Some(fixture.other), result_type()),
+            (valid[1].0.clone(), vec![fixture.mutable_storage], valid[1].2, operand(0)),
+            (valid[2].0.clone(), vec![fixture.shared_storage], valid[2].2, operand(0)),
             (
                 valid[3].0.clone(),
                 vec![fixture.mutable_storage, fixture.other],
                 valid[3].2,
-                operand_type,
+                operand(1),
             ),
-            (valid[4].0.clone(), vec![fixture.other], valid[4].2, operand_type),
-            (valid[5].0.clone(), vec![fixture.shared_storage], valid[5].2, operand_type),
+            (valid[4].0.clone(), vec![fixture.other], valid[4].2, operand(0)),
+            (valid[5].0.clone(), vec![fixture.shared_storage], valid[5].2, operand(0)),
             (
                 valid[6].0.clone(),
                 vec![fixture.mutable_authority, fixture.pointer],
                 valid[6].2,
-                operand_type,
+                operand(0),
             ),
             (
                 valid[7].0.clone(),
                 vec![fixture.mutable_authority, fixture.pointer],
                 Some(fixture.shared_result),
-                result_type,
+                result_type(),
             ),
-            (valid[8].0.clone(), vec![fixture.other], valid[8].2, operand_type),
-            (valid[8].0.clone(), vec![element], Some(element), result_type),
-            (valid[8].0.clone(), Vec::new(), valid[8].2, Rule::ProtectedMemoryOperandCount),
+            (valid[8].0.clone(), vec![fixture.other], valid[8].2, operand(0)),
+            (valid[8].0.clone(), vec![element], Some(element), result_type()),
+            (
+                valid[8].0.clone(),
+                vec![element],
+                None,
+                malformed(InterfaceMalformedCause::Missing { field: ExecutableTemplateField::MemoryResultType.into() }),
+            ),
         ];
 
-        for (kind, operands, result, rule) in malformed {
-            assert_eq!(fixture.check(kind, &operands, result), Err(rule));
+        for (kind, operands, result, error) in malformed {
+            assert_eq!(fixture.check(kind, &operands, result), Err(error));
         }
+
+        // Unit validation reports an operand type count other than the kind takes.
+        assert_eq!(fixture.check(valid[8].0.clone(), &[], valid[8].2), Ok(()));
     }
 
     fn protected_type_fixture() -> ProtectedTypeFixture {
