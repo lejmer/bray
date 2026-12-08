@@ -58,6 +58,7 @@ const fn diagnostic_kind(error: &InterfaceValidationError) -> DiagnosticKind {
         }
         InterfaceValidationError::ArtifactHashMismatch { .. }
         | InterfaceValidationError::ContentHashMismatch { .. }
+        | InterfaceValidationError::RuntimeRequirementsIdentityMismatch { .. }
         | InterfaceValidationError::NativeUnitDigestMismatch { .. }
         | InterfaceValidationError::PayloadContentHashMismatch { .. }
         | InterfaceValidationError::UnknownSectionChecksumMismatch { .. } => DiagnosticKind::InterfaceHashMismatch,
@@ -159,6 +160,12 @@ pub(crate) fn diagnostic_failure(error: &InterfaceValidationError) -> Diagnostic
             DiagnosticInterfaceValidationFailure::ArtifactHashMismatch {
                 expected: diagnostic_digest(*expected.as_bytes()),
                 actual: diagnostic_digest(*actual.as_bytes()),
+            }
+        }
+        InterfaceValidationError::RuntimeRequirementsIdentityMismatch { expected, actual } => {
+            DiagnosticInterfaceValidationFailure::RuntimeRequirementsIdentityMismatch {
+                expected: diagnostic_digest(*expected),
+                actual: diagnostic_digest(*actual),
             }
         }
         InterfaceValidationError::ContentHashMismatch { expected, actual } => {

@@ -105,6 +105,9 @@ pub(crate) fn format_english_interface_validation_failure(
         Failure::ContentHashMismatch { expected, actual } => {
             format_digest_mismatch("semantic content hash", expected, actual)
         }
+        Failure::RuntimeRequirementsIdentityMismatch { expected, actual } => {
+            format_digest_mismatch("runtime requirements identity", expected, actual)
+        }
         Failure::PayloadChecksumMismatch { context, expected, actual } => format!(
             "{} declares checksum {}, but its encoded bytes have checksum {}",
             format_context(context),

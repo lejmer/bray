@@ -14,8 +14,8 @@ use super::super::{
     PackageImplementationIdentity, PackageImplementationSpecializationKey,
 };
 use super::wire::{
-    check_strictly_increasing, checked_u32, host_size, product_kind_from_wire, product_kind_to_wire, read_arguments, read_dependency, read_string,
-    wire_error, write_arguments, write_dependency, write_string,
+    check_strictly_increasing, checked_u32, host_size, product_kind_from_wire, product_kind_to_wire, read_arguments,
+    read_dependency, read_string, wire_error, write_arguments, write_dependency, write_string,
 };
 use crate::external_key::{read_external_key, write_external_key};
 
@@ -61,20 +61,19 @@ pub(in crate::implementation) fn decode_identity(
     let mut reader = WireReader::new(bytes);
     let mut budget = DecodeBudget::new(limits);
 
-    let package = PackageIdentity::try_new(read_string(&mut reader, limits)?).ok_or(
-        crate::implementation::missing(crate::InterfaceValidationField::PackageName),
-    )?;
+    let package = PackageIdentity::try_new(read_string(&mut reader, limits)?)
+        .ok_or(crate::implementation::missing(crate::InterfaceValidationField::PackageName))?;
 
     let version_text = read_string(&mut reader, limits)?;
 
-    let version = PackageVersion::try_new(&version_text).ok_or_else(|| InterfaceValidationError::InvalidPackageVersion {
-        context: crate::InterfaceValidationContext::Artifact,
-        text: version_text.as_ref().into(),
-    })?;
+    let version =
+        PackageVersion::try_new(&version_text).ok_or_else(|| InterfaceValidationError::InvalidPackageVersion {
+            context: crate::InterfaceValidationContext::Artifact,
+            text: version_text.as_ref().into(),
+        })?;
 
-    let product = InterfaceProductIdentity::try_new(read_string(&mut reader, limits)?).ok_or(
-        crate::implementation::missing(crate::InterfaceValidationField::ProductName),
-    )?;
+    let product = InterfaceProductIdentity::try_new(read_string(&mut reader, limits)?)
+        .ok_or(crate::implementation::missing(crate::InterfaceValidationField::ProductName))?;
 
     let kind = product_kind_from_wire(reader.read_u32().map_err(wire_error(InterfaceValidationField::ProductKind))?)?;
 
@@ -128,10 +127,13 @@ pub(in crate::implementation) fn decode_identity(
 
     check_strictly_increasing(InterfaceValidationField::RuntimeRequirements, &runtime_requirements)?;
 
-    if runtime_requirements_identity(runtime_requirements.iter()) != expected_runtime_requirements_identity {
-        return Err(crate::implementation::invalid_value(
-            crate::InterfaceValidationField::RuntimeRequirements,
-        ));
+    let actual_runtime_requirements_identity = runtime_requirements_identity(runtime_requirements.iter());
+
+    if actual_runtime_requirements_identity != expected_runtime_requirements_identity {
+        return Err(InterfaceValidationError::RuntimeRequirementsIdentityMismatch {
+            expected: expected_runtime_requirements_identity,
+            actual: actual_runtime_requirements_identity,
+        });
     }
 
     let dependency_count = reader.read_u32().map_err(wire_error(InterfaceValidationField::RecordCount))?;

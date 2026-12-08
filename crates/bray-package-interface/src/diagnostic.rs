@@ -626,6 +626,13 @@ pub enum InterfaceValidationError {
         /// Hash computed from retained bytes.
         actual: InterfaceArtifactHash,
     },
+    /// The runtime requirements identity does not match the retained runtime requirements.
+    RuntimeRequirementsIdentityMismatch {
+        /// Identity declared by the artifact.
+        expected: [u8; 32],
+        /// Identity computed from the retained runtime requirements.
+        actual: [u8; 32],
+    },
     /// The semantic content hash does not match the retained section identities.
     ContentHashMismatch {
         /// Hash declared by the artifact.

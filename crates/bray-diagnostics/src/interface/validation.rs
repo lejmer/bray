@@ -621,6 +621,13 @@ pub enum DiagnosticInterfaceValidationFailure {
         /// Hash computed from retained bytes.
         actual: DiagnosticArtifactDigest,
     },
+    /// Runtime requirements identity does not match the retained runtime requirements.
+    RuntimeRequirementsIdentityMismatch {
+        /// Identity declared by the artifact.
+        expected: DiagnosticArtifactDigest,
+        /// Identity computed from the retained runtime requirements.
+        actual: DiagnosticArtifactDigest,
+    },
     /// Semantic content hash does not match retained section identities.
     ContentHashMismatch {
         /// Content hash declared by the artifact.
@@ -759,6 +766,7 @@ impl DiagnosticInterfaceValidationFailure {
             Self::SurfaceBuild { .. } => "surface_build",
             Self::ArtifactHashMismatch { .. } => "artifact_hash_mismatch",
             Self::ContentHashMismatch { .. } => "content_hash_mismatch",
+            Self::RuntimeRequirementsIdentityMismatch { .. } => "runtime_requirements_identity_mismatch",
             Self::PayloadChecksumMismatch { .. } => "payload_checksum_mismatch",
             Self::PayloadContentHashMismatch { .. } => "payload_content_hash_mismatch",
             Self::SpecializationKeyMismatch { .. } => "specialization_key_mismatch",
