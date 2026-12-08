@@ -464,7 +464,7 @@ mod tests {
 
             assert_eq!(
                 encode_semantics(&semantics, &surface, InterfaceValidationLimits::default()),
-                Err(template_rule(Rule::TupleElementType, None))
+                Err(template_rule(Rule::ProjectedValueType, None))
             );
         }
     }
@@ -731,11 +731,11 @@ mod tests {
             with_first_template(&semantics, invalid_template)
         };
 
-        for (node_index, kind, operand, ty, valid) in [
-            (13, bray_symbols::BorrowKind::Shared, 0, 4, false),
-            (14, bray_symbols::BorrowKind::Mutable, 5, 4, false),
-            (14, bray_symbols::BorrowKind::Mutable, 13, 4, false),
-            (14, bray_symbols::BorrowKind::Shared, 13, 3, true),
+        for (node_index, kind, operand, ty, broken) in [
+            (13, bray_symbols::BorrowKind::Shared, 0, 4, Some(Rule::BorrowKind)),
+            (14, bray_symbols::BorrowKind::Mutable, 5, 4, Some(Rule::BorrowTarget)),
+            (14, bray_symbols::BorrowKind::Mutable, 13, 4, Some(Rule::BorrowTarget)),
+            (14, bray_symbols::BorrowKind::Shared, 13, 3, None),
         ] {
             let candidate = invalid_semantics(
                 node_index,
@@ -747,10 +747,13 @@ mod tests {
 
             let result = encode_semantics(&candidate, &surface, InterfaceValidationLimits::default());
 
-            if valid {
-                assert!(result.is_ok(), "shared reborrow must encode: {result:?}");
-            } else {
-                assert_eq!(result, Err(template_rule(Rule::BorrowType, None)));
+            match broken {
+                None => assert!(result.is_ok(), "shared reborrow must encode: {result:?}"),
+                Some(rule) => assert_eq!(
+                    result,
+                    Err(template_rule(rule, None)),
+                    "borrow of node {operand} at {node_index}"
+                ),
             }
         }
 
@@ -762,7 +765,7 @@ mod tests {
                     index: CheckedTemplateNodeId::new(1),
                 },
                 InterfaceTypeId::new(0),
-                Rule::IndexType,
+                Rule::ProjectedValueType,
             ),
             (
                 InterfaceCheckedTemplateOperation::Index {
@@ -780,7 +783,7 @@ mod tests {
                     index: CheckedTemplateNodeId::new(1),
                 },
                 InterfaceTypeId::new(2),
-                Rule::IndexType,
+                Rule::ProjectedValueType,
             ),
             (
                 InterfaceCheckedTemplateOperation::Slice {

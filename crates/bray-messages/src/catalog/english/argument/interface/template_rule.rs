@@ -71,6 +71,34 @@ pub(super) const fn format_english_interface_template_rule(rule: Rule) -> &'stat
         Rule::TraitDispatchNotTrait => "dispatches through a substitution whose owner is not a trait",
         Rule::CallTargetKind => "calls a symbol that a template cannot call",
         Rule::ImplementationReferenceKind => "names an implementation through a symbol that is not an implementation",
+        Rule::PassedValueType => "gives a node a type other than the value it passes on",
+        Rule::ConditionNotBoolean => "gives a condition a type that is not Boolean",
+        Rule::ShortCircuitNotBoolean => "gives a short-circuit node a type that is not Boolean",
+        Rule::LoopStartOrder => "starts a loop at a node that does not come before the loop node",
+        Rule::LoopBindingCount => "gives a loop different numbers of bindings, next values and outputs",
+        Rule::LoopBindingDuplicate => "binds the same node twice in one loop",
+        Rule::LoopResultType => "gives a loop node a type other than its completed value",
+        Rule::LoopReturnType => {
+            "gives an early-returning loop node a type other than the nullable value its body returns"
+        }
+        Rule::LoopBinding => "binds a loop to a node that is not a loop value inside the loop",
+        Rule::LoopBindingType => "gives a loop binding a type that differs from its next value and its output",
+        Rule::UpdateComponentType => "writes an update value whose type differs from the updated component",
+        Rule::UpdateComponentPath => "updates a component that is not an inline part of its base",
+        Rule::BorrowKind => "gives a borrow node a borrow kind other than the borrow kind of its type",
+        Rule::BorrowTarget => "borrows an operand that cannot reach the borrowed target",
+        Rule::TupleTypeNotTuple => "gives a tuple node a type that is not a tuple",
+        Rule::TupleArity => "gives a tuple node a different number of elements than its type",
+        Rule::ElementType => {
+            "gives an aggregate node an element whose type differs from the element type of its own type"
+        }
+        Rule::ProjectedValueType => "gives a node a type other than the part of its subject that it reads",
+        Rule::ArrayTransformType => {
+            "transforms an array into a type that is not an array of the same length holding the value type"
+        }
+        Rule::ArrayTransformBinding => "binds an array transform to a node that is not an element of its subject",
+        Rule::ArrayTransformBindingOrder => "binds an array transform element after the transformed value",
+        Rule::ConditionalStateOutputType => "gives a conditional state outputs whose branches have different types",
         Rule::PredicateTemplateOrdinal => "gives a predicate definition template an ordinal other than zero",
         Rule::PredicateTemplateCount => {
             "gives a predicate a number of definition templates that its definition state does not allow"
@@ -79,40 +107,10 @@ pub(super) const fn format_english_interface_template_rule(rule: Rule) -> &'stat
             "gives a predicate definition template to a declaration without a predicate definition"
         }
         Rule::NodeNotPrior => "refers to a node that does not come before the referring node",
-        Rule::LoopValueType => "gives a loop value node a type other than its initial value",
-        Rule::LoopShape => "gives a loop node bindings, a condition, a body and a type that do not agree",
-        Rule::StateAfterType => "gives a state-after node a type other than the state output it reads",
-        Rule::UpdateShape => "gives an update node a subject, a base, a component and a value that do not agree",
-        Rule::SnapshotType => "gives a snapshot node a type other than its value",
-        Rule::SequenceType => "gives a sequence node a type other than its value",
-        Rule::InputType => "gives an input node a type other than its input",
-        Rule::UnaryType => "gives a unary node a type other than its operand",
-        Rule::MachineUnaryType => "gives a machine unary node a type other than its operand",
         Rule::BorrowTypeNotBorrow => "gives a borrow node a type that is not a borrow",
-        Rule::BorrowType => "gives a borrow node a borrow kind and target that its operand cannot produce",
         Rule::ConvertType => "gives a conversion node a type other than its target",
-        Rule::TupleType => "gives a tuple node a type other than the tuple of its elements",
-        Rule::ArrayElementType => "gives an array element node a type other than the element type of its subject",
-        Rule::ArrayTransformShape => {
-            "gives an array transform node a subject, an element binding and a value that do not agree"
-        }
-        Rule::RepeatedArrayType => "gives a repeated array node an element type other than its value",
         Rule::ArrayTypeNotArray => "gives an array node a type that is not an array",
-        Rule::ArrayType => "gives an array node an element type that differs from one of its elements",
-        Rule::IndexType => "gives an index node a type other than the element type of its subject",
         Rule::SliceType => "gives a slice node a type other than a slice of the element type of its subject",
-        Rule::ConditionalType => {
-            "gives a conditional node a condition, branches and state outputs that do not agree with its type"
-        }
-        Rule::PostconditionCheckType => {
-            "gives a postcondition check node a condition and a value that do not agree with its type"
-        }
-        Rule::ShortCircuitType => {
-            "gives a short-circuit node operands and a type that are not all the same Boolean type"
-        }
-        Rule::NullableValueType => "gives a nullable value node a type other than the value type of its subject",
-        Rule::TupleElementType => "gives a tuple element node a type other than the selected element of its subject",
-        Rule::TemporaryType => "gives a temporary node a type other than its temporary",
     }
 }
 

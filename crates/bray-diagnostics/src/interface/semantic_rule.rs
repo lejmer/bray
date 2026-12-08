@@ -459,6 +459,50 @@ define_interface_rules! {
         CallTargetKind => "call_target_kind";
         /// An implementation reference names a symbol that is not an implementation.
         ImplementationReferenceKind => "implementation_reference_kind";
+        /// A node has a type other than the value it passes on.
+        PassedValueType => "passed_value_type";
+        /// A loop, conditional, or postcondition check has a condition whose type is not Boolean.
+        ConditionNotBoolean => "condition_not_boolean";
+        /// A short-circuit node has a type that is not Boolean.
+        ShortCircuitNotBoolean => "short_circuit_not_boolean";
+        /// A loop starts at a node that does not come before the loop node.
+        LoopStartOrder => "loop_start_order";
+        /// A loop has different numbers of bindings, next values and outputs.
+        LoopBindingCount => "loop_binding_count";
+        /// A loop binds the same node twice.
+        LoopBindingDuplicate => "loop_binding_duplicate";
+        /// A loop node has a type other than its completed value.
+        LoopResultType => "loop_result_type";
+        /// A loop that returns early has a type other than the nullable value its body returns.
+        LoopReturnType => "loop_return_type";
+        /// A loop binding is not a loop value node inside the loop.
+        LoopBinding => "loop_binding";
+        /// A loop binding has a type other than its next value and its output.
+        LoopBindingType => "loop_binding_type";
+        /// An update writes a value whose type differs from the updated component.
+        UpdateComponentType => "update_component_type";
+        /// An update names a component that is not an inline part of its base.
+        UpdateComponentPath => "update_component_path";
+        /// A borrow node has a borrow kind other than the borrow kind of its type.
+        BorrowKind => "borrow_kind";
+        /// A borrow node has an operand that cannot reach the borrowed target.
+        BorrowTarget => "borrow_target";
+        /// A tuple node has a type that is not a tuple.
+        TupleTypeNotTuple => "tuple_type_not_tuple";
+        /// A tuple node has a different number of elements than its type.
+        TupleArity => "tuple_arity";
+        /// An aggregate node has an element whose type differs from the element type of its own type.
+        ElementType => "element_type";
+        /// A node has a type other than the part of its subject that it reads.
+        ProjectedValueType => "projected_value_type";
+        /// An array transform does not map an array to an array of the same length and the value type.
+        ArrayTransformType => "array_transform_type";
+        /// An array transform binds an element that is not an element of its subject.
+        ArrayTransformBinding => "array_transform_binding";
+        /// An array transform binds its element after its value.
+        ArrayTransformBindingOrder => "array_transform_binding_order";
+        /// A conditional has state outputs whose branches have different types.
+        ConditionalStateOutputType => "conditional_state_output_type";
         /// A predicate definition template has an ordinal other than zero.
         PredicateTemplateOrdinal => "predicate_template_ordinal";
         /// A predicate has a number of definition templates other than its definition state requires.
@@ -467,58 +511,14 @@ define_interface_rules! {
         TemplateWithoutPredicate => "template_without_predicate";
         /// A node refers to a node that does not come before it.
         NodeNotPrior => "node_not_prior";
-        /// A loop value node has a type other than its initial value.
-        LoopValueType => "loop_value_type";
-        /// A loop node does not match its bindings, condition, body and result.
-        LoopShape => "loop_shape";
-        /// A state-after node has a type other than the state output it reads.
-        StateAfterType => "state_after_type";
-        /// An update node does not match its subject, base, component and value.
-        UpdateShape => "update_shape";
-        /// A snapshot node has a type other than its value.
-        SnapshotType => "snapshot_type";
-        /// A sequence node has a type other than its value.
-        SequenceType => "sequence_type";
-        /// An input node has a type other than its input.
-        InputType => "input_type";
-        /// A unary node has a type other than its operand.
-        UnaryType => "unary_type";
-        /// A machine unary node has a type other than its operand.
-        MachineUnaryType => "machine_unary_type";
         /// A borrow node has a type that is not a borrow.
         BorrowTypeNotBorrow => "borrow_type_not_borrow";
-        /// A borrow node has a borrow kind or target that its operand cannot produce.
-        BorrowType => "borrow_type";
         /// A conversion node has a type other than its target.
         ConvertType => "convert_type";
-        /// A tuple node has a type other than the tuple of its elements.
-        TupleType => "tuple_type";
-        /// An array element node has a type other than the element type of its subject.
-        ArrayElementType => "array_element_type";
-        /// An array transform node does not match its subject, element binding and value.
-        ArrayTransformShape => "array_transform_shape";
-        /// A repeated array node has an element type other than its value.
-        RepeatedArrayType => "repeated_array_type";
         /// An array node has a type that is not an array.
         ArrayTypeNotArray => "array_type_not_array";
-        /// An array node has an element type other than one of its elements.
-        ArrayType => "array_type";
-        /// An index node has a type other than the element type of its subject.
-        IndexType => "index_type";
         /// A slice node has a type other than a slice of the element type of its subject.
         SliceType => "slice_type";
-        /// A conditional node does not match its condition, branches and state outputs.
-        ConditionalType => "conditional_type";
-        /// A postcondition check node does not match its condition and value.
-        PostconditionCheckType => "postcondition_check_type";
-        /// A short-circuit node does not have a Boolean type shared by both operands.
-        ShortCircuitType => "short_circuit_type";
-        /// A nullable value node has a type other than the value type of its subject.
-        NullableValueType => "nullable_value_type";
-        /// A tuple element node has a type other than the selected element of its subject.
-        TupleElementType => "tuple_element_type";
-        /// A temporary node has a type other than its temporary.
-        TemporaryType => "temporary_type";
     }
 }
 
