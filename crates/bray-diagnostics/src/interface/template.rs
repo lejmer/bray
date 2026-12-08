@@ -113,8 +113,6 @@ define_executable_template_fields! {
     TraitConstraintOrdinal => "trait_constraint_ordinal";
     WitnessCount => "witness_count";
     RuntimeRole => "runtime_role";
-    RuntimeVersion => "runtime_version";
-    ProtectedFrame => "protected_frame";
     FrameDescriptor => "frame_descriptor";
     FrameDescriptorFrame => "frame_descriptor_frame";
     FrameDescriptorRuntimeMajorVersion => "frame_descriptor_runtime_major_version";

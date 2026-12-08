@@ -273,6 +273,14 @@ pub enum InterfaceValidationField {
     TargetIdentity,
     /// Panic calling convention of a runtime requirement.
     PanicAbi,
+    /// Coherence record index listed by an implementation.
+    CoherenceIndex,
+    /// Protected asynchronous frame identity.
+    ProtectedFrame,
+    /// Runtime ABI version.
+    RuntimeAbiVersion,
+    /// Source range of a provenance record.
+    ProvenanceRange,
     /// Generic structural value.
     Value,
     /// Field of an executable template payload.

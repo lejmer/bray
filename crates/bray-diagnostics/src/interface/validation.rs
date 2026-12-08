@@ -138,6 +138,10 @@ define_interface_validation_fields! {
     IdentityPayload => "identity_payload", "Identity payload entry of an implementation artifact.";
     TargetIdentity => "target_identity", "Target identity of a runtime requirement.";
     PanicAbi => "panic_abi", "Panic calling convention of a runtime requirement.";
+    CoherenceIndex => "coherence_index", "Coherence record index listed by an implementation.";
+    ProtectedFrame => "protected_frame", "Protected asynchronous frame identity.";
+    RuntimeAbiVersion => "runtime_abi_version", "Runtime ABI version.";
+    ProvenanceRange => "provenance_range", "Source range of a provenance record.";
     Value => "value", "Generic structural value.";
 }
 

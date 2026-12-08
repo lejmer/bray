@@ -1018,7 +1018,7 @@ fn executable_template_failures_name_their_field_and_values() {
         (
             Failure::Truncated {
                 context: Context::ExecutableTemplate,
-                field: field(Field::RuntimeVersion),
+                field: DiagnosticInterfaceValidationField::RuntimeAbiVersion,
                 offset: 2,
                 expected_length: 2,
                 actual_length: 1,

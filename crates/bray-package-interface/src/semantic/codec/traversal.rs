@@ -163,7 +163,7 @@ impl SemanticDecoder<Ids> for WireValueDecoder<'_, '_> {
     }
 
     fn word(&mut self) -> Result<u32, InterfaceValidationError> {
-        read_u32(self.reader)
+        read_u32(self.reader, family_field(self.family, InterfaceValidationField::Value))
     }
 
     fn text(&mut self) -> Result<Arc<str>, InterfaceValidationError> {

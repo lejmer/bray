@@ -111,8 +111,6 @@ define_executable_template_fields! {
     TraitConstraintOrdinal => "Ordinal of a trait constraint.";
     WitnessCount => "Number of implementation witnesses.";
     RuntimeRole => "Runtime ABI role.";
-    RuntimeVersion => "Runtime ABI version.";
-    ProtectedFrame => "Protected asynchronous frame identity.";
     FrameDescriptor => "Frame descriptor presence.";
     FrameDescriptorFrame => "Frame named by the frame descriptor.";
     FrameDescriptorRuntimeMajorVersion => "Runtime ABI major version of the frame descriptor.";

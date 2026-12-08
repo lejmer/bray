@@ -11,7 +11,7 @@ pub(super) fn decode_template_table<'bytes>(
     context: &mut SemanticDecodeContext,
 ) -> Result<RecordTable<'bytes>, InterfaceValidationError> {
     let mut reader = WireReader::new(section.bytes());
-    let format_version = read_u32(&mut reader)?;
+    let format_version = read_u32(&mut reader, crate::InterfaceValidationField::FormatRevision)?;
 
     if format_version != super::super::DECLARATION_TEMPLATE_FORMAT_VERSION {
         return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template));

@@ -41,14 +41,15 @@ pub(crate) fn read_symbol_reference(
     reader: &mut WireReader<'_>,
     context: &mut SemanticDecodeContext,
 ) -> Result<InterfaceSymbolReference, InterfaceValidationError> {
-    let shape = read_u32(reader)?;
+    let shape = read_u32(reader, InterfaceValidationField::SymbolReferenceShape)?;
 
     match shape {
         1 => Ok(InterfaceSymbolReference::Local(bray_symbols::InterfaceSymbolId::new(read_u32(
             reader,
+            InterfaceValidationField::Declaration,
         )?))),
         2 => Ok(InterfaceSymbolReference::Dependency {
-            dependency: DependencyInterfaceId::new(read_u32(reader)?),
+            dependency: DependencyInterfaceId::new(read_u32(reader, InterfaceValidationField::Dependency)?),
             key: read_external_key(reader, context)?,
         }),
         3 => {
@@ -114,7 +115,7 @@ fn read_compiler_known_key(
     let mut key = None;
 
     for index in 0..count {
-        let shape = read_u32(reader)?;
+        let shape = read_u32(reader, InterfaceValidationField::SymbolKeyShape)?;
 
         key = Some(match shape {
             1 if index == 0 => {
@@ -122,7 +123,7 @@ fn read_compiler_known_key(
                     bray_compiler_known::CompilerKnownDeclarationKey::try_new(read_string(reader, context)?)
                         .ok_or_else(|| invalid_value(InterfaceValidationField::Declaration))?;
 
-                let kind_raw = read_u32(reader)?;
+                let kind_raw = read_u32(reader, InterfaceValidationField::SymbolKind)?;
 
                 let kind = SymbolKind::from_wire(kind_raw)
                     .ok_or_else(|| invalid_discriminant(InterfaceValidationField::SymbolKind, kind_raw))?;
@@ -135,12 +136,12 @@ fn read_compiler_known_key(
                     malformed(InterfaceMalformedCause::Missing { field: InterfaceValidationField::Subject })
                 })?;
 
-                let role_raw = read_u32(reader)?;
+                let role_raw = read_u32(reader, InterfaceValidationField::Role)?;
 
                 let role = SynthesizedSymbolRole::from_wire(role_raw)
                     .ok_or_else(|| invalid_discriminant(InterfaceValidationField::Role, role_raw))?;
 
-                let ordinal = read_optional_u32(reader)?.map(SymbolOrdinal::new);
+                let ordinal = read_optional_u32(reader, InterfaceValidationField::Ordinal)?.map(SymbolOrdinal::new);
 
                 let synthesized = SynthesizedSymbolKey::try_new(role, subject, ordinal)
                     .ok_or_else(|| invalid_value(InterfaceValidationField::Identity))?;
@@ -289,7 +290,7 @@ pub(super) fn read_count(
     limits: InterfaceValidationLimits,
     limit: InterfaceLimit,
 ) -> Result<usize, InterfaceValidationError> {
-    let value = read_u32(reader)?;
+    let value = read_u32(reader, InterfaceValidationField::RecordCount)?;
 
     limits.check(limit, u64::from(value))?;
 
@@ -312,19 +313,25 @@ pub(super) fn write_optional_u32(encoder: &mut WireEncoder, value: Option<u32>) 
     }
 }
 
-pub(super) fn read_u32(reader: &mut WireReader<'_>) -> Result<u32, InterfaceValidationError> {
+pub(super) fn read_u32(
+    reader: &mut WireReader<'_>,
+    field: InterfaceValidationField,
+) -> Result<u32, InterfaceValidationError> {
     decode_u32(
         reader,
         InterfaceValidationContext::Section(InterfaceSectionTag::SemanticRecordDirectory),
-        InterfaceValidationField::Value,
+        field,
     )
 }
 
-pub(super) fn read_optional_u32(reader: &mut WireReader<'_>) -> Result<Option<u32>, InterfaceValidationError> {
+pub(super) fn read_optional_u32(
+    reader: &mut WireReader<'_>,
+    field: InterfaceValidationField,
+) -> Result<Option<u32>, InterfaceValidationError> {
     decode_optional_u32(
         reader,
         InterfaceValidationContext::Section(InterfaceSectionTag::SemanticRecordDirectory),
-        InterfaceValidationField::Value,
+        field,
     )
 }
 

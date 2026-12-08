@@ -128,7 +128,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     }
 
     pub(super) fn runtime_version(&mut self) -> Result<RuntimeAbiVersion, ExecutableTemplateDecodeError> {
-        let field = InterfaceValidationField::from(ExecutableTemplateField::RuntimeVersion);
+        let field = InterfaceValidationField::RuntimeAbiVersion;
 
         let major = self.reader.read_u16().map_err(|error| wire_error(field, error))?;
 
@@ -272,7 +272,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
         let digest = self
             .reader
             .read_array::<32>()
-            .map_err(|error| wire_error(ExecutableTemplateField::ProtectedFrame.into(), error))?;
+            .map_err(|error| wire_error(InterfaceValidationField::ProtectedFrame, error))?;
 
         Ok(ProtectedAsyncFrameId::new(digest))
     }

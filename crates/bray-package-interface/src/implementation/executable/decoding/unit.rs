@@ -1082,7 +1082,7 @@ mod tests {
             ),
             Err(ExecutableTemplateDecodeError::Validation(InterfaceValidationError::Truncated {
                 context: InterfaceValidationContext::ExecutableTemplate,
-                field: ExecutableTemplateField::RuntimeVersion.into(),
+                field: crate::InterfaceValidationField::RuntimeAbiVersion,
                 offset: 2,
                 expected_length: 2,
                 actual_length: 1,

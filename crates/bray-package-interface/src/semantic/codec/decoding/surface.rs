@@ -89,7 +89,7 @@ pub(super) fn decode_implementation_record(
     let mut coherence = context.allocate_items(reader, count)?;
 
     for _ in 0..count {
-        coherence.push(read_u32(reader)?);
+        coherence.push(read_u32(reader, crate::InterfaceValidationField::CoherenceIndex)?);
     }
 
     if !coherence.windows(2).all(|pair| pair[0] < pair[1]) {
@@ -153,7 +153,7 @@ pub(super) fn decode_runtime_record(
 
     let abi_version = read_version(reader)?;
 
-    let frame_abi = match read_presence(reader)? {
+    let frame_abi = match read_presence(reader, crate::InterfaceValidationField::FrameAbi)? {
         true => Some(ProtectedFrameAbiVersions::new(
             read_version(reader)?,
             read_version(reader)?,
@@ -212,8 +212,11 @@ fn read_frames(
     Ok(frames)
 }
 
-fn read_presence(reader: &mut WireReader<'_>) -> Result<bool, InterfaceValidationError> {
-    let raw = read_u32(reader)?;
+fn read_presence(
+    reader: &mut WireReader<'_>,
+    field: crate::InterfaceValidationField,
+) -> Result<bool, InterfaceValidationError> {
+    let raw = read_u32(reader, field)?;
 
     match raw {
         0 => Ok(false),
@@ -226,10 +229,10 @@ fn read_presence(reader: &mut WireReader<'_>) -> Result<bool, InterfaceValidatio
 }
 
 fn read_version(reader: &mut WireReader<'_>) -> Result<RuntimeAbiVersion, InterfaceValidationError> {
-    let major = u16::try_from(read_u32(reader)?)
+    let major = u16::try_from(read_u32(reader, crate::InterfaceValidationField::RuntimeAbiVersion)?)
         .map_err(|_| crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Type))?;
 
-    let minor = u16::try_from(read_u32(reader)?)
+    let minor = u16::try_from(read_u32(reader, crate::InterfaceValidationField::RuntimeAbiVersion)?)
         .map_err(|_| crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Type))?;
 
     Ok(RuntimeAbiVersion::new(major, minor))
@@ -246,7 +249,7 @@ fn read_tags<T: WireTag + Ord>(
     let mut values: Vec<T> = context.allocate_items(reader, count)?;
 
     for index in 0..count {
-        let raw = read_u32(reader)?;
+        let raw = read_u32(reader, field)?;
         let value = decode_tag(field, raw)?;
 
         // The set is canonical in the order of the tag's meaning, which the encoder sorts by.
@@ -290,8 +293,8 @@ pub(super) fn decode_provenance(
         let symbol = read_symbol_reference(&mut reader, context)?;
         let document = read_string(&mut reader, context)?;
 
-        let start = read_u32(&mut reader)?;
-        let end = read_u32(&mut reader)?;
+        let start = read_u32(&mut reader, crate::InterfaceValidationField::ProvenanceRange)?;
+        let end = read_u32(&mut reader, crate::InterfaceValidationField::ProvenanceRange)?;
 
         let value = InterfaceSourceProvenance::try_new(symbol, document, start, end)
             .ok_or(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Type))?;
