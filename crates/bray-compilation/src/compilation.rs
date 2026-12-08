@@ -55,7 +55,9 @@ mod unit;
 pub use codegen::CodegenPreparationError;
 pub use configuration::BuildConfiguration;
 pub use emission::{EmissionCodegenError, EmissionCodegenErrorKind};
-pub use export::{PackageInterfaceExportError, PackageInterfaceInvalidCompilationCause};
+pub use export::{
+    PackageInterfaceExportError, PackageInterfaceInvalidCompilationCause, PackageInterfaceRequestMismatch,
+};
 pub use foreign::ForeignQueryError;
 pub(crate) use foreign::{
     ForeignDataKind, ForeignIntegerWidth, ForeignQueryContext, ForeignQueryFailure, ForeignSourceRole, ForeignTypeKind,

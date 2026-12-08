@@ -11,22 +11,31 @@ use crate::fact::FactQueryError;
 /// Exact capacity, runtime compatibility or request failure preventing package-interface export.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum PackageInterfaceInvalidCompilationCause {
-    /// One compact package-interface field cannot represent the requested value.
+    /// One package-interface capacity cannot represent the requested value.
     Capacity {
-        field: &'static str,
+        capacity: bray_diagnostics::DiagnosticInterfaceCapacity,
         actual: u128,
     },
     /// Runtime requirements selected by executable templates are mutually incompatible.
     RuntimeRequirements(bray_runtime_interface::RuntimeRequirementsMergeError),
-    /// The requested library identity or product differs from the selected compilation.
-    ExportRequestMismatch,
+    /// The export request does not describe the compilation's library product.
+    ExportRequestMismatch(PackageInterfaceRequestMismatch),
+}
+
+/// Way in which an export request does not describe the compilation's library product.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum PackageInterfaceRequestMismatch {
+    /// The compilation does not build a library.
+    CompilationNotLibrary,
+    /// The request names a product that is not a library.
+    RequestNotLibrary,
+    /// The request names a package other than the compiled package.
+    PackageMismatch,
 }
 
 /// Exact package-interface traversal contract that could not be satisfied.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(in crate::compilation::export) enum PackageInterfaceExportContract {
-    /// The export request does not describe the compilation's library product.
-    RequestMismatch,
     /// Dependency loading completed without an interface-view collection.
     MissingLoadedDependencies,
     /// A resolved overload path did not identify an overload arm.
@@ -53,20 +62,15 @@ pub(in crate::compilation::export) enum PackageInterfaceExportContract {
 pub(in crate::compilation::export) fn export_contract_error(
     contract: PackageInterfaceExportContract,
 ) -> PackageInterfaceExportError {
-    match contract {
-        PackageInterfaceExportContract::RequestMismatch => PackageInterfaceExportError::InvalidCompilationCause(
-            PackageInterfaceInvalidCompilationCause::ExportRequestMismatch,
-        ),
-        _ => panic!("checked interface export contract failed: {contract:?}"),
-    }
+    panic!("checked interface export contract failed: {contract:?}")
 }
 
 pub(in crate::compilation::export) fn capacity_export_error(
-    field: &'static str,
+    capacity: bray_diagnostics::DiagnosticInterfaceCapacity,
     actual: impl TryInto<u128>,
 ) -> PackageInterfaceExportError {
     PackageInterfaceExportError::InvalidCompilationCause(PackageInterfaceInvalidCompilationCause::Capacity {
-        field,
+        capacity,
         actual: actual
             .try_into()
             .unwrap_or_else(|_| panic!("export capacity values fit in u128")),
@@ -177,9 +181,10 @@ where
 #[track_caller]
 pub(in crate::compilation::export) fn commit_error(cause: InterfaceSemanticCommitError) -> PackageInterfaceExportError {
     match cause {
-        InterfaceSemanticCommitError::IdentityOverflow(table) => {
-            capacity_export_error(table.as_str(), u64::from(u32::MAX) + 1)
-        }
+        InterfaceSemanticCommitError::IdentityOverflow(table) => capacity_export_error(
+            bray_diagnostics::DiagnosticInterfaceCapacity::SemanticTable(semantic_table(table)),
+            u64::from(u32::MAX) + 1,
+        ),
         _ => panic!("compiler-assembled semantic fragment commit failed: {cause:?}"),
     }
 }
@@ -194,10 +199,16 @@ pub(in crate::compilation::export) fn surface_error(
             bray_package_interface::PackageInterfaceSurfaceBuildError::Identity(
                 bray_symbols::ImportedIdentitySurfaceError::SymbolCountOverflow,
             ),
-        ) => capacity_export_error("declarations", u64::from(u32::MAX) + 1),
+        ) => capacity_export_error(
+            bray_diagnostics::DiagnosticInterfaceCapacity::Declarations,
+            u64::from(u32::MAX) + 1,
+        ),
         PackageInterfaceExportSurfaceError::Surface(
             bray_package_interface::PackageInterfaceSurfaceBuildError::DependencyCountOverflow,
-        ) => capacity_export_error("dependencies", u64::from(u32::MAX) + 1),
+        ) => capacity_export_error(
+            bray_diagnostics::DiagnosticInterfaceCapacity::Dependencies,
+            u64::from(u32::MAX) + 1,
+        ),
         _ => panic!("compiler-assembled interface surface failed: {cause:?}"),
     }
 }
@@ -212,6 +223,30 @@ pub(in crate::compilation::export) fn bundle_error(
             | bray_package_interface::InterfaceValidationError::AllocationUnavailable { .. }),
         ) => fact_query_export_error(cause.into()),
         _ => panic!("compiler-assembled interface bundle failed: {cause:?}"),
+    }
+}
+
+const fn semantic_table(
+    table: bray_package_interface::InterfaceSemanticTableKind,
+) -> bray_diagnostics::DiagnosticInterfaceSemanticTable {
+    use bray_diagnostics::DiagnosticInterfaceSemanticTable as Diagnostic;
+    use bray_package_interface::InterfaceSemanticTableKind as Table;
+
+    match table {
+        Table::GenericSubstitution => Diagnostic::GenericSubstitution,
+        Table::TraitApplication => Diagnostic::TraitApplication,
+        Table::CallableInstance => Diagnostic::CallableInstance,
+        Table::ImplementationInstance => Diagnostic::ImplementationInstance,
+        Table::DependencyContract => Diagnostic::DependencyContract,
+        Table::Type => Diagnostic::Type,
+        Table::ConstantValue => Diagnostic::ConstantValue,
+        Table::ConstantTerm => Diagnostic::ConstantTerm,
+        Table::Implementation => Diagnostic::Implementation,
+        Table::Coherence => Diagnostic::Coherence,
+        Table::TargetDependency => Diagnostic::TargetDependency,
+        Table::AbiDependency => Diagnostic::AbiDependency,
+        Table::RuntimeRequirement => Diagnostic::RuntimeRequirement,
+        Table::Provenance => Diagnostic::Provenance,
     }
 }
 

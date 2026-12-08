@@ -161,7 +161,15 @@ fn format_english_package_interface_failure(failure: &bray_diagnostics::Diagnost
             use bray_diagnostics::DiagnosticInvalidCompilationReason as Reason;
 
             let message = match reason {
-                Reason::Capacity => "the library interface exceeds a supported declaration or expression limit",
+                Reason::Capacity(capacity) => {
+                    return super::super::native::format_failure_detail(
+                        &format!(
+                            "the library interface exceeds the supported number of {}",
+                            format_english_interface_capacity(*capacity)
+                        ),
+                        facts,
+                    );
+                }
                 Reason::RuntimeIdentityMismatch => "the exported declarations require different runtimes",
                 Reason::RuntimeAbiMismatch => "the exported declarations require incompatible runtime interfaces",
                 Reason::RuntimeFrameAbiMismatch => {
@@ -169,9 +177,9 @@ fn format_english_package_interface_failure(failure: &bray_diagnostics::Diagnost
                 }
                 Reason::RuntimeTargetMismatch => "the exported declarations require different target platforms",
                 Reason::RuntimePanicAbiMismatch => "the exported declarations require incompatible panic interfaces",
-                Reason::ExportContract => {
-                    "the requested library identity or product does not match the selected compilation"
-                }
+                Reason::CompilationNotLibrary => "the selected compilation does not build a library",
+                Reason::RequestNotLibrary => "the request names a product that is not a library",
+                Reason::PackageMismatch => "the request names a package other than the compiled package",
             };
 
             super::super::native::format_failure_detail(message, facts)
@@ -365,6 +373,37 @@ fn format_english_emission_link_plan_failure(failure: &bray_diagnostics::Diagnos
         Failure::InvalidOutputPath(path) => {
             format!("linked output path {} is invalid", path.display())
         }
+    }
+}
+
+const fn format_english_interface_capacity(capacity: bray_diagnostics::DiagnosticInterfaceCapacity) -> &'static str {
+    use bray_diagnostics::DiagnosticInterfaceCapacity as Capacity;
+    use bray_diagnostics::DiagnosticInterfaceSemanticTable as Table;
+
+    match capacity {
+        Capacity::Declarations => "exported declarations",
+        Capacity::Dependencies => "package dependencies",
+        Capacity::SemanticTemplateNodes => "nodes in one semantic template",
+        Capacity::PredicateParameters => "parameters of one predicate",
+        Capacity::OverloadArms => "overload arms of one declaration",
+        Capacity::ExecutableTemplateFamily => "executable templates in one family",
+        Capacity::ExecutableTemplates => "executable templates",
+        Capacity::SemanticTable(table) => match table {
+            Table::GenericSubstitution => "generic substitutions",
+            Table::TraitApplication => "trait applications",
+            Table::CallableInstance => "callable instances",
+            Table::ImplementationInstance => "implementation instances",
+            Table::DependencyContract => "dependency contracts",
+            Table::Type => "types",
+            Table::ConstantValue => "constant values",
+            Table::ConstantTerm => "constant terms",
+            Table::Implementation => "implementations",
+            Table::Coherence => "coherence records",
+            Table::TargetDependency => "target dependencies",
+            Table::AbiDependency => "ABI dependencies",
+            Table::RuntimeRequirement => "runtime requirements",
+            Table::Provenance => "provenance records",
+        },
     }
 }
 

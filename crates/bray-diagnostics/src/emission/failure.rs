@@ -253,8 +253,8 @@ impl DiagnosticEvaluationFailureDetail {
 /// Way in which a compilation cannot produce the requested package interface.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticInvalidCompilationReason {
-    /// The interface exceeds a supported declaration or expression limit.
-    Capacity,
+    /// The interface exceeds one exact supported capacity.
+    Capacity(super::DiagnosticInterfaceCapacity),
     /// The exported declarations require different runtimes.
     RuntimeIdentityMismatch,
     /// The exported declarations require incompatible runtime interfaces.
@@ -265,21 +265,27 @@ pub enum DiagnosticInvalidCompilationReason {
     RuntimeTargetMismatch,
     /// The exported declarations require incompatible panic interfaces.
     RuntimePanicAbiMismatch,
-    /// The requested library identity or product differs from the compilation.
-    ExportContract,
+    /// The compilation does not build a library.
+    CompilationNotLibrary,
+    /// The request names a product that is not a library.
+    RequestNotLibrary,
+    /// The request names a package other than the compiled package.
+    PackageMismatch,
 }
 
 impl DiagnosticInvalidCompilationReason {
     /// Returns the stable machine key for this reason.
     pub const fn as_str(self) -> &'static str {
         match self {
-            Self::Capacity => "invalid_compilation_capacity",
+            Self::Capacity(_) => "invalid_compilation_capacity",
             Self::RuntimeIdentityMismatch => "invalid_compilation_runtime_identity_mismatch",
             Self::RuntimeAbiMismatch => "invalid_compilation_runtime_abi_mismatch",
             Self::RuntimeFrameAbiMismatch => "invalid_compilation_runtime_frame_abi_mismatch",
             Self::RuntimeTargetMismatch => "invalid_compilation_runtime_target_mismatch",
             Self::RuntimePanicAbiMismatch => "invalid_compilation_runtime_panic_abi_mismatch",
-            Self::ExportContract => "invalid_compilation_export_contract",
+            Self::CompilationNotLibrary => "invalid_compilation_not_library",
+            Self::RequestNotLibrary => "invalid_compilation_request_not_library",
+            Self::PackageMismatch => "invalid_compilation_package_mismatch",
         }
     }
 }
@@ -287,8 +293,8 @@ impl DiagnosticInvalidCompilationReason {
 /// Leaf reason of one semantic-query failure.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticSemanticQueryReason {
-    /// A semantic query exceeded one of its data capacities.
-    CapacityExceeded,
+    /// A semantic query exceeded the capacity of one kind of semantic data.
+    CapacityExceeded(super::DiagnosticSemanticData),
     /// A generic substitution has more parameters than the compiler can number.
     GenericSubstitutionOrdinalOverflow,
     /// The compilation declares more symbols than the compiler can number.
@@ -301,7 +307,7 @@ impl DiagnosticSemanticQueryReason {
     /// Returns the stable machine key for this reason.
     pub const fn as_str(self) -> &'static str {
         match self {
-            Self::CapacityExceeded => "semantic_query_capacity_exceeded",
+            Self::CapacityExceeded(_) => "semantic_query_capacity_exceeded",
             Self::GenericSubstitutionOrdinalOverflow => "generic_substitution_ordinal_overflow",
             Self::SymbolCapacityExceeded => "symbol_capacity_exceeded",
             Self::ImportedInterfaceCapacityExceeded => "imported_query_interface_capacity_exceeded",
@@ -311,7 +317,7 @@ impl DiagnosticSemanticQueryReason {
     /// Returns the stable machine key of the semantic-query domain this reason belongs to.
     pub const fn category(self) -> &'static str {
         match self {
-            Self::CapacityExceeded | Self::GenericSubstitutionOrdinalOverflow => "semantic_query_capacity",
+            Self::CapacityExceeded(_) | Self::GenericSubstitutionOrdinalOverflow => "semantic_query_capacity",
             Self::SymbolCapacityExceeded => "symbol_capacity",
             Self::ImportedInterfaceCapacityExceeded => "imported_query",
         }

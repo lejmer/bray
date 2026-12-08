@@ -10,12 +10,14 @@ use crate::{ArtifactContentBuildError, BackendArtifactContribution, BackendArtif
 /// Structured reason one backend operation could not produce a complete artifact set.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum CodegenFailure {
-    /// The selected backend does not support the requested target.
+    /// The selected backend does not list the requested target.
     UnsupportedTarget,
-    /// The selected backend rejected the target and retained its exact report.
-    UnsupportedTargetReport {
+    /// The selected backend was built without the requested target and retained its exact report.
+    UnbuiltTarget {
         report: BackendReport,
     },
+    /// The selected backend could not create a machine description for the requested target.
+    TargetMachineUnavailable,
     /// A requested value exceeds one exact target, resource or artifact-content limit.
     Limit(bray_diagnostics::DiagnosticCodegenLimit),
     /// The selected backend does not support one requested artifact kind.
@@ -26,8 +28,6 @@ pub enum CodegenFailure {
     InvalidConfigurationReport {
         report: BackendReport,
     },
-    /// Code generation exceeded an available resource or worker budget.
-    ResourceExhausted,
     /// The backend library failed while processing a valid request and retained its exact report.
     BackendLibrary {
         report: BackendReport,
@@ -37,8 +37,6 @@ pub enum CodegenFailure {
         program: PathBuf,
         exit: Box<bray_diagnostics::DiagnosticExternalToolExit>,
     },
-    /// Serialization failed for one requested artifact kind.
-    ArtifactConstruction(BackendArtifactKind),
     /// Backend serialization failed for one requested artifact kind.
     ArtifactSerialization {
         artifact: BackendArtifactKind,
@@ -157,17 +155,17 @@ impl CodegenFailure {
         }
     }
 
+    /// Retains the exact report of a backend built without the requested target.
+    pub fn unbuilt_target(error: impl std::fmt::Display) -> Self {
+        Self::UnbuiltTarget {
+            report: BackendReport(Arc::from(error.to_string())),
+        }
+    }
+
     /// Retains an exact backend-configuration rejection report.
     pub fn invalid_configuration(error: impl std::fmt::Debug) -> Self {
         Self::InvalidConfigurationReport {
             report: BackendReport(Arc::from(format!("{error:?}"))),
-        }
-    }
-
-    /// Retains an exact backend report for an unsupported target.
-    pub fn unsupported_target_report(error: impl std::fmt::Display) -> Self {
-        Self::UnsupportedTargetReport {
-            report: BackendReport(Arc::from(error.to_string())),
         }
     }
 
@@ -230,18 +228,17 @@ fn failure_diagnostic(
     severity: SeverityKind,
 ) -> Diagnostic {
     let (kind, artifact) = match failure {
-        CodegenFailure::UnsupportedTarget | CodegenFailure::UnsupportedTargetReport { .. } => {
-            (DiagnosticKind::CodegenUnsupportedTarget, None)
-        }
+        CodegenFailure::UnsupportedTarget => (DiagnosticKind::CodegenUnsupportedTarget, None),
+        CodegenFailure::UnbuiltTarget { .. } => (DiagnosticKind::CodegenUnbuiltTarget, None),
+        CodegenFailure::TargetMachineUnavailable => (DiagnosticKind::CodegenTargetMachineUnavailable, None),
         CodegenFailure::Limit(_) => (DiagnosticKind::CodegenLimitExceeded, None),
         CodegenFailure::UnsupportedArtifact(artifact) => (DiagnosticKind::CodegenUnsupportedArtifact, Some(*artifact)),
         CodegenFailure::InvalidConfiguration | CodegenFailure::InvalidConfigurationReport { .. } => {
             (DiagnosticKind::CodegenInvalidConfiguration, None)
         }
-        CodegenFailure::ResourceExhausted => (DiagnosticKind::CodegenResourceExhausted, None),
         CodegenFailure::BackendLibrary { .. } => (DiagnosticKind::CodegenBackendLibraryFailed, None),
         CodegenFailure::BackendToolExited { .. } => (DiagnosticKind::CodegenBackendToolExited, None),
-        CodegenFailure::ArtifactConstruction(artifact) | CodegenFailure::ArtifactSerialization { artifact, .. } => {
+        CodegenFailure::ArtifactSerialization { artifact, .. } => {
             (DiagnosticKind::CodegenArtifactConstructionFailed, Some(*artifact))
         }
         CodegenFailure::ArtifactRead { artifact, .. } => (DiagnosticKind::CodegenArtifactReadFailed, Some(*artifact)),
@@ -263,7 +260,7 @@ fn failure_diagnostic(
                 bray_diagnostics::DiagnosticForeignText::of(report),
             ));
         }
-        CodegenFailure::UnsupportedTargetReport { report } | CodegenFailure::ArtifactSerialization { report, .. } => {
+        CodegenFailure::UnbuiltTarget { report } | CodegenFailure::ArtifactSerialization { report, .. } => {
             diagnostic = diagnostic.with_arg(DiagnosticArg::codegen_backend_report(
                 bray_diagnostics::DiagnosticForeignText::of(report),
             ));
@@ -339,6 +336,25 @@ mod tests {
 
         assert_goal_state_diagnostic_kind(unsupported_target.diagnostics(), DiagnosticKind::CodegenUnsupportedTarget);
 
+        let unbuilt_target = CodegenOutcome::failed(
+            fixture.request(),
+            CodegenFailure::unbuilt_target("No available targets are compatible with triple"),
+            DiagnosticBag::new(),
+        );
+
+        assert_goal_state_diagnostic_kind(unbuilt_target.diagnostics(), DiagnosticKind::CodegenUnbuiltTarget);
+
+        let target_machine = CodegenOutcome::failed(
+            fixture.request(),
+            CodegenFailure::TargetMachineUnavailable,
+            DiagnosticBag::new(),
+        );
+
+        assert_goal_state_diagnostic_kind(
+            target_machine.diagnostics(),
+            DiagnosticKind::CodegenTargetMachineUnavailable,
+        );
+
         let unsupported_artifact = CodegenOutcome::failed(
             fixture.request(),
             CodegenFailure::UnsupportedArtifact(crate::BackendArtifactKind::Assembly),
@@ -357,11 +373,6 @@ mod tests {
             invalid_configuration.diagnostics(),
             DiagnosticKind::CodegenInvalidConfiguration,
         );
-
-        let resource_exhausted =
-            CodegenOutcome::failed(fixture.request(), CodegenFailure::ResourceExhausted, DiagnosticBag::new());
-
-        assert_goal_state_diagnostic_kind(resource_exhausted.diagnostics(), DiagnosticKind::CodegenResourceExhausted);
 
         let backend_library = CodegenOutcome::failed(
             fixture.request(),
@@ -388,7 +399,10 @@ mod tests {
 
         let artifact_construction = CodegenOutcome::failed(
             fixture.request(),
-            CodegenFailure::ArtifactConstruction(crate::BackendArtifactKind::BackendBitcode),
+            CodegenFailure::ArtifactSerialization {
+                artifact: crate::BackendArtifactKind::BackendBitcode,
+                report: super::BackendReport(std::sync::Arc::from("bitcode writer failed")),
+            },
             DiagnosticBag::new(),
         );
 

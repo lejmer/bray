@@ -188,7 +188,7 @@ fn catalog_problem(error: &RuntimeArtifactMetadataBuildError) -> DiagnosticRunti
             DiagnosticRuntimeArtifactProblem::UnknownComponentRole(role.diagnostic_role())
         }
         RuntimeArtifactMetadataBuildError::UnknownComponentCapability(capability) => {
-            DiagnosticRuntimeArtifactProblem::UnknownComponentCapability(capability.as_str())
+            DiagnosticRuntimeArtifactProblem::UnknownComponentCapability((*capability).into())
         }
         RuntimeArtifactMetadataBuildError::TestRoleInProductComponent(component) => {
             DiagnosticRuntimeArtifactProblem::TestRoleInProductComponent(bray_diagnostics::DiagnosticName::of(
@@ -210,13 +210,13 @@ fn catalog_problem(error: &RuntimeArtifactMetadataBuildError) -> DiagnosticRunti
         RuntimeArtifactMetadataBuildError::MissingCapabilityOwner { purpose, capability } => {
             DiagnosticRuntimeArtifactProblem::MissingCapabilityOwner {
                 purpose: diagnostic_purpose(*purpose),
-                capability: capability.as_str(),
+                capability: (*capability).into(),
             }
         }
         RuntimeArtifactMetadataBuildError::DuplicateCapabilityOwner { purpose, capability } => {
             DiagnosticRuntimeArtifactProblem::DuplicateCapabilityOwner {
                 purpose: diagnostic_purpose(*purpose),
-                capability: capability.as_str(),
+                capability: (*capability).into(),
             }
         }
         RuntimeArtifactMetadataBuildError::DuplicatePlatformServiceOwner { purpose, .. } => {
@@ -392,7 +392,7 @@ mod tests {
                 ),
                 DiagnosticRuntimeArtifactProblem::MissingCapabilityOwner {
                     purpose: DiagnosticRuntimeArtifactPurpose::TestRunner,
-                    capability: "reactor",
+                    capability: bray_diagnostics::DiagnosticRuntimeCapability::Reactor,
                 },
             ),
         ];

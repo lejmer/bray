@@ -55,6 +55,12 @@ pub enum DiagnosticCodegenResource {
     CallBrIndirectDestinationCount,
     /// The inline assembly argument count.
     CallBrArgumentCount,
+    /// The suspension storage field index.
+    FrameStorageFieldIndex,
+    /// The field end offset.
+    FieldEndOffset,
+    /// The named type count.
+    NamedTypeCount,
 }
 
 impl DiagnosticCodegenResource {
@@ -88,6 +94,9 @@ impl DiagnosticCodegenResource {
             Self::TextValueFieldIndex => "text_value_field_index",
             Self::CallBrIndirectDestinationCount => "callbr_indirect_destination_count",
             Self::CallBrArgumentCount => "callbr_argument_count",
+            Self::FrameStorageFieldIndex => "frame_storage_field_index",
+            Self::FieldEndOffset => "field_end_offset",
+            Self::NamedTypeCount => "named_type_count",
         }
     }
 }

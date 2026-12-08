@@ -36,10 +36,10 @@ impl LlvmTargetMachine {
 
         let triple = TargetTriple::create(target.triple());
 
-        let llvm_target = Target::from_triple(&triple).map_err(CodegenFailure::unsupported_target_report)?;
+        let llvm_target = Target::from_triple(&triple).map_err(CodegenFailure::unbuilt_target)?;
 
         let relocation = relocation_model(target.relocation_model());
-        let code_model = code_model(target.code_model())?;
+        let code_model = code_model(target.code_model(), target.triple());
 
         let Some(machine) = llvm_target.create_target_machine(
             &triple,
@@ -49,32 +49,41 @@ impl LlvmTargetMachine {
             relocation,
             code_model,
         ) else {
-            return Err(CodegenFailure::UnsupportedTarget);
+            return Err(CodegenFailure::TargetMachineUnavailable);
         };
 
         Ok(Self { machine, triple })
     }
 
-    pub(crate) fn validate_contract(&self, target: &CodegenTarget, context: &Context) -> Result<(), CodegenFailure> {
+    pub(crate) fn validate_contract(&self, target: &CodegenTarget, context: &Context) {
         let data = self.machine.get_target_data();
         let machine = target.machine();
 
-        if data.get_pointer_byte_size(None) * 8 != u32::from(machine.pointer_width_bits().get())
-            || byte_ordering(data.get_byte_ordering()) != machine.endianness()
-        {
-            return Err(CodegenFailure::UnsupportedTarget);
-        }
+        assert_eq!(
+            data.get_pointer_byte_size(None) * 8,
+            u32::from(machine.pointer_width_bits().get()),
+            "LLVM data layout pointer width must match native target {:?}",
+            target.triple()
+        );
 
-        if target
+        assert_eq!(
+            byte_ordering(data.get_byte_ordering()),
+            machine.endianness(),
+            "LLVM data layout byte order must match native target {:?}",
+            target.triple()
+        );
+
+        if let Some(layout) = target
             .data_layout()
             .scalars()
             .iter()
-            .any(|layout| !scalar_layout_matches(&data, context, *layout))
+            .find(|layout| !scalar_layout_matches(&data, context, **layout))
         {
-            return Err(CodegenFailure::UnsupportedTarget);
+            panic!(
+                "LLVM data layout must match native scalar layout {layout:?} of target {:?}",
+                target.triple()
+            );
         }
-
-        Ok(())
     }
 
     pub(crate) fn configure_module(&self, module: &Module<'_>) {
@@ -120,20 +129,37 @@ const fn llvm_optimization_level(level: BrayOptimizationLevel) -> OptimizationLe
     }
 }
 
-pub(crate) fn validate_target_configuration(target: &CodegenTarget) -> Result<(), CodegenFailure> {
-    let triple: Triple = target.triple().parse().map_err(CodegenFailure::unsupported_target_report)?;
+pub(crate) fn validate_target_configuration(target: &CodegenTarget) {
+    let triple: Triple = target
+        .triple()
+        .parse()
+        .unwrap_or_else(|report| panic!("native target triple {:?} must parse: {report}", target.triple()));
 
     let machine = target.machine();
 
-    if architecture(triple.architecture) != Some(machine.architecture())
-        || object_format(triple.binary_format) != Some(machine.object_format())
-        || triple.pointer_width().map(|width| u16::from(width.bits())) != Ok(machine.pointer_width_bits().get())
-        || triple.endianness().map(endianness) != Ok(machine.endianness())
-    {
-        return Err(CodegenFailure::UnsupportedTarget);
-    }
+    assert_eq!(
+        architecture(triple.architecture),
+        Some(machine.architecture()),
+        "native target triple {triple} must name the machine architecture"
+    );
 
-    Ok(())
+    assert_eq!(
+        object_format(triple.binary_format),
+        Some(machine.object_format()),
+        "native target triple {triple} must name the machine object format"
+    );
+
+    assert_eq!(
+        triple.pointer_width().map(|width| u16::from(width.bits())),
+        Ok(machine.pointer_width_bits().get()),
+        "native target triple {triple} must name the machine pointer width"
+    );
+
+    assert_eq!(
+        triple.endianness().map(endianness),
+        Ok(machine.endianness()),
+        "native target triple {triple} must name the machine byte order"
+    );
 }
 
 const fn architecture(architecture: Architecture) -> Option<TargetArchitecture> {
@@ -208,14 +234,16 @@ const fn relocation_model(model: RelocationModel) -> RelocMode {
     }
 }
 
-const fn code_model(model: BrayCodeModel) -> Result<CodeModel, CodegenFailure> {
+fn code_model(model: BrayCodeModel, triple: &str) -> CodeModel {
     match model {
-        BrayCodeModel::Default => Ok(CodeModel::Default),
-        BrayCodeModel::Small => Ok(CodeModel::Small),
-        BrayCodeModel::Medium => Ok(CodeModel::Medium),
-        BrayCodeModel::Large => Ok(CodeModel::Large),
-        BrayCodeModel::Kernel => Ok(CodeModel::Kernel),
-        BrayCodeModel::Tiny => Err(CodegenFailure::UnsupportedTarget),
+        BrayCodeModel::Default => CodeModel::Default,
+        BrayCodeModel::Small => CodeModel::Small,
+        BrayCodeModel::Medium => CodeModel::Medium,
+        BrayCodeModel::Large => CodeModel::Large,
+        BrayCodeModel::Kernel => CodeModel::Kernel,
+        BrayCodeModel::Tiny => {
+            panic!("native target {triple:?} must not select the tiny code model, which LLVM code generation lacks")
+        }
     }
 }
 

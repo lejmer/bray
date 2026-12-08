@@ -2,7 +2,12 @@ use bray_codegen::CodegenFailure;
 use bray_ir::MirStorageId;
 
 pub(crate) fn frame_storage_field_index(storage: MirStorageId) -> Result<u32, CodegenFailure> {
-    storage.slot().checked_add(3).ok_or(CodegenFailure::ResourceExhausted)
+    storage.slot().checked_add(3).ok_or_else(|| {
+        CodegenFailure::resource_limit(
+            bray_diagnostics::DiagnosticCodegenResource::FrameStorageFieldIndex,
+            u128::from(storage.slot()) + 3,
+        )
+    })
 }
 
 pub(crate) fn terminal_state<'context>(

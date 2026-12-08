@@ -56,7 +56,15 @@ fn format_english_semantic_query_failure(failure: &bray_diagnostics::DiagnosticS
         Reason::ImportedInterfaceCapacityExceeded => {
             "the compiled dependency count exceeds the compiler's supported limit"
         }
-        Reason::CapacityExceeded => "this construct exceeds the compiler's declaration or expression limits",
+        Reason::CapacityExceeded(data) => {
+            return format_failure_detail(
+                &format!(
+                    "this construct exceeds the supported number of {}",
+                    format_english_semantic_data(data)
+                ),
+                failure.facts(),
+            );
+        }
     };
 
     format_failure_detail(message, failure.facts())
@@ -95,30 +103,54 @@ pub(crate) fn format_english_native_product_failure(
         Kind::EvaluationForeign(failure) => return format_english_foreign_query_failure(failure),
         Kind::CodegenTargetUnsupportedProfile => "the selected target profile cannot generate native code",
         Kind::NativeResolution(detail) => format_english_native_resolution_reason(detail),
-        Kind::RuntimeSelectionIncompatible(_) => "the selected runtime is incompatible with the product",
-        Kind::RuntimeSelectionMissingRoleOwner(_) => "the selected runtime has no owner for a required ABI role",
-        Kind::RuntimeSelectionMissingCapabilityOwner(_) => {
-            "the selected runtime has no owner for a required capability"
+        Kind::RuntimeSelectionIncompatible(detail) => {
+            return format_failure_detail(format_english_runtime_selection_reason(detail.reason()), detail.facts());
         }
-        Kind::CodegenBackendUnsupportedTarget => "native code generation is unavailable for the selected target",
-        Kind::CodegenBackendUnsupportedTargetDetail(detail) => {
+        Kind::RuntimeSelectionMissingRoleOwner(detail) => {
+            return format_failure_detail("the selected runtime has no owner for a required role", detail.facts());
+        }
+        Kind::RuntimeSelectionMissingCapabilityOwner(detail) => {
             return format_failure_detail(
-                "native code generation is unavailable for the selected target",
+                "the selected runtime has no owner for a required capability",
+                detail.facts(),
+            );
+        }
+        Kind::CodegenBackendUnsupportedTarget => "the native-code generator does not support the selected target",
+        Kind::CodegenBackendUnbuiltTarget(detail) => {
+            return format_failure_detail(
+                "the native-code generator was built without support for the selected target",
+                detail.facts(),
+            );
+        }
+        Kind::CodegenBackendTargetMachineUnavailable => {
+            "the native-code generator could not create a target machine for the selected target"
+        }
+        Kind::CodegenBackendTargetLimit(detail) => {
+            return format_failure_detail(
+                "native code generation cannot compile for the selected target",
                 detail.facts(),
             );
         }
         Kind::CodegenBackendUnsupportedArtifact(_) => "native code generation cannot produce a requested artifact",
-        Kind::CodegenBackendInvalidConfiguration | Kind::CodegenBackendInvalidConfigurationDetail(_) => {
-            "native-code configuration is internally inconsistent"
+        Kind::CodegenBackendInvalidConfiguration => "native-code configuration is internally inconsistent",
+        Kind::CodegenBackendInvalidConfigurationDetail(detail) => {
+            return format_failure_detail("native-code configuration is internally inconsistent", detail.facts());
         }
-        Kind::CodegenBackendResourceExhausted => "native code generation exceeded an available resource budget",
+        Kind::CodegenBackendArtifactContentLimit(detail) => {
+            return format_failure_detail("native code generation cannot produce a requested artifact", detail.facts());
+        }
         Kind::CodegenBackendResourceLimit(detail) => {
             return format_failure_detail(
                 "native code generation exceeded an available resource budget",
                 detail.facts(),
             );
         }
-        Kind::CodegenBackendLibraryFailure(_) => "backend-library processing failed for valid native-code input",
+        Kind::CodegenBackendLibraryFailure(detail) => {
+            return format_failure_detail(
+                "backend-library processing failed for valid native-code input",
+                detail.facts(),
+            );
+        }
         Kind::CodegenBackendToolFailure(_) => "native code generation received an unsuccessful support-program result",
         Kind::CodegenBackendArtifactConstruction(detail) => {
             return format_failure_detail("a requested native artifact could not be constructed", detail.facts());
@@ -239,7 +271,10 @@ pub(crate) fn format_english_runtime_artifact_problem(
             )
         }
         Problem::UnknownComponentCapability(capability) => {
-            format!("component claims unknown runtime capability `{capability}`")
+            format!(
+                "a component claims a runtime capability that the runtime contract lacks: {}",
+                format_english_runtime_capability(*capability)
+            )
         }
         Problem::TestRoleInProductComponent(component) => {
             format!("product component `{component}` claims the test-entry role")
@@ -255,12 +290,14 @@ pub(crate) fn format_english_runtime_artifact_problem(
             format_english_runtime_role(*role),
         ),
         Problem::MissingCapabilityOwner { purpose, capability } => format!(
-            "{} runtime surface has no owner for capability `{capability}`",
+            "{} runtime surface has no owner for capability: {}",
             format_english_runtime_artifact_purpose(*purpose),
+            format_english_runtime_capability(*capability),
         ),
         Problem::DuplicateCapabilityOwner { purpose, capability } => format!(
-            "{} runtime surface has multiple owners for capability `{capability}`",
+            "{} runtime surface has multiple owners for capability: {}",
             format_english_runtime_artifact_purpose(*purpose),
+            format_english_runtime_capability(*capability),
         ),
         Problem::DuplicatePlatformServiceOwner { purpose } => format!(
             "the same native operation is provided more than once for {} programs",
@@ -333,12 +370,25 @@ pub(in crate::catalog::english::argument) fn format_failure_detail(
             Fact::ExpectedParameters(parameters) => ("expected parameter count", parameters.len().to_string()),
             Fact::ActualParameters(parameters) => ("actual parameter count", parameters.len().to_string()),
             Fact::RuntimeRole(role) => ("runtime role", format_english_runtime_role(*role).to_owned()),
+            Fact::FrameOperation(operation) => (
+                "task execution operation",
+                format_english_frame_operation(*operation).to_owned(),
+            ),
+            Fact::RuntimeCapability(capability) => {
+                ("runtime capability", format_english_runtime_capability(*capability).to_owned())
+            }
             Fact::PlatformRole(role) => ("platform role", format_english_quoted_text(role.bounded())),
             Fact::FirstRole(role) => ("first role", format_english_source_role(role)),
             Fact::DuplicateRole(role) => ("duplicate role", format_english_source_role(role)),
             Fact::InterfaceValidation(failure) => {
                 output.push_str(". ");
                 output.push_str(&super::super::interface::format_english_interface_validation_failure(failure));
+
+                continue;
+            }
+            Fact::BackendReport(report) => {
+                output.push_str(". the native-code generator reported ");
+                output.push_str(&super::super::source::format_english_foreign_text(report));
 
                 continue;
             }
@@ -417,6 +467,9 @@ const fn format_english_codegen_resource(resource: bray_diagnostics::DiagnosticC
         Resource::TextValueFieldIndex => "text value field index",
         Resource::CallBrIndirectDestinationCount => "inline assembly jump target count",
         Resource::CallBrArgumentCount => "inline assembly argument count",
+        Resource::FrameStorageFieldIndex => "suspension storage field index",
+        Resource::FieldEndOffset => "field end offset",
+        Resource::NamedTypeCount => "named type count",
     }
 }
 
@@ -437,6 +490,89 @@ const fn format_english_target_constraint(constraint: bray_diagnostics::Diagnost
         Constraint::PanicReportAlignment => "panic report alignment",
         Constraint::PanicReportMoveAlignment => "panic report move alignment",
         Constraint::StaticFinalizationErrorAlignment => "static finalization error alignment",
+    }
+}
+
+const fn format_english_semantic_data(data: bray_diagnostics::DiagnosticSemanticData) -> &'static str {
+    use bray_diagnostics::DiagnosticSemanticData as Data;
+
+    match data {
+        Data::BoundExpression => "resolved expressions",
+        Data::BoundUnit => "resolved declaration bodies",
+        Data::CallableSignature => "callable signatures",
+        Data::ConstantDefinition => "constant definitions",
+        Data::ConstantTerm => "constant terms",
+        Data::DeclarationRecord => "declaration records",
+        Data::ExecutionEvidence => "execution evidence records",
+        Data::GenericConstraint => "generic constraints",
+        Data::GenericSubstitution => "generic substitutions",
+        Data::Implementation => "implementations",
+        Data::ImplementationCandidate => "implementation candidates",
+        Data::ImplementationComparison => "implementation comparisons",
+        Data::ImplementationUsing => "implementation using clauses",
+        Data::ImportedTemplate => "imported templates",
+        Data::IterationProtocol => "iteration protocols",
+        Data::IterationSource => "iteration sources",
+        Data::LiteralValue => "literal values",
+        Data::MemberName => "member names",
+        Data::OperationSelection => "operation selections",
+        Data::OverloadComparison => "overload comparisons",
+        Data::RuntimeDefault => "runtime defaults",
+        Data::SourceAnchor => "source anchors",
+        Data::SourceSnapshot => "source snapshots",
+        Data::Symbol => "symbols",
+        Data::SymbolKey => "symbol keys",
+        Data::SymbolQuery => "symbol lookups",
+        Data::Syntax => "syntax nodes",
+        Data::ContainingModule => "containing modules",
+        Data::TraitApplication => "trait applications",
+        Data::Type => "types",
+        Data::LifecycleMember => "lifecycle members",
+        Data::TypeSurface => "type surfaces",
+        Data::Diagnostic => "diagnostics",
+    }
+}
+
+const fn format_english_runtime_capability(capability: bray_diagnostics::DiagnosticRuntimeCapability) -> &'static str {
+    use bray_diagnostics::DiagnosticRuntimeCapability as Capability;
+
+    match capability {
+        Capability::PerformanceObservation => "performance observation",
+        Capability::CooperativeExecution => "cooperative task execution",
+        Capability::LocalLanes => "thread-local task lanes",
+        Capability::MigratableLanes => "migratable task lanes",
+        Capability::BlockingLanes => "blocking lanes",
+        Capability::ComputeLanes => "compute lanes",
+        Capability::MainThreadLane => "main-thread lane",
+        Capability::Reactor => "external event reactor",
+    }
+}
+
+const fn format_english_runtime_selection_reason(
+    reason: bray_diagnostics::DiagnosticRuntimeSelectionReason,
+) -> &'static str {
+    use bray_diagnostics::DiagnosticRuntimeSelectionReason as Reason;
+
+    match reason {
+        Reason::RuntimeIdentityMismatch => "the selected runtime is not the runtime the product requires",
+        Reason::RuntimeAbiMismatch => "the selected runtime uses a different runtime interface version",
+        Reason::TargetMismatch => "the selected runtime targets another platform",
+        Reason::PanicAbiMismatch => "the selected runtime uses a different panic interface",
+        Reason::FrameAbiMismatch => "the selected runtime uses a different task execution interface",
+        Reason::MissingCapability => "the selected runtime lacks a required capability",
+        Reason::MissingRole => "the selected runtime lacks a required role",
+    }
+}
+
+const fn format_english_frame_operation(operation: bray_diagnostics::DiagnosticFrameOperation) -> &'static str {
+    use bray_diagnostics::DiagnosticFrameOperation as Operation;
+
+    match operation {
+        Operation::Resume => "task resumption",
+        Operation::TaskBroadcast => "cancellation broadcast",
+        Operation::LifecycleResolution => "lifecycle resolution",
+        Operation::CompletionMove => "completion transfer",
+        Operation::Destruction => "task storage destruction",
     }
 }
 

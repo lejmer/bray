@@ -34,11 +34,11 @@ pub(in crate::compilation) fn codegen_preparation_failure_kind(
             ))
         }
         CodegenPreparationError::UnsupportedType(ty) => {
-            Kind::CodegenUnsupportedType(identity_failure_detail("codegen_unsupported_type", "semantic_type", ty))
+            Kind::CodegenUnsupportedType(identity_failure_detail((), "semantic_type", ty))
         }
         CodegenPreparationError::Diagnostics(_) => return None,
         CodegenPreparationError::LayoutOverflow(ty) => {
-            Kind::CodegenLayoutOverflow(identity_failure_detail("codegen_layout_overflow", "semantic_type", ty))
+            Kind::CodegenLayoutOverflow(identity_failure_detail((), "semantic_type", ty))
         }
         CodegenPreparationError::Query(error) => fact_query_failure_kind(error)?,
     })

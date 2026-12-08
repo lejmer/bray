@@ -101,9 +101,7 @@ pub(crate) fn indirect_result_attribute(
 ) -> Result<Attribute, CodegenFailure> {
     let kind = Attribute::get_named_enum_kind_id("sret");
 
-    if kind == 0 {
-        return Err(CodegenFailure::UnsupportedTarget);
-    }
+    assert_ne!(kind, 0, "the linked LLVM must define the sret attribute");
 
     Ok(context.create_type_attribute(kind, result.as_any_type_enum()))
 }

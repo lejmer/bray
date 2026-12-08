@@ -11,9 +11,11 @@ pub(crate) fn diagnostic_semantic_query_failure(error: &SemanticQueryError) -> D
         SemanticQueryFailure::Contract(failure) => {
             let mut context = semantic_query_context(failure.context());
 
-            context.push(key_field("data", semantic_data_kind(failure.data())));
+            let data = semantic_data_kind(failure.data());
 
-            DiagnosticSemanticQueryFailure::new(DiagnosticSemanticQueryReason::CapacityExceeded, context)
+            context.push(key_field("data", data.as_str()));
+
+            DiagnosticSemanticQueryFailure::new(DiagnosticSemanticQueryReason::CapacityExceeded(data), context)
                 .with_facts([DiagnosticFailureFact::ActualValue(failure.value())])
         }
         SemanticQueryFailure::GenericSubstitution { owner, .. } => DiagnosticSemanticQueryFailure::new(
@@ -68,40 +70,42 @@ const fn generic_argument_kind(kind: bray_symbols::GenericArgumentKind) -> &'sta
     kind.as_str()
 }
 
-const fn semantic_data_kind(kind: SemanticDataKind) -> &'static str {
+const fn semantic_data_kind(kind: SemanticDataKind) -> bray_diagnostics::DiagnosticSemanticData {
+    use bray_diagnostics::DiagnosticSemanticData as Data;
+
     match kind {
-        SemanticDataKind::BoundExpression => "bound_expression",
-        SemanticDataKind::BoundUnit => "bound_unit",
-        SemanticDataKind::CallableSignature => "callable_signature",
-        SemanticDataKind::ConstantDefinition => "constant_definition",
-        SemanticDataKind::ConstantTerm => "constant_term",
-        SemanticDataKind::DeclarationRecord => "declaration_record",
-        SemanticDataKind::ExecutionEvidence => "execution_evidence",
-        SemanticDataKind::GenericConstraint => "generic_constraint",
-        SemanticDataKind::GenericSubstitution => "generic_substitution",
-        SemanticDataKind::Implementation => "implementation",
-        SemanticDataKind::ImplementationCandidate => "implementation_candidate",
-        SemanticDataKind::ImplementationComparison => "implementation_comparison",
-        SemanticDataKind::ImplementationUsing => "implementation_using",
-        SemanticDataKind::ImportedTemplate => "imported_template",
-        SemanticDataKind::IterationProtocol => "iteration_protocol",
-        SemanticDataKind::IterationSource => "iteration_source",
-        SemanticDataKind::LiteralValue => "literal_value",
-        SemanticDataKind::MemberName => "member_name",
-        SemanticDataKind::OperationSelection => "operation_selection",
-        SemanticDataKind::OverloadComparison => "overload_comparison",
-        SemanticDataKind::RuntimeDefault => "runtime_default",
-        SemanticDataKind::SourceAnchor => "source_anchor",
-        SemanticDataKind::SourceSnapshot => "source_snapshot",
-        SemanticDataKind::Symbol => "symbol",
-        SemanticDataKind::SymbolKey => "symbol_key",
-        SemanticDataKind::SymbolQuery(_) => "symbol_query",
-        SemanticDataKind::Syntax => "syntax",
-        SemanticDataKind::ContainingModule => "containing_module",
-        SemanticDataKind::TraitApplication => "trait_application",
-        SemanticDataKind::Type => "type",
-        SemanticDataKind::LifecycleMember => "lifecycle_member",
-        SemanticDataKind::TypeSurface => "type_surface",
-        SemanticDataKind::Diagnostic => "diagnostic",
+        SemanticDataKind::BoundExpression => Data::BoundExpression,
+        SemanticDataKind::BoundUnit => Data::BoundUnit,
+        SemanticDataKind::CallableSignature => Data::CallableSignature,
+        SemanticDataKind::ConstantDefinition => Data::ConstantDefinition,
+        SemanticDataKind::ConstantTerm => Data::ConstantTerm,
+        SemanticDataKind::DeclarationRecord => Data::DeclarationRecord,
+        SemanticDataKind::ExecutionEvidence => Data::ExecutionEvidence,
+        SemanticDataKind::GenericConstraint => Data::GenericConstraint,
+        SemanticDataKind::GenericSubstitution => Data::GenericSubstitution,
+        SemanticDataKind::Implementation => Data::Implementation,
+        SemanticDataKind::ImplementationCandidate => Data::ImplementationCandidate,
+        SemanticDataKind::ImplementationComparison => Data::ImplementationComparison,
+        SemanticDataKind::ImplementationUsing => Data::ImplementationUsing,
+        SemanticDataKind::ImportedTemplate => Data::ImportedTemplate,
+        SemanticDataKind::IterationProtocol => Data::IterationProtocol,
+        SemanticDataKind::IterationSource => Data::IterationSource,
+        SemanticDataKind::LiteralValue => Data::LiteralValue,
+        SemanticDataKind::MemberName => Data::MemberName,
+        SemanticDataKind::OperationSelection => Data::OperationSelection,
+        SemanticDataKind::OverloadComparison => Data::OverloadComparison,
+        SemanticDataKind::RuntimeDefault => Data::RuntimeDefault,
+        SemanticDataKind::SourceAnchor => Data::SourceAnchor,
+        SemanticDataKind::SourceSnapshot => Data::SourceSnapshot,
+        SemanticDataKind::Symbol => Data::Symbol,
+        SemanticDataKind::SymbolKey => Data::SymbolKey,
+        SemanticDataKind::SymbolQuery(_) => Data::SymbolQuery,
+        SemanticDataKind::Syntax => Data::Syntax,
+        SemanticDataKind::ContainingModule => Data::ContainingModule,
+        SemanticDataKind::TraitApplication => Data::TraitApplication,
+        SemanticDataKind::Type => Data::Type,
+        SemanticDataKind::LifecycleMember => Data::LifecycleMember,
+        SemanticDataKind::TypeSurface => Data::TypeSurface,
+        SemanticDataKind::Diagnostic => Data::Diagnostic,
     }
 }

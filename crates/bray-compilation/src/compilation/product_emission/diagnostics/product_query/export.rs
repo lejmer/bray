@@ -67,19 +67,28 @@ fn push_invalid_compilation_cause(
     use crate::compilation::PackageInterfaceInvalidCompilationCause as Cause;
 
     match cause {
-        Cause::Capacity { field, actual } => {
-            fields.push(key_field("capacity_field", field));
+        Cause::Capacity { capacity, actual } => {
+            fields.push(key_field("capacity_field", capacity.as_str()));
             facts.push(DiagnosticFailureFact::ActualValue(*actual));
         }
         Cause::RuntimeRequirements(cause) => {
             fields.push(key_field("runtime_requirements_cause", cause.as_str()));
 
             if let bray_runtime_interface::RuntimeRequirementsMergeError::FrameAbiMismatch(operation) = cause {
-                fields.push(key_field("frame_abi_operation", operation.as_str()));
+                facts.push(DiagnosticFailureFact::FrameOperation((*operation).into()));
             }
         }
-        Cause::ExportRequestMismatch => {
-            fields.push(key_field("export_contract", "request_mismatch"));
+        Cause::ExportRequestMismatch(mismatch) => {
+            fields.push(key_field(
+                "export_contract",
+                match mismatch {
+                    crate::compilation::PackageInterfaceRequestMismatch::CompilationNotLibrary => {
+                        "compilation_not_library"
+                    }
+                    crate::compilation::PackageInterfaceRequestMismatch::RequestNotLibrary => "request_not_library",
+                    crate::compilation::PackageInterfaceRequestMismatch::PackageMismatch => "package_mismatch",
+                },
+            ));
         }
     }
 }

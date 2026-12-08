@@ -17,8 +17,9 @@ mod target;
 mod text;
 
 pub use artifact::{
-    DiagnosticArtifactDigest, DiagnosticArtifactDigestAlgorithm, DiagnosticArtifactKind, DiagnosticOutputSink,
-    DiagnosticRuntimeArtifactProblem, DiagnosticRuntimeArtifactPurpose, DiagnosticRuntimeRole,
+    DiagnosticArtifactDigest, DiagnosticArtifactDigestAlgorithm, DiagnosticArtifactKind, DiagnosticFrameOperation,
+    DiagnosticOutputSink, DiagnosticRuntimeArtifactProblem, DiagnosticRuntimeArtifactPurpose,
+    DiagnosticRuntimeCapability, DiagnosticRuntimeRole,
 };
 pub use dependency::{DiagnosticDependencyRequirementKind, DiagnosticDependencySubjectKind};
 pub use document::DiagnosticDocumentParseKind;
@@ -27,7 +28,8 @@ pub use emission::{
     DiagnosticCodegenLimit, DiagnosticCodegenResource, DiagnosticDebugInformationMode, DiagnosticDebugOutputMode,
     DiagnosticEmissionArtifactOperation, DiagnosticLinkInputProvenanceKind, DiagnosticNativeLinkInputFailure,
     DiagnosticNativeProductFailureDetail, DiagnosticNativeProductFailureKind, DiagnosticNativeResolutionReason,
-    DiagnosticProductKind, DiagnosticRuntimeRoleSourceReason, DiagnosticTargetConstraint,
+    DiagnosticProductKind, DiagnosticRuntimeRoleSourceReason, DiagnosticRuntimeSelectionReason,
+    DiagnosticTargetConstraint,
 };
 pub use external::{DiagnosticExternalToolFailureKind, DiagnosticExternalToolOperation, DiagnosticIoErrorKind};
 pub use linking::{

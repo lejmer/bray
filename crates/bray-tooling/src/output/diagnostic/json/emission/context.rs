@@ -267,7 +267,9 @@ pub(in crate::output::diagnostic::json) fn diagnostic_failure_facts(
         .iter()
         .flat_map(|fact| {
             let value = match fact {
-                Fact::HostReport(report) => DiagnosticEmissionFieldValueJson::Foreign(report.into()),
+                Fact::HostReport(report) | Fact::BackendReport(report) => {
+                    DiagnosticEmissionFieldValueJson::Foreign(report.into())
+                }
                 Fact::ActualValue(value) | Fact::SupportedLimit(value) | Fact::SourceBytes(value) => {
                     DiagnosticEmissionFieldValueJson::Natural(value.to_string())
                 }
@@ -289,6 +291,12 @@ pub(in crate::output::diagnostic::json) fn diagnostic_failure_facts(
                     super::super::interface_validation_failure_json(failure),
                 ),
                 Fact::RuntimeRole(role) => DiagnosticEmissionFieldValueJson::Text(role.as_str().to_owned()),
+                Fact::FrameOperation(operation) => {
+                    DiagnosticEmissionFieldValueJson::Text(operation.as_str().to_owned())
+                }
+                Fact::RuntimeCapability(capability) => {
+                    DiagnosticEmissionFieldValueJson::Text(capability.as_str().to_owned())
+                }
                 Fact::PlatformRole(role) => {
                     DiagnosticEmissionFieldValueJson::Text(role.structured_output_source().to_owned())
                 }

@@ -60,7 +60,7 @@ pub enum DiagnosticRuntimeArtifactProblem {
     /// A component claims a role absent from the runtime contract.
     UnknownComponentRole(crate::DiagnosticRuntimeRole),
     /// A component claims a capability absent from the runtime contract.
-    UnknownComponentCapability(&'static str),
+    UnknownComponentCapability(DiagnosticRuntimeCapability),
     /// An ordinary product component claims the test-host entry role.
     TestRoleInProductComponent(crate::DiagnosticName),
     /// A runtime role has no component owner for one product category.
@@ -82,14 +82,14 @@ pub enum DiagnosticRuntimeArtifactProblem {
         /// Product category with incomplete ownership.
         purpose: DiagnosticRuntimeArtifactPurpose,
         /// Unowned runtime capability.
-        capability: &'static str,
+        capability: DiagnosticRuntimeCapability,
     },
     /// A runtime capability has multiple component owners for one product category.
     DuplicateCapabilityOwner {
         /// Product category with contradictory ownership.
         purpose: DiagnosticRuntimeArtifactPurpose,
         /// Multiply owned runtime capability.
-        capability: &'static str,
+        capability: DiagnosticRuntimeCapability,
     },
     /// A native platform capability is overridden by multiple components.
     DuplicatePlatformServiceOwner {
@@ -157,6 +157,102 @@ impl DiagnosticRuntimeArtifactPurpose {
         match self {
             Self::Product => "product",
             Self::TestRunner => "test_runner",
+        }
+    }
+}
+
+/// Runtime capability, named in compiler and runtime diagnostics.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum DiagnosticRuntimeCapability {
+    /// Compiler-generated performance observation hooks.
+    PerformanceObservation,
+    /// Baseline cooperative task execution.
+    CooperativeExecution,
+    /// Thread-local task lanes.
+    LocalLanes,
+    /// Task lanes that may migrate between compatible worker threads.
+    MigratableLanes,
+    /// Blocking execution lanes.
+    BlockingLanes,
+    /// CPU-bound compute execution lanes.
+    ComputeLanes,
+    /// Distinguished main-thread execution lane.
+    MainThreadLane,
+    /// Reactor-backed external event integration.
+    Reactor,
+}
+
+impl DiagnosticRuntimeCapability {
+    /// Returns the stable machine key for this capability.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::PerformanceObservation => "performance_observation",
+            Self::CooperativeExecution => "cooperative_execution",
+            Self::LocalLanes => "local_lanes",
+            Self::MigratableLanes => "migratable_lanes",
+            Self::BlockingLanes => "blocking_lanes",
+            Self::ComputeLanes => "compute_lanes",
+            Self::MainThreadLane => "main_thread_lane",
+            Self::Reactor => "reactor",
+        }
+    }
+}
+
+impl From<bray_runtime_model::RuntimeCapability> for DiagnosticRuntimeCapability {
+    fn from(capability: bray_runtime_model::RuntimeCapability) -> Self {
+        use bray_runtime_model::RuntimeCapability as Capability;
+
+        match capability {
+            Capability::PerformanceObservation => Self::PerformanceObservation,
+            Capability::CooperativeExecution => Self::CooperativeExecution,
+            Capability::LocalLanes => Self::LocalLanes,
+            Capability::MigratableLanes => Self::MigratableLanes,
+            Capability::BlockingLanes => Self::BlockingLanes,
+            Capability::ComputeLanes => Self::ComputeLanes,
+            Capability::MainThreadLane => Self::MainThreadLane,
+            Capability::Reactor => Self::Reactor,
+        }
+    }
+}
+
+/// Protected-frame operation of the runtime task execution interface.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum DiagnosticFrameOperation {
+    /// Enter or resume one protected frame.
+    Resume,
+    /// Broadcast cancellation to owned unresolved tasks.
+    TaskBroadcast,
+    /// Resolve retained lifecycle state.
+    LifecycleResolution,
+    /// Move an initialized completion value out of the frame.
+    CompletionMove,
+    /// Destroy terminal frame storage.
+    Destruction,
+}
+
+impl DiagnosticFrameOperation {
+    /// Returns the stable machine key for this operation.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Resume => "resume",
+            Self::TaskBroadcast => "task_broadcast",
+            Self::LifecycleResolution => "lifecycle_resolution",
+            Self::CompletionMove => "completion_move",
+            Self::Destruction => "destruction",
+        }
+    }
+}
+
+impl From<bray_runtime_model::ProtectedFrameAbiOperation> for DiagnosticFrameOperation {
+    fn from(operation: bray_runtime_model::ProtectedFrameAbiOperation) -> Self {
+        use bray_runtime_model::ProtectedFrameAbiOperation as Operation;
+
+        match operation {
+            Operation::Resume => Self::Resume,
+            Operation::TaskBroadcast => Self::TaskBroadcast,
+            Operation::LifecycleResolution => Self::LifecycleResolution,
+            Operation::CompletionMove => Self::CompletionMove,
+            Operation::Destruction => Self::Destruction,
         }
     }
 }

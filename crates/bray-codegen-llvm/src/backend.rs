@@ -118,7 +118,7 @@ impl LlvmCodeGenerator {
 
         let module = context.create_module("bray.codegen.unit");
 
-        machine.validate_contract(request.target(), context)?;
+        machine.validate_contract(request.target(), context);
         machine.configure_module(&module);
 
         let target_data = machine.target_data();
@@ -303,15 +303,13 @@ impl CodeGenerator for LlvmCodeGenerator {
     }
 
     fn validate_target(&self, target: &CodegenTarget) -> Result<(), CodegenFailure> {
-        if !self.capabilities.supports_target(target) {
-            return Err(CodegenFailure::UnsupportedTarget);
-        }
-
         let session = self.session(target, OptimizationLevel::None)?;
         let machine = LlvmTargetMachine::create_for_session(&session)?;
         let context = Context::create();
 
-        machine.validate_contract(target, &context)
+        machine.validate_contract(target, &context);
+
+        Ok(())
     }
 
     fn bitcode_target_contract(
@@ -526,10 +524,18 @@ mod tests {
         );
 
         assert_eq!(backend.validate_target(&codegen_target()), Ok(()));
+    }
+
+    #[test]
+    #[should_panic(expected = "must name the machine object format")]
+    fn target_definitions_that_disagree_with_their_triple_are_compiler_bugs() {
+        let Ok(backend) = LlvmCodeGenerator::try_new() else {
+            panic!("LLVM backend constants must be valid");
+        };
 
         let mismatched = codegen_target_with_profile(test_target_profile(), "x86_64-pc-windows-msvc");
 
-        assert_eq!(backend.validate_target(&mismatched), Err(CodegenFailure::UnsupportedTarget));
+        let _ = backend.validate_target(&mismatched);
     }
 
     #[test]

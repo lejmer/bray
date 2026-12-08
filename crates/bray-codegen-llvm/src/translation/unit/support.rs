@@ -184,21 +184,33 @@ pub(super) fn physical_aggregate_element(
 
     for (index, field) in fields.iter().enumerate() {
         if field.offset_bytes() > previous_end {
-            element = element.checked_add(1).ok_or(CodegenFailure::ResourceExhausted)?;
+            element = element.checked_add(1).ok_or_else(|| {
+                CodegenFailure::resource_limit(
+                    bray_diagnostics::DiagnosticCodegenResource::AggregateElementIndex,
+                    u128::from(element) + 1,
+                )
+            })?;
         }
 
         if index == semantic_index {
             return Ok(element);
         }
 
-        element = element.checked_add(1).ok_or(CodegenFailure::ResourceExhausted)?;
+        element = element.checked_add(1).ok_or_else(|| {
+            CodegenFailure::resource_limit(
+                bray_diagnostics::DiagnosticCodegenResource::AggregateElementIndex,
+                u128::from(element) + 1,
+            )
+        })?;
 
         let field_size = field_size(field)?;
 
-        previous_end = field
-            .offset_bytes()
-            .checked_add(field_size)
-            .ok_or(CodegenFailure::ResourceExhausted)?;
+        previous_end = field.offset_bytes().checked_add(field_size).ok_or_else(|| {
+            CodegenFailure::resource_limit(
+                bray_diagnostics::DiagnosticCodegenResource::FieldEndOffset,
+                u128::from(field.offset_bytes()) + u128::from(field_size),
+            )
+        })?;
     }
 
     panic!("checked MIR translation violated an established compiler contract")

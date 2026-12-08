@@ -107,9 +107,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 .build_int_mul(count, integer.const_int(stride, false), "memory.layout.tail"),
         )?;
 
-        if integer.get_bit_width() > 64 {
-            return Err(CodegenFailure::UnsupportedTarget);
-        }
+        assert!(
+            integer.get_bit_width() <= 64,
+            "native target {:?} must use an address integer of at most 64 bits, found {}",
+            self.request.target().triple(),
+            integer.get_bit_width()
+        );
 
         let maximum = self.request.target().profile().machine().size_limit();
 

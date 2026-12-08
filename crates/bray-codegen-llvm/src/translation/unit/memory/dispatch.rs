@@ -1,5 +1,5 @@
-use bray_bound_tree::{CheckedMemoryOperationKind, MemoryOffsetUnit, VolatileAddressSpace};
-use bray_codegen::{CodegenFailure, CodegenTypeKind};
+use bray_bound_tree::{CheckedMemoryOperationKind, MemoryOffsetUnit};
+use bray_codegen::CodegenFailure;
 use bray_ir::{MirMemoryOperation, MirOperation, MirOperationId};
 use inkwell::IntPredicate;
 use inkwell::types::BasicTypeEnum;
@@ -15,8 +15,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         operation: &MirOperation,
         memory: &MirMemoryOperation,
     ) -> Result<Option<BasicValueEnum<'context>>, CodegenFailure> {
-        self.ensure_memory_available(memory.kind())?;
-
         match *memory.kind() {
             CheckedMemoryOperationKind::UninitNew { .. } => self.translate_uninit_new(operation).map(Some),
             CheckedMemoryOperationKind::UninitPointer { .. } => {
@@ -330,147 +328,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 panic!("checked MIR memory translation violated an established compiler contract: {unexpected:?}")
             }
         }
-    }
-
-    fn ensure_memory_available(&self, kind: &CheckedMemoryOperationKind) -> Result<(), CodegenFailure> {
-        let properties = self.request.target().profile().properties();
-        let operations = properties.operations();
-
-        let control = bray_target::TargetControlSupport::for_architecture(
-            self.request.target().profile().machine().architecture(),
-        );
-
-        let available = match *kind {
-            CheckedMemoryOperationKind::UninitNew { .. }
-            | CheckedMemoryOperationKind::UninitPointer { .. }
-            | CheckedMemoryOperationKind::UninitWrite { .. }
-            | CheckedMemoryOperationKind::UninitFrom { .. }
-            | CheckedMemoryOperationKind::UninitAssumeInitialized { .. }
-            | CheckedMemoryOperationKind::UninitMove { .. }
-            | CheckedMemoryOperationKind::BorrowFrom { .. }
-            | CheckedMemoryOperationKind::LayoutQuery { .. }
-            | CheckedMemoryOperationKind::SequenceLength
-            | CheckedMemoryOperationKind::CallbackState { .. }
-            | CheckedMemoryOperationKind::Fence { .. }
-            | CheckedMemoryOperationKind::CatastrophicAbort
-            | CheckedMemoryOperationKind::DebuggerTrap
-            | CheckedMemoryOperationKind::UnreachableTermination
-            | CheckedMemoryOperationKind::SpinLoopHint
-            | CheckedMemoryOperationKind::TargetFeatureEnabled { .. } => true,
-            CheckedMemoryOperationKind::AtomicInitialize { .. }
-            | CheckedMemoryOperationKind::AtomicLoad { .. }
-            | CheckedMemoryOperationKind::AtomicStore { .. }
-            | CheckedMemoryOperationKind::AtomicExchange { .. }
-            | CheckedMemoryOperationKind::AtomicCompareExchange { .. }
-            | CheckedMemoryOperationKind::AtomicFetch { .. }
-            | CheckedMemoryOperationKind::AtomicWait { .. }
-            | CheckedMemoryOperationKind::AtomicNotify { .. } => self.atomic_memory_available(kind)?,
-            CheckedMemoryOperationKind::RawAllocate
-            | CheckedMemoryOperationKind::RawDeallocate
-            | CheckedMemoryOperationKind::RawBufferPush { .. }
-            | CheckedMemoryOperationKind::RawBufferPop { .. }
-            | CheckedMemoryOperationKind::RawBufferAllocate
-            | CheckedMemoryOperationKind::Allocate
-            | CheckedMemoryOperationKind::Deallocate
-            | CheckedMemoryOperationKind::RawBufferCapacity
-            | CheckedMemoryOperationKind::RawBufferInitializedCount
-            | CheckedMemoryOperationKind::RawBufferPointer
-            | CheckedMemoryOperationKind::RawBufferInitializedSlice
-            | CheckedMemoryOperationKind::RawBufferInitializedSliceMut
-            | CheckedMemoryOperationKind::RawBufferSparePointer { .. }
-            | CheckedMemoryOperationKind::RawBufferSetInitializedCount
-            | CheckedMemoryOperationKind::RawBufferRelease { .. }
-            | CheckedMemoryOperationKind::RawBufferReplace { .. } => operations.allocation(),
-            CheckedMemoryOperationKind::RawBufferRelocate { .. } => operations.allocation() && operations.raw_memory(),
-            CheckedMemoryOperationKind::VolatileRead { address_space: VolatileAddressSpace::Device, .. }
-            | CheckedMemoryOperationKind::VolatileWrite { address_space: VolatileAddressSpace::Device, .. } => {
-                operations.raw_memory() && properties.address_spaces().device()
-            }
-            CheckedMemoryOperationKind::InlineAssembly { .. } => control.inline_assembly(),
-            _ => operations.raw_memory(),
-        };
-
-        if available {
-            Ok(())
-        } else {
-            Err(CodegenFailure::UnsupportedTarget)
-        }
-    }
-
-    fn atomic_memory_available(&self, kind: &CheckedMemoryOperationKind) -> Result<bool, CodegenFailure> {
-        use bray_target::TargetAtomicRepresentation as Representation;
-
-        let value = match *kind {
-            CheckedMemoryOperationKind::AtomicInitialize { value }
-            | CheckedMemoryOperationKind::AtomicLoad { value, .. }
-            | CheckedMemoryOperationKind::AtomicStore { value, .. }
-            | CheckedMemoryOperationKind::AtomicExchange { value, .. }
-            | CheckedMemoryOperationKind::AtomicCompareExchange { value, .. }
-            | CheckedMemoryOperationKind::AtomicFetch { value, .. }
-            | CheckedMemoryOperationKind::AtomicWait { value, .. }
-            | CheckedMemoryOperationKind::AtomicNotify { value, .. } => value,
-            ref unexpected => {
-                panic!("checked MIR memory translation violated an established compiler contract: {unexpected:?}")
-            }
-        };
-
-        let mapping = self
-            .type_mapping(value)
-            .expect("checked MIR memory translation requires an established mapping or value");
-
-        let representation = match mapping.kind() {
-            CodegenTypeKind::Boolean if matches!(kind, CheckedMemoryOperationKind::AtomicFetch { .. }) => {
-                return Ok(false);
-            }
-            CodegenTypeKind::Boolean => Representation::U8,
-            CodegenTypeKind::SignedInteger(width) | CodegenTypeKind::UnsignedInteger(width) => match width.get() {
-                8 => Representation::U8,
-                16 => Representation::U16,
-                32 => Representation::U32,
-                64 => Representation::U64,
-                128 => Representation::U128,
-                _ => return Ok(false),
-            },
-            CodegenTypeKind::Pointer { .. } => Representation::Pointer,
-            CodegenTypeKind::Aggregate(_) | CodegenTypeKind::Array { .. } | CodegenTypeKind::Union { .. } => {
-                let Some(representation) = mapping
-                    .layout()
-                    .and_then(|layout| Representation::for_storage_size(layout.size()))
-                else {
-                    return Ok(false);
-                };
-
-                representation
-            }
-            _ => return Ok(false),
-        };
-
-        let support = self
-            .request
-            .target()
-            .profile()
-            .properties()
-            .atomics()
-            .representation(representation);
-
-        let operations = support.operations();
-
-        Ok(match *kind {
-            CheckedMemoryOperationKind::AtomicInitialize { .. }
-            | CheckedMemoryOperationKind::AtomicLoad { .. }
-            | CheckedMemoryOperationKind::AtomicStore { .. } => operations.load_store(),
-            CheckedMemoryOperationKind::AtomicExchange { .. } => operations.exchange(),
-            CheckedMemoryOperationKind::AtomicCompareExchange { .. } => operations.compare_exchange(),
-            CheckedMemoryOperationKind::AtomicFetch {
-                kind: bray_bound_tree::AtomicFetchKind::Add | bray_bound_tree::AtomicFetchKind::Subtract,
-                ..
-            } => operations.fetch_arithmetic(),
-            CheckedMemoryOperationKind::AtomicFetch { .. } => operations.fetch_bitwise(),
-            CheckedMemoryOperationKind::AtomicWait { .. } | CheckedMemoryOperationKind::AtomicNotify { .. } => {
-                support.wait_notify()
-            }
-            _ => false,
-        })
     }
 }
 
@@ -834,24 +691,6 @@ mod tests {
     }
 
     #[test]
-    fn unavailable_memory_capabilities_fail_before_artifact_serialization() {
-        let Ok(backend) = LlvmCodeGenerator::try_new() else {
-            panic!("LLVM backend constants must be valid");
-        };
-
-        for (raw_memory, allocation) in [(false, true), (true, false)] {
-            let fixture = memory_operation_fixture_for_target(&backend, memory_target(raw_memory, allocation));
-
-            let context = Context::create();
-
-            assert!(matches!(
-                backend.prepare_module(fixture.request(), &context),
-                Err(bray_codegen::CodegenFailure::UnsupportedTarget)
-            ));
-        }
-    }
-
-    #[test]
     fn aggregate_atomic_values_use_integer_storage_and_restore_semantic_values() {
         let Ok(backend) = LlvmCodeGenerator::try_new() else {
             panic!("LLVM backend constants must be valid");
@@ -878,11 +717,11 @@ mod tests {
     }
 
     fn memory_operation_fixture(backend: &LlvmCodeGenerator) -> bray_codegen::test_support::CodegenRequestFixture {
-        memory_operation_fixture_for_target(backend, memory_target(true, true))
+        memory_operation_fixture_for_target(backend, memory_target())
     }
 
     fn checked_allocation_fixture(backend: &LlvmCodeGenerator) -> bray_codegen::test_support::CodegenRequestFixture {
-        let target = memory_target(true, true);
+        let target = memory_target();
         let types = memory_types();
 
         let mir_target = MirTargetContract::new(target.profile().clone(), RuntimeAbiVersion::new(1, 0));
@@ -1867,7 +1706,7 @@ mod tests {
         }
     }
 
-    fn memory_target(raw_memory: bool, allocation: bool) -> bray_codegen::CodegenTarget {
+    fn memory_target() -> bray_codegen::CodegenTarget {
         let profile = test_target_profile();
 
         let baseline = profile.properties();
@@ -1883,7 +1722,7 @@ mod tests {
             baseline.c_abi(),
             address_spaces,
             baseline.alignments(),
-            TargetOperationSupport::new(raw_memory, allocation, raw_memory),
+            TargetOperationSupport::new(true, true, true),
         );
 
         let profile = TargetProfile::try_new(profile.identity().clone(), profile.machine().clone(), properties)

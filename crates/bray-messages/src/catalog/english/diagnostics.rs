@@ -26,6 +26,20 @@ const CODEGEN_UNSUPPORTED_TARGET: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(" does not support target "),
     MessageTemplatePart::Arg(DiagnosticArgName::TargetTriple),
 ];
+const CODEGEN_UNBUILT_TARGET: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("native-code generator "),
+    MessageTemplatePart::Arg(DiagnosticArgName::CodegenBackendIdentity),
+    MessageTemplatePart::Text(" was built without support for target "),
+    MessageTemplatePart::Arg(DiagnosticArgName::TargetTriple),
+    MessageTemplatePart::Text(" and reported "),
+    MessageTemplatePart::Arg(DiagnosticArgName::CodegenBackendReport),
+];
+const CODEGEN_TARGET_MACHINE_UNAVAILABLE: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("native-code generator "),
+    MessageTemplatePart::Arg(DiagnosticArgName::CodegenBackendIdentity),
+    MessageTemplatePart::Text(" could not create a target machine for target "),
+    MessageTemplatePart::Arg(DiagnosticArgName::TargetTriple),
+];
 const CODEGEN_UNSUPPORTED_ARTIFACT: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("native-code generator "),
     MessageTemplatePart::Arg(DiagnosticArgName::CodegenBackendIdentity),
@@ -38,12 +52,6 @@ const CODEGEN_INVALID_CONFIGURATION: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("native-code generator "),
     MessageTemplatePart::Arg(DiagnosticArgName::CodegenBackendIdentity),
     MessageTemplatePart::Text(" has an incompatible configuration for target "),
-    MessageTemplatePart::Arg(DiagnosticArgName::TargetTriple),
-];
-const CODEGEN_RESOURCE_EXHAUSTED: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text("native-code generator "),
-    MessageTemplatePart::Arg(DiagnosticArgName::CodegenBackendIdentity),
-    MessageTemplatePart::Text(" exhausted an available resource while compiling target "),
     MessageTemplatePart::Arg(DiagnosticArgName::TargetTriple),
 ];
 const CODEGEN_LIMIT_EXCEEDED: &[MessageTemplatePart] = &[
@@ -79,6 +87,8 @@ const CODEGEN_ARTIFACT_CONSTRUCTION_FAILED: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::ArtifactKind),
     MessageTemplatePart::Text(" output for target "),
     MessageTemplatePart::Arg(DiagnosticArgName::TargetTriple),
+    MessageTemplatePart::Text(" and reported "),
+    MessageTemplatePart::Arg(DiagnosticArgName::CodegenBackendReport),
 ];
 const NATIVE_PRODUCT_PREPARATION_FAILED: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("cannot prepare native product "),
@@ -2817,9 +2827,10 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::EmissionProductMismatch => MessageTemplate::new(EMISSION_PRODUCT_MISMATCH),
         DiagnosticKind::EmissionArtifactIoFailed => MessageTemplate::new(EMISSION_ARTIFACT_IO_FAILED),
         DiagnosticKind::CodegenUnsupportedTarget => MessageTemplate::new(CODEGEN_UNSUPPORTED_TARGET),
+        DiagnosticKind::CodegenUnbuiltTarget => MessageTemplate::new(CODEGEN_UNBUILT_TARGET),
+        DiagnosticKind::CodegenTargetMachineUnavailable => MessageTemplate::new(CODEGEN_TARGET_MACHINE_UNAVAILABLE),
         DiagnosticKind::CodegenUnsupportedArtifact => MessageTemplate::new(CODEGEN_UNSUPPORTED_ARTIFACT),
         DiagnosticKind::CodegenInvalidConfiguration => MessageTemplate::new(CODEGEN_INVALID_CONFIGURATION),
-        DiagnosticKind::CodegenResourceExhausted => MessageTemplate::new(CODEGEN_RESOURCE_EXHAUSTED),
         DiagnosticKind::CodegenLimitExceeded => MessageTemplate::new(CODEGEN_LIMIT_EXCEEDED),
         DiagnosticKind::CodegenBackendLibraryFailed => MessageTemplate::new(CODEGEN_BACKEND_LIBRARY_FAILED),
         DiagnosticKind::CodegenBackendToolExited => MessageTemplate::new(CODEGEN_BACKEND_TOOL_EXITED),

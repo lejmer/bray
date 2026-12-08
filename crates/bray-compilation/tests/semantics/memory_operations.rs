@@ -5,9 +5,7 @@ use bray_bound_tree::CheckedMemoryOperationKind;
 use bray_diagnostics::{DiagnosticKind, DiagnosticRelatedLocationKind};
 use bray_testing::assert_goal_state_diagnostic_kind;
 
-#[test]
-fn compiler_known_callable_parameters_supply_default_templates() {
-    let source = r#"trusted module app;
+const ALLOCATION_SOURCE: &str = r#"trusted module app;
 
 using core.memory;
 trusted func main() uses(manual_alloc)
@@ -16,7 +14,20 @@ trusted func main() uses(manual_alloc)
 }
 "#;
 
-    let compilation = compilation_with_target_operations(source, true, true);
+const DEVICE_VOLATILE_STORE_SOURCE: &str = r#"trusted module app;
+
+using core.target;
+
+trusted func main(pos pointer: DevicePointer<u8>, pos value: u8)
+    uses(device_memory, intrinsic, raw_memory, unchecked_alias, unchecked_init)
+{
+    trusted core.target.device_volatile_store<u8>(pointer, value);
+}
+"#;
+
+#[test]
+fn compiler_known_callable_parameters_supply_default_templates() {
+    let compilation = compilation_with_target_operations(ALLOCATION_SOURCE, true, true);
 
     let operations = match compilation.memory_operations(source_callable_body_key(&compilation)) {
         Ok(operations) => operations,
@@ -37,30 +48,54 @@ trusted func main() uses(manual_alloc)
 }
 
 #[test]
-fn unavailable_memory_operations_publish_structured_target_diagnostics() {
-    let compilation = compilation_with_target_operations(NULL_POINTER_SOURCE, false, false);
+fn raw_memory_operations_are_rejected_without_target_raw_memory() {
+    assert_unavailable_memory_operation(NULL_POINTER_SOURCE, false, true, "core.memory.null<i32>()");
+}
 
-    let operations = match compilation.memory_operations(source_callable_body_key(&compilation)) {
-        Ok(operations) => operations,
-        Err(error) => panic!("memory operations must publish: {error:?}"),
-    };
+#[test]
+fn allocation_operations_are_rejected_without_target_allocation() {
+    assert_unavailable_memory_operation(ALLOCATION_SOURCE, true, false, "core.memory.allocate(bytes = 16, align = 4)");
+}
+
+// Every native target profile lacks a device address space, so the baseline rejects device access.
+#[test]
+fn device_operations_are_rejected_without_a_target_device_address_space() {
+    assert_unavailable_memory_operation(
+        DEVICE_VOLATILE_STORE_SOURCE,
+        true,
+        true,
+        "core.target.device_volatile_store<u8>(pointer, value)",
+    );
+}
+
+/// Asserts that the checker rejects the one memory operation in `source` before code generation sees it.
+fn assert_unavailable_memory_operation(source: &str, raw_memory: bool, allocation: bool, call: &str) {
+    let compilation = compilation_with_target_operations(source, raw_memory, allocation);
+
+    let operations = compilation
+        .memory_operations(source_callable_body_key(&compilation))
+        .unwrap_or_else(|error| panic!("memory operations must publish: {error:?}"));
 
     assert!(operations.value().operations().is_empty());
 
-    let mut diagnostics = operations.diagnostics().iter();
+    let unavailable = operations
+        .diagnostics()
+        .iter()
+        .filter(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingTargetMemoryOperationUnavailable)
+        .collect::<Vec<_>>();
 
-    let Some(diagnostic) = diagnostics.next() else {
-        panic!("unavailable operation must publish one diagnostic");
+    let [diagnostic] = unavailable.as_slice() else {
+        panic!(
+            "the unavailable operation must publish one diagnostic: {:#?}",
+            operations.diagnostics()
+        );
     };
 
-    assert!(diagnostics.next().is_none());
-
-    assert_eq!(diagnostic.kind(), DiagnosticKind::CheckingTargetMemoryOperationUnavailable);
-
     // The span covers the whole call, including the namespace qualifier.
-    assert_eq!(
-        span_text(NULL_POINTER_SOURCE, diagnostic.primary_span()),
-        "core.memory.null<i32>()"
+    assert!(
+        span_text(source, diagnostic.primary_span()).ends_with(call),
+        "{:?}",
+        span_text(source, diagnostic.primary_span())
     );
 
     assert_goal_state_diagnostic_kind(

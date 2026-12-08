@@ -34,7 +34,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     .as_instruction_value()
                     .expect("ABI piece load is an instruction")
                     .set_alignment(1)
-                    .map_err(CodegenFailure::unsupported_target_report)?;
+                    .unwrap_or_else(|report| panic!("an ABI piece load accepts byte alignment: {report}"));
 
                 Ok(value)
             })
@@ -59,7 +59,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
             llvm(self.builder.build_store(pointer, *value))?
                 .set_alignment(1)
-                .map_err(CodegenFailure::unsupported_target_report)?;
+                .unwrap_or_else(|report| panic!("an ABI piece store accepts byte alignment: {report}"));
         }
 
         self.place_value(storage, ty, "abi.semantic.value")

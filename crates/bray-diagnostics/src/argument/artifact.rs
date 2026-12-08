@@ -8,4 +8,7 @@ pub use digest::{DiagnosticArtifactDigest, DiagnosticArtifactDigestAlgorithm};
 pub use kind::DiagnosticArtifactKind;
 pub use output::DiagnosticOutputSink;
 pub use role::DiagnosticRuntimeRole;
-pub use runtime::{DiagnosticRuntimeArtifactProblem, DiagnosticRuntimeArtifactPurpose};
+pub use runtime::{
+    DiagnosticFrameOperation, DiagnosticRuntimeArtifactProblem, DiagnosticRuntimeArtifactPurpose,
+    DiagnosticRuntimeCapability,
+};

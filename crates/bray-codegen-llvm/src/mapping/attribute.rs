@@ -31,7 +31,9 @@ pub(crate) fn type_attribute(
 fn attribute_kind(name: &str) -> Result<u32, CodegenFailure> {
     let kind = Attribute::get_named_enum_kind_id(name);
 
-    (kind != 0).then_some(kind).ok_or(CodegenFailure::UnsupportedTarget)
+    assert_ne!(kind, 0, "the linked LLVM must define the enum attribute {name:?}");
+
+    Ok(kind)
 }
 
 pub(crate) const fn value_attribute_name(attribute: CodegenValueAttribute) -> &'static str {

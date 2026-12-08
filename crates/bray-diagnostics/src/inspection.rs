@@ -30,20 +30,8 @@ impl DiagnosticInspectionResource {
 pub enum DiagnosticInspectionFailureReason {
     /// The report exceeded the supported limit of one resource.
     ResourceLimit(DiagnosticInspectionResource),
-    /// The source report could not be serialized as JSON.
-    SourceJson,
-    /// The token report could not be serialized as JSON.
-    TokenJson,
-    /// The syntax report could not be serialized as JSON.
-    SyntaxJson,
-    /// The declaration report could not be serialized as JSON.
-    DeclarationJson,
-    /// The symbol report could not be serialized as JSON.
-    SymbolJson,
-    /// The bound-tree report could not be serialized as JSON.
-    BoundJson,
-    /// The lowered-code report could not be serialized as JSON.
-    LoweredJson,
+    /// The report could not be serialized as JSON. The failure names the report.
+    Json,
 }
 
 impl DiagnosticInspectionFailureReason {
@@ -51,13 +39,7 @@ impl DiagnosticInspectionFailureReason {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::ResourceLimit(_) => "inspection_resource_limit",
-            Self::SourceJson => "source_inspection_json",
-            Self::TokenJson => "token_inspection_json",
-            Self::SyntaxJson => "syntax_inspection_json",
-            Self::DeclarationJson => "declaration_inspection_json",
-            Self::SymbolJson => "symbol_inspection_json",
-            Self::BoundJson => "bound_inspection_json",
-            Self::LoweredJson => "lowered_inspection_json",
+            Self::Json => "inspection_json",
         }
     }
 }

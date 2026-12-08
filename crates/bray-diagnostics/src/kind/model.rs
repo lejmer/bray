@@ -653,14 +653,16 @@ define_diagnostic_kinds! {
     EmissionProductMismatch,
     /// An I/O operation failed while staging one exact emission artifact.
     EmissionArtifactIoFailed,
-    /// The selected code generation backend cannot represent the target.
+    /// The selected code generation backend does not list the target.
     CodegenUnsupportedTarget,
+    /// The selected code generation backend was built without the target.
+    CodegenUnbuiltTarget,
+    /// The selected code generation backend could not create a machine description for the target.
+    CodegenTargetMachineUnavailable,
     /// The selected code generation backend cannot produce a required artifact.
     CodegenUnsupportedArtifact,
     /// The selected code generation backend configuration is inconsistent with the request.
     CodegenInvalidConfiguration,
-    /// Code generation exhausted an available resource budget.
-    CodegenResourceExhausted,
     /// A required value exceeds an exact code generation or target limit.
     CodegenLimitExceeded,
     /// The selected backend library failed while processing a valid request.
@@ -1062,9 +1064,10 @@ impl DiagnosticKind {
             Self::EmissionProductMismatch => 9017,
             Self::EmissionArtifactIoFailed => 9018,
             Self::CodegenUnsupportedTarget => 9051,
+            Self::CodegenUnbuiltTarget => 9064,
+            Self::CodegenTargetMachineUnavailable => 9063,
             Self::CodegenUnsupportedArtifact => 9052,
             Self::CodegenInvalidConfiguration => 9053,
-            Self::CodegenResourceExhausted => 9054,
             Self::CodegenLimitExceeded => 9062,
             Self::CodegenBackendLibraryFailed => 9055,
             Self::CodegenBackendToolExited => 9060,
@@ -1439,9 +1442,10 @@ impl DiagnosticKind {
             Self::EmissionProductMismatch => "emission_product_mismatch",
             Self::EmissionArtifactIoFailed => "emission_artifact_io_failed",
             Self::CodegenUnsupportedTarget => "codegen_unsupported_target",
+            Self::CodegenUnbuiltTarget => "codegen_unbuilt_target",
+            Self::CodegenTargetMachineUnavailable => "codegen_target_machine_unavailable",
             Self::CodegenUnsupportedArtifact => "codegen_unsupported_artifact",
             Self::CodegenInvalidConfiguration => "codegen_invalid_configuration",
-            Self::CodegenResourceExhausted => "codegen_resource_exhausted",
             Self::CodegenLimitExceeded => "codegen_limit_exceeded",
             Self::CodegenBackendLibraryFailed => "codegen_backend_library_failed",
             Self::CodegenBackendToolExited => "codegen_backend_tool_exited",

@@ -195,7 +195,7 @@ fn source_overload_relationships(
             let ordinal = u32::try_from(ordinal).map(SymbolOrdinal::new).map_err(|_| {
                 PackageInterfaceExportError::InvalidCompilationCause(
                     super::super::super::PackageInterfaceInvalidCompilationCause::Capacity {
-                        field: "overload_arm_ordinal",
+                        capacity: bray_diagnostics::DiagnosticInterfaceCapacity::OverloadArms,
                         actual: u128::try_from(ordinal).expect("symbol ordinals fit in u128"),
                     },
                 )

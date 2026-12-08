@@ -143,12 +143,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             VolatileAddressSpace::Device => bray_codegen::TargetAddressSpaceKind::Device,
         };
 
-        let expected = self
-            .request
-            .target()
-            .data_layout()
-            .address_space(role)
-            .ok_or(CodegenFailure::UnsupportedTarget)?;
+        let expected = self.request.target().data_layout().address_space(role).unwrap_or_else(|| {
+            panic!(
+                "native target {:?} must map the {role:?} address space that checked volatile access requires",
+                self.request.target().triple()
+            )
+        });
 
         let expected = crate::conversion::address_space(expected)?;
 

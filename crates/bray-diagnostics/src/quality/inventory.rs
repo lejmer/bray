@@ -1209,11 +1209,15 @@ impl DiagnosticKind {
                     IoErrorKind,
                 ]),
             ),
-            Self::CodegenUnsupportedTarget => Self::quality_artifact(
+            Self::CodegenUnsupportedTarget | Self::CodegenTargetMachineUnavailable => Self::quality_artifact(
                 &[CodegenBackendIdentity, TargetTriple],
                 primary_components!(&[CodegenBackendIdentity, TargetTriple]),
             ),
-            Self::CodegenInvalidConfiguration | Self::CodegenResourceExhausted => Self::quality_artifact(
+            Self::CodegenUnbuiltTarget => Self::quality_artifact(
+                &[CodegenBackendIdentity, TargetTriple, CodegenBackendReport],
+                primary_components!(&[CodegenBackendIdentity, TargetTriple, CodegenBackendReport]),
+            ),
+            Self::CodegenInvalidConfiguration => Self::quality_artifact(
                 &[CodegenBackendIdentity, TargetTriple],
                 primary_components!(&[CodegenBackendIdentity, TargetTriple]),
             ),
@@ -1252,8 +1256,18 @@ impl DiagnosticKind {
                 primary_components!(&[CodegenBackendIdentity, TargetTriple, ArtifactKind]),
             ),
             Self::CodegenArtifactConstructionFailed => Self::quality_artifact(
-                &[CodegenBackendIdentity, TargetTriple, ArtifactKind],
-                primary_components!(&[CodegenBackendIdentity, TargetTriple, ArtifactKind,]),
+                &[
+                    CodegenBackendIdentity,
+                    TargetTriple,
+                    ArtifactKind,
+                    CodegenBackendReport,
+                ],
+                primary_components!(&[
+                    CodegenBackendIdentity,
+                    TargetTriple,
+                    ArtifactKind,
+                    CodegenBackendReport
+                ]),
             ),
             Self::CodegenArtifactReadFailed => Self::quality_artifact(
                 &[

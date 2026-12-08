@@ -251,13 +251,10 @@ fn unsupported_emission_reasons_keep_exact_json_payloads() {
 fn inspection_failures_keep_exact_leaf_context_in_json() {
     let failure = DiagnosticInspectionFailure::Source {
         format: DiagnosticInspectionOutputFormat::Json,
-        cause: DiagnosticInspectionFailureDetail::new(
-            bray_diagnostics::DiagnosticInspectionFailureReason::SourceJson,
-            [],
-        )
-        .with_facts([bray_diagnostics::DiagnosticFailureFact::HostReport(
-            bray_diagnostics::DiagnosticForeignText::of(&std::io::Error::other("invalid map key")),
-        )]),
+        cause: DiagnosticInspectionFailureDetail::new(bray_diagnostics::DiagnosticInspectionFailureReason::Json, [])
+            .with_facts([bray_diagnostics::DiagnosticFailureFact::HostReport(
+                bray_diagnostics::DiagnosticForeignText::of(&std::io::Error::other("invalid map key")),
+            )]),
     };
 
     let diagnostic = DiagnosticProjectCommandFailure::Inspection(failure).diagnostic(DiagnosticId::new(0));
@@ -275,7 +272,7 @@ fn inspection_failures_keep_exact_leaf_context_in_json() {
         serde_json::json!({
             "domain": "source",
             "format": "json",
-            "cause": "source_inspection_json",
+            "cause": "inspection_json",
             "context": [{"name": "report", "value": {"kind": "foreign", "value": "invalid map key"}}],
         })
     );

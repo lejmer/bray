@@ -5,6 +5,8 @@
 pub enum DiagnosticFailureFact {
     /// Exact report from the host or an external library.
     HostReport(crate::DiagnosticForeignText),
+    /// Exact report from the native-code generator.
+    BackendReport(crate::DiagnosticForeignText),
     /// Observed count, index, size or value that exceeded what the operation supports.
     ActualValue(u128),
     /// Largest value the compiler supports for the requested quantity.
@@ -35,6 +37,10 @@ pub enum DiagnosticFailureFact {
     RuntimeRole(crate::DiagnosticRuntimeRole),
     /// Platform-service role in the spelling its binding used.
     PlatformRole(crate::DiagnosticSnippet),
+    /// Runtime capability that the failure concerns.
+    RuntimeCapability(crate::DiagnosticRuntimeCapability),
+    /// Task execution operation whose interface differs.
+    FrameOperation(crate::DiagnosticFrameOperation),
     /// Native role that one declaration supplied first.
     FirstRole(DiagnosticSourceRole),
     /// Native role that the same declaration supplied again.
@@ -56,7 +62,7 @@ impl DiagnosticFailureFact {
     /// Returns the stable machine-readable name of this fact.
     pub const fn key(&self) -> &'static str {
         match self {
-            Self::HostReport(_) => "report",
+            Self::HostReport(_) | Self::BackendReport(_) => "report",
             Self::ActualValue(_) => "actual",
             Self::SupportedLimit(_) => "maximum",
             Self::SourceBytes(_) => "source_byte_count",
@@ -72,6 +78,8 @@ impl DiagnosticFailureFact {
             Self::CodegenLimit(_) => "codegen_limit",
             Self::RuntimeRole(_) => "runtime_role",
             Self::PlatformRole(_) => "platform_role",
+            Self::RuntimeCapability(_) => "runtime_capability",
+            Self::FrameOperation(_) => "frame_operation",
             Self::FirstRole(_) => "first_role",
             Self::DuplicateRole(_) => "duplicate_role",
             Self::InterfaceValidation(_) => "interface_validation_cause",
