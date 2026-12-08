@@ -55,26 +55,35 @@ impl LlvmTargetMachine {
         Ok(Self { machine, triple })
     }
 
-    pub(crate) fn validate_contract(&self, target: &CodegenTarget, context: &Context) -> Result<(), CodegenFailure> {
+    pub(crate) fn validate_contract(&self, target: &CodegenTarget, context: &Context) {
         let data = self.machine.get_target_data();
         let machine = target.machine();
 
-        if data.get_pointer_byte_size(None) * 8 != u32::from(machine.pointer_width_bits().get())
-            || byte_ordering(data.get_byte_ordering()) != machine.endianness()
-        {
-            return Err(CodegenFailure::UnsupportedTarget);
-        }
+        assert_eq!(
+            data.get_pointer_byte_size(None) * 8,
+            u32::from(machine.pointer_width_bits().get()),
+            "LLVM data layout pointer width must match native target {:?}",
+            target.triple()
+        );
 
-        if target
+        assert_eq!(
+            byte_ordering(data.get_byte_ordering()),
+            machine.endianness(),
+            "LLVM data layout byte order must match native target {:?}",
+            target.triple()
+        );
+
+        if let Some(layout) = target
             .data_layout()
             .scalars()
             .iter()
-            .any(|layout| !scalar_layout_matches(&data, context, *layout))
+            .find(|layout| !scalar_layout_matches(&data, context, **layout))
         {
-            return Err(CodegenFailure::UnsupportedTarget);
+            panic!(
+                "LLVM data layout must match native scalar layout {layout:?} of target {:?}",
+                target.triple()
+            );
         }
-
-        Ok(())
     }
 
     pub(crate) fn configure_module(&self, module: &Module<'_>) {
@@ -120,20 +129,37 @@ const fn llvm_optimization_level(level: BrayOptimizationLevel) -> OptimizationLe
     }
 }
 
-pub(crate) fn validate_target_configuration(target: &CodegenTarget) -> Result<(), CodegenFailure> {
-    let triple: Triple = target.triple().parse().map_err(CodegenFailure::unsupported_target_report)?;
+pub(crate) fn validate_target_configuration(target: &CodegenTarget) {
+    let triple: Triple = target
+        .triple()
+        .parse()
+        .unwrap_or_else(|report| panic!("native target triple {:?} must parse: {report}", target.triple()));
 
     let machine = target.machine();
 
-    if architecture(triple.architecture) != Some(machine.architecture())
-        || object_format(triple.binary_format) != Some(machine.object_format())
-        || triple.pointer_width().map(|width| u16::from(width.bits())) != Ok(machine.pointer_width_bits().get())
-        || triple.endianness().map(endianness) != Ok(machine.endianness())
-    {
-        return Err(CodegenFailure::UnsupportedTarget);
-    }
+    assert_eq!(
+        architecture(triple.architecture),
+        Some(machine.architecture()),
+        "native target triple {triple} must name the machine architecture"
+    );
 
-    Ok(())
+    assert_eq!(
+        object_format(triple.binary_format),
+        Some(machine.object_format()),
+        "native target triple {triple} must name the machine object format"
+    );
+
+    assert_eq!(
+        triple.pointer_width().map(|width| u16::from(width.bits())),
+        Ok(machine.pointer_width_bits().get()),
+        "native target triple {triple} must name the machine pointer width"
+    );
+
+    assert_eq!(
+        triple.endianness().map(endianness),
+        Ok(machine.endianness()),
+        "native target triple {triple} must name the machine byte order"
+    );
 }
 
 const fn architecture(architecture: Architecture) -> Option<TargetArchitecture> {

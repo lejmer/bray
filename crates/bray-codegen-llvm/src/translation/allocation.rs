@@ -78,7 +78,7 @@ pub(crate) fn allocate_aligned_temporary<'context>(
         .as_instruction_value()
         .expect("temporary storage is an alloca instruction")
         .set_alignment(alignment)
-        .map_err(CodegenFailure::unsupported_target_report)?;
+        .unwrap_or_else(|report| panic!("temporary storage alignment {alignment} must be valid for LLVM: {report}"));
 
     Ok(storage)
 }

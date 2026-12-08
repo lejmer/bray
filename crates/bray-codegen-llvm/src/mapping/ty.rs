@@ -236,7 +236,7 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
             CodegenAbiScalar::Integer(width) => self
                 .context
                 .custom_width_int_type(NonZeroU32::new(u32::from(width.get())).expect("ABI integer width is nonzero"))
-                .map_err(CodegenFailure::unsupported_target_report)?
+                .unwrap_or_else(|report| panic!("ABI integer width {width} must be representable in LLVM: {report}"))
                 .into(),
             CodegenAbiScalar::Float32 => self.context.f32_type().into(),
             CodegenAbiScalar::Float64 => self.context.f64_type().into(),
@@ -311,17 +311,18 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
             TargetScalarKind::Integer(width) => {
                 let width = NonZeroU32::new(u32::from(width.get())).unwrap_or(NonZeroU32::MIN);
 
-                self.context
-                    .custom_width_int_type(width)
-                    .map(Into::into)
-                    .map_err(CodegenFailure::unsupported_target_report)
+                let integer = self.context.custom_width_int_type(width).unwrap_or_else(|report| {
+                    panic!("native target integer width {width} must be representable in LLVM: {report}")
+                });
+
+                Ok(integer.into())
             }
             TargetScalarKind::Float(width) => match width.get() {
                 16 => Ok(self.context.f16_type().into()),
                 32 => Ok(self.context.f32_type().into()),
                 64 => Ok(self.context.f64_type().into()),
                 128 => Ok(self.context.f128_type().into()),
-                _ => Err(CodegenFailure::UnsupportedTarget),
+                width => panic!("native target scalar layouts define no {width}-bit float"),
             },
         }
     }
